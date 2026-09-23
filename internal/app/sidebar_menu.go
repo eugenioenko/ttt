@@ -18,8 +18,6 @@ func (a *App) ShowSidebarMoreMenu(sx, sy int) {
 			ui.MenuSep(),
 			{Label: i18n.Text("general.expandAll"), Command: "explorer.expandAll"},
 			{Label: i18n.Text("general.collapseAll"), Command: "explorer.collapseAll"},
-			ui.MenuSep(),
-			{Label: i18n.Text("general.help"), Command: "explorer.help"},
 		}
 	case "search":
 		replaceLabel := i18n.Text("general.replace")
@@ -33,8 +31,6 @@ func (a *App) ShowSidebarMoreMenu(sx, sy int) {
 			{Label: i18n.Text("general.collapseAll"), Command: "search.collapseAll"},
 			ui.MenuSep(),
 			{Label: i18n.Text("menu.clearResults"), Command: "search.clear"},
-			ui.MenuSep(),
-			{Label: i18n.Text("general.help"), Command: "search.help"},
 		}
 	case "debug":
 		items = a.debugToolbarMenu()
@@ -50,8 +46,6 @@ func (a *App) ShowSidebarMoreMenu(sx, sy int) {
 		items = []ui.ContextMenuItem{
 			{Label: i18n.Text("menu.installFromURL"), Command: "plugin.install"},
 			{Label: i18n.Text("general.refresh"), Command: "plugin.refresh"},
-			ui.MenuSep(),
-			{Label: i18n.Text("general.help"), Command: "plugin.help"},
 		}
 	default:
 		if a.PluginManager != nil {
@@ -69,6 +63,15 @@ func (a *App) ShowSidebarMoreMenu(sx, sy int) {
 			items = append(items, ui.MenuSep())
 		}
 		items = append(items, moveItems...)
+	}
+	helpCmds := map[string]string{
+		"explorer": "explorer.help",
+		"search":   "search.help",
+		"changes":  "changes.help",
+		"plugins":  "plugin.help",
+	}
+	if cmd, ok := helpCmds[a.Sidebar.ActivePanel]; ok {
+		items = append(items, ui.MenuSep(), ui.ContextMenuItem{Label: i18n.Text("general.help"), Command: cmd})
 	}
 	if len(items) > 0 {
 		openContextMenu(a, items, sx, sy)

@@ -23,8 +23,6 @@ func (a *App) BuildChangesPanelMenu() []ui.ContextMenuItem {
 		{Label: i18n.Text("menu.newBranch"), Command: "git.newBranch"},
 		ui.MenuSep(),
 		{Label: i18n.Text("menu.openPRDiff"), Command: "pr.openDiff"},
-		ui.MenuSep(),
-		{Label: i18n.Text("general.help"), Command: "changes.help"},
 	}
 }
 
