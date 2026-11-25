@@ -185,6 +185,7 @@ func (c *ContextMenuWidget) renderAt(surface Surface, x, y, sw, sh int) {
 	// fullwidth glyph. The terminal paints that glyph from the head cell
 	// across the border unless the head is cleared first.
 	c.clearWideHeadLeftOfBorder(surface, x, y, menuH)
+	c.clearWideContinuationRightOfBorder(surface, x+menuW-1, y, menuH)
 
 	b := term.SingleBorderSet()
 	if c.Borders != nil {
@@ -278,6 +279,27 @@ func (c *ContextMenuWidget) clearWideHeadLeftOfBorder(surface Surface, x, y, h i
 		head.Ch = ' '
 		head.Text = ""
 		surface.SetCell(x-1, row, head)
+	}
+}
+
+// A wide glyph head replaced by the right border leaves its continuation
+// outside the menu; blank it so the terminal does not keep the trailing half.
+func (c *ContextMenuWidget) clearWideContinuationRightOfBorder(surface Surface, x, y, h int) {
+	reader, ok := surface.(widgets.CellReader)
+	if !ok {
+		return
+	}
+	for row := y; row < y+h; row++ {
+		head, ok := reader.CellAt(x, row)
+		if !ok || !glyphCoversNextColumn(head) {
+			continue
+		}
+		cont, ok := reader.CellAt(x+1, row)
+		if !ok || cont.Ch != 0 || cont.Text != "" {
+			continue
+		}
+		cont.Ch = ' '
+		surface.SetCell(x+1, row, cont)
 	}
 }
 
