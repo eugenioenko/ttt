@@ -215,7 +215,7 @@ func TestConflictedFileOpensMergeEditorAndStagesOnlyOnCompletion(t *testing.T) {
 	if got := h.app.EditorGroup.ActiveFilePath(); got != path {
 		t.Fatalf("active file = %q, want %q", got, path)
 	}
-	h.assertContains("1 remaining conflict")
+	h.assertContains("0/1 resolved")
 	h.exec("merge.dockBottomRight")
 	h.exec("merge.showText")
 	h.click(textAt(t, h, "Layout ⌄"))

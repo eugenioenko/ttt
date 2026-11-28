@@ -63,8 +63,8 @@ consideration, separate from the three main view choices.
   menu when applicable.
 - The floating toolbar shows a **Layout** dropdown (Text, Two Column, Three
   Column), previous and next conflict buttons (▲ and ▼), and Complete Merge
-  when ready. The Results header shows the remaining conflict count on the
-  right. Text view shows the count in the toolbar. Buttons have hover labels. The overflow
+  when ready. The Results header shows resolved conflicts over the session total
+  on the right. Text view shows the remaining count in the toolbar. Buttons have hover labels. The overflow
   menu offers merge actions and four corner positions. Save the corner across
   sessions independently of the debugger. Find and Replace hide the toolbar.
 - Switching views preserves choices, result edits, and undo history. Text and

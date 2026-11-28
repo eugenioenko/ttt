@@ -281,21 +281,19 @@ func (m *MergeEditorWidget) Render(s Surface) {
 		sub.ClearRect(0, 0, box.W, 1, term.StyleDefault)
 		end := sub.DrawText(1, 0, title, box.W, term.StyleDefault)
 		if k == 2 {
-			drawMergeRemaining(sub, m.Remaining(), end, box.W)
+			total := len(m.session.blocks)
+			drawMergeProgress(sub, total-m.Remaining(), total, end, box.W)
 		}
 		if box.H > 1 {
 			p.Render(sub.Sub(Rect{Y: 1, W: box.W, H: box.H - 1}))
 		}
 	}
 }
-func drawMergeRemaining(s Surface, count, titleEnd, width int) {
-	label := i18n.Format("merge.remaining", i18n.Args{"count": count})
-	if count == 1 {
-		label = i18n.Text("merge.remainingOne")
-	}
+func drawMergeProgress(s Surface, resolved, total, titleEnd, width int) {
+	label := i18n.Format("merge.resolvedProgress", i18n.Args{"resolved": resolved, "total": total})
 	x := width - 1 - textwidth.String(label)
 	if x <= titleEnd {
-		label = i18n.Format("merge.remainingShort", i18n.Args{"count": count})
+		label = i18n.Format("merge.resolvedProgressShort", i18n.Args{"resolved": resolved, "total": total})
 		x = width - 1 - textwidth.String(label)
 	}
 	if x > titleEnd {

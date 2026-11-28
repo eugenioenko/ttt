@@ -49,7 +49,7 @@ Which entry you select decides what the diff compares:
 
 Open a conflicted Git text file from Changes to compare **Incoming** and **Current** above an editable **Results**. Opening the file directly shows its inline conflict markers and the floating **Layout** dropdown. Choose **Two Column** or **Three Column** from that dropdown to compare the versions.
 
-The Results header shows how many conflicts remain. Use ▲ and ▼ in the toolbar to move to the previous or next conflict.
+The Results header shows how many conflicts you have resolved out of the session total (for example, `2/12 resolved`). Use ▲ and ▼ in the toolbar to move to the previous or next conflict.
 
 Two Column is the default. Drag the horizontal divider above **Results** to give it more or less height. Drag a vertical divider to resize the panes on either side. Each layout remembers its proportions while the merge tab is open.
 

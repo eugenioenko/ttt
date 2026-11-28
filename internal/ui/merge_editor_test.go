@@ -56,7 +56,7 @@ func TestMergeHeaderPadding(t *testing.T) {
 	}
 }
 
-func TestMergeRemainingCountInResultsHeader(t *testing.T) {
+func TestMergeResolvedProgressInResultsHeader(t *testing.T) {
 	g, m, _ := openTestMerge(t)
 	check := func(width int, suffix string) {
 		t.Helper()
@@ -72,16 +72,20 @@ func TestMergeRemainingCountInResultsHeader(t *testing.T) {
 			t.Fatalf("unexpected Results header %q", header.String())
 		}
 	}
-	check(90, "2 remaining conflicts")
+	check(90, "0/2 resolved")
 	m.Navigate(1)
-	check(90, "2 remaining conflicts")
+	check(90, "0/2 resolved")
 	m.ApplyAction("incoming")
 	g.SwitchMergeView(config.MergeThree)
-	check(120, "1 remaining conflict")
-	check(60, "1 left")
+	check(120, "1/2 resolved")
+	check(60, "1/2")
 	m.Navigate(-1)
 	m.ApplyAction("current")
-	check(120, "0 remaining conflicts")
+	check(120, "2/2 resolved")
+	m.ApplyAction("current")
+	check(120, "1/2 resolved")
+	g.Undo()
+	check(120, "2/2 resolved")
 }
 
 func TestMergeCheckboxPreservesScroll(t *testing.T) {
