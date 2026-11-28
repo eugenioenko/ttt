@@ -200,11 +200,16 @@ func (m *mergeSession) edit(i int, choice mergeChoice) undo.EditCommand {
 
 func (m *mergeSession) replaceBlock(i int, choice mergeChoice, lines []string) undo.EditCommand {
 	b := m.blocks[i]
-	if len(lines) == 0 && b.count == len(m.buf.Lines) {
-		lines = []string{""}
-	}
+	lines = m.fileBlockLines(b, lines)
 	after := mergeRange{start: b.start, count: len(lines), choice: choice, accepted: lines}
 	return &mergeEdit{session: m, block: i, before: b.mergeRange, after: after, oldLines: slices.Clone(m.buf.Lines[b.start : b.start+b.count]), newLines: lines}
+}
+
+func (m *mergeSession) fileBlockLines(b mergeBlock, lines []string) []string {
+	if len(lines) == 0 && b.count == len(m.buf.Lines) {
+		return []string{""}
+	}
+	return lines
 }
 
 func (g *EditorGroupWidget) mergeTextEdit(c mergeConflict, side int, replacement []string) undo.EditCommand {
@@ -222,7 +227,7 @@ func (g *EditorGroupWidget) mergeTextEdit(c mergeConflict, side int, replacement
 			continue
 		}
 		choice := [...]mergeChoice{mergeCurrent, mergeIncoming, mergeCurrent | mergeIncoming | mergeReverse}[side]
-		if !slices.Equal(replacement, s.replacement(i, choice)) {
+		if !slices.Equal(replacement, s.fileBlockLines(b, s.replacement(i, choice))) {
 			choice = mergeManual
 		}
 		return s.replaceBlock(i, choice, replacement)

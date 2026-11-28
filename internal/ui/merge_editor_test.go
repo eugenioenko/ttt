@@ -136,6 +136,12 @@ func TestMergeEmptyResultTakesTyping(t *testing.T) {
 	}
 	defer g.EndMerge()
 	m := g.MergeEditor()
+	g.SwitchMergeView(config.MergeText)
+	if !g.Editor.resolveConflict(0, 0) || m.session.blocks[0].choice != mergeCurrent {
+		t.Fatal("empty Current was not accepted")
+	}
+	g.Undo()
+	g.SwitchMergeView(config.MergeTwo)
 	g.PasteText("custom")
 	m.flushProjection()
 	if !slices.Equal(g.Editor.Buf.Lines, []string{"<<<<<<< HEAD", "custom", "=======", "incoming", ">>>>>>> topic"}) {
@@ -193,7 +199,8 @@ func TestMergeCompletionDetectsInsertedAlternateWidthConflict(t *testing.T) {
 	m.ApplyAction("incoming")
 	buf := g.Editor.Buf
 	buf.Splice(len(buf.Lines), 0, "<<< HEAD", "example")
-	if !m.CanComplete() {
+	g.SwitchMergeView(config.MergeText)
+	if _, _, canComplete := g.MergeToolbarState(); !canComplete || !m.CanComplete() {
 		t.Fatal("isolated literal blocked completion")
 	}
 	buf.Splice(len(buf.Lines), 0, "===", ">>> branch")
