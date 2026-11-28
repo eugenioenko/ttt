@@ -184,16 +184,21 @@ func TestStagingUpdatesOpenUnstagedDiff(t *testing.T) {
 
 func createMergeConflict(t *testing.T, h *testHarness) string {
 	t.Helper()
+	return createMergeConflictWithContents(t, h, "base\n", "mine\n", "other\n")
+}
+
+func createMergeConflictWithContents(t *testing.T, h *testHarness, base, current, incoming string) string {
+	t.Helper()
 	path := filepath.Join(h.dir, "conflict.txt")
-	if err := os.WriteFile(path, []byte("base\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(base), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	initializeHarnessRepository(t, h.dir)
 	harnessGit(t, h.dir, "checkout", "-q", "-b", "other")
-	requireNoError(t, os.WriteFile(path, []byte("other\n"), 0o644))
+	requireNoError(t, os.WriteFile(path, []byte(incoming), 0o644))
 	harnessGit(t, h.dir, "commit", "-qam", "other")
 	harnessGit(t, h.dir, "checkout", "-q", "main")
-	requireNoError(t, os.WriteFile(path, []byte("mine\n"), 0o644))
+	requireNoError(t, os.WriteFile(path, []byte(current), 0o644))
 	harnessGit(t, h.dir, "commit", "-qam", "mine")
 	if exec.Command("git", "-C", h.dir, "merge", "-q", "other").Run() == nil {
 		t.Fatal("merge did not conflict")
@@ -215,16 +220,12 @@ func TestConflictedFileOpensMergeEditorAndStagesOnlyOnCompletion(t *testing.T) {
 	if got := h.app.EditorGroup.ActiveFilePath(); got != path {
 		t.Fatalf("active file = %q, want %q", got, path)
 	}
-	h.assertContains("0/1 resolved  Finish")
+	h.assertContains("0/1 reviewed  Finish")
 	x, y := textAt(t, h, "Finish")
 	h.app.TrackMouseHover(tcell.NewEventMouse(x, y, tcell.ButtonNone, 0))
 	h.redraw()
-	h.assertContains("Save and stage this file")
+	h.assertContains("Save and stage the displayed result.")
 	h.app.TrackMouseHover(tcell.NewEventMouse(x, y, tcell.Button1, 0))
-	h.click(x, y)
-	if !git.IsUnmergedContext(context.Background(), h.dir, "conflict.txt") {
-		t.Fatal("disabled Finish button staged an unresolved file")
-	}
 	h.assertContains("1/1 ▲ ▼")
 	h.exec("merge.actions")
 	menu := h.app.Root.TopOverlayWidget().(*ui.ContextMenuWidget)
@@ -269,6 +270,63 @@ func TestConflictedFileOpensMergeEditorAndStagesOnlyOnCompletion(t *testing.T) {
 	got, err := git.ShowIndexFileContext(context.Background(), h.dir, "conflict.txt")
 	if err != nil || got != "other\n" {
 		t.Fatalf("staged %q, %v", got, err)
+	}
+}
+
+func TestFinishStagesDisplayedMergeResult(t *testing.T) {
+	for _, layout := range []string{config.MergeTwo, config.MergeThree} {
+		t.Run(layout, func(t *testing.T) {
+			h := newTestHarness(t, 160, 30)
+			defer h.stop()
+			const contextLines = "\n1\n2\n3\n4\n5\n6\n7\n"
+			path := createMergeConflictWithContents(t, h, "base"+contextLines+"base\n",
+				"first"+contextLines+"untouched\n", "other"+contextLines+"incoming\n")
+			h.app.OpenChangeDiff(h.dir, git.ToChange(git.FileStatus{Path: "conflict.txt", Status: "U"}), false)
+			g := h.app.EditorGroup
+			g.SwitchMergeView(layout)
+			g.ActiveBuffer().TrimTrailingWhitespace = true
+			g.SearchPane().Cursor.Col = len("first")
+			g.PasteText(" manual  ")
+			h.redraw()
+			h.assertContains("0/2 reviewed")
+			want := strings.Join(g.SearchPane().Buf.Lines, "\n")
+			if want != "first manual  "+contextLines+"untouched\n" {
+				t.Fatalf("unexpected Results before finishing: %q", want)
+			}
+			h.click(textAt(t, h, "Finish"))
+			if g.MergeEditor() != nil || git.IsUnmergedContext(context.Background(), h.dir, "conflict.txt") {
+				t.Fatal("Finish did not complete the file")
+			}
+			disk, err := os.ReadFile(path)
+			requireNoError(t, err)
+			index, err := git.ShowIndexFileContext(context.Background(), h.dir, "conflict.txt")
+			requireNoError(t, err)
+			if string(disk) != want || index != want {
+				t.Fatalf("Results %q, saved %q, staged %q", want, disk, index)
+			}
+		})
+	}
+}
+
+func TestCancelFinishAfterExternalChangeKeepsPendingConflict(t *testing.T) {
+	h := newTestHarness(t, 120, 30)
+	defer h.stop()
+	path := createMergeConflict(t, h)
+	h.app.OpenChangeDiff(h.dir, git.ToChange(git.FileStatus{Path: "conflict.txt", Status: "U"}), false)
+	g := h.app.EditorGroup
+	before := strings.Join(g.ActiveBuffer().Lines, "\n")
+	const external = "changed on disk\n"
+	requireNoError(t, os.WriteFile(path, []byte(external), 0o644))
+	h.exec("merge.complete")
+	h.assertContains("modified on disk")
+	h.pressKey(tcell.KeyEscape, 0)
+	if g.MergeEditor().Remaining() != 1 || strings.Join(g.ActiveBuffer().Lines, "\n") != before {
+		t.Fatal("cancelling Finish changed the pending conflict")
+	}
+	disk, err := os.ReadFile(path)
+	requireNoError(t, err)
+	if string(disk) != external || !git.IsUnmergedContext(context.Background(), h.dir, "conflict.txt") {
+		t.Fatal("cancelling Finish overwrote or staged the file")
 	}
 }
 

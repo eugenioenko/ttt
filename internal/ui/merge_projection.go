@@ -76,6 +76,37 @@ func (m *MergeEditorWidget) project() {
 	m.projection = mergeProjection{lines: lines, blocks: ranges, fileVer: s.buf.Version(), paneVer: p.Buf.Version()}
 }
 
+func (g *EditorGroupWidget) SaveMergeResult() bool {
+	m := g.MergeEditor()
+	if m == nil || m.session.buf != g.ActiveBuffer() || !m.CanComplete() {
+		return false
+	}
+	if m.View == config.MergeText {
+		return g.Save() && m.CanComplete()
+	}
+	m.project()
+	t := g.activeTab()
+	s := m.session
+	if err := s.buf.SaveLines(t.FilePath, m.projection.lines); err != nil {
+		return g.finishSave(t, err)
+	}
+
+	// Keep partial resolutions undoable, including when staging subsequently fails.
+	var edits []undo.EditCommand
+	for i := len(s.blocks) - 1; i >= 0; i-- {
+		b, r := s.blocks[i], m.projection.blocks[i]
+		lines := m.projection.lines[r.start:r.end]
+		if b.custom || b.choice == 0 || !slices.Equal(lines, s.buf.Lines[b.start:b.start+b.count]) {
+			edits = append(edits, s.replaceBlock(i, mergeManual, lines))
+		}
+	}
+	if len(edits) > 0 {
+		m.result.ExecCommand(&undo.BatchCommand{Commands: edits})
+		s.buf.Dirty = false
+	}
+	return g.finishSave(t, nil)
+}
+
 // An edit spanning several blocks retains the surviving text of each block.
 // Newly typed text belongs to the first touched region. Rewrap touched blocks
 // as pending custom resolutions so a partial save preserves those decisions.

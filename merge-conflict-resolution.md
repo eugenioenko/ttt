@@ -63,7 +63,7 @@ consideration, separate from the three main view choices.
   menu when applicable.
 - The floating toolbar shows a **View** dropdown (Text, Two Column, Three
   Column), the current conflict position beside the navigation buttons (▲ and ▼), and **Finish** in Text view when ready. In visual layouts the Results header
-  shows resolved conflicts over the session total followed by **Finish** on the right.
+  shows reviewed conflicts over the session total followed by **Finish** on the right.
   Text view shows the remaining count in the toolbar. Buttons have hover labels. The overflow
   menu offers merge actions and four corner positions. Save the corner across
   sessions independently of the debugger. Find and Replace hide the toolbar.
@@ -95,13 +95,14 @@ enters the Two Columns layout.
 - Make choices undoable together with their visible selection state.
 - Keep navigation coordinated across all panes. Define scrolling/alignment
   behavior for unequal block lengths and wrapping.
-- Treat manual edits in a conflicting region as a custom resolution, completed
-  with an explicit **Mark Resolved** action. Confirm before a later source
+- Treat manual edits in a conflicting region as a custom resolution.
+  **Mark Resolved** counts it as reviewed. Confirm before a later source
   selection replaces those edits.
 - Provide an explicit **Keep Neither** action. Track unresolved state separately
   from unchecked source icons.
-- Normal Save saves progress. **Complete Merge** saves and stages the file once
-  all conflicts are resolved. It does not commit or continue a rebase.
+- Normal Save saves progress. **Finish** saves and stages the displayed Results
+  at any review count, including manual edits and the Current text shown for
+  untouched conflicts. Text view requires removing the conflict markers first.
 
 Whole-block selection follows the interaction described in the
 [VS Code merge editor documentation](https://code.visualstudio.com/docs/sourcecontrol/merge-conflicts#use-the-3-way-merge-editor).

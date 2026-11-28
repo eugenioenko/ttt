@@ -157,9 +157,9 @@ func (a *App) completeMerge() {
 	}
 	source := a.Repository.repositorySource(root)
 	buf := g.ActiveBuffer()
-	version, identity := buf.Version(), m.Identity
-	active := func() bool {
-		return a.EditorGroup == g && g.ActiveFilePath() == path && g.ActiveBuffer() == buf && g.MergeEditor() == m
+	version, identity, view := buf.Version(), m.Identity, m.View
+	stillCurrent := func() bool {
+		return a.EditorGroup == g && g.ActiveFilePath() == path && g.ActiveBuffer() == buf && g.MergeEditor() == m && m.View == view && buf.Version() == version
 	}
 	if a.mergeCompletion == nil {
 		a.mergeCompletion = NewTask[mergeStageTarget](a, asynctask.TaskOptions{})
@@ -170,15 +170,15 @@ func (a *App) completeMerge() {
 	a.mergeCompletion.Schedule(func(ctx context.Context) (mergeStageTarget, error) {
 		return prepareMergeStage(ctx, source, path, identity)
 	}, func(target mergeStageTarget, err error) {
-		if !active() || buf.Version() != version {
+		if !stillCurrent() {
 			return
 		}
 		if err != nil {
 			a.StatusWarn(err.Error())
 			return
 		}
-		a.saveFile(func() {
-			if !active() || !m.CanComplete() {
+		a.checkSaveFile(func() {
+			if !stillCurrent() || !g.SaveMergeResult() {
 				return
 			}
 			saved, err := os.Stat(path)
@@ -186,6 +186,8 @@ func (a *App) completeMerge() {
 				a.StatusError(err.Error())
 				return
 			}
+			_, lang := a.editorPathLang()
+			a.afterFileSave(path, lang)
 			a.mergeCompletion.Schedule(func(ctx context.Context) (mergeStageTarget, error) {
 				return target, target.stageSaved(ctx, identity, path, saved)
 			}, func(_ mergeStageTarget, err error) {

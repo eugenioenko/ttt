@@ -49,13 +49,13 @@ Which entry you select decides what the diff compares:
 
 Open a conflicted Git text file from Changes to compare **Incoming** and **Current** above an editable **Results**. Opening the file directly shows its inline conflict markers and the floating **View** dropdown. Choose **Two Column** or **Three Column** from that dropdown to compare the versions.
 
-The Results header shows how many conflicts you have resolved out of the session total (for example, `2/12 resolved`). The counter beside ▲ and ▼ shows which conflict you are viewing. Use the arrows to move to the previous or next conflict.
+The Results header shows how many conflicts you have explicitly reviewed (for example, `2/12 reviewed`). The counter beside ▲ and ▼ shows which conflict you are viewing. Use the arrows to move to the previous or next conflict.
 
 Two Column is the default. Drag the horizontal divider above **Results** to give it more or less height. Drag a vertical divider to resize the panes on either side. Each layout remembers its proportions while the merge tab is open.
 
 Click the gutter checkbox at the start of a conflict to include that side. Selecting both inserts Incoming first. Use **⋮ > Swap Order** to reverse them, or **Keep Neither** to remove the block. The arrows navigate between conflicts. F6 moves through the panes in screen order, then to the next editor group or visible panel. Shift+F6 goes back. Press Space on a source block to toggle its checkbox. These actions are also available from the command palette.
 
-Edit Result to write a custom resolution, then choose **Mark Resolved**. Save at any point to keep your progress. Pending blocks keep conflict markers on disk. Once all conflicts are resolved, choose **Finish** at the right of the Results header to save and stage the file. In Text view, **Finish** appears in the floating toolbar. You can also use **⋮ > Complete Merge**.
+Edit **Results** to write a custom resolution. **Mark Resolved** counts that block as reviewed. Ordinary Save keeps conflict markers on disk for pending blocks. Choose **Finish** at any review count to save and stage the displayed Results, including manual edits. Untouched blocks keep the Current text shown in Results. In Text view, **Finish** appears in the floating toolbar after you remove the conflict markers. You can also use **⋮ > Complete Merge**.
 
 The toolbar’s layout dropdown also switches back to **Text** for inline conflict actions. Hover over a button for its label. Use **⋮ > Toolbar Position** to place the toolbar in any corner of the editor. ttt remembers this choice across sessions. Find and Replace temporarily hide the toolbar. To set the default for future files, use **Settings > Diff > Merge Conflict View**. Files with missing source versions, binary conflicts, and jj conflicts retain their existing workflow.
 

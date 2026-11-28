@@ -195,12 +195,11 @@ func (m *mergeSession) edit(i int, choice mergeChoice) undo.EditCommand {
 	if !m.valid || i < 0 || i >= len(m.blocks) {
 		return nil
 	}
-	return m.replaceBlock(i, choice, m.replacement(i, choice))
+	return m.replaceBlock(i, choice, m.fileBlockLines(m.blocks[i], m.replacement(i, choice)))
 }
 
 func (m *mergeSession) replaceBlock(i int, choice mergeChoice, lines []string) undo.EditCommand {
 	b := m.blocks[i]
-	lines = m.fileBlockLines(b, lines)
 	after := mergeRange{start: b.start, count: len(lines), choice: choice, accepted: lines}
 	return &mergeEdit{session: m, block: i, before: b.mergeRange, after: after, oldLines: slices.Clone(m.buf.Lines[b.start : b.start+b.count]), newLines: lines}
 }
@@ -230,7 +229,7 @@ func (g *EditorGroupWidget) mergeTextEdit(c mergeConflict, side int, replacement
 		if !slices.Equal(replacement, s.fileBlockLines(b, s.replacement(i, choice))) {
 			choice = mergeManual
 		}
-		return s.replaceBlock(i, choice, replacement)
+		return s.replaceBlock(i, choice, s.fileBlockLines(b, replacement))
 	}
 	return nil
 }

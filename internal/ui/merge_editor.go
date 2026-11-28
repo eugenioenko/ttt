@@ -192,8 +192,9 @@ func (m *MergeEditorWidget) close() {
 func (m *MergeEditorWidget) Remaining() int { return m.session.remaining() }
 func (m *MergeEditorWidget) CanComplete() bool {
 	m.flushProjection()
-	if m.View != config.MergeText && (m.Remaining() != 0 || !m.session.valid) {
-		return false
+	if m.View != config.MergeText {
+		m.session.sync()
+		return m.session.valid
 	}
 	for i, line := range m.session.buf.Lines {
 		if k := gitMarker(line, m.session.markerSize); k == '<' || k == '>' || k == '|' || alternateConflictAt(m.session.buf.Lines, i, m.session.markerSize) {
@@ -336,7 +337,7 @@ func (m *MergeEditorWidget) drawResultActions(s Surface, titleEnd, width int) {
 		surface := s.Sub(Rect{X: buttonX, W: buttonWidth, H: 1})
 		x, y := surface.Origin()
 		m.finish.SetRect(Rect{X: x, Y: y, W: buttonWidth, H: 1})
-		m.finish.Disabled = resolved != total || !m.CanComplete()
+		m.finish.Disabled = !m.CanComplete()
 		m.finish.Render(surface)
 		right = buttonX - gap
 	}

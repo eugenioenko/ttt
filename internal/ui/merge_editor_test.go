@@ -56,7 +56,7 @@ func TestMergeHeaderPadding(t *testing.T) {
 	}
 }
 
-func TestMergeResolvedProgressInResultsHeader(t *testing.T) {
+func TestMergeReviewedProgressInResultsHeader(t *testing.T) {
 	g, m, _ := openTestMerge(t)
 	check := func(width int, suffix string) {
 		t.Helper()
@@ -76,10 +76,7 @@ func TestMergeResolvedProgressInResultsHeader(t *testing.T) {
 			}
 			progress = before
 			cell := grid[r.Y][r.X]
-			if m.Remaining() > 0 && (cell.Style != term.StyleMuted || cell.BgStyle != term.StyleButtonFilled) {
-				t.Fatalf("disabled Finish style = %+v", cell)
-			}
-			if m.Remaining() == 0 && cell.Style != term.StyleButtonFilled {
+			if cell.Style != term.StyleButtonFilled {
 				t.Fatalf("enabled Finish style = %+v", cell)
 			}
 		}
@@ -87,9 +84,9 @@ func TestMergeResolvedProgressInResultsHeader(t *testing.T) {
 			t.Fatalf("unexpected Results header %q", header.String())
 		}
 	}
-	check(90, "0/2 resolved")
+	check(90, "0/2 reviewed")
 	m.Navigate(1)
-	check(90, "0/2 resolved")
+	check(90, "0/2 reviewed")
 	if got := g.mergePositionLabel(); got != "2/2" {
 		t.Fatalf("after navigation, position = %s", got)
 	}
@@ -98,15 +95,15 @@ func TestMergeResolvedProgressInResultsHeader(t *testing.T) {
 		t.Fatalf("after resolving, position = %s", got)
 	}
 	g.SwitchMergeView(config.MergeThree)
-	check(120, "1/2 resolved")
+	check(120, "1/2 reviewed")
 	check(60, "1/2")
 	m.Navigate(-1)
 	m.ApplyAction("current")
-	check(120, "2/2 resolved")
+	check(120, "2/2 reviewed")
 	m.ApplyAction("current")
-	check(120, "1/2 resolved")
+	check(120, "1/2 reviewed")
 	g.Undo()
-	check(120, "2/2 resolved")
+	check(120, "2/2 reviewed")
 }
 
 func TestNarrowMergeToolbarKeepsNavigation(t *testing.T) {
@@ -245,6 +242,33 @@ func TestMergeBlockChoicesUndoAndPartialSave(t *testing.T) {
 	g.Redo()
 	if !m.CanComplete() {
 		t.Fatal("redo failed")
+	}
+}
+
+func TestSaveMergeResultKeepsPartialResolutionOnUndo(t *testing.T) {
+	g, m, path := openTestMerge(t)
+	g.SwitchMergeView(config.MergeText)
+	if g.SaveMergeResult() {
+		t.Fatal("saved Text with unresolved markers")
+	}
+	g.SwitchMergeView(config.MergeThree)
+	m.preview.Cursor.Line, m.preview.Cursor.Col = 1, 4
+	g.PasteText(" edited ")
+	before := slices.Clone(g.ActiveBuffer().Lines)
+	if _, count, ready := g.MergeToolbarState(); !ready || count != 2 {
+		t.Fatalf("Complete Merge availability = %t, remaining = %d", ready, count)
+	}
+	if !g.SaveMergeResult() {
+		t.Fatal("could not finish with pending blocks")
+	}
+	want := "pre\nleft edited \nmiddle\npost"
+	data, err := os.ReadFile(path)
+	if err != nil || string(data) != want || strings.Join(g.ActiveBuffer().Lines, "\n") != want {
+		t.Fatalf("buffer %q, disk %q, error %v", g.ActiveBuffer().Lines, data, err)
+	}
+	g.Undo()
+	if !slices.Equal(g.ActiveBuffer().Lines, before) || m.Remaining() != 2 {
+		t.Fatalf("undo lost the partial resolution: %q", g.ActiveBuffer().Lines)
 	}
 }
 

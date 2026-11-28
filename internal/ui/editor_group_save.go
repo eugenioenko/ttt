@@ -52,7 +52,11 @@ func (g *EditorGroupWidget) Save() bool {
 		m.flushProjection()
 	}
 	g.applySaveCleanups(t)
-	if err := t.Buf.SaveFile(t.FilePath); err != nil {
+	return g.finishSave(t, t.Buf.SaveFile(t.FilePath))
+}
+
+func (g *EditorGroupWidget) finishSave(t *editorTab, err error) bool {
+	if err != nil {
 		g.reportError(i18n.Format("editorGroup.failedToSave", i18n.Args{"filePath": t.FilePath, "error": saveErrorText(err)}))
 		return false
 	}

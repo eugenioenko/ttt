@@ -82,7 +82,7 @@ func (g *EditorGroupWidget) MergeToolbarState() (view string, count int, complet
 	if m := g.visualMerge(); m != nil {
 		view = m.View
 		count = m.Remaining()
-		complete = count == 0 && m.CanComplete()
+		complete = m.CanComplete()
 	} else if g.HasTextMerge() {
 		count = len(g.Editor.conflictBlocks())
 		complete = count == 0 && !g.Editor.conflictIncomplete
