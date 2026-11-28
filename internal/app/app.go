@@ -100,6 +100,7 @@ type App struct {
 	runningRepoOp             string // Progress label, empty when idle.
 	pendingCurrentChangesOpen bool
 	mergeCompletion           *asynctask.Task[mergeStageTarget]
+	diffOpenWorktreePath      string
 	diffOpenTask              *asynctask.Task[*diffOpenResult]
 	inlineDiffRepos           map[string]inlineDiffRepo
 	blame                     statusBlameState

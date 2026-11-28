@@ -47,7 +47,7 @@ func (a *App) OpenChangeDiff(dir string, change scm.Change, extended bool) {
 		}
 	}
 	source := a.Repository.repositorySource(dir)
-	a.startDiffOpen(func(ctx context.Context) *diffOpenResult {
+	a.startDiffOpen(fullPath, func(ctx context.Context) *diffOpenResult {
 		return readChangeDiff(ctx, source, change, extended)
 	})
 }
@@ -112,7 +112,7 @@ func diffSideLines(content string) []string {
 
 func (a *App) OpenCommitDiff(dir, ref, short string, status scm.Change, extended bool) {
 	source := a.Repository.repositorySource(dir)
-	a.startDiffOpen(func(ctx context.Context) *diffOpenResult {
+	a.startDiffOpen("", func(ctx context.Context) *diffOpenResult {
 		return readCommitDiff(ctx, source, ref, short, status, extended)
 	})
 }

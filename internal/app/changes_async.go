@@ -688,6 +688,7 @@ type diffOpenResult struct {
 }
 
 func (a *App) cancelPendingDiff() {
+	a.diffOpenWorktreePath = ""
 	if a.diffOpenTask != nil {
 		a.diffOpenTask.Stop()
 	}
@@ -696,8 +697,9 @@ func (a *App) cancelPendingDiff() {
 	}
 }
 
-func (a *App) startDiffOpen(read func(context.Context) *diffOpenResult) {
+func (a *App) startDiffOpen(worktreePath string, read func(context.Context) *diffOpenResult) {
 	a.cancelPendingDiff()
+	a.diffOpenWorktreePath = worktreePath
 	if a.diffOpenTask == nil {
 		a.diffOpenTask = NewTask[*diffOpenResult](a, asynctask.TaskOptions{})
 	}
@@ -708,6 +710,7 @@ func (a *App) startDiffOpen(read func(context.Context) *diffOpenResult) {
 		defer cancel()
 		return read(ctx), nil
 	}, func(result *diffOpenResult, err error) {
+		a.diffOpenWorktreePath = ""
 		a.setDiffOpenSegment("")
 		if err != nil {
 			a.StatusWarn(i18n.Format("status.couldNotOpenDiff", i18n.Args{"error": err.Error()}))

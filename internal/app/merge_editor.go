@@ -42,7 +42,7 @@ func (a *App) openMergeView(view string, complete bool) {
 		root = filepath.Dir(path)
 	}
 	source := a.Repository.repositorySource(root)
-	a.startDiffOpen(func(ctx context.Context) *diffOpenResult {
+	a.startDiffOpen(path, func(ctx context.Context) *diffOpenResult {
 		repo, err := source.resolve(ctx)
 		if err != nil {
 			return &diffOpenResult{Warn: err.Error()}
@@ -193,14 +193,24 @@ func (a *App) completeMerge() {
 					a.StatusError(err.Error())
 					return
 				}
-				g.EndMergeSession(m)
-				for _, group := range a.editorGroups() {
-					group.SetFileConflicted(path, false)
-				}
-				a.Changes.applied(nil)
+				a.finishFileMerge(path, identity)
 			})
 		})
 	})
+}
+
+func (a *App) finishFileMerge(path, identity string) {
+	if a.diffOpenWorktreePath == path {
+		a.cancelPendingDiff()
+	}
+	if a.gitGutterTask != nil {
+		a.gitGutterTask.Stop()
+	}
+	for _, g := range a.editorGroups() {
+		g.FinishFileMerge(path, identity)
+	}
+	a.RequestGitGutterForActiveFile()
+	a.Changes.applied(nil)
 }
 
 type mergeStageTarget struct {
