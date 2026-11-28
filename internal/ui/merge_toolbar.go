@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 
@@ -24,7 +25,9 @@ type mergeToolbarButton struct {
 	hit                 HitRegion
 }
 
-func (b mergeToolbarButton) navigation() bool { return b.action == "previous" || b.action == "next" }
+func (b mergeToolbarButton) compact() bool {
+	return b.action == "" || b.action == "previous" || b.action == "next"
+}
 
 func (g *EditorGroupWidget) BeginFileConflictCheck() func(bool) {
 	t := g.activeTab()
@@ -92,6 +95,26 @@ func (g *EditorGroupWidget) MergeToolbarState() (view string, count int, complet
 	return view, count, complete
 }
 
+func (g *EditorGroupWidget) mergePositionLabel() string {
+	if m := g.visualMerge(); m != nil {
+		return fmt.Sprintf("%d/%d", m.active+1, len(m.session.blocks))
+	}
+	blocks := g.Editor.conflictBlocks()
+	line := g.Editor.Cursor.Line
+	position := 0
+	inside := false
+	for start, block := range blocks {
+		if start <= line {
+			position++
+			inside = inside || line <= block.end
+		}
+	}
+	if !inside {
+		position = 0
+	}
+	return fmt.Sprintf("%d/%d", position, len(blocks))
+}
+
 func (b *MergeToolbar) render(s Surface, debug Rect) {
 	b.rect = Rect{}
 	b.buttons = b.buttons[:0]
@@ -104,8 +127,12 @@ func (b *MergeToolbar) render(s Surface, debug Rect) {
 		return
 	}
 	b.buttons = append(b.buttons, mergeToolbarButton{label: i18n.Text("merge.view") + " " + string(icons.Rune(icons.ChevronDown)), action: "view", hint: i18n.Text("merge.changeView")})
-	if count > 0 || view != config.MergeText {
-		b.buttons = append(b.buttons, mergeToolbarButton{label: icons.TriangleUp, action: "previous", hint: i18n.Text("merge.previous")}, mergeToolbarButton{label: icons.TriangleDown, action: "next", hint: i18n.Text("merge.next")})
+	hasNavigation := count > 0 || view != config.MergeText
+	if hasNavigation {
+		b.buttons = append(b.buttons,
+			mergeToolbarButton{label: g.mergePositionLabel()},
+			mergeToolbarButton{label: icons.TriangleUp, action: "previous", hint: i18n.Text("merge.previous")},
+			mergeToolbarButton{label: icons.TriangleDown, action: "next", hint: i18n.Text("merge.next")})
 	}
 	if complete {
 		b.buttons = append(b.buttons, mergeToolbarButton{label: i18n.Text("merge.complete"), action: "complete", hint: i18n.Text("merge.complete")})
@@ -120,9 +147,13 @@ func (b *MergeToolbar) render(s Surface, debug Rect) {
 	width := 2
 	for _, btn := range b.buttons {
 		width += textwidth.String(btn.label) + 2
-		if btn.navigation() {
+		if btn.compact() {
 			width--
 		}
+	}
+	if width+2 > bounds.W && hasNavigation {
+		width -= textwidth.String(b.buttons[1].label) + 1
+		b.buttons = slices.Delete(b.buttons, 1, 2)
 	}
 	if width+2 > bounds.W {
 		// The overflow menu also exposes the layout, navigation and completion commands.
@@ -155,15 +186,11 @@ func (b *MergeToolbar) render(s Surface, debug Rect) {
 	x, y := b.rect.X+1, b.rect.Y+1
 	for i := range b.buttons {
 		btn := &b.buttons[i]
-		if btn.navigation() {
+		if btn.compact() {
 			x, btn.hit = drawFloatingBarButton(s, x, y, btn.label, b.rect.X+b.rect.W-1)
 			continue
 		}
-		style := term.StyleInputAction
-		if btn.action == "" {
-			style = term.StyleMuted
-		}
-		end := s.DrawText(x, y, " "+btn.label+" ", b.rect.X+b.rect.W-1, style)
+		end := s.DrawText(x, y, " "+btn.label+" ", b.rect.X+b.rect.W-1, term.StyleInputAction)
 		btn.hit = HitRegion{X: x, Y: y, W: end - x}
 		x = end
 	}

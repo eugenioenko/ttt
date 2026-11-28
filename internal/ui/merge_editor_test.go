@@ -75,7 +75,13 @@ func TestMergeResolvedProgressInResultsHeader(t *testing.T) {
 	check(90, "0/2 resolved")
 	m.Navigate(1)
 	check(90, "0/2 resolved")
+	if got := g.mergePositionLabel(); got != "2/2" {
+		t.Fatalf("after navigation, position = %s", got)
+	}
 	m.ApplyAction("incoming")
+	if got := g.mergePositionLabel(); got != "2/2" {
+		t.Fatalf("after resolving, position = %s", got)
+	}
 	g.SwitchMergeView(config.MergeThree)
 	check(120, "1/2 resolved")
 	check(60, "1/2")
