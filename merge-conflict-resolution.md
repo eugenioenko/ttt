@@ -61,7 +61,7 @@ consideration, separate from the three main view choices.
   view. Its layout dropdown opens either visual layout in the same tab.
 - Provide **Open Merge Editor** in the command palette and the file context
   menu when applicable.
-- The floating toolbar shows a **Layout** dropdown (Text, Two Column, Three
+- The floating toolbar shows a **View** dropdown (Text, Two Column, Three
   Column), the current conflict position beside the navigation buttons (▲ and ▼), and Complete Merge
   when ready. The Results header shows resolved conflicts over the session total
   on the right. Text view shows the remaining count in the toolbar. Buttons have hover labels. The overflow

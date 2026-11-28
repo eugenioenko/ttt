@@ -219,9 +219,9 @@ func TestConflictedFileOpensMergeEditorAndStagesOnlyOnCompletion(t *testing.T) {
 	h.assertContains("1/1 ▲ ▼")
 	h.exec("merge.dockBottomRight")
 	h.exec("merge.showText")
-	h.click(textAt(t, h, "Layout ⌄"))
+	h.click(textAt(t, h, "View ⌄"))
 	h.click(textAt(t, h, "Three Column"))
-	h.assertContains("Layout ⌄")
+	h.assertContains("View ⌄")
 	if m := h.app.EditorGroup.MergeEditor(); m == nil || m.View != config.MergeThree {
 		t.Fatal("Three Column did not select the three-column layout")
 	}
@@ -314,7 +314,7 @@ func TestMergeToolbarInDirectlyOpenedTextFile(t *testing.T) {
 	h.assertContains("2/2 ▲ ▼")
 	h.click(textAt(t, h, "▲"))
 	h.assertContains("1/2 ▲ ▼")
-	x, y := textAt(t, h, "Layout ⌄")
+	x, y := textAt(t, h, "View ⌄")
 	h.click(x, y)
 	menu := h.app.Root.TopOverlayWidget().(*ui.ContextMenuWidget)
 	want := []string{"Text", "Two Column", "Three Column"}
@@ -334,7 +334,7 @@ func TestMergeToolbarInDirectlyOpenedTextFile(t *testing.T) {
 		{"merge.dockBottomLeft", "bottom-left", true, true}, {"merge.dockTopLeft", "top-left", true, false}, {"merge.dockBottomRight", "bottom-right", false, true}, {"merge.dockTopRight", "top-right", false, false},
 	} {
 		h.exec(tc.cmd)
-		ax, ay := textAt(t, h, "Layout ⌄")
+		ax, ay := textAt(t, h, "View ⌄")
 		if (ax < x) != tc.left || (ay > y) != tc.bottom || config.LoadSettings().Editor.MergeToolbarPosition != tc.setting {
 			t.Fatalf("%s at %d,%d", tc.setting, ax, ay)
 		}
@@ -347,9 +347,9 @@ func TestMergeToolbarInDirectlyOpenedTextFile(t *testing.T) {
 	h.redraw()
 	h.assertNotContains("Previous Merge Conflict")
 	h.exec("search.find")
-	h.assertNotContains("Layout ⌄")
+	h.assertNotContains("View ⌄")
 	h.pressKey(tcell.KeyEscape, 0)
-	h.assertContains("Layout ⌄")
+	h.assertContains("View ⌄")
 }
 
 func TestCompleteDirectTextMergeWithGitGutterDisabled(t *testing.T) {

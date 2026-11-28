@@ -47,7 +47,7 @@ Which entry you select decides what the diff compares:
 
 ## Resolve merge conflicts
 
-Open a conflicted Git text file from Changes to compare **Incoming** and **Current** above an editable **Results**. Opening the file directly shows its inline conflict markers and the floating **Layout** dropdown. Choose **Two Column** or **Three Column** from that dropdown to compare the versions.
+Open a conflicted Git text file from Changes to compare **Incoming** and **Current** above an editable **Results**. Opening the file directly shows its inline conflict markers and the floating **View** dropdown. Choose **Two Column** or **Three Column** from that dropdown to compare the versions.
 
 The Results header shows how many conflicts you have resolved out of the session total (for example, `2/12 resolved`). The counter beside ▲ and ▼ shows which conflict you are viewing. Use the arrows to move to the previous or next conflict.
 
