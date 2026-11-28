@@ -111,19 +111,34 @@ func (a *App) ensureHoverTask() {
 	}
 }
 
+func (a *App) mergeHintAt(x, y int) (string, ui.HitRegion) {
+	if a.Root.MergeToolbar.Contains(x, y) {
+		return a.Root.MergeToolbar.HintAt(x, y)
+	}
+	if a.Root.DebugToolbar.Contains(x, y) {
+		return "", ui.HitRegion{}
+	}
+	for _, g := range a.editorGroups() {
+		if g != nil && g.GetRect().Contains(x, y) {
+			return g.MergeHeaderHintAt(x, y)
+		}
+	}
+	return "", ui.HitRegion{}
+}
+
 // TrackMouseHover shows, keeps or dismisses hover popups for a mouse event
 // before it is routed to the widget tree.
 func (a *App) TrackMouseHover(ev *tcell.EventMouse) {
 	mx, my := ev.Position()
 	btn := ev.Buttons()
 	if btn == 0 && !a.Root.HasOverlay() && !a.Root.PointerCaptureActive() {
-		if label, hit := a.Root.MergeToolbar.HintAt(mx, my); label != "" {
+		if label, hit := a.mergeHintAt(mx, my); label != "" {
 			if a.hover.mergeHint != hit {
 				a.DismissHover()
 				a.ensureHoverTask()
 				a.hover.mergeHint = hit
 				a.hover.task.ScheduleKey(hit, func(context.Context) (string, error) { return escapeMarkdown(label), nil }, func(text string, err error) {
-					current, region := a.Root.MergeToolbar.HintAt(mx, my)
+					current, region := a.mergeHintAt(mx, my)
 					if err == nil && !a.Root.HasOverlay() && current == label && region == hit && a.hover.mergeHint == hit {
 						h := ui.NewHoverWidget(text, hit.X, hit.Y)
 						h.Borders = a.Borders

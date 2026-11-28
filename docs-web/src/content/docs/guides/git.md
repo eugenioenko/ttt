@@ -55,7 +55,7 @@ Two Column is the default. Drag the horizontal divider above **Results** to give
 
 Click the gutter checkbox at the start of a conflict to include that side. Selecting both inserts Incoming first. Use **⋮ > Swap Order** to reverse them, or **Keep Neither** to remove the block. The arrows navigate between conflicts. F6 moves through the panes in screen order, then to the next editor group or visible panel. Shift+F6 goes back. Press Space on a source block to toggle its checkbox. These actions are also available from the command palette.
 
-Edit Result to write a custom resolution, then choose **Mark Resolved**. Save at any point to keep your progress. Pending blocks keep conflict markers on disk. **Complete Merge** saves and stages the file when all blocks are resolved.
+Edit Result to write a custom resolution, then choose **Mark Resolved**. Save at any point to keep your progress. Pending blocks keep conflict markers on disk. Once all conflicts are resolved, choose **Finish** at the right of the Results header to save and stage the file. In Text view, **Finish** appears in the floating toolbar. You can also use **⋮ > Complete Merge**.
 
 The toolbar’s layout dropdown also switches back to **Text** for inline conflict actions. Hover over a button for its label. Use **⋮ > Toolbar Position** to place the toolbar in any corner of the editor. ttt remembers this choice across sessions. Find and Replace temporarily hide the toolbar. To set the default for future files, use **Settings > Diff > Merge Conflict View**. Files with missing source versions, binary conflicts, and jj conflicts retain their existing workflow.
 

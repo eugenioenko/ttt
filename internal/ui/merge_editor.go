@@ -10,6 +10,7 @@ import (
 	"github.com/eugenioenko/ttt/internal/scm"
 	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/eugenioenko/ttt/internal/textwidth"
+	"github.com/eugenioenko/ttt/internal/widgets"
 	"github.com/gdamore/tcell/v3"
 )
 
@@ -27,6 +28,7 @@ type MergeEditorWidget struct {
 	active, focus int
 	confirm       func(func())
 	captured      *EditorPaneWidget
+	finish        *widgets.ButtonWidget
 }
 
 func (g *EditorGroupWidget) EndMerge() {
@@ -92,7 +94,7 @@ func (g *EditorGroupWidget) MergeEditor() *MergeEditorWidget {
 	return nil
 }
 
-func (g *EditorGroupWidget) OpenMerge(inputs scm.ConflictInputs, view string, confirm func(func())) bool {
+func (g *EditorGroupWidget) OpenMerge(inputs scm.ConflictInputs, view string, confirm func(func()), complete func()) bool {
 	t := g.activeTab()
 	if t == nil || t.ReadOnly || t.Buf == nil || t.Content != nil || t.Virtual {
 		return false
@@ -111,6 +113,7 @@ func (g *EditorGroupWidget) OpenMerge(inputs scm.ConflictInputs, view string, co
 		g.DisableInlineDiff(t.FilePath)
 	}
 	m := &MergeEditorWidget{splits: newMergeSplits(), borders: g.Borders, session: session, result: g.Editor, View: view, Identity: inputs.Identity, focus: 2, confirm: confirm}
+	m.finish = widgets.NewButtonWidget(widgets.ButtonConfig{Label: i18n.Text("merge.finish"), Variant: widgets.ButtonFilled, OnClick: complete})
 	m.preview = newDiffPane()
 	m.preview.ReadOnly = false
 	m.preview.Undo = nil
@@ -292,6 +295,7 @@ func (m *MergeEditorWidget) Render(s Surface) {
 	m.flushProjection()
 	m.project()
 	rects := m.layoutPanes(s)
+	m.finish.SetRect(Rect{})
 	labels := [3]string{i18n.Text("conflict.incoming"), i18n.Text("conflict.current"), i18n.Text("merge.result")}
 	for k, box := range rects {
 		p := m.pane(k)
@@ -309,24 +313,52 @@ func (m *MergeEditorWidget) Render(s Surface) {
 		sub.ClearRect(0, 0, box.W, 1, term.StyleDefault)
 		end := sub.DrawText(1, 0, title, box.W, term.StyleDefault)
 		if k == 2 {
-			total := len(m.session.blocks)
-			drawMergeProgress(sub, total-m.Remaining(), total, end, box.W)
+			m.drawResultActions(sub, end, box.W)
 		}
 		if box.H > 1 {
 			p.Render(sub.Sub(Rect{Y: 1, W: box.W, H: box.H - 1}))
 		}
 	}
 }
-func drawMergeProgress(s Surface, resolved, total, titleEnd, width int) {
+func (m *MergeEditorWidget) drawResultActions(s Surface, titleEnd, width int) {
+	total := len(m.session.blocks)
+	resolved := total - m.Remaining()
+	short := i18n.Format("merge.resolvedProgressShort", i18n.Args{"resolved": resolved, "total": total})
+	right := width - 1
+	gap := 1
+	buttonWidth := m.finish.Width()
+	if right-buttonWidth-gap-textwidth.String(short) <= titleEnd {
+		// The button's own padding separates it from the compact counter and pane edge.
+		gap = 0
+	}
+	buttonX := width - gap - buttonWidth
+	if buttonX-gap-textwidth.String(short) > titleEnd {
+		surface := s.Sub(Rect{X: buttonX, W: buttonWidth, H: 1})
+		x, y := surface.Origin()
+		m.finish.SetRect(Rect{X: x, Y: y, W: buttonWidth, H: 1})
+		m.finish.Disabled = resolved != total || !m.CanComplete()
+		m.finish.Render(surface)
+		right = buttonX - gap
+	}
 	label := i18n.Format("merge.resolvedProgress", i18n.Args{"resolved": resolved, "total": total})
-	x := width - 1 - textwidth.String(label)
+	x := right - textwidth.String(label)
 	if x <= titleEnd {
-		label = i18n.Format("merge.resolvedProgressShort", i18n.Args{"resolved": resolved, "total": total})
-		x = width - 1 - textwidth.String(label)
+		label = short
+		x = right - textwidth.String(short)
 	}
 	if x > titleEnd {
-		s.DrawText(x, 0, label, width-1, term.StyleMuted)
+		s.DrawText(x, 0, label, right, term.StyleMuted)
 	}
+}
+
+func (g *EditorGroupWidget) MergeHeaderHintAt(x, y int) (string, HitRegion) {
+	if m := g.visualMerge(); m != nil {
+		r := m.finish.GetRect()
+		if r.Contains(x, y) {
+			return i18n.Text("merge.finishHint"), HitRegion{X: r.X, Y: r.Y, W: r.W}
+		}
+	}
+	return "", HitRegion{}
 }
 
 func (m *MergeEditorWidget) anchor(pane, block int) int {
@@ -375,6 +407,7 @@ func (m *MergeEditorWidget) route(pane int, ev tcell.Event) EventResult {
 func (m *MergeEditorWidget) HandleEvent(ev tcell.Event) EventResult {
 	defer m.flushProjection()
 	if me, ok := ev.(*tcell.EventMouse); ok {
+		pressed := !m.splits.pressed && me.Buttons() == tcell.Button1
 		if result := m.handleDividerMouse(me); result != EventIgnored {
 			return result
 		}
@@ -387,6 +420,9 @@ func (m *MergeEditorWidget) HandleEvent(ev tcell.Event) EventResult {
 			return out
 		}
 		x, y := me.Position()
+		if pressed && m.finish.GetRect().Contains(x, y) {
+			return m.finish.HandleEvent(me)
+		}
 		for k := range 3 {
 			p := m.pane(k)
 			if !p.GetRect().Contains(x, y) {

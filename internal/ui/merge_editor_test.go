@@ -31,7 +31,7 @@ func openTestMergeFiles(t *testing.T, worktree, current, incoming string) (*Edit
 		t.Fatal(err)
 	}
 	inputs := scm.ConflictInputs{Current: scm.FileContent{Content: current, Exists: true}, Incoming: scm.FileContent{Content: incoming, Exists: true}}
-	if !g.OpenMerge(inputs, config.MergeTwo, func(func()) { t.Error("unexpected overwrite") }) {
+	if !g.OpenMerge(inputs, config.MergeTwo, func(func()) { t.Error("unexpected overwrite") }, nil) {
 		t.Fatal("open merge")
 	}
 	t.Cleanup(g.EndMerge)
@@ -68,7 +68,22 @@ func TestMergeResolvedProgressInResultsHeader(t *testing.T) {
 		for _, cell := range grid[r.Y-1][r.X : r.X+r.W] {
 			header.WriteRune(cell.Ch)
 		}
-		if !strings.HasPrefix(header.String(), " Results ") || !strings.HasSuffix(header.String(), " "+suffix+" ") {
+		progress := header.String()
+		if r := m.finish.GetRect(); r.W != 0 {
+			before, after, found := strings.Cut(progress, "Finish")
+			if !found || strings.TrimSpace(after) != "" {
+				t.Fatalf("Finish must end the Results header: %q", header.String())
+			}
+			progress = before
+			cell := grid[r.Y][r.X]
+			if m.Remaining() > 0 && (cell.Style != term.StyleMuted || cell.BgStyle != term.StyleButtonFilled) {
+				t.Fatalf("disabled Finish style = %+v", cell)
+			}
+			if m.Remaining() == 0 && cell.Style != term.StyleButtonFilled {
+				t.Fatalf("enabled Finish style = %+v", cell)
+			}
+		}
+		if !strings.HasPrefix(header.String(), " Results ") || !strings.HasSuffix(strings.TrimRight(progress, " "), " "+suffix) {
 			t.Fatalf("unexpected Results header %q", header.String())
 		}
 	}
@@ -299,7 +314,7 @@ func TestMergeEmptyResultTakesTyping(t *testing.T) {
 	if err := g.OpenFile(path); err != nil {
 		t.Fatal(err)
 	}
-	if !g.OpenMerge(scm.ConflictInputs{Current: scm.FileContent{Exists: true}, Incoming: scm.FileContent{Exists: true, Content: "incoming"}}, config.MergeTwo, nil) {
+	if !g.OpenMerge(scm.ConflictInputs{Current: scm.FileContent{Exists: true}, Incoming: scm.FileContent{Exists: true, Content: "incoming"}}, config.MergeTwo, nil, nil) {
 		t.Fatal("open")
 	}
 	defer g.EndMerge()

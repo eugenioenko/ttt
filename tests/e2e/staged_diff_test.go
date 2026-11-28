@@ -215,7 +215,16 @@ func TestConflictedFileOpensMergeEditorAndStagesOnlyOnCompletion(t *testing.T) {
 	if got := h.app.EditorGroup.ActiveFilePath(); got != path {
 		t.Fatalf("active file = %q, want %q", got, path)
 	}
-	h.assertContains("0/1 resolved")
+	h.assertContains("0/1 resolved  Finish")
+	x, y := textAt(t, h, "Finish")
+	h.app.TrackMouseHover(tcell.NewEventMouse(x, y, tcell.ButtonNone, 0))
+	h.redraw()
+	h.assertContains("Save and stage this file")
+	h.app.TrackMouseHover(tcell.NewEventMouse(x, y, tcell.Button1, 0))
+	h.click(x, y)
+	if !git.IsUnmergedContext(context.Background(), h.dir, "conflict.txt") {
+		t.Fatal("disabled Finish button staged an unresolved file")
+	}
 	h.assertContains("1/1 ▲ ▼")
 	h.exec("merge.actions")
 	menu := h.app.Root.TopOverlayWidget().(*ui.ContextMenuWidget)
@@ -253,7 +262,7 @@ func TestConflictedFileOpensMergeEditorAndStagesOnlyOnCompletion(t *testing.T) {
 	if !git.IsUnmergedContext(context.Background(), h.dir, "conflict.txt") {
 		t.Fatal("ordinary Save staged the resolution")
 	}
-	h.exec("merge.complete")
+	h.click(textAt(t, h, "Finish"))
 	if git.IsUnmergedContext(context.Background(), h.dir, "conflict.txt") {
 		t.Fatal("Complete Merge left the index unmerged")
 	}
@@ -418,10 +427,10 @@ func TestCompleteDirectTextMergeWithGitGutterDisabled(t *testing.T) {
 	requireNoError(t, h.app.EditorGroup.OpenFile(path))
 	h.redraw()
 	h.click(textAt(t, h, "Accept Incoming"))
-	h.assertContains("Complete Merge")
-	h.click(textAt(t, h, "Complete Merge"))
+	h.assertContains("Finish")
+	h.click(textAt(t, h, "Finish"))
 	if git.IsUnmergedContext(context.Background(), h.dir, "conflict.txt") {
 		t.Fatal("direct text resolution was not staged")
 	}
-	h.assertNotContains("Complete Merge")
+	h.assertNotContains("Finish")
 }

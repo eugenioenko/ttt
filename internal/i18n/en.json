@@ -24,6 +24,8 @@
   "merge.chooseCurrent": "Toggle Current",
   "merge.chooseIncoming": "Toggle Incoming",
   "merge.complete": "Complete Merge",
+  "merge.finish": "Finish",
+  "merge.finishHint": "Save and stage this file",
   "merge.confirm": "Replace the manual edits in this conflict?",
   "merge.manual": "Mark Resolved",
   "merge.neither": "Keep Neither",

@@ -18,6 +18,8 @@ type DebugToolbar struct {
 	hits         [5]HitRegion
 }
 
+func (b *DebugToolbar) Contains(x, y int) bool { return b != nil && b.rect.Contains(x, y) }
+
 func (b *DebugToolbar) buttons() [5]icons.Name {
 	stop := icons.DebugStop
 	if b.Attached {

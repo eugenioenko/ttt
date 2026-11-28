@@ -66,7 +66,7 @@ func (a *App) showMerge(r *diffOpenResult) {
 	if a.EditorGroup != r.MergeGroup || a.EditorGroup.ActiveFilePath() != r.Path || a.EditorGroup.ActiveBuffer() != r.MergeTarget || r.MergeTarget.Version() != r.MergeVersion {
 		return
 	}
-	if !a.EditorGroup.OpenMerge(*r.Merge, r.MergeView, a.confirmMergeEdit) {
+	if !a.EditorGroup.OpenMerge(*r.Merge, r.MergeView, a.confirmMergeEdit, a.completeMerge) {
 		a.StatusWarn(i18n.Text("merge.unsupported"))
 	} else if r.MergeComplete {
 		a.completeMerge()

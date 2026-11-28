@@ -122,9 +122,16 @@ func (b *MergeToolbar) render(s Surface, debug Rect) {
 	if g == nil {
 		return
 	}
-	view, count, complete := g.MergeToolbarState()
-	if view == "" {
-		return
+	var view string
+	var count int
+	var complete bool
+	if m := g.visualMerge(); m != nil {
+		view = m.View
+	} else {
+		view, count, complete = g.MergeToolbarState()
+		if view == "" {
+			return
+		}
 	}
 	b.buttons = append(b.buttons, mergeToolbarButton{label: i18n.Text("merge.view") + " " + string(icons.Rune(icons.ChevronDown)), action: "view", hint: i18n.Text("merge.changeView")})
 	hasNavigation := count > 0 || view != config.MergeText
@@ -134,8 +141,8 @@ func (b *MergeToolbar) render(s Surface, debug Rect) {
 			mergeToolbarButton{label: icons.TriangleUp, action: "previous", hint: i18n.Text("merge.previous")},
 			mergeToolbarButton{label: icons.TriangleDown, action: "next", hint: i18n.Text("merge.next")})
 	}
-	if complete {
-		b.buttons = append(b.buttons, mergeToolbarButton{label: i18n.Text("merge.complete"), action: "complete", hint: i18n.Text("merge.complete")})
+	if view == config.MergeText && complete {
+		b.buttons = append(b.buttons, mergeToolbarButton{label: i18n.Text("merge.finish"), action: "complete", hint: i18n.Text("merge.finishHint")})
 	} else if view == config.MergeText {
 		b.buttons = append(b.buttons, mergeToolbarButton{label: i18n.Format("merge.remainingShort", i18n.Args{"count": count})})
 	}
@@ -189,7 +196,11 @@ func (b *MergeToolbar) render(s Surface, debug Rect) {
 			x, btn.hit = drawFloatingBarButton(s, x, y, btn.label, b.rect.X+b.rect.W-1)
 			continue
 		}
-		end := s.DrawText(x, y, " "+btn.label+" ", b.rect.X+b.rect.W-1, term.StyleInputAction)
+		style := term.StyleInputAction
+		if btn.action == "complete" {
+			style = term.StyleButtonFilled
+		}
+		end := s.DrawText(x, y, " "+btn.label+" ", b.rect.X+b.rect.W-1, style)
 		btn.hit = HitRegion{X: x, Y: y, W: end - x}
 		x = end
 	}

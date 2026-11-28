@@ -62,9 +62,9 @@ consideration, separate from the three main view choices.
 - Provide **Open Merge Editor** in the command palette and the file context
   menu when applicable.
 - The floating toolbar shows a **View** dropdown (Text, Two Column, Three
-  Column), the current conflict position beside the navigation buttons (▲ and ▼), and Complete Merge
-  when ready. The Results header shows resolved conflicts over the session total
-  on the right. Text view shows the remaining count in the toolbar. Buttons have hover labels. The overflow
+  Column), the current conflict position beside the navigation buttons (▲ and ▼), and **Finish** in Text view when ready. In visual layouts the Results header
+  shows resolved conflicts over the session total followed by **Finish** on the right.
+  Text view shows the remaining count in the toolbar. Buttons have hover labels. The overflow
   menu offers merge actions and four corner positions. Save the corner across
   sessions independently of the debugger. Find and Replace hide the toolbar.
 - Switching views preserves choices, result edits, and undo history. Text and
