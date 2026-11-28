@@ -273,14 +273,10 @@ func (m *MergeEditorWidget) Render(s Surface) {
 		if k < 2 && m.session.labels[k] != "" {
 			title += " (" + m.session.labels[k] + ")"
 		}
-		style := term.StyleStatusBar
 		p.Passive = m.focus != k || m.result.Passive
-		if m.focus == k {
-			style = term.StyleButtonFocused
-		}
 		sub := s.Sub(box)
-		sub.ClearRect(0, 0, box.W, 1, style)
-		sub.DrawText(0, 0, title, box.W, style)
+		sub.ClearRect(0, 0, box.W, 1, term.StyleDefault)
+		sub.DrawText(0, 0, title, box.W, term.StyleDefault)
 		if box.H > 1 {
 			p.Render(sub.Sub(Rect{Y: 1, W: box.W, H: box.H - 1}))
 		}
