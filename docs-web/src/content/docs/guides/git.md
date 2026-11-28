@@ -53,7 +53,7 @@ The Results header shows how many conflicts you have resolved out of the session
 
 Two Column is the default. Drag the horizontal divider above **Results** to give it more or less height. Drag a vertical divider to resize the panes on either side. Each layout remembers its proportions while the merge tab is open.
 
-Click the gutter checkbox at the start of a conflict to include that side. Selecting both inserts Incoming first. Use **⋮ > Swap Order** to reverse them, or **Keep Neither** to remove the block. The arrows navigate between conflicts. Press F7 to cycle through the panes and Space on a source block to toggle its checkbox. These actions are also available from the command palette.
+Click the gutter checkbox at the start of a conflict to include that side. Selecting both inserts Incoming first. Use **⋮ > Swap Order** to reverse them, or **Keep Neither** to remove the block. The arrows navigate between conflicts. F6 moves through the panes in screen order, then to the next editor group or visible panel. Shift+F6 goes back. Press Space on a source block to toggle its checkbox. These actions are also available from the command palette.
 
 Edit Result to write a custom resolution, then choose **Mark Resolved**. Save at any point to keep your progress. Pending blocks keep conflict markers on disk. **Complete Merge** saves and stages the file when all blocks are resolved.
 

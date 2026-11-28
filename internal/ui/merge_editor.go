@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"slices"
+
 	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/highlight"
 	"github.com/eugenioenko/ttt/internal/i18n"
@@ -52,6 +54,30 @@ func (g *EditorGroupWidget) visualMerge() *MergeEditorWidget {
 	}
 	return nil
 }
+func (g *EditorGroupWidget) StepMergeFocus(direction int, entering bool) bool {
+	m := g.visualMerge()
+	return m != nil && m.stepFocus(direction, entering)
+}
+
+func (m *MergeEditorWidget) stepFocus(direction int, entering bool) bool {
+	order := [3]int{0, 1, 2}
+	if m.View == config.MergeThree {
+		order = [3]int{0, 2, 1}
+	}
+	index := slices.Index(order[:], m.focus) + direction
+	if entering {
+		index = 0
+		if direction < 0 {
+			index = len(order) - 1
+		}
+	}
+	if index < 0 || index >= len(order) {
+		return false
+	}
+	m.focus = order[index]
+	return true
+}
+
 func (g *EditorGroupWidget) HasTextMerge() bool {
 	t := g.activeTab()
 	if t == nil || t.Buf == nil || t.Content != nil || t.Virtual || t.ReadOnly || t.Diff != nil || g.visualMerge() != nil {
@@ -215,7 +241,9 @@ func (m *MergeEditorWidget) ApplyAction(id string) {
 	m.flushProjection()
 	switch id {
 	case "focusNext":
-		m.focus = (m.focus + 1) % 3
+		if !m.stepFocus(1, false) {
+			m.stepFocus(1, true)
+		}
 	case "incoming":
 		m.toggle(0)
 	case "current":
@@ -375,8 +403,8 @@ func (m *MergeEditorWidget) HandleEvent(ev tcell.Event) EventResult {
 		}
 		return EventIgnored
 	}
-	if key, ok := ev.(*tcell.EventKey); ok && (key.Key() == tcell.KeyF7 || (key.Key() == tcell.KeyTab && m.focus < 2)) {
-		m.focus = (m.focus + 1) % 3
+	if key, ok := ev.(*tcell.EventKey); ok && key.Key() == tcell.KeyTab && m.focus < 2 {
+		m.focus++
 		return EventConsumed
 	}
 	if key, ok := ev.(*tcell.EventKey); ok && m.focus < 2 && key.Key() == tcell.KeyRune && key.Str() == " " {

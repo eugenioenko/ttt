@@ -359,7 +359,7 @@ func (a *App) mergeToolbarAction(id string, x, y int) {
 	}
 	if view != config.MergeText {
 		items = append(items, ui.MenuSep())
-		for _, cmd := range []string{"merge.incoming", "merge.current", "merge.swap", "merge.neither", "merge.manual", "merge.focusNext"} {
+		for _, cmd := range []string{"merge.incoming", "merge.current", "merge.swap", "merge.neither", "merge.manual"} {
 			if c, ok := a.Reg.Get(cmd); ok {
 				items = append(items, ui.ContextMenuItem{Command: cmd, Label: c.Title})
 			}

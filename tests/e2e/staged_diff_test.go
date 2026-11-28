@@ -248,6 +248,48 @@ func TestConflictedFileOpensMergeEditorAndStagesOnlyOnCompletion(t *testing.T) {
 	}
 }
 
+func TestF6TraversesMergePanesAndEditorGroups(t *testing.T) {
+	h := newTestHarness(t, 120, 35)
+	defer h.stop()
+	createMergeConflict(t, h)
+	h.app.OpenChangeDiff(h.dir, git.ToChange(git.FileStatus{Path: "conflict.txt", Status: "U"}), false)
+	merge := h.app.EditorGroup
+	h.app.Sidebar.Visible = false
+	h.app.ContentSplit.ShowBottom = false
+	h.app.SplitEditor()
+	peer := h.app.EditorGroup
+	for _, layout := range []string{config.MergeTwo, config.MergeThree} {
+		merge.SwitchMergeView(layout)
+		h.app.Root.SetFocus(peer)
+		type pane struct {
+			text     string
+			readOnly bool
+		}
+		incoming, current, result := pane{"other", true}, pane{"mine", true}, pane{"mine", false}
+		order := []pane{incoming, current, result}
+		if layout == config.MergeThree {
+			order = []pane{incoming, result, current}
+		}
+		for _, mod := range []tcell.ModMask{tcell.ModNone, tcell.ModShift} {
+			for i := range order {
+				want := order[i]
+				if mod == tcell.ModShift {
+					want = order[len(order)-1-i]
+				}
+				h.pressKey(tcell.KeyF6, mod)
+				p := merge.SearchPane()
+				if h.app.Root.Focused != merge || p.Buf.Lines[0] != want.text || p.ReadOnly != want.readOnly {
+					t.Fatalf("%s step %d (mod %v): expected pane %+v", layout, i, mod, want)
+				}
+			}
+			h.pressKey(tcell.KeyF6, mod)
+			if h.app.Root.Focused != peer {
+				t.Fatalf("%s (mod %v): focus did not leave the merge editor", layout, mod)
+			}
+		}
+	}
+}
+
 func TestConflictDuringAnOpenDiffClosesIt(t *testing.T) {
 	h := newTestHarness(t, 100, 45)
 	defer h.stop()

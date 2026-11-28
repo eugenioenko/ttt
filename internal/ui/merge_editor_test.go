@@ -320,7 +320,7 @@ func TestMergeReplaceAllKeepsBlockOwnership(t *testing.T) {
 
 func TestMergeKeyboardFocusAndSearchCleanup(t *testing.T) {
 	g, m, _ := openTestMerge(t)
-	m.HandleEvent(tcell.NewEventKey(tcell.KeyF7, "", 0))
+	m.ApplyAction("focusNext")
 	if m.focus != 0 {
 		t.Fatal(m.focus)
 	}
