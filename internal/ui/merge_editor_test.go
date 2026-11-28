@@ -10,6 +10,7 @@ import (
 
 	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/scm"
+	"github.com/eugenioenko/ttt/internal/term"
 )
 
 const mergeFixture = "pre\n<<<<<<< HEAD\nleft\n=======\nright\n>>>>>>> topic\nmiddle\n<<<<<<< HEAD\n=======\nnew\n>>>>>>> topic\npost"
@@ -89,6 +90,33 @@ func TestMergeCheckboxPreservesScroll(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestMergeCheckboxPointer(t *testing.T) {
+	g, m, _ := openTestMerge(t)
+	g.SetRect(Rect{X: 2, Y: 1, W: 100, H: 25})
+	surface := NewRenderSurface(makeGrid(104, 28), g.GetRect())
+	for _, layout := range []string{config.MergeTwo, config.MergeThree} {
+		g.SwitchMergeView(layout)
+		g.Render(surface)
+		for side, p := range m.sources {
+			x := p.GetRect().X
+			y := p.GetRect().Y + m.anchor(side, 0) - p.Viewport.TopLine
+			for _, tc := range []struct {
+				x, y int
+				want string
+			}{
+				{x, y, term.PointerHand},
+				{x, y - 1, term.PointerDefault},
+				{x + p.GutterWidth(), y, term.PointerText},
+			} {
+				if got := g.PointerShapeAt(tc.x, tc.y); got != tc.want {
+					t.Fatalf("%s side %d at (%d,%d): got %q, want %q", layout, side, tc.x, tc.y, got, tc.want)
+				}
+			}
+		}
+		m.ApplyAction("incoming")
 	}
 }
 
