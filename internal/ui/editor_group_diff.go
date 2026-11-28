@@ -15,7 +15,7 @@ func (g *EditorGroupWidget) tabIndexByPath(path string) int {
 }
 
 func (g *EditorGroupWidget) EnableInlineDiff(path string, base []string) bool {
-	i := g.tabIndexByPath(path)
+	i := g.workingFileTabIndex(path)
 	if i < 0 {
 		return false
 	}
@@ -35,7 +35,7 @@ func (g *EditorGroupWidget) EnableInlineDiff(path string, base []string) bool {
 }
 
 func (g *EditorGroupWidget) DisableInlineDiff(path string) {
-	i := g.tabIndexByPath(path)
+	i := g.workingFileTabIndex(path)
 	if i < 0 || g.tabs[i].Diff == nil {
 		return
 	}
@@ -52,7 +52,7 @@ func (g *EditorGroupWidget) DisableInlineDiff(path string) {
 }
 
 func (g *EditorGroupWidget) SetInlineDiff(path string, base []string, lines []diff.DiffLine, ver uint64, snap []string) {
-	i := g.tabIndexByPath(path)
+	i := g.workingFileTabIndex(path)
 	if i < 0 || g.tabs[i].Diff == nil {
 		return
 	}
@@ -60,7 +60,7 @@ func (g *EditorGroupWidget) SetInlineDiff(path string, base []string, lines []di
 }
 
 func (g *EditorGroupWidget) IsInlineDiffPath(path string) bool {
-	i := g.tabIndexByPath(path)
+	i := g.workingFileTabIndex(path)
 	return i >= 0 && g.tabs[i].Diff != nil
 }
 

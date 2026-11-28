@@ -33,7 +33,7 @@ func contentFileError(path string, content Widget) error {
 }
 
 func (g *EditorGroupWidget) OpenFile(path string) error {
-	if g.OpenFileElsewhere != nil && g.OpenFileElsewhere(path) {
+	if g.OpenFileElsewhere != nil && g.workingFileTabIndex(path) < 0 && g.OpenFileElsewhere(path) {
 		return nil
 	}
 	if isSpecialFile(path) {
@@ -42,7 +42,7 @@ func (g *EditorGroupWidget) OpenFile(path string) error {
 		return err
 	}
 	for i := range g.tabs {
-		if g.tabs[i].FilePath == path {
+		if g.tabs[i].FilePath == path && (!g.tabs[i].ReadOnly || g.tabs[i].Content != nil) {
 			if g.tabs[i].Content != nil {
 				g.tabs[i].Preview = false
 				g.applyImagePrefs(g.tabs[i].Content)

@@ -39,12 +39,17 @@ func (g *EditorGroupWidget) CloneActiveTabTo(target *EditorGroupWidget) bool {
 }
 
 func (g *EditorGroupWidget) OpenSharedFileFrom(source *EditorGroupWidget, path string) bool {
-	for i := range source.tabs {
-		if source.tabs[i].FilePath == path && source.tabs[i].Content == nil && !source.tabs[i].ReadOnly {
-			return source.cloneTabTo(i, g)
+	return source.cloneTabTo(source.workingFileTabIndex(path), g)
+}
+
+func (g *EditorGroupWidget) workingFileTabIndex(path string) int {
+	for i := range g.tabs {
+		t := &g.tabs[i]
+		if t.FilePath == path && t.Buf != nil && t.Content == nil && !t.ReadOnly {
+			return i
 		}
 	}
-	return false
+	return -1
 }
 
 func (g *EditorGroupWidget) cloneTabTo(index int, target *EditorGroupWidget) bool {

@@ -34,7 +34,7 @@ func (g *EditorGroupWidget) EndMerge() {
 	}
 }
 func (g *EditorGroupWidget) FinishFileMerge(path, identity string) {
-	i := g.tabIndexByPath(path)
+	i := g.workingFileTabIndex(path)
 	if i < 0 {
 		return
 	}

@@ -371,6 +371,36 @@ func TestInlineMergeChoiceSurvivesToolbarLayoutSwitch(t *testing.T) {
 	}
 }
 
+func TestMergeConflictStateTargetsWorkingFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "file.txt")
+	if err := os.WriteFile(path, []byte("working"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	g := NewEditorGroupWidget(nil, 4, true, "compact")
+	g.OpenBufferReadOnly("Snapshot", path, []string{"historical"})
+	snapshot := g.active
+	if err := g.OpenFile(path); err != nil {
+		t.Fatal(err)
+	}
+	if g.activeTab().ReadOnly || g.ActiveBuffer().Lines[0] != "working" || g.tabs[snapshot].Buf.Lines[0] != "historical" {
+		t.Fatal("opening the working file reused the snapshot")
+	}
+	check := g.BeginFileConflictCheck()
+	check(true)
+	if !g.HasTextMerge() || g.tabs[snapshot].conflictPath != "" {
+		t.Fatal("conflict detection missed the working tab or marked its snapshot")
+	}
+	g.SetFileConflicted(path, false)
+	if g.HasTextMerge() {
+		t.Fatal("clearing the working file left the merge toolbar visible")
+	}
+	g.SetFileConflicted(path, true)
+	g.FinishFileMerge(path, "")
+	if g.HasTextMerge() || g.tabs[snapshot].conflictPath != "" {
+		t.Fatal("staging did not clear the working tab's conflict")
+	}
+}
+
 func TestTextConflictDetectionOnlyAppliesLatestRead(t *testing.T) {
 	g, _, path := openTestMerge(t)
 	g.EndMerge()

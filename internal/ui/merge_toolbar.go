@@ -34,7 +34,7 @@ func (g *EditorGroupWidget) BeginFileConflictCheck() func(bool) {
 	t.conflictCheck++
 	path, buf, history, request := t.FilePath, t.Buf, t.Undo, t.conflictCheck
 	return func(conflicted bool) {
-		i := g.tabIndexByPath(path)
+		i := g.workingFileTabIndex(path)
 		if i < 0 {
 			return
 		}
@@ -54,7 +54,7 @@ func (t *editorTab) setConflicted(conflicted bool) {
 }
 
 func (g *EditorGroupWidget) SetFileConflicted(path string, conflicted bool) {
-	if i := g.tabIndexByPath(path); i >= 0 {
+	if i := g.workingFileTabIndex(path); i >= 0 {
 		g.tabs[i].setConflicted(conflicted)
 	}
 }

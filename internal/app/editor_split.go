@@ -40,9 +40,6 @@ func (a *App) wireEditorGroupActivation(g *ui.EditorGroupWidget) {
 	a.wireEditorTabDrag(g)
 	g.RelatedGroups = a.editorGroups
 	g.OpenFileElsewhere = func(path string) bool {
-		if g.BufferForPath(path) != nil {
-			return false
-		}
 		for _, other := range a.editorGroups() {
 			if other != g && g.OpenSharedFileFrom(other, path) {
 				return true
