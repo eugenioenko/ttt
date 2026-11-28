@@ -47,13 +47,13 @@ Which entry you select decides what the diff compares:
 
 ## Resolve merge conflicts
 
-Open a conflicted Git text file from Changes to compare **Incoming** and **Current** above an editable **Result**. From the normal editor, choose **Open Merge Editor** in the banner, context menu, or command palette.
+Open a conflicted Git text file from Changes to compare **Incoming** and **Current** above an editable **Result**. Opening the file directly shows its inline conflict markers and the floating **Text** dropdown. Choose **Two Columns** or **Three Columns** from that dropdown to compare the versions.
 
-Click the gutter checkbox at the start of a conflict to include that side. Selecting both inserts Incoming first. Use **Actions > Swap Order** to reverse them, or **Keep Neither** to remove the block. The arrows navigate between conflicts. Press F7 to cycle through the panes and Space on a source block to toggle its checkbox. These actions are also available from the command palette.
+Click the gutter checkbox at the start of a conflict to include that side. Selecting both inserts Incoming first. Use **⋮ > Swap Order** to reverse them, or **Keep Neither** to remove the block. The arrows navigate between conflicts. Press F7 to cycle through the panes and Space on a source block to toggle its checkbox. These actions are also available from the command palette.
 
 Edit Result to write a custom resolution, then choose **Mark Resolved**. Save at any point to keep your progress. Pending blocks keep conflict markers on disk. **Complete Merge** saves and stages the file when all blocks are resolved.
 
-Use **View** to place Result between the two sources or switch to **Text** for inline conflict actions. To set the default for future files, use **Options > Diff Views > Merge Conflict View** or the Diff section in Settings. Files with missing source versions, binary conflicts, and jj conflicts retain their existing workflow.
+The toolbar’s layout dropdown also switches back to **Text** for inline conflict actions. Hover over a button for its label. Use **⋮ > Toolbar Position** to place the toolbar in any corner of the editor. ttt remembers this choice across sessions. Find and Replace temporarily hide the toolbar. To set the default for future files, use **Options > Diff Views > Merge Conflict View** or the Diff section in Settings. Files with missing source versions, binary conflicts, and jj conflicts retain their existing workflow.
 
 Run **Git: Toggle Inline Diff** from the command palette to turn diff mode on or off for any tracked file.
 

@@ -57,13 +57,14 @@ consideration, separate from the three main view choices.
 ## Discoverability and settings
 
 - Opening a conflicted file from Changes uses the preferred conflict view.
-- A conflicted file opened in the normal editor shows one persistent bar above
-  the file: **Merge conflicts detected — Open Merge Editor**.
+- A conflicted file opened directly shows the floating merge toolbar in Text
+  view. Its layout dropdown opens either visual layout in the same tab.
 - Provide **Open Merge Editor** in the command palette and the file context
   menu when applicable.
-- The visual merge editor has a visible **View** menu containing Two Columns,
-  Three Columns, and Text, plus previous/next conflict controls and an unresolved
-  conflict count.
+- The floating toolbar shows the active layout, conflict navigation, and the
+  unresolved count or Complete Merge. Buttons have hover labels. The overflow
+  menu offers merge actions and four corner positions. Save the corner across
+  sessions independently of the debugger. Find and Replace hide the toolbar.
 - Switching views preserves choices, result edits, and undo history. Text and
   saved partial resolutions retain markers for unresolved conflicts and preserve
   completed edits. Richer selection state stays in the open merge session.
