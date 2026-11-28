@@ -7,6 +7,7 @@ import (
 	"github.com/eugenioenko/ttt/internal/icons"
 	"github.com/eugenioenko/ttt/internal/scm"
 	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/internal/textwidth"
 	"github.com/gdamore/tcell/v3"
 )
 
@@ -278,12 +279,30 @@ func (m *MergeEditorWidget) Render(s Surface) {
 		p.Passive = m.focus != k || m.result.Passive
 		sub := s.Sub(box)
 		sub.ClearRect(0, 0, box.W, 1, term.StyleDefault)
-		sub.DrawText(1, 0, title, box.W, term.StyleDefault)
+		end := sub.DrawText(1, 0, title, box.W, term.StyleDefault)
+		if k == 2 {
+			drawMergeRemaining(sub, m.Remaining(), end, box.W)
+		}
 		if box.H > 1 {
 			p.Render(sub.Sub(Rect{Y: 1, W: box.W, H: box.H - 1}))
 		}
 	}
 }
+func drawMergeRemaining(s Surface, count, titleEnd, width int) {
+	label := i18n.Format("merge.remaining", i18n.Args{"count": count})
+	if count == 1 {
+		label = i18n.Text("merge.remainingOne")
+	}
+	x := width - 1 - textwidth.String(label)
+	if x <= titleEnd {
+		label = i18n.Format("merge.remainingShort", i18n.Args{"count": count})
+		x = width - 1 - textwidth.String(label)
+	}
+	if x > titleEnd {
+		s.DrawText(x, 0, label, width-1, term.StyleMuted)
+	}
+}
+
 func (m *MergeEditorWidget) anchor(pane, block int) int {
 	if pane == 2 {
 		return m.projection.blocks[block].start

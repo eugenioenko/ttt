@@ -24,6 +24,8 @@ type mergeToolbarButton struct {
 	hit                 HitRegion
 }
 
+func (b mergeToolbarButton) navigation() bool { return b.action == "previous" || b.action == "next" }
+
 func (g *EditorGroupWidget) BeginFileConflictCheck() func(bool) {
 	t := g.activeTab()
 	t.conflictCheck++
@@ -103,13 +105,14 @@ func (b *MergeToolbar) render(s Surface, debug Rect) {
 	}
 	b.buttons = append(b.buttons, mergeToolbarButton{label: i18n.Text("merge.view") + " " + string(icons.Rune(icons.ChevronDown)), action: "view", hint: i18n.Text("merge.changeView")})
 	if count > 0 || view != config.MergeText {
-		b.buttons = append(b.buttons, mergeToolbarButton{label: string(icons.Rune(icons.ChevronLeft)), action: "previous", hint: i18n.Text("merge.previous")}, mergeToolbarButton{label: string(icons.Rune(icons.ChevronRight)), action: "next", hint: i18n.Text("merge.next")})
+		b.buttons = append(b.buttons, mergeToolbarButton{label: icons.TriangleUp, action: "previous", hint: i18n.Text("merge.previous")}, mergeToolbarButton{label: icons.TriangleDown, action: "next", hint: i18n.Text("merge.next")})
 	}
-	status := mergeToolbarButton{label: i18n.Format("merge.remaining", i18n.Args{"count": count})}
 	if complete {
-		status = mergeToolbarButton{label: i18n.Text("merge.complete"), action: "complete", hint: i18n.Text("merge.complete")}
+		b.buttons = append(b.buttons, mergeToolbarButton{label: i18n.Text("merge.complete"), action: "complete", hint: i18n.Text("merge.complete")})
+	} else if view == config.MergeText {
+		b.buttons = append(b.buttons, mergeToolbarButton{label: i18n.Format("merge.remainingShort", i18n.Args{"count": count})})
 	}
-	b.buttons = append(b.buttons, status, mergeToolbarButton{label: string(icons.Rune(icons.More)), action: "actions", hint: i18n.Text("merge.more")})
+	b.buttons = append(b.buttons, mergeToolbarButton{label: string(icons.Rune(icons.More)), action: "actions", hint: i18n.Text("merge.more")})
 	bounds := g.ContentRect()
 	if bounds.W < 5 || bounds.H < 3 {
 		return
@@ -117,6 +120,9 @@ func (b *MergeToolbar) render(s Surface, debug Rect) {
 	width := 2
 	for _, btn := range b.buttons {
 		width += textwidth.String(btn.label) + 2
+		if btn.navigation() {
+			width--
+		}
 	}
 	if width+2 > bounds.W {
 		// The overflow menu also exposes the layout, navigation and completion commands.
@@ -149,6 +155,10 @@ func (b *MergeToolbar) render(s Surface, debug Rect) {
 	x, y := b.rect.X+1, b.rect.Y+1
 	for i := range b.buttons {
 		btn := &b.buttons[i]
+		if btn.navigation() {
+			x, btn.hit = drawFloatingBarButton(s, x, y, btn.label, b.rect.X+b.rect.W-1)
+			continue
+		}
 		style := term.StyleInputAction
 		if btn.action == "" {
 			style = term.StyleMuted

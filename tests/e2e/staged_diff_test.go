@@ -215,7 +215,7 @@ func TestConflictedFileOpensMergeEditorAndStagesOnlyOnCompletion(t *testing.T) {
 	if got := h.app.EditorGroup.ActiveFilePath(); got != path {
 		t.Fatalf("active file = %q, want %q", got, path)
 	}
-	h.assertContains("1 unresolved")
+	h.assertContains("1 remaining conflict")
 	h.exec("merge.dockBottomRight")
 	h.exec("merge.showText")
 	h.click(textAt(t, h, "Layout ⌄"))
@@ -333,7 +333,7 @@ func TestMergeToolbarInDirectlyOpenedTextFile(t *testing.T) {
 			t.Fatalf("%s at %d,%d", tc.setting, ax, ay)
 		}
 	}
-	x, y = textAt(t, h, "‹")
+	x, y = textAt(t, h, "▲")
 	h.app.TrackMouseHover(tcell.NewEventMouse(x, y, tcell.ButtonNone, 0))
 	h.redraw()
 	h.assertContains("Previous Merge Conflict")

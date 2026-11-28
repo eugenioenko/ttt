@@ -70,6 +70,8 @@ const (
 )
 
 const (
+	TriangleUp        = "▲"
+	TriangleDown      = "▼"
 	PlainChevronRight = '›'
 	PlainChevronDown  = '⌄'
 	PlainChevronLeft  = '‹'

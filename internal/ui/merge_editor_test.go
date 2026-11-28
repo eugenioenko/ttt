@@ -45,7 +45,7 @@ func TestMergeHeaderPadding(t *testing.T) {
 	for _, layout := range []string{config.MergeTwo, config.MergeThree} {
 		g.SwitchMergeView(layout)
 		m.Render(NewRenderSurface(grid, m.GetRect()))
-		for k, title := range []string{" Incoming", " Current", " Result"} {
+		for k, title := range []string{" Incoming", " Current", " Results"} {
 			r := m.pane(k).GetRect()
 			for col, ch := range title {
 				if got := grid[r.Y-1][r.X+col].Ch; got != ch {
@@ -54,6 +54,34 @@ func TestMergeHeaderPadding(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestMergeRemainingCountInResultsHeader(t *testing.T) {
+	g, m, _ := openTestMerge(t)
+	check := func(width int, suffix string) {
+		t.Helper()
+		m.SetRect(Rect{W: width, H: 20})
+		grid := makeGrid(width, 20)
+		m.Render(NewRenderSurface(grid, m.GetRect()))
+		r := m.preview.GetRect()
+		var header strings.Builder
+		for _, cell := range grid[r.Y-1][r.X : r.X+r.W] {
+			header.WriteRune(cell.Ch)
+		}
+		if !strings.HasPrefix(header.String(), " Results ") || !strings.HasSuffix(header.String(), " "+suffix+" ") {
+			t.Fatalf("unexpected Results header %q", header.String())
+		}
+	}
+	check(90, "2 remaining conflicts")
+	m.Navigate(1)
+	check(90, "2 remaining conflicts")
+	m.ApplyAction("incoming")
+	g.SwitchMergeView(config.MergeThree)
+	check(120, "1 remaining conflict")
+	check(60, "1 left")
+	m.Navigate(-1)
+	m.ApplyAction("current")
+	check(120, "0 remaining conflicts")
 }
 
 func TestMergeCheckboxPreservesScroll(t *testing.T) {
