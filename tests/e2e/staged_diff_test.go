@@ -304,6 +304,10 @@ func TestFinishStagesDisplayedMergeResult(t *testing.T) {
 			if string(disk) != want || index != want {
 				t.Fatalf("Results %q, saved %q, staged %q", want, disk, index)
 			}
+			h.pressKey(tcell.KeyCtrlZ, tcell.ModCtrl)
+			h.assertContains("Accept Current")
+			h.assertContains("Accept Incoming")
+			h.assertNotContains("View ⌄")
 		})
 	}
 }
@@ -429,8 +433,9 @@ func TestOpenChangesExtendedOpensTheFullFile(t *testing.T) {
 func TestMergeToolbarInDirectlyOpenedTextFile(t *testing.T) {
 	h := newTestHarness(t, 120, 35)
 	defer h.stop()
-	path := filepath.Join(h.dir, "merge.txt")
-	requireNoError(t, os.WriteFile(path, []byte(strings.Repeat("<<<<<<< HEAD\ncurrent\n=======\nincoming\n>>>>>>> topic\n", 2)), 0600))
+	const between = "\n1\n2\n3\n4\n5\n6\n7\n"
+	path := createMergeConflictWithContents(t, h, "base"+between+"base\n",
+		"current"+between+"current\n", "incoming"+between+"incoming\n")
 	requireNoError(t, h.app.EditorGroup.OpenFile(path))
 	h.redraw()
 	h.assertContains("1/2 ▲ ▼")
@@ -474,6 +479,26 @@ func TestMergeToolbarInDirectlyOpenedTextFile(t *testing.T) {
 	h.assertNotContains("View ⌄")
 	h.pressKey(tcell.KeyEscape, 0)
 	h.assertContains("View ⌄")
+	h.click(textAt(t, h, "View ⌄"))
+	h.click(textAt(t, h, "Three Column"))
+	if m := h.app.EditorGroup.MergeEditor(); m == nil || m.View != config.MergeThree {
+		t.Fatal("View did not open the directly opened conflict in three columns")
+	}
+}
+
+func TestStandaloneMarkersOnlyOfferInlineResolution(t *testing.T) {
+	h := newTestHarness(t, 120, 30)
+	defer h.stop()
+	path := filepath.Join(h.dir, "markers.txt")
+	requireNoError(t, os.WriteFile(path, []byte("<<<<<<< HEAD\ncurrent\n=======\nincoming\n>>>>>>> topic\n"), 0o600))
+	requireNoError(t, h.app.EditorGroup.OpenFile(path))
+	h.redraw()
+	h.assertNotContains("View ⌄")
+	h.click(textAt(t, h, "Accept Incoming"))
+	h.assertNotContains("Accept Incoming")
+	if h.app.EditorGroup.ActiveBuffer().Lines[0] != "incoming" {
+		t.Fatal("inline resolution failed")
+	}
 }
 
 func TestCompleteDirectTextMergeWithGitGutterDisabled(t *testing.T) {
@@ -484,8 +509,10 @@ func TestCompleteDirectTextMergeWithGitGutterDisabled(t *testing.T) {
 	path := createMergeConflict(t, h)
 	requireNoError(t, h.app.EditorGroup.OpenFile(path))
 	h.redraw()
+	h.assertContains("View ⌄")
 	h.click(textAt(t, h, "Accept Incoming"))
 	h.assertContains("Finish")
+	h.assertContains("View ⌄")
 	h.click(textAt(t, h, "Finish"))
 	if git.IsUnmergedContext(context.Background(), h.dir, "conflict.txt") {
 		t.Fatal("direct text resolution was not staged")

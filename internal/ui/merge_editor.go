@@ -43,7 +43,7 @@ func (g *EditorGroupWidget) FinishFileMerge(path, identity string) {
 		return
 	}
 	t := &g.tabs[i]
-	t.setConflicted(false)
+	t.setConflicted(false, 0)
 	if t.Merge != nil && t.Merge.Identity == identity {
 		t.Merge.close()
 		t.Merge = nil

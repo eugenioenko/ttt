@@ -445,18 +445,43 @@ func TestMergeConflictStateTargetsWorkingFile(t *testing.T) {
 		t.Fatal("opening the working file reused the snapshot")
 	}
 	check := g.BeginFileConflictCheck()
-	check(true)
+	check(7)
 	if !g.HasTextMerge() || g.tabs[snapshot].conflictPath != "" {
 		t.Fatal("conflict detection missed the working tab or marked its snapshot")
 	}
-	g.SetFileConflicted(path, false)
+	g.SetFileConflicted(path, false, 0)
 	if g.HasTextMerge() {
 		t.Fatal("clearing the working file left the merge toolbar visible")
 	}
-	g.SetFileConflicted(path, true)
+	g.SetFileConflicted(path, true, 7)
 	g.FinishFileMerge(path, "")
 	if g.HasTextMerge() || g.tabs[snapshot].conflictPath != "" {
 		t.Fatal("staging did not clear the working tab's conflict")
+	}
+}
+
+func TestMergeLayoutAvailabilityTracksMarkerEdits(t *testing.T) {
+	g, _, path := openTestMerge(t)
+	g.EndMerge()
+	g.SetFileConflicted(path, true, 0)
+	if g.CanSwitchMergeView() {
+		t.Fatal("unverified conflict offered column layouts")
+	}
+	g.SetFileConflicted(path, true, 7)
+	if !g.CanSwitchMergeView() {
+		t.Fatal("valid conflict did not offer column layouts")
+	}
+	g.ActiveBuffer().SetLine(3, "missing separator")
+	if g.CanSwitchMergeView() {
+		t.Fatal("unparseable conflict offered column layouts")
+	}
+	g.ActiveBuffer().SetLine(3, "=======")
+	if !g.CanSwitchMergeView() {
+		t.Fatal("repairing markers did not restore column layouts")
+	}
+	g.SetFileConflicted(path, true, 9)
+	if g.CanSwitchMergeView() {
+		t.Fatal("mismatched Git marker width offered column layouts")
 	}
 }
 
@@ -466,20 +491,20 @@ func TestTextConflictDetectionOnlyAppliesLatestRead(t *testing.T) {
 	old := g.BeginFileConflictCheck()
 	current := g.BeginFileConflictCheck()
 	g.Editor.Buf.SetLines([]string{"resolved"})
-	current(false)
-	old(true)
+	current(0)
+	old(7)
 	if g.HasTextMerge() {
 		t.Fatal("older check reinstated a resolved conflict")
 	}
 	afterEdit := g.BeginFileConflictCheck()
 	g.Editor.Buf.SetLine(0, "user edit")
-	afterEdit(true)
+	afterEdit(7)
 	if !g.HasTextMerge() {
 		t.Fatal("editing discarded the current check")
 	}
 	beforeStage := g.BeginFileConflictCheck()
-	g.SetFileConflicted(path, false)
-	beforeStage(true)
+	g.SetFileConflicted(path, false, 0)
+	beforeStage(7)
 	if g.HasTextMerge() {
 		t.Fatal("late check reinstated a staged conflict")
 	}

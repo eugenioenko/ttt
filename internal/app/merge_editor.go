@@ -43,16 +43,7 @@ func (a *App) openMergeView(view string, complete bool) {
 	}
 	source := a.Repository.repositorySource(root)
 	a.startDiffOpen(path, func(ctx context.Context) *diffOpenResult {
-		repo, err := source.resolve(ctx)
-		if err != nil {
-			return &diffOpenResult{Warn: err.Error()}
-		}
-		rel, err := filepath.Rel(repo.Root(), path)
-		reader, ok := repo.(scm.ConflictReader)
-		if !ok || err != nil {
-			return &diffOpenResult{Warn: i18n.Text("merge.unsupported")}
-		}
-		inputs, err := reader.ReadConflict(ctx, filepath.ToSlash(rel))
+		inputs, err := source.readConflict(ctx, path)
 		if errors.Is(err, errors.ErrUnsupported) {
 			return &diffOpenResult{Warn: i18n.Text("merge.unsupported")}
 		}
@@ -77,40 +68,32 @@ func (a *App) showMerge(r *diffOpenResult) {
 // reading the index must still leave Complete Merge available.
 func (a *App) detectTextConflict() {
 	g := a.EditorGroup
-	if g == nil || a.Settings.Editor.IsGitGutterEnabled() || g.MergeEditor() != nil || !g.HasTextMerge() {
+	if g == nil || g.MergeEditor() != nil || !g.HasTextMerge() {
 		return
 	}
 	path := g.ActiveFilePath()
 	if !filepath.IsAbs(path) {
 		return
 	}
+	if _, _, ok := a.repoPathForFile(path); ok && a.Settings.Editor.IsGitGutterEnabled() {
+		a.RequestGitGutterForActiveFile()
+		return
+	}
 	apply := g.BeginFileConflictCheck()
 	source := a.Repository.repositorySource(filepath.Dir(path))
-	task := NewTask[bool](a, asynctask.TaskOptions{})
-	task.Schedule(func(ctx context.Context) (bool, error) {
+	task := NewTask[int](a, asynctask.TaskOptions{})
+	task.Schedule(func(ctx context.Context) (int, error) {
 		ctx, cancel := context.WithTimeout(ctx, repositoryStatusTimeout)
 		defer cancel()
-		repo, err := source.resolve(ctx)
-		if err != nil {
-			return false, err
-		}
-		reader, ok := repo.(scm.ConflictReader)
-		if !ok {
-			return false, nil
-		}
-		rel, err := filepath.Rel(repo.Root(), path)
-		if err != nil {
-			return false, err
-		}
-		_, err = reader.ConflictIdentity(ctx, filepath.ToSlash(rel))
+		inputs, err := source.readConflict(ctx, path)
 		if errors.Is(err, errors.ErrUnsupported) {
-			return false, nil
+			return 0, nil
 		}
-		return err == nil, err
-	}, func(conflicted bool, err error) {
+		return inputs.MarkerSize, err
+	}, func(markerSize int, err error) {
 		a.releaseTask(task)
 		if err == nil {
-			apply(conflicted)
+			apply(markerSize)
 		}
 	})
 }
@@ -301,7 +284,9 @@ func (a *App) registerMergeCommands() {
 		}})
 	}
 	a.Reg.Register(command.Command{ID: "changes.openMergeEditor", Title: i18n.Text("merge.openSelected"), Handler: a.openSelectedMerge, PaletteHidden: true})
-	a.Reg.Register(command.Command{ID: "merge.openEditor", Title: i18n.Text("merge.open"), Handler: a.OpenMergeEditor, PaletteWhen: func() bool { return a.EditorGroup != nil && a.EditorGroup.HasTextMerge() }})
+	a.Reg.Register(command.Command{ID: "merge.openEditor", Title: i18n.Text("merge.open"), Handler: a.OpenMergeEditor, PaletteWhen: func() bool {
+		return a.EditorGroup != nil && a.EditorGroup.HasTextMerge() && a.EditorGroup.CanSwitchMergeView()
+	}})
 	a.Reg.Register(command.Command{ID: "options.mergeConflictView", Title: i18n.Text("merge.setting"), Handler: a.setMergeDefault})
 	for _, c := range []struct{ id, title string }{
 		{"focusNext", i18n.Text("merge.focusNext")}, {"incoming", i18n.Text("merge.chooseIncoming")}, {"current", i18n.Text("merge.chooseCurrent")}, {"swap", i18n.Text("merge.swap")}, {"neither", i18n.Text("merge.neither")}, {"manual", i18n.Text("merge.manual")}, {"next", i18n.Text("merge.next")}, {"previous", i18n.Text("merge.previous")}, {"view", i18n.Text("merge.changeView")}, {"actions", i18n.Text("merge.actions")}, {"complete", i18n.Text("merge.complete")},
@@ -314,7 +299,9 @@ func (a *App) registerMergeCommands() {
 				return true
 			}
 			switch c.id {
-			case "view", "actions", "previous", "next", "complete":
+			case "view":
+				return a.EditorGroup.CanSwitchMergeView()
+			case "actions", "previous", "next", "complete":
 				return a.EditorGroup.HasTextMerge()
 			}
 			return false
@@ -345,6 +332,9 @@ func (a *App) mergeToolbarAction(id string, x, y int) {
 		return
 	}
 	if id == "view" {
+		if !g.CanSwitchMergeView() {
+			return
+		}
 		layouts := []ui.ContextMenuItem{
 			{Label: i18n.Text("merge.text"), Command: mergeLayoutCommand[config.MergeText], Checked: menuChecked(view == config.MergeText)},
 			{Label: i18n.Text("merge.twoShort"), Command: mergeLayoutCommand[config.MergeTwo], Checked: menuChecked(view == config.MergeTwo)},

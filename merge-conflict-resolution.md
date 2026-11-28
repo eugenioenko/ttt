@@ -58,7 +58,9 @@ consideration, separate from the three main view choices.
 
 - Opening a conflicted file from Changes uses the preferred conflict view.
 - A conflicted file opened directly shows the floating merge toolbar in Text
-  view. Its layout dropdown opens either visual layout in the same tab.
+  view. Show **View** when a valid merge session exists or Git supplies both
+  text versions and the editor can parse the remaining markers. Restoring
+  markers after Finish makes inline actions available again.
 - Provide **Open Merge Editor** in the command palette and the file context
   menu when applicable.
 - The floating toolbar shows a **View** dropdown (Text, Two Column, Three

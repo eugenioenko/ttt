@@ -39,6 +39,28 @@ func alternateConflictAt(lines []string, i, configuredWidth int) bool {
 	return ok
 }
 
+func gitConflicts(lines []string, width int) ([]mergeConflict, bool) {
+	var blocks []mergeConflict
+	for i := 0; i < len(lines); i++ {
+		switch gitMarker(lines[i], width) {
+		case '<':
+			c, ok := gitConflictAt(lines, i, width)
+			if !ok {
+				return nil, false
+			}
+			blocks = append(blocks, c)
+			i = c.end
+		case '>', '|':
+			return nil, false
+		default:
+			if alternateConflictAt(lines, i, width) {
+				return nil, false
+			}
+		}
+	}
+	return blocks, true
+}
+
 func gitConflictAt(lines []string, start, width int) (mergeConflict, bool) {
 	if start < 0 || start >= len(lines) {
 		return mergeConflict{}, false

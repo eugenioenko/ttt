@@ -444,7 +444,7 @@ func openEditorContextMenu(app *App, mx, my int) {
 
 	items := make([]ui.ContextMenuItem, len(editorContextMenu))
 	copy(items, editorContextMenu)
-	if app.EditorGroup.HasTextMerge() {
+	if app.EditorGroup.HasTextMerge() && app.EditorGroup.CanSwitchMergeView() {
 		items = append(items, ui.ContextMenuItem{Label: i18n.Text("merge.open"), Command: "merge.openEditor"})
 	}
 

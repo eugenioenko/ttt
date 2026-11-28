@@ -29,34 +29,57 @@ func (b mergeToolbarButton) compact() bool {
 	return b.action == "" || b.action == "previous" || b.action == "next"
 }
 
-func (g *EditorGroupWidget) BeginFileConflictCheck() func(bool) {
+func (g *EditorGroupWidget) BeginFileConflictCheck() func(int) {
 	t := g.activeTab()
 	t.conflictCheck++
 	path, buf, history, request := t.FilePath, t.Buf, t.Undo, t.conflictCheck
-	return func(conflicted bool) {
+	return func(markerSize int) {
 		i := g.workingFileTabIndex(path)
 		if i < 0 {
 			return
 		}
 		t := &g.tabs[i]
 		if t.Buf == buf && t.Undo == history && t.conflictCheck == request {
-			t.setConflicted(conflicted)
+			t.setConflicted(markerSize > 0, markerSize)
 		}
 	}
 }
 
-func (t *editorTab) setConflicted(conflicted bool) {
+func (t *editorTab) setConflicted(conflicted bool, markerSize int) {
 	t.conflictCheck++
+	t.conflictMarkerSize = markerSize
 	t.conflictPath = ""
 	if conflicted {
 		t.conflictPath = t.FilePath
 	}
 }
 
-func (g *EditorGroupWidget) SetFileConflicted(path string, conflicted bool) {
+func (g *EditorGroupWidget) SetFileConflicted(path string, conflicted bool, markerSize int) {
 	if i := g.workingFileTabIndex(path); i >= 0 {
-		g.tabs[i].setConflicted(conflicted)
+		g.tabs[i].setConflicted(conflicted, markerSize)
 	}
+}
+
+func (g *EditorGroupWidget) CanSwitchMergeView() bool {
+	t := g.activeTab()
+	if t == nil || t.Buf == nil || t.Virtual || t.ReadOnly || t.Content != nil || t.Diff != nil {
+		return false
+	}
+	if m := t.Merge; m != nil && m.session.buf == t.Buf {
+		m.session.sync()
+		if m.session.valid {
+			return true
+		}
+	}
+	if t.conflictMarkerSize == 0 || t.conflictPath != t.FilePath {
+		return false
+	}
+	check := &t.mergeViewCheck
+	if check.buf != t.Buf || check.version != t.Buf.Version() || check.width != t.conflictMarkerSize {
+		check.buf, check.version, check.width = t.Buf, t.Buf.Version(), t.conflictMarkerSize
+		_, check.valid = gitConflicts(t.Buf.Lines, check.width)
+	}
+	return check.valid
 }
 
 func (g *EditorGroupWidget) NavigateMerge(delta int) {
@@ -133,7 +156,10 @@ func (b *MergeToolbar) render(s Surface, debug Rect) {
 			return
 		}
 	}
-	b.buttons = append(b.buttons, mergeToolbarButton{label: i18n.Text("merge.view") + " " + string(icons.Rune(icons.ChevronDown)), action: "view", hint: i18n.Text("merge.changeView")})
+	if g.CanSwitchMergeView() {
+		b.buttons = append(b.buttons, mergeToolbarButton{label: i18n.Text("merge.view") + " " + string(icons.Rune(icons.ChevronDown)), action: "view", hint: i18n.Text("merge.changeView")})
+	}
+	positionIndex := len(b.buttons)
 	hasNavigation := count > 0 || view != config.MergeText
 	if hasNavigation {
 		b.buttons = append(b.buttons,
@@ -153,7 +179,7 @@ func (b *MergeToolbar) render(s Surface, debug Rect) {
 	}
 	width := mergeToolbarWidth(b.buttons)
 	if width+2 > bounds.W && hasNavigation {
-		b.buttons = slices.Delete(b.buttons, 1, 2)
+		b.buttons = slices.Delete(b.buttons, positionIndex, positionIndex+1)
 		width = mergeToolbarWidth(b.buttons)
 	}
 	if width+2 > bounds.W {
@@ -162,7 +188,7 @@ func (b *MergeToolbar) render(s Surface, debug Rect) {
 		})
 		width = mergeToolbarWidth(b.buttons)
 	}
-	if width+2 > bounds.W {
+	if width+2 > bounds.W && b.buttons[0].action == "view" {
 		b.buttons = b.buttons[1:]
 		width = mergeToolbarWidth(b.buttons)
 	}

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"path/filepath"
 
 	"github.com/eugenioenko/ttt/internal/scm"
 )
@@ -45,6 +46,22 @@ func (s repositorySource) resolve(ctx context.Context) (scm.Repository, error) {
 		}
 	}
 	return repo, ctx.Err()
+}
+
+func (s repositorySource) readConflict(ctx context.Context, path string) (scm.ConflictInputs, error) {
+	repo, err := s.resolve(ctx)
+	if err != nil {
+		return scm.ConflictInputs{}, err
+	}
+	reader, ok := repo.(scm.ConflictReader)
+	if !ok {
+		return scm.ConflictInputs{}, errors.ErrUnsupported
+	}
+	rel, err := filepath.Rel(repo.Root(), path)
+	if err != nil {
+		return scm.ConflictInputs{}, err
+	}
+	return reader.ReadConflict(ctx, filepath.ToSlash(rel))
 }
 
 func (s repositorySource) readBaseline(ctx context.Context, path string) (scm.Baseline, error) {

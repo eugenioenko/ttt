@@ -50,23 +50,13 @@ func newMergeSession(buf *buffer.Buffer, inputs scm.ConflictInputs) (*mergeSessi
 	if m.markerSize <= 0 {
 		m.markerSize = 7
 	}
-	for i := 0; i < len(buf.Lines); {
-		line := buf.Lines[i]
-		kind := gitMarker(line, m.markerSize)
-		if kind != '<' {
-			if kind == '>' || kind == '|' || alternateConflictAt(buf.Lines, i, m.markerSize) {
-				return nil, panes
-			}
-			for side := range panes {
-				panes[side] = append(panes[side], line)
-			}
-			i++
-			continue
-		}
-		c, ok := gitConflictAt(buf.Lines, i, m.markerSize)
-		if !ok {
-			return nil, panes
-		}
+	conflicts, ok := gitConflicts(buf.Lines, m.markerSize)
+	if !ok || !inputs.Current.Exists || !inputs.Incoming.Exists {
+		return nil, panes
+	}
+	at := 0
+	for _, c := range conflicts {
+		i := c.start
 		end := c.separator
 		if c.base >= 0 {
 			end = c.base
@@ -74,6 +64,7 @@ func newMergeSession(buf *buffer.Buffer, inputs scm.ConflictInputs) (*mergeSessi
 		b := mergeBlock{mergeRange: mergeRange{start: i, count: c.end - i + 1}, original: slices.Clone(buf.Lines[i : c.end+1])}
 		b.sides = [2][]string{slices.Clone(buf.Lines[c.separator+1 : c.end]), slices.Clone(buf.Lines[i+1 : end])}
 		for side := range panes {
+			panes[side] = append(panes[side], buf.Lines[at:i]...)
 			b.anchors[side] = len(panes[side])
 			panes[side] = append(panes[side], b.sides[side]...)
 			// An empty side needs a real gutter row to accept the deletion.
@@ -82,13 +73,13 @@ func newMergeSession(buf *buffer.Buffer, inputs scm.ConflictInputs) (*mergeSessi
 			}
 		}
 		if len(m.blocks) == 0 {
-			m.labels = [2]string{strings.TrimSpace(strings.TrimLeft(buf.Lines[c.end], ">")), strings.TrimSpace(strings.TrimLeft(line, "<"))}
+			m.labels = [2]string{strings.TrimSpace(strings.TrimLeft(buf.Lines[c.end], ">")), strings.TrimSpace(strings.TrimLeft(buf.Lines[i], "<"))}
 		}
 		m.blocks = append(m.blocks, b)
-		i = c.end + 1
+		at = c.end + 1
 	}
-	if !inputs.Current.Exists || !inputs.Incoming.Exists {
-		return nil, panes
+	for side := range panes {
+		panes[side] = append(panes[side], buf.Lines[at:]...)
 	}
 	panes[0] = m.sourceLines(0, panes[0], inputs.Incoming.Content)
 	panes[1] = m.sourceLines(1, panes[1], inputs.Current.Content)

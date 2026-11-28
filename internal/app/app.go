@@ -106,9 +106,13 @@ type App struct {
 	blame                     statusBlameState
 	gitGutterDebounce         *asynctask.Task[struct{}]
 	gitGutterTask             *asynctask.Task[*gitGutterResult]
-	commitDetailMu            sync.Mutex
-	commitDetailNext          uint64
-	commitDetailRequests      map[string]commitDetailRequest
+	gutterConflict            struct {
+		path       string
+		markerSize int
+	}
+	commitDetailMu       sync.Mutex
+	commitDetailNext     uint64
+	commitDetailRequests map[string]commitDetailRequest
 
 	Palette         *ui.TerminalColorPalette
 	TerminalPalette interface {
