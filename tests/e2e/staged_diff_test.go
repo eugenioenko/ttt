@@ -207,6 +207,14 @@ func TestConflictedFileOpensMergeEditorAndStagesOnlyOnCompletion(t *testing.T) {
 		t.Fatalf("active file = %q, want %q", got, path)
 	}
 	h.assertContains("1 unresolved")
+	for _, tc := range []struct{ style, gap string }{{"minimal", " "}, {"extended", "   "}} {
+		h.app.SetGutterStyle(tc.style)
+		h.redraw()
+		screen := h.screenText()
+		if !strings.Contains(screen, "1"+tc.gap+"other") || strings.Count(screen, "1"+tc.gap+"mine") != 2 {
+			t.Fatalf("%s gutter did not reach all three merge panes:\n%s", tc.style, screen)
+		}
+	}
 	h.exec("merge.incoming")
 	h.exec("file.save")
 	if !git.IsUnmergedContext(context.Background(), h.dir, "conflict.txt") {

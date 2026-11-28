@@ -273,6 +273,7 @@ func (m *MergeEditorWidget) Render(s Surface) {
 	labels := [3]string{i18n.Text("conflict.incoming"), i18n.Text("conflict.current"), i18n.Text("merge.result")}
 	for k, box := range rects {
 		p := m.pane(k)
+		p.GutterStyle = m.result.GutterStyle
 		p.SetRect(Rect{X: r.X + box.X, Y: r.Y + box.Y + 1, W: box.W, H: max(0, box.H-1)})
 		if box.W <= 0 || box.H <= 0 {
 			continue
