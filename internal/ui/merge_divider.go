@@ -180,7 +180,7 @@ func (m *MergeEditorWidget) PointerShapeAt(x, y int) string {
 	if d := m.dividerAt(x, y); d != nil {
 		return d.pointerShape()
 	}
-	if m.finish.GetRect().Contains(x, y) && !m.finish.Disabled {
+	if b, _ := m.headerButtonAt(x, y); b != nil && !b.Disabled {
 		return term.PointerHand
 	}
 	for k := range 3 {

@@ -32,6 +32,11 @@ type mergeBlock struct {
 	sides    [2][]string
 	anchors  [2]int
 }
+
+func (b mergeBlock) includesSide(side int) bool {
+	return !b.custom && b.choice&(1<<side) != 0
+}
+
 type mergeSession struct {
 	buf        *buffer.Buffer
 	version    uint64
@@ -187,6 +192,41 @@ func (m *mergeSession) edit(i int, choice mergeChoice) undo.EditCommand {
 		return nil
 	}
 	return m.replaceBlock(i, choice, m.fileBlockLines(m.blocks[i], m.replacement(i, choice)))
+}
+
+func (s *mergeSession) editAll(choice mergeChoice) (*undo.BatchCommand, bool) {
+	linesFor := func(b mergeBlock) []string {
+		switch choice {
+		case mergeIncoming:
+			return b.sides[0]
+		case mergeCurrent:
+			return b.sides[1]
+		default:
+			return b.original
+		}
+	}
+	lineCount := len(s.buf.Lines)
+	confirm := false
+	for _, b := range s.blocks {
+		lineCount += len(linesFor(b)) - b.count
+		confirm = confirm || b.custom || b.choice == mergeManual
+	}
+	var edits []undo.EditCommand
+	for i := len(s.blocks) - 1; i >= 0; i-- {
+		b := s.blocks[i]
+		lines := linesFor(b)
+		if lineCount == 0 && i == len(s.blocks)-1 {
+			lines = []string{""}
+		}
+		if b.choice == choice && !b.custom && slices.Equal(s.buf.Lines[b.start:b.start+b.count], lines) {
+			continue
+		}
+		edits = append(edits, s.replaceBlock(i, choice, lines))
+	}
+	if len(edits) == 0 {
+		return nil, false
+	}
+	return &undo.BatchCommand{Commands: edits}, confirm
 }
 
 func (m *mergeSession) replaceBlock(i int, choice mergeChoice, lines []string) undo.EditCommand {

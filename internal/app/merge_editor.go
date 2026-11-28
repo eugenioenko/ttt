@@ -98,8 +98,8 @@ func (a *App) detectTextConflict() {
 	})
 }
 
-func (a *App) confirmMergeEdit(apply func()) {
-	a.ShowConfirmDialog(i18n.Text("merge.confirm"), []string{i18n.Text("general.cancel"), i18n.Text("general.replace")}, []func(){a.DismissDialog, func() { a.DismissDialog(); apply() }})
+func (a *App) confirmMergeEdit(message string, apply func()) {
+	a.ShowConfirmDialog(message, []string{i18n.Text("general.cancel"), i18n.Text("general.replace")}, []func(){a.DismissDialog, func() { a.DismissDialog(); apply() }})
 }
 func (a *App) mergeAction(id string) {
 	g := a.EditorGroup
@@ -289,6 +289,7 @@ func (a *App) registerMergeCommands() {
 	}})
 	a.Reg.Register(command.Command{ID: "options.mergeConflictView", Title: i18n.Text("merge.setting"), Handler: a.setMergeDefault})
 	for _, c := range []struct{ id, title string }{
+		{"reset", i18n.Text("merge.resetHint")}, {"acceptAllIncoming", i18n.Text("merge.acceptAllIncoming")}, {"acceptAllCurrent", i18n.Text("merge.acceptAllCurrent")},
 		{"focusNext", i18n.Text("merge.focusNext")}, {"incoming", i18n.Text("merge.chooseIncoming")}, {"current", i18n.Text("merge.chooseCurrent")}, {"swap", i18n.Text("merge.swap")}, {"neither", i18n.Text("merge.neither")}, {"manual", i18n.Text("merge.manual")}, {"next", i18n.Text("merge.next")}, {"previous", i18n.Text("merge.previous")}, {"view", i18n.Text("merge.changeView")}, {"actions", i18n.Text("merge.actions")}, {"complete", i18n.Text("merge.complete")},
 	} {
 		a.Reg.Register(command.Command{ID: "merge." + c.id, Title: c.title, PaletteWhen: func() bool {
@@ -352,12 +353,18 @@ func (a *App) mergeToolbarAction(id string, x, y int) {
 		ui.MenuSep(),
 	}
 	if view != config.MergeText {
-		for _, cmd := range []string{"merge.incoming", "merge.current", "merge.swap", "merge.neither", "merge.manual"} {
-			if c, ok := a.Reg.Get(cmd); ok {
-				items = append(items, ui.ContextMenuItem{Command: cmd, Label: c.Title})
+		for _, group := range [][]string{
+			{"merge.incoming", "merge.current", "merge.swap", "merge.neither", "merge.manual"},
+			{"merge.acceptAllIncoming", "merge.acceptAllCurrent"},
+		} {
+			for _, cmd := range group {
+				if c, ok := a.Reg.Get(cmd); ok {
+					items = append(items, ui.ContextMenuItem{Command: cmd, Label: c.Title})
+				}
 			}
+			items = append(items, ui.MenuSep())
 		}
-		items = append(items, ui.MenuSep())
+		items = append(items, ui.ContextMenuItem{Label: i18n.Text("merge.reset"), Command: "merge.reset", Disabled: !g.MergeEditor().CanReset()})
 	}
 	items = append(items, ui.ContextMenuItem{Label: i18n.Text("merge.complete"), Command: "merge.complete", Disabled: !complete})
 	openContextMenu(a, items, x, y)

@@ -89,6 +89,11 @@ enters the Two Columns layout.
   block. Highlight the block so the icon's scope is apparent.
 - Clicking the icon toggles that source's contribution to the corresponding
   result region. Provide keyboard equivalents for selection and navigation.
+- Align a plain checkbox in each source header with the row checkboxes. Clicking it
+  accepts that side for every conflict. Group both bulk actions in the toolbar menu.
+- Place a filled undo-arrow Reset button immediately before Finish in Results.
+  Group Reset with Complete Merge in the menu. Reset restores the original conflict
+  blocks and preserves edits elsewhere. Each bulk action is one undo step.
 - Allow choosing either side or both, and update Result immediately. Both means
   Incoming followed by Current, with **Swap Order** available for that block.
 - Initialize Result with non-conflicting changes included. Conflicting regions

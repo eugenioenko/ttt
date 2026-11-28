@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/eugenioenko/ttt/internal/config"
+	"github.com/eugenioenko/ttt/internal/icons"
 	"github.com/eugenioenko/ttt/internal/scm"
 	"github.com/eugenioenko/ttt/internal/term"
 )
@@ -31,7 +32,7 @@ func openTestMergeFiles(t *testing.T, worktree, current, incoming string) (*Edit
 		t.Fatal(err)
 	}
 	inputs := scm.ConflictInputs{Current: scm.FileContent{Content: current, Exists: true}, Incoming: scm.FileContent{Content: incoming, Exists: true}}
-	if !g.OpenMerge(inputs, config.MergeTwo, func(func()) { t.Error("unexpected overwrite") }, nil) {
+	if !g.OpenMerge(inputs, config.MergeTwo, func(string, func()) { t.Error("unexpected overwrite") }, nil) {
 		t.Fatal("open merge")
 	}
 	t.Cleanup(g.EndMerge)
@@ -40,19 +41,138 @@ func openTestMergeFiles(t *testing.T, worktree, current, incoming string) (*Edit
 
 func TestMergeHeaderPadding(t *testing.T) {
 	g, m, _ := openTestMerge(t)
-	m.SetRect(Rect{W: 32, H: 16})
-	grid := makeGrid(32, 16)
+	m.SetRect(Rect{W: 60, H: 16})
+	grid := makeGrid(60, 16)
 	for _, layout := range []string{config.MergeTwo, config.MergeThree} {
 		g.SwitchMergeView(layout)
 		m.Render(NewRenderSurface(grid, m.GetRect()))
-		for k, title := range []string{" Incoming", " Current", " Results"} {
+		checkbox := icons.Active(icons.MergeUnchecked)
+		for k, title := range []string{checkbox + " Incoming", checkbox + " Current", " Results"} {
 			r := m.pane(k).GetRect()
-			for col, ch := range title {
+			for col, ch := range []rune(title) {
 				if got := grid[r.Y-1][r.X+col].Ch; got != ch {
 					t.Fatalf("%s header %q column %d: got %q, want %q", layout, title, col, got, ch)
 				}
 			}
 		}
+	}
+}
+
+func TestBulkMergeControls(t *testing.T) {
+	for _, layout := range []string{config.MergeTwo, config.MergeThree} {
+		t.Run(layout, func(t *testing.T) {
+			g, m, _ := openTestMerge(t)
+			g.SwitchMergeView(layout)
+			g.SetRect(Rect{X: 2, Y: 1, W: 120, H: 24})
+			grid := makeGrid(124, 26)
+			render := func() { g.Render(NewRenderSurface(grid, g.GetRect())) }
+			render()
+			click := func(r Rect, hint string) {
+				t.Helper()
+				if got, _ := g.MergeHeaderHintAt(r.X, r.Y); got != hint || g.PointerShapeAt(r.X, r.Y) != term.PointerHand {
+					t.Fatalf("header at %+v: got hint %q, want %q", r, got, hint)
+				}
+				wantStyle := term.StyleDefault
+				if r == m.reset.GetRect() {
+					wantStyle = term.StyleButtonFilled
+				}
+				if cell := grid[r.Y][r.X]; cell.Style != wantStyle {
+					t.Fatalf("header button at %+v has style %v, want %v", r, cell.Style, wantStyle)
+				}
+				m.HandleEvent(tcell.NewEventMouse(r.X, r.Y, tcell.Button1, 0))
+				m.HandleEvent(tcell.NewEventMouse(r.X, r.Y, tcell.ButtonNone, 0))
+				render()
+			}
+			for side, button := range m.acceptAll {
+				if r, pane := button.GetRect(), m.sources[side].GetRect(); r.X != pane.X+bookmarkColumn || r.Y != pane.Y-1 ||
+					grid[r.Y][r.X].Ch != icons.Rune(icons.MergeUnchecked) || grid[r.Y][r.X+1].Ch != ' ' {
+					t.Fatalf("source header and checkbox column are misaligned: %+v %+v", r, pane)
+				}
+			}
+			m.preview.Cursor.Line, m.preview.Cursor.Col = 0, 3
+			g.PasteText("!")
+			before := slices.Clone(g.ActiveBuffer().Lines)
+			click(m.acceptAll[0].GetRect(), "Accept All Incoming Changes")
+			if m.acceptAll[0].Config.Icon != icons.MergeChecked || m.acceptAll[1].Config.Icon != icons.MergeUnchecked {
+				t.Fatal("header checkboxes do not reflect the selected side")
+			}
+			incoming := []string{"pre!", "right", "middle", "new", "post"}
+			if m.Remaining() != 0 || !slices.Equal(g.ActiveBuffer().Lines, incoming) {
+				t.Fatal("bulk incoming", g.ActiveBuffer().Lines)
+			}
+			m.ApplyAction("current")
+			render()
+			if m.acceptAll[0].Config.Icon != icons.MergeChecked || m.acceptAll[1].Config.Icon != icons.MergeUnchecked {
+				t.Fatal("header checkboxes must match all the rows on their side, including combined selections")
+			}
+			m.ApplyAction("incoming")
+			render()
+			if m.acceptAll[0].Config.Icon != icons.MergeUnchecked {
+				t.Fatal("clearing one row left the source header checked")
+			}
+			g.Undo()
+			g.Undo()
+			render()
+			click(m.acceptAll[1].GetRect(), "Accept All Current Changes")
+			current := []string{"pre!", "left", "middle", "post"}
+			if !slices.Equal(g.ActiveBuffer().Lines, current) {
+				t.Fatal("bulk current", g.ActiveBuffer().Lines)
+			}
+			version := g.ActiveBuffer().Version()
+			click(m.acceptAll[1].GetRect(), "Accept All Current Changes")
+			if version != g.ActiveBuffer().Version() {
+				t.Fatal("accepting the same side added an edit")
+			}
+			g.Undo()
+			if !slices.Equal(g.ActiveBuffer().Lines, incoming) {
+				t.Fatal("undo did not restore incoming")
+			}
+			render()
+			click(m.reset.GetRect(), "Reset all conflict choices")
+			if m.Remaining() != 2 || !slices.Equal(g.ActiveBuffer().Lines, before) || m.CanReset() ||
+				m.acceptAll[0].Config.Icon != icons.MergeUnchecked || m.acceptAll[1].Config.Icon != icons.MergeUnchecked {
+				t.Fatal("reset changed surrounding edits or left choices", g.ActiveBuffer().Lines)
+			}
+			g.Undo()
+			if m.Remaining() != 0 || !slices.Equal(g.ActiveBuffer().Lines, incoming) {
+				t.Fatal("undo did not restore pre-reset choices")
+			}
+		})
+	}
+}
+
+func TestBulkMergeProtectsManualEdits(t *testing.T) {
+	g, m, _ := openTestMerge(t)
+	m.preview.Cursor.Line, m.preview.Cursor.Col = 1, 4
+	g.PasteText(" edit")
+	m.flushProjection()
+	before := slices.Clone(g.ActiveBuffer().Lines)
+	var replace func()
+	m.confirm = func(_ string, apply func()) { replace = apply }
+	for _, action := range []string{"reset", "acceptAllIncoming"} {
+		replace = nil
+		m.ApplyAction(action)
+		if replace == nil || !slices.Equal(g.ActiveBuffer().Lines, before) {
+			t.Fatalf("%s did not wait for confirmation", action)
+		}
+		replace()
+		g.Undo()
+		if !slices.Equal(g.ActiveBuffer().Lines, before) || !m.session.blocks[0].custom {
+			t.Fatalf("undo %s lost manual edits", action)
+		}
+	}
+}
+
+func TestBulkMergeAcceptsEmptyFile(t *testing.T) {
+	raw := strings.Repeat("<<<<<<< HEAD\n=======\nincoming\n>>>>>>> topic\n", 2)
+	g, m, _ := openTestMergeFiles(t, strings.TrimSuffix(raw, "\n"), "", "incoming\nincoming")
+	m.ApplyAction("acceptAllCurrent")
+	if m.Remaining() != 0 || !slices.Equal(g.ActiveBuffer().Lines, []string{""}) {
+		t.Fatal("expected empty editable result", g.ActiveBuffer().Lines)
+	}
+	m.ApplyAction("reset")
+	if strings.Join(g.ActiveBuffer().Lines, "\n") != strings.TrimSuffix(raw, "\n") {
+		t.Fatal("reset lost adjacent empty conflicts")
 	}
 }
 
@@ -75,6 +195,14 @@ func TestMergeReviewedProgressInResultsHeader(t *testing.T) {
 				t.Fatalf("Finish must end the Results header: %q", header.String())
 			}
 			progress = before
+			if reset := m.reset.GetRect(); reset.W != 0 {
+				var resetFound bool
+				progress, _, resetFound = strings.Cut(progress, icons.Active(icons.Undo))
+				cell := grid[reset.Y][reset.X]
+				if !resetFound || reset.X+reset.W > r.X || (cell.Style != term.StyleButtonFilled && cell.BgStyle != term.StyleButtonFilled) {
+					t.Fatalf("missing filled reset button before Finish: %q %+v", before, cell)
+				}
+			}
 			cell := grid[r.Y][r.X]
 			if cell.Style != term.StyleButtonFilled {
 				t.Fatalf("enabled Finish style = %+v", cell)
@@ -286,7 +414,7 @@ func TestMergeManualEditsShareFileHistory(t *testing.T) {
 		t.Fatalf("saved custom result: %q, %v", data, err)
 	}
 	warned := false
-	m.confirm = func(func()) { warned = true }
+	m.confirm = func(string, func()) { warned = true }
 	m.ApplyAction("current")
 	if !warned || m.preview.Buf.Lines[1] != "right!" {
 		t.Fatal("manual edit overwritten")

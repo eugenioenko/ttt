@@ -11,6 +11,8 @@ import (
 
 	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/git"
+	"github.com/eugenioenko/ttt/internal/icons"
+	"github.com/eugenioenko/ttt/internal/textwidth"
 	"github.com/eugenioenko/ttt/internal/ui"
 	"github.com/gdamore/tcell/v3"
 )
@@ -220,7 +222,7 @@ func TestConflictedFileOpensMergeEditorAndStagesOnlyOnCompletion(t *testing.T) {
 	if got := h.app.EditorGroup.ActiveFilePath(); got != path {
 		t.Fatalf("active file = %q, want %q", got, path)
 	}
-	h.assertContains("0/1 reviewed  Finish")
+	h.assertContains("0/1 reviewed")
 	x, y := textAt(t, h, "Finish")
 	h.app.TrackMouseHover(tcell.NewEventMouse(x, y, tcell.ButtonNone, 0))
 	h.redraw()
@@ -270,6 +272,46 @@ func TestConflictedFileOpensMergeEditorAndStagesOnlyOnCompletion(t *testing.T) {
 	got, err := git.ShowIndexFileContext(context.Background(), h.dir, "conflict.txt")
 	if err != nil || got != "other\n" {
 		t.Fatalf("staged %q, %v", got, err)
+	}
+}
+
+func TestMergeBulkActionsDropdown(t *testing.T) {
+	h := newTestHarness(t, 140, 36)
+	defer h.stop()
+	createMergeConflict(t, h)
+	h.app.OpenChangeDiff(h.dir, git.ToChange(git.FileStatus{Path: "conflict.txt", Status: "U"}), false)
+	g := h.app.EditorGroup
+	h.redraw()
+	_, toolbarY := textAt(t, h, "View ⌄")
+	row := strings.Split(h.screenText(), "\n")[toolbarY]
+	prefix, _, found := strings.Cut(row, icons.Active(icons.More))
+	if !found {
+		t.Fatal("missing merge actions button")
+	}
+	moreX := textwidth.String(prefix)
+	for _, action := range []struct {
+		label, line string
+		remaining   int
+	}{
+		{"Accept All Incoming Changes", "other", 0}, {"Accept All Current Changes", "mine", 0}, {"Reset", "mine", 1},
+	} {
+		h.click(moreX, toolbarY)
+		items := h.app.Root.TopOverlayWidget().(*ui.ContextMenuWidget).Items
+		if len(items) < 7 {
+			t.Fatal(items)
+		}
+		group := items[len(items)-6:]
+		if !group[0].IsSep || group[1].Command != "merge.acceptAllIncoming" || group[2].Command != "merge.acceptAllCurrent" ||
+			!group[3].IsSep || group[4].Command != "merge.reset" || group[5].Command != "merge.complete" {
+			t.Fatalf("unexpected merge actions grouping: %+v", group)
+		}
+		h.click(textAt(t, h, action.label))
+		if g.MergeEditor().Remaining() != action.remaining || g.SearchPane().Buf.Lines[0] != action.line {
+			t.Fatalf("%s: %v, remaining %d", action.label, g.SearchPane().Buf.Lines, g.MergeEditor().Remaining())
+		}
+	}
+	if !git.IsUnmergedContext(context.Background(), h.dir, "conflict.txt") {
+		t.Fatal("choosing or resetting staged the file")
 	}
 }
 

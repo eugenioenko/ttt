@@ -29,6 +29,7 @@ const (
 
 	MergeUnchecked Name = "merge-unchecked"
 	MergeChecked   Name = "merge-checked"
+	Undo           Name = "undo"
 	ChevronRight   Name = "chevron-right"
 	ChevronLeft    Name = "chevron-left"
 	ChevronDown    Name = "chevron-down"
@@ -133,6 +134,7 @@ var table = map[Name]glyphs{
 
 	MergeUnchecked: {Plain: "☐", Nerd: "󰄱"},
 	MergeChecked:   {Plain: "☑", Nerd: "󰄲"},
+	Undo:           {Plain: "↶", Nerd: "\uf0e2"},
 	PanelExplorer:  {Plain: "⌂", Nerd: "\ueaf0"},
 	PanelSearch:    {Plain: "⌕", Nerd: "\uea6d"},
 	PanelChanges:   {Plain: "⎇", Nerd: "\uea68"},

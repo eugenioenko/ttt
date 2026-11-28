@@ -26,9 +26,11 @@ type MergeEditorWidget struct {
 	View          string
 	Identity      string
 	active, focus int
-	confirm       func(func())
+	confirm       func(string, func())
 	captured      *EditorPaneWidget
 	finish        *widgets.ButtonWidget
+	reset         *widgets.ButtonWidget
+	acceptAll     [2]*widgets.ButtonWidget
 }
 
 func (g *EditorGroupWidget) EndMerge() {
@@ -94,7 +96,7 @@ func (g *EditorGroupWidget) MergeEditor() *MergeEditorWidget {
 	return nil
 }
 
-func (g *EditorGroupWidget) OpenMerge(inputs scm.ConflictInputs, view string, confirm func(func()), complete func()) bool {
+func (g *EditorGroupWidget) OpenMerge(inputs scm.ConflictInputs, view string, confirm func(string, func()), complete func()) bool {
 	t := g.activeTab()
 	if t == nil || t.ReadOnly || t.Buf == nil || t.Content != nil || t.Virtual {
 		return false
@@ -114,6 +116,7 @@ func (g *EditorGroupWidget) OpenMerge(inputs scm.ConflictInputs, view string, co
 	}
 	m := &MergeEditorWidget{splits: newMergeSplits(), borders: g.Borders, session: session, result: g.Editor, View: view, Identity: inputs.Identity, focus: 2, confirm: confirm}
 	m.finish = widgets.NewButtonWidget(widgets.ButtonConfig{Label: i18n.Text("merge.finish"), Variant: widgets.ButtonFilled, OnClick: complete})
+	m.reset = widgets.NewButtonWidget(widgets.ButtonConfig{Icon: icons.Undo, Variant: widgets.ButtonFilled, OnClick: func() { m.chooseAll(0) }})
 	m.preview = newDiffPane()
 	m.preview.ReadOnly = false
 	m.preview.Undo = nil
@@ -124,6 +127,11 @@ func (g *EditorGroupWidget) OpenMerge(inputs scm.ConflictInputs, view string, co
 	}
 	m.project()
 	for side := range m.sources {
+		m.acceptAll[side] = widgets.NewButtonWidget(widgets.ButtonConfig{
+			Icon:    icons.MergeUnchecked,
+			Box:     &widgets.BoxModel{PaddingRight: 1},
+			OnClick: func() { m.chooseAll(1 << side) },
+		})
 		p := newDiffPane()
 		p.Buf.SetLines(lines[side])
 		if g.SyntaxHighlight {
@@ -142,7 +150,7 @@ func (g *EditorGroupWidget) OpenMerge(inputs scm.ConflictInputs, view string, co
 				return Bookmark{}, false
 			}
 			icon := icons.MergeUnchecked
-			if session.blocks[i].choice&(1<<side) != 0 && !session.blocks[i].custom {
+			if session.blocks[i].includesSide(side) {
 				icon = icons.MergeChecked
 			}
 			return Bookmark{Icon: icons.Rune(icon), Style: term.StyleDefault}, true
@@ -252,6 +260,12 @@ func (m *MergeEditorWidget) ApplyAction(id string) {
 		m.toggle(0)
 	case "current":
 		m.toggle(1)
+	case "acceptAllIncoming":
+		m.chooseAll(mergeIncoming)
+	case "acceptAllCurrent":
+		m.chooseAll(mergeCurrent)
+	case "reset":
+		m.chooseAll(0)
 	case "neither":
 		m.choose(mergeNeither)
 	case "manual":
@@ -285,10 +299,53 @@ func (m *MergeEditorWidget) choose(c mergeChoice) {
 		}
 	}
 	if (s.blocks[i].custom || s.blocks[i].choice == mergeManual) && c != mergeManual {
-		m.confirm(apply)
+		m.confirm(i18n.Text("merge.confirm"), apply)
 		return
 	}
 	apply()
+}
+
+func (m *MergeEditorWidget) chooseAll(choice mergeChoice) {
+	m.flushProjection()
+	s := m.session
+	s.sync()
+	if !s.valid || m.View == config.MergeText {
+		return
+	}
+	edit, confirm := s.editAll(choice)
+	if edit == nil {
+		return
+	}
+	version := s.buf.Version()
+	apply := func() {
+		if m.result.Buf != s.buf || s.buf.Version() != version || m.View == config.MergeText {
+			return
+		}
+		m.result.ExecCommand(edit)
+		m.project()
+	}
+	if confirm {
+		if m.confirm != nil {
+			m.confirm(i18n.Text("merge.confirmAll"), apply)
+		}
+		return
+	}
+	apply()
+}
+
+func (m *MergeEditorWidget) CanReset() bool {
+	m.session.sync()
+	return m.View != config.MergeText && m.session.valid && slices.ContainsFunc(m.session.blocks, func(b mergeBlock) bool {
+		return b.choice != 0 || b.custom
+	})
+}
+
+func placeMergeHeaderButton(s Surface, x int, button *widgets.ButtonWidget) Surface {
+	w := button.Width()
+	surface := s.Sub(Rect{X: x, W: w, H: 1})
+	col, row := surface.Origin()
+	button.SetRect(Rect{X: col, Y: row, W: w, H: 1})
+	return surface
 }
 
 func (m *MergeEditorWidget) Render(s Surface) {
@@ -297,6 +354,10 @@ func (m *MergeEditorWidget) Render(s Surface) {
 	m.project()
 	rects := m.layoutPanes(s)
 	m.finish.SetRect(Rect{})
+	m.reset.SetRect(Rect{})
+	for _, button := range m.acceptAll {
+		button.SetRect(Rect{})
+	}
 	labels := [3]string{i18n.Text("conflict.incoming"), i18n.Text("conflict.current"), i18n.Text("merge.result")}
 	for k, box := range rects {
 		p := m.pane(k)
@@ -312,8 +373,24 @@ func (m *MergeEditorWidget) Render(s Surface) {
 		p.Passive = m.focus != k || m.result.Passive
 		sub := s.Sub(box)
 		sub.ClearRect(0, 0, box.W, 1, term.StyleDefault)
-		end := sub.DrawText(1, 0, title, box.W, term.StyleDefault)
-		if k == 2 {
+		if k < 2 {
+			button := m.acceptAll[k]
+			button.Config.Icon = icons.MergeUnchecked
+			button.Disabled = len(m.session.blocks) == 0
+			if !button.Disabled && !slices.ContainsFunc(m.session.blocks, func(b mergeBlock) bool {
+				return !b.includesSide(k)
+			}) {
+				button.Config.Icon = icons.MergeChecked
+			}
+			titleX := 1
+			if w := button.Width(); w < box.W {
+				surface := placeMergeHeaderButton(sub, bookmarkColumn, button)
+				surface.DrawText(0, 0, icons.Active(button.Config.Icon), w, term.StyleDefault)
+				titleX = bookmarkColumn + w
+			}
+			sub.DrawText(titleX, 0, title, box.W, term.StyleDefault)
+		} else {
+			end := sub.DrawText(1, 0, title, box.W, term.StyleDefault)
 			m.drawResultActions(sub, end, box.W)
 		}
 		if box.H > 1 {
@@ -334,12 +411,15 @@ func (m *MergeEditorWidget) drawResultActions(s Surface, titleEnd, width int) {
 	}
 	buttonX := width - gap - buttonWidth
 	if buttonX-gap-textwidth.String(short) > titleEnd {
-		surface := s.Sub(Rect{X: buttonX, W: buttonWidth, H: 1})
-		x, y := surface.Origin()
-		m.finish.SetRect(Rect{X: x, Y: y, W: buttonWidth, H: 1})
 		m.finish.Disabled = !m.CanComplete()
-		m.finish.Render(surface)
+		m.finish.Render(placeMergeHeaderButton(s, buttonX, m.finish))
 		right = buttonX - gap
+		resetX := right - m.reset.Width()
+		if resetX-gap-textwidth.String(short) > titleEnd {
+			m.reset.Disabled = !m.CanReset()
+			m.reset.Render(placeMergeHeaderButton(s, resetX, m.reset))
+			right = resetX - gap
+		}
 	}
 	label := i18n.Format("merge.resolvedProgress", i18n.Args{"resolved": resolved, "total": total})
 	x := right - textwidth.String(label)
@@ -352,11 +432,27 @@ func (m *MergeEditorWidget) drawResultActions(s Surface, titleEnd, width int) {
 	}
 }
 
+func (m *MergeEditorWidget) headerButtonAt(x, y int) (*widgets.ButtonWidget, string) {
+	if m.reset.GetRect().Contains(x, y) {
+		return m.reset, i18n.Text("merge.resetHint")
+	}
+	if m.finish.GetRect().Contains(x, y) {
+		return m.finish, i18n.Text("merge.finishHint")
+	}
+	if m.acceptAll[0].GetRect().Contains(x, y) {
+		return m.acceptAll[0], i18n.Text("merge.acceptAllIncoming")
+	}
+	if m.acceptAll[1].GetRect().Contains(x, y) {
+		return m.acceptAll[1], i18n.Text("merge.acceptAllCurrent")
+	}
+	return nil, ""
+}
+
 func (g *EditorGroupWidget) MergeHeaderHintAt(x, y int) (string, HitRegion) {
 	if m := g.visualMerge(); m != nil {
-		r := m.finish.GetRect()
-		if r.Contains(x, y) {
-			return i18n.Text("merge.finishHint"), HitRegion{X: r.X, Y: r.Y, W: r.W}
+		if b, hint := m.headerButtonAt(x, y); b != nil {
+			r := b.GetRect()
+			return hint, HitRegion{X: r.X, Y: r.Y, W: r.W}
 		}
 	}
 	return "", HitRegion{}
@@ -421,8 +517,10 @@ func (m *MergeEditorWidget) HandleEvent(ev tcell.Event) EventResult {
 			return out
 		}
 		x, y := me.Position()
-		if pressed && m.finish.GetRect().Contains(x, y) {
-			return m.finish.HandleEvent(me)
+		if pressed {
+			if b, _ := m.headerButtonAt(x, y); b != nil {
+				return b.HandleEvent(me)
+			}
 		}
 		for k := range 3 {
 			p := m.pane(k)
