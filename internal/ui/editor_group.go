@@ -489,6 +489,7 @@ func (g *EditorGroupWidget) Render(surface Surface) {
 	}
 	if m := g.visualMerge(); m != nil {
 		m.result = g.Editor
+		m.borders = g.Borders
 		m.SetRect(contentRect)
 		m.Render(contentSurface)
 	} else if t.Content != nil {
@@ -536,7 +537,9 @@ func (g *EditorGroupWidget) CancelPointerCapture() bool {
 	canceled := g.TabBar.CancelPointerCapture()
 	t := g.activeTab()
 	if t != nil {
-		if t.Content != nil {
+		if m := g.visualMerge(); m != nil {
+			canceled = m.CancelPointerCapture() || canceled
+		} else if t.Content != nil {
 			canceled = widgets.CancelPointerCapture(t.Content) || canceled
 		} else if t.Diff != nil {
 			canceled = widgets.CancelPointerCapture(t.Diff) || canceled
@@ -565,7 +568,7 @@ func (g *EditorGroupWidget) contentOwnsPointerCapture() bool {
 	case t == nil:
 		return false
 	case g.visualMerge() != nil:
-		return t.Merge.captured != nil
+		return t.Merge.captured != nil || t.Merge.splits.drag != nil
 	case t.Content != nil:
 		owner, ok := t.Content.(widgets.PointerCaptureOwner)
 		return ok && owner.OwnsPointerCapture()
@@ -576,7 +579,11 @@ func (g *EditorGroupWidget) contentOwnsPointerCapture() bool {
 }
 
 func (g *EditorGroupWidget) InvalidatePointerInteraction() bool {
-	return g.TabBar.InvalidatePointerInteraction()
+	invalidated := g.TabBar.InvalidatePointerInteraction()
+	if m := g.visualMerge(); m != nil {
+		return m.CancelPointerCapture() || invalidated
+	}
+	return invalidated
 }
 
 func (g *EditorGroupWidget) SetPointerCaptureInvalidated(invalidated func()) {

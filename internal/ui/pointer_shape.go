@@ -164,6 +164,8 @@ func (g *EditorGroupWidget) PointerShapeAt(mx, my int) string {
 	switch {
 	case t == nil:
 		return ""
+	case g.visualMerge() != nil:
+		return t.Merge.PointerShapeAt(mx, my)
 	case t.Content != nil:
 		return widgets.PointerShapeAt(t.Content, mx, my)
 	case t.Diff != nil:

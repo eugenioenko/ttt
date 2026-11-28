@@ -11,6 +11,16 @@ func (e *EditorPaneWidget) OwnsPointerCapture() bool {
 	return e.mouseDown || e.conflictPress || e.scrollbar.IsDragging() || e.hscrollbar.IsDragging()
 }
 
+func (e *EditorPaneWidget) CancelPointerCapture() bool {
+	if !e.OwnsPointerCapture() {
+		return false
+	}
+	e.mouseDown, e.conflictPress = false, false
+	e.scrollbar.dragging, e.hscrollbar.dragging = false, false
+	e.cancelDragAutoScroll()
+	return true
+}
+
 func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 	e.observeLinkInput(mev)
 	if e.handleLinkMouse(mev) {

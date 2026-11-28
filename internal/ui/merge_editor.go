@@ -12,6 +12,8 @@ import (
 
 type MergeEditorWidget struct {
 	BaseWidget
+	splits        mergeSplits
+	borders       *term.BorderSet
 	preview       *EditorPaneWidget
 	projection    mergeProjection
 	session       *mergeSession
@@ -81,7 +83,7 @@ func (g *EditorGroupWidget) OpenMerge(inputs scm.ConflictInputs, view string, co
 	if t.Diff != nil {
 		g.DisableInlineDiff(t.FilePath)
 	}
-	m := &MergeEditorWidget{session: session, result: g.Editor, View: view, Identity: inputs.Identity, focus: 2, confirm: confirm}
+	m := &MergeEditorWidget{splits: newMergeSplits(), borders: g.Borders, session: session, result: g.Editor, View: view, Identity: inputs.Identity, focus: 2, confirm: confirm}
 	m.preview = newDiffPane()
 	m.preview.ReadOnly = false
 	m.preview.Undo = nil
@@ -142,6 +144,7 @@ func (g *EditorGroupWidget) SwitchMergeView(view string) bool {
 	if !m.session.valid && view != config.MergeText {
 		return false
 	}
+	m.CancelPointerCapture()
 	m.View = view
 	if view != config.MergeText {
 		m.project()
@@ -150,6 +153,7 @@ func (g *EditorGroupWidget) SwitchMergeView(view string) bool {
 }
 
 func (m *MergeEditorWidget) close() {
+	m.CancelPointerCapture()
 	m.preview.Highlighter.Close()
 	for _, p := range m.sources {
 		p.Highlighter.Close()
@@ -253,18 +257,10 @@ func (m *MergeEditorWidget) choose(c mergeChoice) {
 }
 
 func (m *MergeEditorWidget) Render(s Surface) {
-	w, h := s.Size()
 	r := m.GetRect()
 	m.flushProjection()
 	m.project()
-	var rects [3]Rect
-	if m.View == config.MergeThree {
-		thirds := w / 3
-		rects = [3]Rect{{X: 0, W: thirds, H: h}, {X: w - thirds, W: thirds, H: h}, {X: thirds, W: w - 2*thirds, H: h}}
-	} else {
-		top := h / 2
-		rects = [3]Rect{{X: 0, W: w / 2, H: top}, {X: w / 2, W: w - w/2, H: top}, {X: 0, Y: top, W: w, H: h - top}}
-	}
+	rects := m.layoutPanes(s)
 	labels := [3]string{i18n.Text("conflict.incoming"), i18n.Text("conflict.current"), i18n.Text("merge.result")}
 	for k, box := range rects {
 		p := m.pane(k)
@@ -336,6 +332,9 @@ func (m *MergeEditorWidget) route(pane int, ev tcell.Event) EventResult {
 func (m *MergeEditorWidget) HandleEvent(ev tcell.Event) EventResult {
 	defer m.flushProjection()
 	if me, ok := ev.(*tcell.EventMouse); ok {
+		if result := m.handleDividerMouse(me); result != EventIgnored {
+			return result
+		}
 		if m.captured != nil {
 			p := m.captured
 			out := p.HandleEvent(ev)
