@@ -57,6 +57,7 @@ func (m *MergeEditorWidget) project() {
 		}
 	}
 	p.Buf.SetLines(slices.Clone(lines))
+	p.Viewport.TopLine = p.Buf.ClampLine(p.Viewport.TopLine)
 	p.clampCursor()
 	p.clampCursorCol()
 	o := NewAnnotationOverlay()

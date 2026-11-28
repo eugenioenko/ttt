@@ -16,20 +16,80 @@ const mergeFixture = "pre\n<<<<<<< HEAD\nleft\n=======\nright\n>>>>>>> topic\nmi
 
 func openTestMerge(t *testing.T) (*EditorGroupWidget, *MergeEditorWidget, string) {
 	t.Helper()
+	return openTestMergeFiles(t, mergeFixture, "pre\nleft\nmiddle\npost", "pre\nright\nmiddle\nnew\npost")
+}
+
+func openTestMergeFiles(t *testing.T, worktree, current, incoming string) (*EditorGroupWidget, *MergeEditorWidget, string) {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "a.txt")
-	if err := os.WriteFile(path, []byte(mergeFixture), 0600); err != nil {
+	if err := os.WriteFile(path, []byte(worktree), 0600); err != nil {
 		t.Fatal(err)
 	}
 	g := NewEditorGroupWidget(nil, 4, true, "compact")
 	if err := g.OpenFile(path); err != nil {
 		t.Fatal(err)
 	}
-	inputs := scm.ConflictInputs{Current: scm.FileContent{Content: "pre\nleft\nmiddle\npost", Exists: true}, Incoming: scm.FileContent{Content: "pre\nright\nmiddle\nnew\npost", Exists: true}}
+	inputs := scm.ConflictInputs{Current: scm.FileContent{Content: current, Exists: true}, Incoming: scm.FileContent{Content: incoming, Exists: true}}
 	if !g.OpenMerge(inputs, config.MergeTwo, func(func()) { t.Error("unexpected overwrite") }) {
 		t.Fatal("open merge")
 	}
 	t.Cleanup(g.EndMerge)
 	return g, g.MergeEditor(), path
+}
+
+func TestMergeCheckboxPreservesScroll(t *testing.T) {
+	for _, layout := range []string{config.MergeTwo, config.MergeThree} {
+		t.Run(layout, func(t *testing.T) {
+			prefix := strings.Repeat(strings.Repeat("x", 90)+"\n", 8)
+			g, m, _ := openTestMergeFiles(t, prefix+mergeFixture, prefix+"pre\nleft\nmiddle\npost", prefix+"pre\nright\nmiddle\nnew\npost")
+			g.SwitchMergeView(layout)
+			m.SetRect(Rect{W: 120, H: 24})
+			surface := NewRenderSurface(makeGrid(120, 24), m.GetRect())
+			top := [3]int{6, 7, 5}
+			for k := range top {
+				m.pane(k).Viewport.TopLine = top[k]
+				m.pane(k).Viewport.LeftCol = 4
+			}
+			m.Render(surface)
+			incoming := m.sources[0]
+			x := incoming.GetRect().X
+			y := incoming.GetRect().Y + m.anchor(0, 1) - top[0]
+			click := func() {
+				m.HandleEvent(tcell.NewEventMouse(x, y, tcell.Button1, 0))
+				m.Render(surface)
+				m.HandleEvent(tcell.NewEventMouse(x, y, tcell.ButtonNone, 0))
+				m.Render(surface)
+			}
+			checkScroll := func() {
+				t.Helper()
+				for k, want := range top {
+					v := m.pane(k).Viewport
+					if v.TopLine != want || v.LeftCol != 4 {
+						t.Fatalf("pane %d scrolled to (%d, %d), want (%d, 4)", k, v.TopLine, v.LeftCol, want)
+					}
+				}
+			}
+			click()
+			if m.active != 1 || m.session.blocks[1].choice != mergeIncoming || m.preview.Buf.Lines[m.anchor(2, 1)] != "new" {
+				t.Fatal("click did not apply the second conflict to Result")
+			}
+			checkScroll()
+			m.preview.Viewport.TopLine = len(m.preview.Buf.Lines) - 1
+			m.Render(surface)
+			click()
+			if m.session.blocks[1].choice != 0 {
+				t.Fatal("second click at the same position did not clear the checkbox")
+			}
+			top[2] = len(m.preview.Buf.Lines) - 1
+			checkScroll()
+			m.Navigate(-1)
+			for k := range top {
+				if m.pane(k).Viewport.TopLine != m.anchor(k, 0)-2 {
+					t.Fatalf("previous conflict did not scroll pane %d", k)
+				}
+			}
+		})
+	}
 }
 
 func TestMergeBlockChoicesUndoAndPartialSave(t *testing.T) {

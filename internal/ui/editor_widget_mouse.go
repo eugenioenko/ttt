@@ -78,7 +78,7 @@ func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 	inGutter := gutterW > 0 && mx >= r.X && mx < r.X+gutterW
 
 	bookmarkSide := false
-	if inGutter && btn == tcell.ButtonNone {
+	if inGutter {
 		row := e.rowAt(my - r.Y)
 		bookmarkSide = mx-r.X < row.bookmarkWidth
 	}
@@ -174,6 +174,11 @@ func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 		} else {
 			e.extendDragSelection(mx, my)
 			return EventCaptured
+		}
+		if bookmarkSide && e.BookmarkOverlay != nil {
+			if _, ok := e.BookmarkOverlay(line); ok {
+				return EventCaptured
+			}
 		}
 		e.scrollViewport()
 		return EventCaptured

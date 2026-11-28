@@ -121,7 +121,7 @@ func (g *EditorGroupWidget) OpenMerge(inputs scm.ConflictInputs, view string, co
 			i, ok := session.sourceBlock(side, line)
 			if ok {
 				m.flushProjection()
-				m.selectBlock(i)
+				m.active = i
 				m.toggle(side)
 			}
 			return ok
@@ -130,7 +130,7 @@ func (g *EditorGroupWidget) OpenMerge(inputs scm.ConflictInputs, view string, co
 	}
 	t.Merge = m
 	t.Preview = false
-	m.selectBlock(0)
+	m.selectBlock(0, true)
 	return true
 }
 
@@ -178,7 +178,7 @@ func (m *MergeEditorWidget) pane(i int) *EditorPaneWidget {
 	}
 	return m.sources[i]
 }
-func (m *MergeEditorWidget) selectBlock(i int) {
+func (m *MergeEditorWidget) selectBlock(i int, reveal bool) {
 	m.session.sync()
 	if !m.session.valid || i < 0 || i >= len(m.session.blocks) {
 		return
@@ -192,12 +192,14 @@ func (m *MergeEditorWidget) selectBlock(i int) {
 			line = b.anchors[k]
 		}
 		p.Cursor.Line, p.Cursor.Col = min(line, len(p.Buf.Lines)-1), 0
-		p.Viewport.TopLine = max(0, p.Cursor.Line-2)
+		if reveal {
+			p.Viewport.TopLine = max(0, p.Cursor.Line-2)
+		}
 	}
 }
 func (m *MergeEditorWidget) Navigate(delta int) {
 	if n := len(m.session.blocks); n > 0 {
-		m.selectBlock((m.active + n + delta) % n)
+		m.selectBlock((m.active+n+delta)%n, true)
 	}
 }
 func (m *MergeEditorWidget) toggle(side int) {
@@ -246,7 +248,7 @@ func (m *MergeEditorWidget) choose(c mergeChoice) {
 			m.result.ExecCommand(cmd)
 			m.project()
 			m.focus = 2
-			m.selectBlock(i)
+			m.selectBlock(i, false)
 		}
 	}
 	if (s.blocks[i].custom || s.blocks[i].choice == mergeManual) && c != mergeManual {
