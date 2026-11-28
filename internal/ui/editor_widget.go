@@ -95,6 +95,7 @@ type EditorPaneWidget struct {
 	Bookmarks               map[int]Bookmark
 	OnBookmarkChange        func(line int, action string, b Bookmark)
 	OnGutterClick           func(line int) bool
+	mergeTextEdit           func(mergeConflict, int, []string) undo.EditCommand
 	ReadOnly                bool
 	bracketColorCache       bracketColorMap
 	bracketColorDirty       bool

@@ -108,6 +108,7 @@ func (a *App) RequestGitGutter(filePath string, bufferLines []string) {
 func (a *App) applyGitGutterResult(v *gitGutterResult) {
 	for _, group := range a.editorGroups() {
 		group.SetLineChanges(v.Path, v.Changes)
+		group.SetFileConflicted(v.Path, v.Conflict)
 	}
 	switch {
 	case v.DiffOn && v.Conflict:

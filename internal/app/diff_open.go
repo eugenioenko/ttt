@@ -92,6 +92,7 @@ func (a *App) openConflictedFile(fullPath, relPath string) {
 	if err := a.EditorGroup.OpenFile(fullPath); err != nil {
 		return
 	}
+	a.EditorGroup.SetFileConflicted(fullPath, true)
 	if a.Settings.Editor.MergeConflictView != config.MergeText && a.EditorGroup.ActiveBuffer() != nil {
 		a.OpenMergeEditor()
 		a.FocusEditorIfEnabled()

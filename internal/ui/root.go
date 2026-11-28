@@ -42,6 +42,7 @@ type Root struct {
 	Main             Widget
 	ButtonHover      *HoverWidget
 	DebugToolbar     *DebugToolbar
+	MergeToolbar     *MergeToolbar
 	toolbarPress     bool
 	Overlays         []Overlay
 	Focused          Widget
@@ -291,12 +292,19 @@ func (r *Root) HandleEvent(ev tcell.Event) EventResult {
 		}
 		return EventConsumed
 	}
-	if bar := r.DebugToolbar; bar != nil && !r.HasOverlay() && !r.PointerCaptureActive() && !linkPress {
+	if !r.HasOverlay() && !r.PointerCaptureActive() && !linkPress && (!held || pressed) && !released {
 		x, y := mev.Position()
-		if bar.rect.Contains(x, y) && (!held || pressed) && !released {
+		var click func(int, int)
+		switch {
+		case r.MergeToolbar != nil && r.MergeToolbar.rect.Contains(x, y):
+			click = r.MergeToolbar.click
+		case r.DebugToolbar != nil && r.DebugToolbar.rect.Contains(x, y):
+			click = r.DebugToolbar.click
+		}
+		if click != nil {
 			if pressed {
 				r.toolbarPress = true
-				bar.click(x, y)
+				click(x, y)
 			}
 			return EventConsumed
 		}
@@ -637,8 +645,17 @@ func (r *Root) Render(cells [][]term.Cell) {
 	}
 
 	_, menuOpen := r.TopOverlayWidget().(*ContextMenuWidget)
-	if r.DebugToolbar != nil && (!r.HasOverlay() || menuOpen) {
-		r.DebugToolbar.render(surface)
+	if !r.HasOverlay() || menuOpen {
+		var debug Rect
+		if r.DebugToolbar != nil {
+			r.DebugToolbar.render(surface)
+			debug = r.DebugToolbar.rect
+		}
+		if r.MergeToolbar != nil {
+			r.MergeToolbar.render(surface, debug)
+		}
+	} else if r.MergeToolbar != nil {
+		r.MergeToolbar.rect = Rect{}
 	}
 
 	if r.ButtonHover != nil && !r.HasOverlay() {

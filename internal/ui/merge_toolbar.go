@@ -1,0 +1,174 @@
+package ui
+
+import (
+	"maps"
+	"slices"
+
+	"github.com/eugenioenko/ttt/internal/config"
+	"github.com/eugenioenko/ttt/internal/i18n"
+	"github.com/eugenioenko/ttt/internal/icons"
+	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/internal/textwidth"
+)
+
+type MergeToolbar struct {
+	Group    func() *EditorGroupWidget
+	Position func() ToolbarCorner
+	OnAction func(string, int, int)
+	rect     Rect
+	buttons  []mergeToolbarButton
+}
+
+type mergeToolbarButton struct {
+	label, action, hint string
+	hit                 HitRegion
+}
+
+func (g *EditorGroupWidget) SetFileConflicted(path string, conflicted bool) {
+	for i := range g.tabs {
+		t := &g.tabs[i]
+		if t.FilePath == path {
+			t.conflictPath = ""
+			if conflicted {
+				t.conflictPath = path
+			}
+		}
+	}
+}
+
+func (g *EditorGroupWidget) NavigateMerge(delta int) {
+	if m := g.visualMerge(); m != nil {
+		m.Navigate(delta)
+		return
+	}
+	lines := slices.Sorted(maps.Keys(g.Editor.conflictBlocks()))
+	if len(lines) == 0 {
+		return
+	}
+	i, exact := slices.BinarySearch(lines, g.Editor.Cursor.Line)
+	if delta < 0 {
+		i--
+	} else if exact {
+		i++
+	}
+	g.GoToLine(lines[(i+len(lines))%len(lines)] + 1)
+}
+
+func (g *EditorGroupWidget) MergeToolbarState() (view string, count int, complete bool) {
+	view = config.MergeText
+	if m := g.visualMerge(); m != nil {
+		view = m.View
+		count = m.Remaining()
+		complete = count == 0 && m.CanComplete()
+	} else if g.HasTextMerge() {
+		count = len(g.Editor.conflictBlocks())
+		complete = count == 0 && !g.Editor.conflictIncomplete
+		if m := g.MergeEditor(); m != nil && complete {
+			complete = m.CanComplete()
+		}
+	} else {
+		return "", 0, false
+	}
+	return view, count, complete
+}
+
+func (b *MergeToolbar) render(s Surface, debug Rect) {
+	b.rect = Rect{}
+	b.buttons = b.buttons[:0]
+	g := b.Group()
+	if g == nil {
+		return
+	}
+	view, count, complete := g.MergeToolbarState()
+	if view == "" {
+		return
+	}
+	label := i18n.Text("merge.text")
+	switch view {
+	case config.MergeTwo:
+		label = i18n.Text("merge.twoShort")
+	case config.MergeThree:
+		label = i18n.Text("merge.threeShort")
+	}
+	b.buttons = append(b.buttons, mergeToolbarButton{label: label + " " + string(icons.Rune(icons.ChevronDown)), action: "view", hint: i18n.Text("merge.changeView")})
+	if count > 0 || view != config.MergeText {
+		b.buttons = append(b.buttons, mergeToolbarButton{label: string(icons.Rune(icons.ChevronLeft)), action: "previous", hint: i18n.Text("merge.previous")}, mergeToolbarButton{label: string(icons.Rune(icons.ChevronRight)), action: "next", hint: i18n.Text("merge.next")})
+	}
+	status := mergeToolbarButton{label: i18n.Format("merge.remaining", i18n.Args{"count": count})}
+	if complete {
+		status = mergeToolbarButton{label: i18n.Text("merge.complete"), action: "complete", hint: i18n.Text("merge.complete")}
+	}
+	b.buttons = append(b.buttons, status, mergeToolbarButton{label: string(icons.Rune(icons.More)), action: "actions", hint: i18n.Text("merge.more")})
+	bounds := g.ContentRect()
+	if bounds.W < 5 || bounds.H < 3 {
+		return
+	}
+	width := 2
+	for _, btn := range b.buttons {
+		width += textwidth.String(btn.label) + 2
+	}
+	if width+2 > bounds.W {
+		// The overflow menu also exposes the layout, navigation and completion commands.
+		b.buttons = slices.Delete(b.buttons, 1, len(b.buttons)-1)
+		width = 6 + textwidth.String(b.buttons[0].label) + textwidth.String(b.buttons[1].label)
+		if width+2 > bounds.W {
+			b.buttons = b.buttons[1:]
+			width = 4 + textwidth.String(b.buttons[0].label)
+		}
+	}
+	corner := b.Position()
+	b.rect = toolbarRect(bounds, width, corner)
+	if b.rect.W == 0 {
+		return
+	}
+	if debug.W != 0 && b.rect.X < debug.X+debug.W && debug.X < b.rect.X+b.rect.W && b.rect.Y < debug.Y+debug.H && debug.Y < b.rect.Y+b.rect.H {
+		switch corner {
+		case ToolbarTopLeft:
+			corner = ToolbarBottomLeft
+		case ToolbarTopRight:
+			corner = ToolbarBottomRight
+		case ToolbarBottomLeft:
+			corner = ToolbarTopLeft
+		case ToolbarBottomRight:
+			corner = ToolbarTopRight
+		}
+		b.rect = toolbarRect(bounds, width, corner)
+	}
+	drawFloatingBar(s, g.Borders, b.rect)
+	x, y := b.rect.X+1, b.rect.Y+1
+	for i := range b.buttons {
+		btn := &b.buttons[i]
+		style := term.StyleInputAction
+		if btn.action == "" {
+			style = term.StyleMuted
+		}
+		end := s.DrawText(x, y, " "+btn.label+" ", b.rect.X+b.rect.W-1, style)
+		btn.hit = HitRegion{X: x, Y: y, W: end - x}
+		x = end
+	}
+}
+
+func (b *MergeToolbar) Contains(x, y int) bool { return b != nil && b.rect.Contains(x, y) }
+
+func (b *MergeToolbar) buttonAt(x, y int) *mergeToolbarButton {
+	if !b.Contains(x, y) {
+		return nil
+	}
+	for i := range b.buttons {
+		if b.buttons[i].hit.Contains(x, y) {
+			return &b.buttons[i]
+		}
+	}
+	return nil
+}
+func (b *MergeToolbar) HintAt(x, y int) (string, HitRegion) {
+	if btn := b.buttonAt(x, y); btn != nil {
+		return btn.hint, btn.hit
+	}
+	return "", HitRegion{}
+}
+func (b *MergeToolbar) click(x, y int) {
+	if btn := b.buttonAt(x, y); btn != nil && btn.action != "" {
+		b.OnAction(btn.action, btn.hit.X, b.rect.Y+b.rect.H)
+	}
+}

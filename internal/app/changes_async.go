@@ -669,21 +669,22 @@ func (a *App) ApplyCommitDetail(result *CommitDetailResult) {
 }
 
 type diffOpenResult struct {
-	MergeGroup   *ui.EditorGroupWidget
-	MergeTarget  *buffer.Buffer
-	MergeVersion uint64
-	Merge        *scm.ConflictInputs
-	MergeView    string
-	Canceled     bool
-	Conflict     string
-	Warn         string
-	TabName      string
-	Title        string
-	Path         string
-	Diff         diff.FileDiff
-	OldLines     []string
-	NewLines     []string
-	Extended     bool
+	MergeGroup    *ui.EditorGroupWidget
+	MergeTarget   *buffer.Buffer
+	MergeVersion  uint64
+	MergeComplete bool
+	Merge         *scm.ConflictInputs
+	MergeView     string
+	Canceled      bool
+	Conflict      string
+	Warn          string
+	TabName       string
+	Title         string
+	Path          string
+	Diff          diff.FileDiff
+	OldLines      []string
+	NewLines      []string
+	Extended      bool
 }
 
 func (a *App) cancelPendingDiff() {

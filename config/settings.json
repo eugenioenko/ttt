@@ -39,6 +39,7 @@
       }
     },
     "mergeConflictView": "two-column",
+    "mergeToolbarPosition": "top-right",
     "diffMode": "split",
     "diffContext": "changes",
     "diffWordWrap": false,

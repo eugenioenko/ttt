@@ -10,11 +10,6 @@ import (
 	"github.com/gdamore/tcell/v3"
 )
 
-type mergeButton struct {
-	rect   Rect
-	action func()
-}
-
 type MergeEditorWidget struct {
 	BaseWidget
 	preview       *EditorPaneWidget
@@ -25,8 +20,6 @@ type MergeEditorWidget struct {
 	View          string
 	Identity      string
 	active, focus int
-	buttons       []mergeButton
-	onAction      func(string)
 	confirm       func(func())
 	captured      *EditorPaneWidget
 }
@@ -41,6 +34,7 @@ func (g *EditorGroupWidget) EndMergeSession(m *MergeEditorWidget) {
 	for i := range g.tabs {
 		if m != nil && g.tabs[i].Merge == m {
 			m.close()
+			g.tabs[i].conflictPath = ""
 			g.tabs[i].Merge = nil
 			return
 		}
@@ -52,8 +46,12 @@ func (g *EditorGroupWidget) visualMerge() *MergeEditorWidget {
 	}
 	return nil
 }
-func (g *EditorGroupWidget) HasMergeBanner() bool {
-	return g.OnOpenMerge != nil && g.IsEditorActive() && g.activeInlineDiff() == nil && g.visualMerge() == nil && (g.MergeEditor() != nil || len(g.Editor.conflictBlocks()) > 0)
+func (g *EditorGroupWidget) HasTextMerge() bool {
+	t := g.activeTab()
+	if t == nil || t.Buf == nil || t.Content != nil || t.Virtual || t.ReadOnly || t.Diff != nil || g.visualMerge() != nil {
+		return false
+	}
+	return t.Merge != nil || (t.conflictPath != "" && t.conflictPath == t.FilePath) || len(g.Editor.conflictBlocks()) > 0
 }
 func (g *EditorGroupWidget) MergeEditor() *MergeEditorWidget {
 	if t := g.activeTab(); t != nil {
@@ -62,15 +60,12 @@ func (g *EditorGroupWidget) MergeEditor() *MergeEditorWidget {
 	return nil
 }
 
-func (g *EditorGroupWidget) OpenMerge(inputs scm.ConflictInputs, view string, action func(string), confirm func(func())) bool {
+func (g *EditorGroupWidget) OpenMerge(inputs scm.ConflictInputs, view string, confirm func(func())) bool {
 	t := g.activeTab()
 	if t == nil || t.ReadOnly || t.Buf == nil || t.Content != nil || t.Virtual {
 		return false
 	}
-	if t.Merge != nil && t.Merge.Identity == inputs.Identity && t.Merge.session.valid {
-		t.Merge.View = view
-		t.Merge.result = g.Editor
-		t.Merge.project()
+	if t.Merge != nil && t.Merge.Identity == inputs.Identity && g.SwitchMergeView(view) {
 		return true
 	}
 	session, lines := newMergeSession(t.Buf, inputs)
@@ -83,7 +78,7 @@ func (g *EditorGroupWidget) OpenMerge(inputs scm.ConflictInputs, view string, ac
 	if t.Diff != nil {
 		g.DisableInlineDiff(t.FilePath)
 	}
-	m := &MergeEditorWidget{session: session, result: g.Editor, View: view, Identity: inputs.Identity, focus: 2, onAction: action, confirm: confirm}
+	m := &MergeEditorWidget{session: session, result: g.Editor, View: view, Identity: inputs.Identity, focus: 2, confirm: confirm}
 	m.preview = newDiffPane()
 	m.preview.ReadOnly = false
 	m.preview.Undo = nil
@@ -134,6 +129,23 @@ func (g *EditorGroupWidget) OpenMerge(inputs scm.ConflictInputs, view string, ac
 	return true
 }
 
+func (g *EditorGroupWidget) SwitchMergeView(view string) bool {
+	m := g.MergeEditor()
+	if m == nil {
+		return false
+	}
+	m.flushProjection()
+	m.session.sync()
+	if !m.session.valid && view != config.MergeText {
+		return false
+	}
+	m.View = view
+	if view != config.MergeText {
+		m.project()
+	}
+	return true
+}
+
 func (m *MergeEditorWidget) close() {
 	m.preview.Highlighter.Close()
 	for _, p := range m.sources {
@@ -143,7 +155,7 @@ func (m *MergeEditorWidget) close() {
 func (m *MergeEditorWidget) Remaining() int { return m.session.remaining() }
 func (m *MergeEditorWidget) CanComplete() bool {
 	m.flushProjection()
-	if m.Remaining() != 0 || !m.session.valid {
+	if m.View != config.MergeText && (m.Remaining() != 0 || !m.session.valid) {
 		return false
 	}
 	for i, line := range m.session.buf.Lines {
@@ -242,33 +254,13 @@ func (m *MergeEditorWidget) Render(s Surface) {
 	r := m.GetRect()
 	m.flushProjection()
 	m.project()
-	m.buttons = m.buttons[:0]
-	x := 0
-	button := func(label string, f func()) {
-		if x >= w {
-			return
-		}
-		end := s.DrawText(x, 0, "["+label+"]", w, term.StyleButton)
-		m.buttons = append(m.buttons, mergeButton{Rect{X: r.X + x, Y: r.Y, W: end - x, H: 1}, f})
-		x = end + 1
-	}
-	button(i18n.Text("merge.view"), func() { m.onAction("view") })
-	button(i18n.Text("merge.actions"), func() { m.onAction("actions") })
-	button(string(icons.Rune(icons.ChevronLeft)), func() { m.Navigate(-1) })
-	button(string(icons.Rune(icons.ChevronRight)), func() { m.Navigate(1) })
-	if m.CanComplete() {
-		button(i18n.Text("merge.complete"), func() { m.onAction("complete") })
-	}
-	if x < w {
-		s.DrawText(x, 0, i18n.Format("merge.remaining", i18n.Args{"count": m.Remaining()}), w, term.StyleStatusBar)
-	}
 	var rects [3]Rect
 	if m.View == config.MergeThree {
 		thirds := w / 3
-		rects = [3]Rect{{X: 0, Y: 1, W: thirds, H: h - 1}, {X: w - thirds, Y: 1, W: thirds, H: h - 1}, {X: thirds, Y: 1, W: w - 2*thirds, H: h - 1}}
+		rects = [3]Rect{{X: 0, W: thirds, H: h}, {X: w - thirds, W: thirds, H: h}, {X: thirds, W: w - 2*thirds, H: h}}
 	} else {
-		top := (h - 1) / 2
-		rects = [3]Rect{{X: 0, Y: 1, W: w / 2, H: top}, {X: w / 2, Y: 1, W: w - w/2, H: top}, {X: 0, Y: 1 + top, W: w, H: h - 1 - top}}
+		top := h / 2
+		rects = [3]Rect{{X: 0, W: w / 2, H: top}, {X: w / 2, W: w - w/2, H: top}, {X: 0, Y: top, W: w, H: h - top}}
 	}
 	labels := [3]string{i18n.Text("conflict.incoming"), i18n.Text("conflict.current"), i18n.Text("merge.result")}
 	for k, box := range rects {
@@ -350,14 +342,6 @@ func (m *MergeEditorWidget) HandleEvent(ev tcell.Event) EventResult {
 			return out
 		}
 		x, y := me.Position()
-		if me.Buttons() == tcell.Button1 {
-			for _, b := range m.buttons {
-				if b.rect.Contains(x, y) {
-					b.action()
-					return EventConsumed
-				}
-			}
-		}
 		for k := range 3 {
 			p := m.pane(k)
 			if !p.GetRect().Contains(x, y) {

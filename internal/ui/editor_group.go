@@ -14,7 +14,6 @@ import (
 	"github.com/eugenioenko/ttt/internal/core/selection"
 	"github.com/eugenioenko/ttt/internal/core/undo"
 	"github.com/eugenioenko/ttt/internal/highlight"
-	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/eugenioenko/ttt/internal/view"
 	"github.com/eugenioenko/ttt/internal/widgets"
@@ -55,8 +54,9 @@ type editorTab struct {
 	// Keep document lifecycle and language servers independent of the highlighting selection.
 	DetectedLanguage string
 	// Diff shows the tab's own buffer as an editable diff against its base.
-	Diff  *DiffEditorWidget
-	Merge *MergeEditorWidget
+	Diff         *DiffEditorWidget
+	Merge        *MergeEditorWidget
+	conflictPath string
 	// Annotations shows the decorations for the tab's file when it is not
 	// showing a diff.
 	Annotations    *DiffOverlay
@@ -149,7 +149,6 @@ type EditorGroupWidget struct {
 	focused       bool
 	find          findSession
 	searchedPane  *EditorPaneWidget
-	leftPressed   bool
 	// diagSources holds diagnostics keyed by source ("lsp:<server>", "plugin:<name>")
 	// then by file path. Merged per-path into each tab's Diagnostics.
 	diagSources map[string]map[string][]Diagnostic
@@ -161,8 +160,6 @@ type EditorGroupWidget struct {
 	bookmarkSyncPath  string
 	OnBookmarkChanged func(path string, line int, action string, icon rune, style term.Style)
 	OnGutterClick     func(path string, line int) bool
-	OnOpenMerge       func()
-	mergeBanner       Rect
 	LinkWorkDir       func() string
 	ControlModifiers  *tcell.ModMask
 	NativeLinks       bool
@@ -229,6 +226,7 @@ func NewEditorGroupWidget(borders *term.BorderSet, tabSize int, lineNumbers bool
 			g.OnBookmarkChanged(g.ActiveFilePath(), line, action, b.Icon, b.Style)
 		}
 	}
+	editor.mergeTextEdit = g.mergeTextEdit
 	editor.OnGutterClick = func(line int) bool {
 		return g.OnGutterClick != nil && g.OnGutterClick(g.ActiveFilePath(), line)
 	}
@@ -488,7 +486,6 @@ func (g *EditorGroupWidget) Render(surface Surface) {
 	if detail, ok := t.Content.(*CommitDetailWidget); ok {
 		detail.configurePaneLinks = g.configurePaneLinks
 	}
-	g.mergeBanner = Rect{}
 	if m := g.visualMerge(); m != nil {
 		m.result = g.Editor
 		m.SetRect(contentRect)
@@ -506,13 +503,6 @@ func (g *EditorGroupWidget) Render(surface Surface) {
 			path = ""
 		}
 		g.configurePaneLinks(g.Editor, path)
-		if g.HasMergeBanner() && contentRect.H > 1 {
-			n := contentSurface.DrawText(0, 0, i18n.Text("merge.banner"), w, term.StyleButton)
-			g.mergeBanner = Rect{X: contentRect.X, Y: contentRect.Y, W: n, H: 1}
-			contentRect.Y++
-			contentRect.H--
-			contentSurface = contentSurface.Sub(Rect{Y: 1, W: w, H: contentRect.H})
-		}
 		g.Editor.SetRect(contentRect)
 		g.Editor.Render(contentSurface)
 	}
@@ -593,12 +583,6 @@ func (g *EditorGroupWidget) SetPointerCaptureInvalidated(invalidated func()) {
 }
 
 func (g *EditorGroupWidget) HandleEvent(ev tcell.Event) EventResult {
-	pressed := false
-	if mouse, ok := ev.(*tcell.EventMouse); ok {
-		left := mouse.Buttons()&tcell.Button1 != 0
-		pressed = left && !g.leftPressed
-		g.leftPressed = left
-	}
 	if mouse, ok := ev.(*tcell.EventMouse); ok && mouse.Buttons()&(tcell.Button1|tcell.Button2|tcell.Button3) != 0 {
 		x, y := mouse.Position()
 		if g.GetRect().Contains(x, y) && g.OnActivate != nil {
@@ -650,13 +634,6 @@ func (g *EditorGroupWidget) HandleEvent(ev tcell.Event) EventResult {
 		return EventIgnored
 	}
 	var result EventResult
-	if me, ok := ev.(*tcell.EventMouse); ok && me.Buttons() == tcell.Button1 {
-		x, y := me.Position()
-		if pressed && !g.contentOwnsPointerCapture() && g.mergeBanner.Contains(x, y) && g.OnOpenMerge != nil {
-			g.OnOpenMerge()
-			return EventConsumed
-		}
-	}
 	if m := g.visualMerge(); m != nil {
 		result = m.HandleEvent(ev)
 	} else if t.Diff != nil {

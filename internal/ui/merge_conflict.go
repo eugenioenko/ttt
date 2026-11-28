@@ -213,9 +213,14 @@ func (e *EditorPaneWidget) resolveConflict(line, choice int) bool {
 	if e.Undo != nil {
 		e.Undo.BreakGroup()
 	}
-	e.exec(&undo.ReplaceLinesCommand{
-		Start: c.start, OldLines: append([]string(nil), e.Buf.Lines[c.start:c.end+1]...), NewLines: replacement,
-	})
+	var cmd undo.EditCommand
+	if e.mergeTextEdit != nil {
+		cmd = e.mergeTextEdit(c, choice, replacement)
+	}
+	if cmd == nil {
+		cmd = &undo.ReplaceLinesCommand{Start: c.start, OldLines: append([]string(nil), e.Buf.Lines[c.start:c.end+1]...), NewLines: replacement}
+	}
+	e.exec(cmd)
 	e.Cursor.Line = c.start
 	e.Cursor.Col = 0
 	e.clampCursor()

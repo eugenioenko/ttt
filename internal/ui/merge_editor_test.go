@@ -25,7 +25,7 @@ func openTestMerge(t *testing.T) (*EditorGroupWidget, *MergeEditorWidget, string
 		t.Fatal(err)
 	}
 	inputs := scm.ConflictInputs{Current: scm.FileContent{Content: "pre\nleft\nmiddle\npost", Exists: true}, Incoming: scm.FileContent{Content: "pre\nright\nmiddle\nnew\npost", Exists: true}}
-	if !g.OpenMerge(inputs, config.MergeTwo, func(string) {}, func(func()) { t.Error("unexpected overwrite") }) {
+	if !g.OpenMerge(inputs, config.MergeTwo, func(func()) { t.Error("unexpected overwrite") }) {
 		t.Fatal("open merge")
 	}
 	t.Cleanup(g.EndMerge)
@@ -131,7 +131,7 @@ func TestMergeEmptyResultTakesTyping(t *testing.T) {
 	if err := g.OpenFile(path); err != nil {
 		t.Fatal(err)
 	}
-	if !g.OpenMerge(scm.ConflictInputs{Current: scm.FileContent{Exists: true}, Incoming: scm.FileContent{Exists: true, Content: "incoming"}}, config.MergeTwo, nil, nil) {
+	if !g.OpenMerge(scm.ConflictInputs{Current: scm.FileContent{Exists: true}, Incoming: scm.FileContent{Exists: true, Content: "incoming"}}, config.MergeTwo, nil) {
 		t.Fatal("open")
 	}
 	defer g.EndMerge()
@@ -199,5 +199,19 @@ func TestMergeCompletionDetectsInsertedAlternateWidthConflict(t *testing.T) {
 	buf.Splice(len(buf.Lines), 0, "===", ">>> branch")
 	if m.CanComplete() {
 		t.Fatal("unresolved alternate width conflict can be staged")
+	}
+}
+
+func TestInlineMergeChoiceSurvivesToolbarLayoutSwitch(t *testing.T) {
+	g, m, _ := openTestMerge(t)
+	if !g.SwitchMergeView(config.MergeText) || !g.Editor.resolveConflict(1, 1) || !g.SwitchMergeView(config.MergeThree) {
+		t.Fatal("switching views or accepting failed")
+	}
+	if m.Remaining() != 1 || m.session.blocks[0].choice != mergeIncoming || m.preview.Buf.Lines[1] != "right" {
+		t.Fatal(m.session.blocks, m.preview.Buf.Lines)
+	}
+	g.Undo()
+	if m.Remaining() != 2 {
+		t.Fatal("lost undo across layout switch")
 	}
 }

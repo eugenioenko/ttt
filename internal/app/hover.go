@@ -25,10 +25,11 @@ type hoverKey struct {
 }
 
 type hoverState struct {
-	task   *asynctask.Task[string]
-	delay  time.Duration
-	button *widgets.ButtonWidget
-	tab    tabHoverKey
+	task      *asynctask.Task[string]
+	delay     time.Duration
+	button    *widgets.ButtonWidget
+	mergeHint ui.HitRegion
+	tab       tabHoverKey
 }
 
 type tabHoverKey struct {
@@ -115,7 +116,30 @@ func (a *App) ensureHoverTask() {
 func (a *App) TrackMouseHover(ev *tcell.EventMouse) {
 	mx, my := ev.Position()
 	btn := ev.Buttons()
+	if btn == 0 && !a.Root.HasOverlay() && !a.Root.PointerCaptureActive() {
+		if label, hit := a.Root.MergeToolbar.HintAt(mx, my); label != "" {
+			if a.hover.mergeHint != hit {
+				a.DismissHover()
+				a.ensureHoverTask()
+				a.hover.mergeHint = hit
+				a.hover.task.ScheduleKey(hit, func(context.Context) (string, error) { return escapeMarkdown(label), nil }, func(text string, err error) {
+					current, region := a.Root.MergeToolbar.HintAt(mx, my)
+					if err == nil && !a.Root.HasOverlay() && current == label && region == hit && a.hover.mergeHint == hit {
+						h := ui.NewHoverWidget(text, hit.X, hit.Y)
+						h.Borders = a.Borders
+						h.BelowToolbar = true
+						a.Root.ButtonHover = h
+					}
+				})
+			}
+			return
+		}
+	}
 	if btn == 0 {
+		if !a.Root.HasOverlay() && a.Root.MergeToolbar.Contains(mx, my) {
+			a.DismissHover()
+			return
+		}
 		if b := a.debugButtonAt(mx, my); b != nil {
 			if a.hover.button != b {
 				a.DismissHover()
@@ -145,7 +169,7 @@ func (a *App) TrackMouseHover(ev *tcell.EventMouse) {
 			return
 		}
 	}
-	if a.hover.button != nil {
+	if a.hover.button != nil || a.hover.mergeHint.W != 0 {
 		a.DismissHover()
 	}
 	// Dismiss before routing: an existing hover can consume the Ctrl mouse event.
@@ -321,6 +345,7 @@ func (a *App) DismissHover() {
 	a.hoverEditorGroup().Hover = nil
 	a.hover.tab = tabHoverKey{}
 	a.hover.button = nil
+	a.hover.mergeHint = ui.HitRegion{}
 	a.Root.ButtonHover = nil
 	a.stopHoverTask()
 }

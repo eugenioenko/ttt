@@ -191,7 +191,7 @@ func RunEventLoop(
 	app.ShowPendingPluginApprovals()
 
 	handleKey := func(tev *tcell.EventKey) {
-		if app.hover.button != nil {
+		if app.hover.button != nil || app.hover.mergeHint.W != 0 {
 			app.DismissHover()
 		}
 		app.stopHoverTask()

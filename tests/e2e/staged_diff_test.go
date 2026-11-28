@@ -9,8 +9,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/git"
 	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/gdamore/tcell/v3"
 )
 
 func harnessGit(t *testing.T, dir string, args ...string) {
@@ -207,6 +209,11 @@ func TestConflictedFileOpensMergeEditorAndStagesOnlyOnCompletion(t *testing.T) {
 		t.Fatalf("active file = %q, want %q", got, path)
 	}
 	h.assertContains("1 unresolved")
+	h.exec("merge.dockBottomRight")
+	h.exec("merge.showText")
+	h.click(textAt(t, h, "Text ⌄"))
+	h.click(textAt(t, h, "Three Columns (Result Between)"))
+	h.assertContains("Three Columns ⌄")
 	for _, tc := range []struct{ style, gap string }{{"minimal", " "}, {"extended", "   "}} {
 		h.app.SetGutterStyle(tc.style)
 		h.redraw()
@@ -282,4 +289,40 @@ func TestOpenChangesExtendedOpensTheFullFile(t *testing.T) {
 	if d.ContextMode() != ui.DiffContextFullFile {
 		t.Fatalf("extended open changes context = %v, want the full file", d.ContextMode())
 	}
+}
+
+func TestMergeToolbarInDirectlyOpenedTextFile(t *testing.T) {
+	h := newTestHarness(t, 120, 35)
+	defer h.stop()
+	path := filepath.Join(h.dir, "merge.txt")
+	requireNoError(t, os.WriteFile(path, []byte("<<<<<<< HEAD\ncurrent\n=======\nincoming\n>>>>>>> topic\n"), 0600))
+	requireNoError(t, h.app.EditorGroup.OpenFile(path))
+	h.redraw()
+	x, y := textAt(t, h, "Text ⌄")
+	h.click(x, y)
+	h.assertContains("Three Columns (Result Between)")
+	h.pressKey(tcell.KeyEscape, 0)
+	for _, tc := range []struct {
+		cmd, setting string
+		left, bottom bool
+	}{
+		{"merge.dockBottomLeft", "bottom-left", true, true}, {"merge.dockTopLeft", "top-left", true, false}, {"merge.dockBottomRight", "bottom-right", false, true}, {"merge.dockTopRight", "top-right", false, false},
+	} {
+		h.exec(tc.cmd)
+		ax, ay := textAt(t, h, "Text ⌄")
+		if (ax < x) != tc.left || (ay > y) != tc.bottom || config.LoadSettings().Editor.MergeToolbarPosition != tc.setting {
+			t.Fatalf("%s at %d,%d", tc.setting, ax, ay)
+		}
+	}
+	x, y = textAt(t, h, "‹")
+	h.app.TrackMouseHover(tcell.NewEventMouse(x, y, tcell.ButtonNone, 0))
+	h.redraw()
+	h.assertContains("Previous Merge Conflict")
+	h.app.TrackMouseHover(tcell.NewEventMouse(x+1, y+3, tcell.ButtonNone, 0))
+	h.redraw()
+	h.assertNotContains("Previous Merge Conflict")
+	h.exec("search.find")
+	h.assertNotContains("Text ⌄")
+	h.pressKey(tcell.KeyEscape, 0)
+	h.assertContains("Text ⌄")
 }

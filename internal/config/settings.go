@@ -162,6 +162,7 @@ type EditorSettings struct {
 	// as slow CI runners.
 	HighlightTimeLimit      int                `json:"highlightTimeLimit,omitempty"`
 	MergeConflictView       string             `json:"mergeConflictView"`
+	MergeToolbarPosition    string             `json:"mergeToolbarPosition"`
 	DiffMode                string             `json:"diffMode"`
 	DiffContext             string             `json:"diffContext"`
 	DiffWordWrap            bool               `json:"diffWordWrap"`
@@ -334,6 +335,7 @@ func DefaultEditorSettings() EditorSettings {
 		InsertSpaces:            true,
 		WordWrapBreak:           WordWrapBreakWord,
 		MergeConflictView:       MergeTwo,
+		MergeToolbarPosition:    "top-right",
 		DiffMode:                DiffModeSplit,
 		DiffContext:             DiffContextChanges,
 		DiffSignsColor:          true,
@@ -744,6 +746,11 @@ func normalizeSettings(s *Settings) {
 		s.Sidebar.TabStyle = SidebarTabStyleLabel
 	}
 	s.Appearance.migrateChevrons()
+	switch s.Editor.MergeToolbarPosition {
+	case "top-left", "top-right", "bottom-left", "bottom-right":
+	default:
+		s.Editor.MergeToolbarPosition = "top-right"
+	}
 	if !slices.Contains(MergeViews, s.Editor.MergeConflictView) {
 		s.Editor.MergeConflictView = MergeTwo
 	}
