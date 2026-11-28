@@ -139,6 +139,10 @@ func (g *EditorGroupWidget) MoveActiveTab(direction int) bool {
 }
 
 func (g *EditorGroupWidget) SwitchToTabByPath(path string) bool {
+	if i := g.workingFileTabIndex(path); i >= 0 {
+		g.SwitchTab(i)
+		return true
+	}
 	for i, t := range g.tabs {
 		if t.FilePath == path {
 			g.SwitchTab(i)
