@@ -219,6 +219,9 @@ func TestConflictedFileOpensMergeEditorAndStagesOnlyOnCompletion(t *testing.T) {
 	h.assertContains("1/1 ▲ ▼")
 	h.exec("merge.actions")
 	menu := h.app.Root.TopOverlayWidget().(*ui.ContextMenuWidget)
+	if len(menu.Items) < 3 || menu.Items[0].Label != "Toolbar Position" || !menu.Items[1].IsSep {
+		t.Fatalf("expected Toolbar Position followed by a divider, got %+v", menu.Items)
+	}
 	for _, item := range menu.Items {
 		if item.Label == "View" {
 			t.Fatal("merge actions menu duplicates the View button")
