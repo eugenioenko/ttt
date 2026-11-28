@@ -218,9 +218,12 @@ func TestConflictedFileOpensMergeEditorAndStagesOnlyOnCompletion(t *testing.T) {
 	h.assertContains("1 unresolved")
 	h.exec("merge.dockBottomRight")
 	h.exec("merge.showText")
-	h.click(textAt(t, h, "Text ⌄"))
-	h.click(textAt(t, h, "Three Columns (Result Between)"))
-	h.assertContains("Three Columns ⌄")
+	h.click(textAt(t, h, "Layout ⌄"))
+	h.click(textAt(t, h, "Three Column"))
+	h.assertContains("Layout ⌄")
+	if m := h.app.EditorGroup.MergeEditor(); m == nil || m.View != config.MergeThree {
+		t.Fatal("Three Column did not select the three-column layout")
+	}
 	for _, tc := range []struct{ style, gap string }{{"minimal", " "}, {"extended", "   "}} {
 		h.app.SetGutterStyle(tc.style)
 		h.redraw()
@@ -305,9 +308,18 @@ func TestMergeToolbarInDirectlyOpenedTextFile(t *testing.T) {
 	requireNoError(t, os.WriteFile(path, []byte("<<<<<<< HEAD\ncurrent\n=======\nincoming\n>>>>>>> topic\n"), 0600))
 	requireNoError(t, h.app.EditorGroup.OpenFile(path))
 	h.redraw()
-	x, y := textAt(t, h, "Text ⌄")
+	x, y := textAt(t, h, "Layout ⌄")
 	h.click(x, y)
-	h.assertContains("Three Columns (Result Between)")
+	menu := h.app.Root.TopOverlayWidget().(*ui.ContextMenuWidget)
+	want := []string{"Text", "Two Column", "Three Column"}
+	if len(menu.Items) != len(want) {
+		t.Fatalf("layout menu has %d items", len(menu.Items))
+	}
+	for i, label := range want {
+		if menu.Items[i].Label != label {
+			t.Fatalf("layout item %d = %q, want %q", i, menu.Items[i].Label, label)
+		}
+	}
 	h.pressKey(tcell.KeyEscape, 0)
 	for _, tc := range []struct {
 		cmd, setting string
@@ -316,7 +328,7 @@ func TestMergeToolbarInDirectlyOpenedTextFile(t *testing.T) {
 		{"merge.dockBottomLeft", "bottom-left", true, true}, {"merge.dockTopLeft", "top-left", true, false}, {"merge.dockBottomRight", "bottom-right", false, true}, {"merge.dockTopRight", "top-right", false, false},
 	} {
 		h.exec(tc.cmd)
-		ax, ay := textAt(t, h, "Text ⌄")
+		ax, ay := textAt(t, h, "Layout ⌄")
 		if (ax < x) != tc.left || (ay > y) != tc.bottom || config.LoadSettings().Editor.MergeToolbarPosition != tc.setting {
 			t.Fatalf("%s at %d,%d", tc.setting, ax, ay)
 		}
@@ -329,9 +341,9 @@ func TestMergeToolbarInDirectlyOpenedTextFile(t *testing.T) {
 	h.redraw()
 	h.assertNotContains("Previous Merge Conflict")
 	h.exec("search.find")
-	h.assertNotContains("Text ⌄")
+	h.assertNotContains("Layout ⌄")
 	h.pressKey(tcell.KeyEscape, 0)
-	h.assertContains("Text ⌄")
+	h.assertContains("Layout ⌄")
 }
 
 func TestCompleteDirectTextMergeWithGitGutterDisabled(t *testing.T) {

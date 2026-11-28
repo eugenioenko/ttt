@@ -101,14 +101,7 @@ func (b *MergeToolbar) render(s Surface, debug Rect) {
 	if view == "" {
 		return
 	}
-	label := i18n.Text("merge.text")
-	switch view {
-	case config.MergeTwo:
-		label = i18n.Text("merge.twoShort")
-	case config.MergeThree:
-		label = i18n.Text("merge.threeShort")
-	}
-	b.buttons = append(b.buttons, mergeToolbarButton{label: label + " " + string(icons.Rune(icons.ChevronDown)), action: "view", hint: i18n.Text("merge.changeView")})
+	b.buttons = append(b.buttons, mergeToolbarButton{label: i18n.Text("merge.view") + " " + string(icons.Rune(icons.ChevronDown)), action: "view", hint: i18n.Text("merge.changeView")})
 	if count > 0 || view != config.MergeText {
 		b.buttons = append(b.buttons, mergeToolbarButton{label: string(icons.Rune(icons.ChevronLeft)), action: "previous", hint: i18n.Text("merge.previous")}, mergeToolbarButton{label: string(icons.Rune(icons.ChevronRight)), action: "next", hint: i18n.Text("merge.next")})
 	}

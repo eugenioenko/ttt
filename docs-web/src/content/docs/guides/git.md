@@ -47,7 +47,7 @@ Which entry you select decides what the diff compares:
 
 ## Resolve merge conflicts
 
-Open a conflicted Git text file from Changes to compare **Incoming** and **Current** above an editable **Result**. Opening the file directly shows its inline conflict markers and the floating **Text** dropdown. Choose **Two Columns** or **Three Columns** from that dropdown to compare the versions.
+Open a conflicted Git text file from Changes to compare **Incoming** and **Current** above an editable **Result**. Opening the file directly shows its inline conflict markers and the floating **Layout** dropdown. Choose **Two Column** or **Three Column** from that dropdown to compare the versions.
 
 Click the gutter checkbox at the start of a conflict to include that side. Selecting both inserts Incoming first. Use **⋮ > Swap Order** to reverse them, or **Keep Neither** to remove the block. The arrows navigate between conflicts. Press F7 to cycle through the panes and Space on a source block to toggle its checkbox. These actions are also available from the command palette.
 

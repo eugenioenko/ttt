@@ -342,9 +342,10 @@ func (a *App) mergeToolbarAction(id string, x, y int) {
 	if view == "" {
 		return
 	}
-	var layouts []ui.ContextMenuItem
-	for _, item := range mergeViewItems() {
-		layouts = append(layouts, ui.ContextMenuItem{Label: item.Label, Command: mergeLayoutCommand[item.ID], Checked: menuChecked(item.ID == view)})
+	layouts := []ui.ContextMenuItem{
+		{Label: i18n.Text("merge.text"), Command: mergeLayoutCommand[config.MergeText], Checked: menuChecked(view == config.MergeText)},
+		{Label: i18n.Text("merge.twoShort"), Command: mergeLayoutCommand[config.MergeTwo], Checked: menuChecked(view == config.MergeTwo)},
+		{Label: i18n.Text("merge.threeShort"), Command: mergeLayoutCommand[config.MergeThree], Checked: menuChecked(view == config.MergeThree)},
 	}
 	if id == "view" {
 		openContextMenu(a, layouts, x, y)

@@ -61,7 +61,8 @@ consideration, separate from the three main view choices.
   view. Its layout dropdown opens either visual layout in the same tab.
 - Provide **Open Merge Editor** in the command palette and the file context
   menu when applicable.
-- The floating toolbar shows the active layout, conflict navigation, and the
+- The floating toolbar shows a **Layout** dropdown (Text, Two Column, Three
+  Column), conflict navigation, and the
   unresolved count or Complete Merge. Buttons have hover labels. The overflow
   menu offers merge actions and four corner positions. Save the corner across
   sessions independently of the debugger. Find and Replace hide the toolbar.
