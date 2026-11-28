@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/eugenioenko/ttt/internal/asynctask"
@@ -23,9 +24,10 @@ type gitGutterResult struct {
 	Version uint64
 	Lines   []string
 	// Conflicted fallback content is safe for markers, not editable diffs.
-	Conflict   bool
-	MarkerSize int
-	RelPath    string
+	Conflict           bool
+	MarkerSize         int
+	ConflictReadFailed bool
+	RelPath            string
 }
 
 func (a *App) RequestGitGutter(filePath string, bufferLines []string) {
@@ -80,6 +82,8 @@ func (a *App) RequestGitGutter(filePath string, bufferLines []string) {
 				result.MarkerSize = knownConflict.markerSize
 			} else if inputs, err := source.readConflict(ctx, filePath); err == nil {
 				result.MarkerSize = inputs.MarkerSize
+			} else {
+				result.ConflictReadFailed = !errors.Is(err, errors.ErrUnsupported)
 			}
 		}
 		if gutterOn && !base.Ignored {
@@ -116,12 +120,14 @@ func (a *App) RequestGitGutter(filePath string, bufferLines []string) {
 
 func (a *App) applyGitGutterResult(v *gitGutterResult) {
 	a.gutterConflict.path = ""
-	if v.Conflict {
+	if v.Conflict && !v.ConflictReadFailed {
 		a.gutterConflict.path, a.gutterConflict.markerSize = v.Path, v.MarkerSize
 	}
 	for _, group := range a.editorGroups() {
 		group.SetLineChanges(v.Path, v.Changes)
-		group.SetFileConflicted(v.Path, v.Conflict, v.MarkerSize)
+		if !v.ConflictReadFailed {
+			group.SetFileConflicted(v.Path, v.Conflict, v.MarkerSize)
+		}
 	}
 	switch {
 	case v.DiffOn && v.Conflict:
