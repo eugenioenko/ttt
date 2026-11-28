@@ -116,7 +116,7 @@ func (g *EditorGroupWidget) OpenMerge(inputs scm.ConflictInputs, view string, co
 			if session.blocks[i].choice&(1<<side) != 0 && !session.blocks[i].custom {
 				icon = icons.MergeChecked
 			}
-			return Bookmark{Icon: icons.Rune(icon), Style: term.StyleGutterBookmark}, true
+			return Bookmark{Icon: icons.Rune(icon), Style: term.StyleDefault}, true
 		}
 		p.OnGutterClick = func(line int) bool {
 			i, ok := session.sourceBlock(side, line)

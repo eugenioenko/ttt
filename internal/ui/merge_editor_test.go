@@ -139,16 +139,20 @@ func TestMergeCheckboxPreservesScroll(t *testing.T) {
 	}
 }
 
-func TestMergeCheckboxPointer(t *testing.T) {
+func TestMergeCheckboxAppearanceAndPointer(t *testing.T) {
 	g, m, _ := openTestMerge(t)
 	g.SetRect(Rect{X: 2, Y: 1, W: 100, H: 25})
-	surface := NewRenderSurface(makeGrid(104, 28), g.GetRect())
+	grid := makeGrid(104, 28)
+	surface := NewRenderSurface(grid, g.GetRect())
 	for _, layout := range []string{config.MergeTwo, config.MergeThree} {
 		g.SwitchMergeView(layout)
 		g.Render(surface)
 		for side, p := range m.sources {
 			x := p.GetRect().X
 			y := p.GetRect().Y + m.anchor(side, 0) - p.Viewport.TopLine
+			if got := grid[y][x].Style; got != term.StyleDefault {
+				t.Fatalf("%s side %d checkbox style = %v, want editor foreground", layout, side, got)
+			}
 			for _, tc := range []struct {
 				x, y int
 				want string
