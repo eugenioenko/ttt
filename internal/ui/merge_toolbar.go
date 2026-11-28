@@ -156,7 +156,7 @@ func (b *MergeToolbar) render(s Surface, debug Rect) {
 		width = mergeToolbarWidth(b.buttons)
 	}
 	if width+2 > bounds.W {
-		b.buttons = b.buttons[1:] // View is also available in the overflow menu.
+		b.buttons = b.buttons[1:]
 		width = mergeToolbarWidth(b.buttons)
 	}
 	if width+2 > bounds.W {

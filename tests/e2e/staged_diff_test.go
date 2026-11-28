@@ -220,6 +220,9 @@ func TestConflictedFileOpensMergeEditorAndStagesOnlyOnCompletion(t *testing.T) {
 	h.exec("merge.actions")
 	menu := h.app.Root.TopOverlayWidget().(*ui.ContextMenuWidget)
 	for _, item := range menu.Items {
+		if item.Label == "View" {
+			t.Fatal("merge actions menu duplicates the View button")
+		}
 		switch item.Command {
 		case "merge.previous", "merge.next", "merge.focusNext":
 			t.Fatalf("unexpected navigation command in merge dropdown: %s", item.Command)

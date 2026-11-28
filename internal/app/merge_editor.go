@@ -342,30 +342,28 @@ func (a *App) mergeToolbarAction(id string, x, y int) {
 	if view == "" {
 		return
 	}
-	layouts := []ui.ContextMenuItem{
-		{Label: i18n.Text("merge.text"), Command: mergeLayoutCommand[config.MergeText], Checked: menuChecked(view == config.MergeText)},
-		{Label: i18n.Text("merge.twoShort"), Command: mergeLayoutCommand[config.MergeTwo], Checked: menuChecked(view == config.MergeTwo)},
-		{Label: i18n.Text("merge.threeShort"), Command: mergeLayoutCommand[config.MergeThree], Checked: menuChecked(view == config.MergeThree)},
-	}
 	if id == "view" {
+		layouts := []ui.ContextMenuItem{
+			{Label: i18n.Text("merge.text"), Command: mergeLayoutCommand[config.MergeText], Checked: menuChecked(view == config.MergeText)},
+			{Label: i18n.Text("merge.twoShort"), Command: mergeLayoutCommand[config.MergeTwo], Checked: menuChecked(view == config.MergeTwo)},
+			{Label: i18n.Text("merge.threeShort"), Command: mergeLayoutCommand[config.MergeThree], Checked: menuChecked(view == config.MergeThree)},
+		}
 		openContextMenu(a, layouts, x, y)
 		return
 	}
-	items := []ui.ContextMenuItem{
-		{Label: i18n.Text("merge.view"), Submenu: layouts},
-	}
+	var items []ui.ContextMenuItem
 	if view != config.MergeText {
-		items = append(items, ui.MenuSep())
 		for _, cmd := range []string{"merge.incoming", "merge.current", "merge.swap", "merge.neither", "merge.manual"} {
 			if c, ok := a.Reg.Get(cmd); ok {
 				items = append(items, ui.ContextMenuItem{Command: cmd, Label: c.Title})
 			}
 		}
+		items = append(items, ui.MenuSep())
 	}
 	var positions []ui.ContextMenuItem
 	for _, p := range toolbarPositions() {
 		positions = append(positions, ui.ContextMenuItem{Label: p.label, Command: "merge." + p.dock, Checked: menuChecked(a.Settings.Editor.MergeToolbarPosition == p.setting)})
 	}
-	items = append(items, ui.MenuSep(), ui.ContextMenuItem{Label: i18n.Text("merge.complete"), Command: "merge.complete", Disabled: !complete}, ui.ContextMenuItem{Label: i18n.Text("merge.position"), Submenu: positions})
+	items = append(items, ui.ContextMenuItem{Label: i18n.Text("merge.complete"), Command: "merge.complete", Disabled: !complete}, ui.ContextMenuItem{Label: i18n.Text("merge.position"), Submenu: positions})
 	openContextMenu(a, items, x, y)
 }
