@@ -182,9 +182,8 @@ func TestStagingUpdatesOpenUnstagedDiff(t *testing.T) {
 	}
 }
 
-func TestConflictedFileOpensMergeEditorAndStagesOnlyOnCompletion(t *testing.T) {
-	h := newTestHarness(t, 100, 30)
-	defer h.stop()
+func createMergeConflict(t *testing.T, h *testHarness) string {
+	t.Helper()
 	path := filepath.Join(h.dir, "conflict.txt")
 	if err := os.WriteFile(path, []byte("base\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -199,6 +198,14 @@ func TestConflictedFileOpensMergeEditorAndStagesOnlyOnCompletion(t *testing.T) {
 	if exec.Command("git", "-C", h.dir, "merge", "-q", "other").Run() == nil {
 		t.Fatal("merge did not conflict")
 	}
+
+	return path
+}
+
+func TestConflictedFileOpensMergeEditorAndStagesOnlyOnCompletion(t *testing.T) {
+	h := newTestHarness(t, 100, 30)
+	defer h.stop()
+	path := createMergeConflict(t, h)
 
 	h.app.OpenChangeDiff(h.dir, git.ToChange(git.FileStatus{Path: "conflict.txt", Status: "U"}), false)
 	h.redraw()
@@ -325,4 +332,21 @@ func TestMergeToolbarInDirectlyOpenedTextFile(t *testing.T) {
 	h.assertNotContains("Text ⌄")
 	h.pressKey(tcell.KeyEscape, 0)
 	h.assertContains("Text ⌄")
+}
+
+func TestCompleteDirectTextMergeWithGitGutterDisabled(t *testing.T) {
+	h := newTestHarness(t, 130, 32)
+	defer h.stop()
+	disabled := false
+	h.app.Settings.Editor.GitGutter = &disabled
+	path := createMergeConflict(t, h)
+	requireNoError(t, h.app.EditorGroup.OpenFile(path))
+	h.redraw()
+	h.click(textAt(t, h, "Accept Incoming"))
+	h.assertContains("Complete Merge")
+	h.click(textAt(t, h, "Complete Merge"))
+	if git.IsUnmergedContext(context.Background(), h.dir, "conflict.txt") {
+		t.Fatal("direct text resolution was not staged")
+	}
+	h.assertNotContains("Complete Merge")
 }

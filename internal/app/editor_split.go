@@ -266,6 +266,7 @@ func (a *App) isInlineDiffPath(path string) bool {
 }
 
 func (app *App) editorTabChanged() {
+	app.detectTextConflict()
 	app.updateDebugSource(app.EditorGroup.ActiveFilePath(), app.EditorGroup.ActiveBuffer())
 	app.refreshDebugControls()
 	app.Root.ClearEditorLinkHover()

@@ -72,6 +72,49 @@ func (a *App) showMerge(r *diffOpenResult) {
 		a.completeMerge()
 	}
 }
+
+// Capture the document at open. Resolving its last marker while Git is
+// reading the index must still leave Complete Merge available.
+func (a *App) detectTextConflict() {
+	g := a.EditorGroup
+	if g == nil || a.Settings.Editor.IsGitGutterEnabled() || g.MergeEditor() != nil || !g.HasTextMerge() {
+		return
+	}
+	path := g.ActiveFilePath()
+	if !filepath.IsAbs(path) {
+		return
+	}
+	buf := g.ActiveBuffer()
+	source := a.Repository.repositorySource(filepath.Dir(path))
+	task := NewTask[bool](a, asynctask.TaskOptions{})
+	task.Schedule(func(ctx context.Context) (bool, error) {
+		ctx, cancel := context.WithTimeout(ctx, repositoryStatusTimeout)
+		defer cancel()
+		repo, err := source.resolve(ctx)
+		if err != nil {
+			return false, err
+		}
+		reader, ok := repo.(scm.ConflictReader)
+		if !ok {
+			return false, nil
+		}
+		rel, err := filepath.Rel(repo.Root(), path)
+		if err != nil {
+			return false, err
+		}
+		_, err = reader.ConflictIdentity(ctx, filepath.ToSlash(rel))
+		if errors.Is(err, errors.ErrUnsupported) {
+			return false, nil
+		}
+		return err == nil, err
+	}, func(conflicted bool, err error) {
+		a.releaseTask(task)
+		if err == nil && g.BufferForPath(path) == buf {
+			g.SetFileConflicted(path, conflicted)
+		}
+	})
+}
+
 func (a *App) confirmMergeEdit(apply func()) {
 	a.ShowConfirmDialog(i18n.Text("merge.confirm"), []string{i18n.Text("general.cancel"), i18n.Text("general.replace")}, []func(){a.DismissDialog, func() { a.DismissDialog(); apply() }})
 }
