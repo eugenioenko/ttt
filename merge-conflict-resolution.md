@@ -70,8 +70,7 @@ consideration, separate from the three main view choices.
 - Switching views preserves choices, result edits, and undo history. Text and
   saved partial resolutions retain markers for unresolved conflicts and preserve
   completed edits. Richer selection state stays in the open merge session.
-- Put **Merge Conflict View** under **Options > Diff Views** and in the Diff
-  settings section. Keep it independent of ordinary split/unified diff mode.
+- Put **Merge Conflict View** in the Diff settings section. Keep it independent of ordinary split/unified diff mode.
 
 The existing ordinary diff setting is `editor.diffMode`. Planned new key:
 `editor.mergeConflictView`, with values `two-column`, `three-column`, and `text`.
