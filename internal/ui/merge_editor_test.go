@@ -38,6 +38,24 @@ func openTestMergeFiles(t *testing.T, worktree, current, incoming string) (*Edit
 	return g, g.MergeEditor(), path
 }
 
+func TestMergeHeaderPadding(t *testing.T) {
+	g, m, _ := openTestMerge(t)
+	m.SetRect(Rect{W: 32, H: 16})
+	grid := makeGrid(32, 16)
+	for _, layout := range []string{config.MergeTwo, config.MergeThree} {
+		g.SwitchMergeView(layout)
+		m.Render(NewRenderSurface(grid, m.GetRect()))
+		for k, title := range []string{" Incoming", " Current", " Result"} {
+			r := m.pane(k).GetRect()
+			for col, ch := range title {
+				if got := grid[r.Y-1][r.X+col].Ch; got != ch {
+					t.Fatalf("%s header %q column %d: got %q, want %q", layout, title, col, got, ch)
+				}
+			}
+		}
+	}
+}
+
 func TestMergeCheckboxPreservesScroll(t *testing.T) {
 	for _, layout := range []string{config.MergeTwo, config.MergeThree} {
 		t.Run(layout, func(t *testing.T) {

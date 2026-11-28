@@ -278,7 +278,7 @@ func (m *MergeEditorWidget) Render(s Surface) {
 		p.Passive = m.focus != k || m.result.Passive
 		sub := s.Sub(box)
 		sub.ClearRect(0, 0, box.W, 1, term.StyleDefault)
-		sub.DrawText(0, 0, title, box.W, term.StyleDefault)
+		sub.DrawText(1, 0, title, box.W, term.StyleDefault)
 		if box.H > 1 {
 			p.Render(sub.Sub(Rect{Y: 1, W: box.W, H: box.H - 1}))
 		}
