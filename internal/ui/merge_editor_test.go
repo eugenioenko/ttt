@@ -94,6 +94,26 @@ func TestMergeResolvedProgressInResultsHeader(t *testing.T) {
 	check(120, "2/2 resolved")
 }
 
+func TestNarrowMergeToolbarKeepsNavigation(t *testing.T) {
+	g, _, _ := openTestMerge(t)
+	g.SetRect(Rect{W: 14, H: 10})
+	bar := MergeToolbar{
+		Group:    func() *EditorGroupWidget { return g },
+		Position: func() ToolbarCorner { return ToolbarTopRight },
+	}
+	bar.render(NewRenderSurface(makeGrid(14, 10), g.GetRect()), Rect{})
+	var actions []string
+	for _, btn := range bar.buttons {
+		actions = append(actions, btn.action)
+		if btn.hit.W == 0 {
+			t.Fatalf("%s has no clickable cells", btn.action)
+		}
+	}
+	if !slices.Equal(actions, []string{"previous", "next", "actions"}) {
+		t.Fatalf("narrow toolbar actions = %v", actions)
+	}
+}
+
 func TestMergeCheckboxPreservesScroll(t *testing.T) {
 	for _, layout := range []string{config.MergeTwo, config.MergeThree} {
 		t.Run(layout, func(t *testing.T) {

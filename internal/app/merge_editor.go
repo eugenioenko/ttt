@@ -338,7 +338,7 @@ func (a *App) mergeToolbarAction(id string, x, y int) {
 	if g == nil {
 		return
 	}
-	view, count, complete := g.MergeToolbarState()
+	view, _, complete := g.MergeToolbarState()
 	if view == "" {
 		return
 	}
@@ -351,11 +351,8 @@ func (a *App) mergeToolbarAction(id string, x, y int) {
 		openContextMenu(a, layouts, x, y)
 		return
 	}
-	navDisabled := count == 0 && view == config.MergeText
 	items := []ui.ContextMenuItem{
 		{Label: i18n.Text("merge.view"), Submenu: layouts},
-		{Label: i18n.Text("merge.previous"), Command: "merge.previous", Disabled: navDisabled},
-		{Label: i18n.Text("merge.next"), Command: "merge.next", Disabled: navDisabled},
 	}
 	if view != config.MergeText {
 		items = append(items, ui.MenuSep())

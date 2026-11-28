@@ -144,25 +144,24 @@ func (b *MergeToolbar) render(s Surface, debug Rect) {
 	if bounds.W < 5 || bounds.H < 3 {
 		return
 	}
-	width := 2
-	for _, btn := range b.buttons {
-		width += textwidth.String(btn.label) + 2
-		if btn.compact() {
-			width--
-		}
-	}
+	width := mergeToolbarWidth(b.buttons)
 	if width+2 > bounds.W && hasNavigation {
-		width -= textwidth.String(b.buttons[1].label) + 1
 		b.buttons = slices.Delete(b.buttons, 1, 2)
+		width = mergeToolbarWidth(b.buttons)
 	}
 	if width+2 > bounds.W {
-		// The overflow menu also exposes the layout, navigation and completion commands.
-		b.buttons = slices.Delete(b.buttons, 1, len(b.buttons)-1)
-		width = 6 + textwidth.String(b.buttons[0].label) + textwidth.String(b.buttons[1].label)
-		if width+2 > bounds.W {
-			b.buttons = b.buttons[1:]
-			width = 4 + textwidth.String(b.buttons[0].label)
-		}
+		b.buttons = slices.DeleteFunc(b.buttons, func(btn mergeToolbarButton) bool {
+			return btn.action == "" || btn.action == "complete"
+		})
+		width = mergeToolbarWidth(b.buttons)
+	}
+	if width+2 > bounds.W {
+		b.buttons = b.buttons[1:] // View is also available in the overflow menu.
+		width = mergeToolbarWidth(b.buttons)
+	}
+	if width+2 > bounds.W {
+		b.buttons = b.buttons[len(b.buttons)-1:]
+		width = mergeToolbarWidth(b.buttons)
 	}
 	corner := b.Position()
 	b.rect = toolbarRect(bounds, width, corner)
@@ -194,6 +193,17 @@ func (b *MergeToolbar) render(s Surface, debug Rect) {
 		btn.hit = HitRegion{X: x, Y: y, W: end - x}
 		x = end
 	}
+}
+
+func mergeToolbarWidth(buttons []mergeToolbarButton) int {
+	width := 2
+	for _, btn := range buttons {
+		width += textwidth.String(btn.label) + 2
+		if btn.compact() {
+			width--
+		}
+	}
+	return width
 }
 
 func (b *MergeToolbar) Contains(x, y int) bool { return b != nil && b.rect.Contains(x, y) }

@@ -217,6 +217,15 @@ func TestConflictedFileOpensMergeEditorAndStagesOnlyOnCompletion(t *testing.T) {
 	}
 	h.assertContains("0/1 resolved")
 	h.assertContains("1/1 ▲ ▼")
+	h.exec("merge.actions")
+	menu := h.app.Root.TopOverlayWidget().(*ui.ContextMenuWidget)
+	for _, item := range menu.Items {
+		switch item.Command {
+		case "merge.previous", "merge.next", "merge.focusNext":
+			t.Fatalf("unexpected navigation command in merge dropdown: %s", item.Command)
+		}
+	}
+	h.pressKey(tcell.KeyEscape, 0)
 	h.exec("merge.dockBottomRight")
 	h.exec("merge.showText")
 	h.click(textAt(t, h, "View ⌄"))
