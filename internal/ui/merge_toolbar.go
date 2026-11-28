@@ -24,15 +24,33 @@ type mergeToolbarButton struct {
 	hit                 HitRegion
 }
 
-func (g *EditorGroupWidget) SetFileConflicted(path string, conflicted bool) {
-	for i := range g.tabs {
-		t := &g.tabs[i]
-		if t.FilePath == path {
-			t.conflictPath = ""
-			if conflicted {
-				t.conflictPath = path
-			}
+func (g *EditorGroupWidget) BeginFileConflictCheck() func(bool) {
+	t := g.activeTab()
+	t.conflictCheck++
+	path, buf, history, request := t.FilePath, t.Buf, t.Undo, t.conflictCheck
+	return func(conflicted bool) {
+		i := g.tabIndexByPath(path)
+		if i < 0 {
+			return
 		}
+		t := &g.tabs[i]
+		if t.Buf == buf && t.Undo == history && t.conflictCheck == request {
+			t.setConflicted(conflicted)
+		}
+	}
+}
+
+func (t *editorTab) setConflicted(conflicted bool) {
+	t.conflictCheck++
+	t.conflictPath = ""
+	if conflicted {
+		t.conflictPath = t.FilePath
+	}
+}
+
+func (g *EditorGroupWidget) SetFileConflicted(path string, conflicted bool) {
+	if i := g.tabIndexByPath(path); i >= 0 {
+		g.tabs[i].setConflicted(conflicted)
 	}
 }
 

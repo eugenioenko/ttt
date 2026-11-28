@@ -34,7 +34,7 @@ func (g *EditorGroupWidget) EndMergeSession(m *MergeEditorWidget) {
 	for i := range g.tabs {
 		if m != nil && g.tabs[i].Merge == m {
 			m.close()
-			g.tabs[i].conflictPath = ""
+			g.tabs[i].setConflicted(false)
 			g.tabs[i].Merge = nil
 			return
 		}

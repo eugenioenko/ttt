@@ -84,7 +84,7 @@ func (a *App) detectTextConflict() {
 	if !filepath.IsAbs(path) {
 		return
 	}
-	buf := g.ActiveBuffer()
+	apply := g.BeginFileConflictCheck()
 	source := a.Repository.repositorySource(filepath.Dir(path))
 	task := NewTask[bool](a, asynctask.TaskOptions{})
 	task.Schedule(func(ctx context.Context) (bool, error) {
@@ -109,8 +109,8 @@ func (a *App) detectTextConflict() {
 		return err == nil, err
 	}, func(conflicted bool, err error) {
 		a.releaseTask(task)
-		if err == nil && g.BufferForPath(path) == buf {
-			g.SetFileConflicted(path, conflicted)
+		if err == nil {
+			apply(conflicted)
 		}
 	})
 }
@@ -194,6 +194,9 @@ func (a *App) completeMerge() {
 					return
 				}
 				g.EndMergeSession(m)
+				for _, group := range a.editorGroups() {
+					group.SetFileConflicted(path, false)
+				}
 				a.Changes.applied(nil)
 			})
 		})

@@ -222,3 +222,28 @@ func TestInlineMergeChoiceSurvivesToolbarLayoutSwitch(t *testing.T) {
 		t.Fatal("lost undo across layout switch")
 	}
 }
+
+func TestTextConflictDetectionOnlyAppliesLatestRead(t *testing.T) {
+	g, _, path := openTestMerge(t)
+	g.EndMerge()
+	old := g.BeginFileConflictCheck()
+	current := g.BeginFileConflictCheck()
+	g.Editor.Buf.SetLines([]string{"resolved"})
+	current(false)
+	old(true)
+	if g.HasTextMerge() {
+		t.Fatal("older check reinstated a resolved conflict")
+	}
+	afterEdit := g.BeginFileConflictCheck()
+	g.Editor.Buf.SetLine(0, "user edit")
+	afterEdit(true)
+	if !g.HasTextMerge() {
+		t.Fatal("editing discarded the current check")
+	}
+	beforeStage := g.BeginFileConflictCheck()
+	g.SetFileConflicted(path, false)
+	beforeStage(true)
+	if g.HasTextMerge() {
+		t.Fatal("late check reinstated a staged conflict")
+	}
+}
