@@ -182,11 +182,13 @@ func (a *App) StopDebugging() {
 		a.debugger.picker.Stop()
 	}
 	if r := a.debugger.run; r != nil {
+		a.dismissDebugHover()
 		r.cancel()
 	}
 }
 func (a *App) DetachDebugger() {
 	if r := a.debugger.run; r != nil && r.attached {
+		a.dismissDebugHover()
 		r.cancel()
 	}
 }

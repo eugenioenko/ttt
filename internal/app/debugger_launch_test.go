@@ -84,7 +84,7 @@ func TestDebugLaunchConfigurationAndThread(t *testing.T) {
 					}
 					onEvent(event)
 				}, nil)
-			}, dap.Target{Type: "fixture", Request: "launch"}, nil, func(s *dap.Session) { session = s }, func(id int, frames []debugFrame, threads []debugThread) {
+			}, dap.Target{Type: "fixture", Request: "launch"}, nil, func(s *dap.Session, _ bool) { session = s }, func(id int, frames []debugFrame, threads []debugThread) {
 				if strings.HasPrefix(mode, "continue-") {
 					if !continued {
 						if len(threads) != 2 {

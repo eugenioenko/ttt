@@ -117,9 +117,10 @@ func (a *App) runDebugPeer(root, peer *debugRun, target dap.Target, args map[str
 				deliver(func() { a.appendDebugOutput(peer, target.Name, body.Category, body.Output) })
 			}
 		}, options)
-	}, target, args, func(s *dap.Session) {
+	}, target, args, func(s *dap.Session, evaluateForHovers bool) {
 		deliver(func() {
 			peer.session = s
+			peer.evaluateForHovers = evaluateForHovers
 			if parent := a.activeDebugPeer(); peer != root && parent.thread == nil {
 				a.debugger.selected = peer
 			}
