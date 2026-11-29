@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/eugenioenko/ttt/internal/asynctask"
@@ -122,6 +123,7 @@ type App struct {
 	TerminalPanel   *ui.TerminalPanelWidget
 	Terminals       []TerminalTab // Matches TerminalPanel tab order.
 	EditorTerminals []TerminalTab
+	terminalWake    atomic.Bool
 	TerminalSeq     int    // Monotonic to keep plugin terminal handles unique.
 	forwardSocket   string // UI goroutine only, including listener startup and shutdown.
 

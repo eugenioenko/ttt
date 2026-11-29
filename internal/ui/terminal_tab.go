@@ -100,9 +100,6 @@ func terminalContentRect(area Rect, paddingX int, scrollbar bool) Rect {
 // renderTerminalArea draws tw with its padding and scrollbar into surface,
 // which covers the screen rect area.
 func renderTerminalArea(surface Surface, area Rect, tw *TerminalWidget, paddingX int) {
-	if tw.Term != nil {
-		tw.Term.AckUpdate()
-	}
 	showScrollbar := tw.ScrollbarVisible()
 	content := terminalContentRect(area, paddingX, showScrollbar)
 

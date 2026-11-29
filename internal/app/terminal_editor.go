@@ -121,7 +121,6 @@ func (a *App) editorTerminalGroup(id string) *ui.EditorGroupWidget {
 // group's content area: a hidden tab's own rect is stale.
 func (a *App) resizeEditorTerminals() {
 	for _, tt := range a.EditorTerminals {
-		tt.Term.AckUpdate()
 		g := a.editorTerminalGroup(tt.ID)
 		if g == nil {
 			continue
