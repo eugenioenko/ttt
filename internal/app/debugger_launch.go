@@ -426,6 +426,7 @@ func stoppedFrames(ctx context.Context, session *dap.Session, id *int) (*int, []
 	} else {
 		threads.Threads = append(threads.Threads, struct{ ID int }{*id})
 	}
+	var emptyStackThread *int
 	for _, thread := range threads.Threads {
 		var trace struct {
 			StackFrames []debugFrame
@@ -440,8 +441,11 @@ func stoppedFrames(ctx context.Context, session *dap.Session, id *int) (*int, []
 		if id != nil || len(trace.StackFrames) > 0 {
 			return &thread.ID, trace.StackFrames, nil
 		}
+		if emptyStackThread == nil {
+			emptyStackThread = &thread.ID
+		}
 	}
-	return nil, nil, nil
+	return emptyStackThread, nil, nil
 }
 
 func syncDebugPoints(ctx context.Context, s *dap.Session, prev, next map[string][]int, apply func(string, []int, []debugBinding)) error {

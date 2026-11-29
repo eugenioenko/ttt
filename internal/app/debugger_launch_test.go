@@ -38,7 +38,7 @@ func TestDebugLaunchConfigurationAndThread(t *testing.T) {
 		simulateConfiguringAdapter(mode)
 		os.Exit(0)
 	}
-	for _, mode := range []string{"exception", "filters-only", "configuration-done", "superseded", "individual", "continue-response", "continue-partial", "continue-event", "continue-new-stop", "continue-partial-new-stop", "continue-write-stop"} {
+	for _, mode := range []string{"exception", "exception-empty", "filters-only", "configuration-done", "superseded", "individual", "continue-response", "continue-partial", "continue-event", "continue-new-stop", "continue-partial-new-stop", "continue-write-stop"} {
 		t.Run(mode, func(t *testing.T) {
 			cmd := exec.Command(os.Args[0], "-test.run=^TestDebugLaunchConfigurationAndThread$")
 			cmd.Env = append(os.Environ(), "TTT_TEST_DAP_CONFIGURE="+mode, "GORACE=atexit_sleep_ms=0")
@@ -114,7 +114,7 @@ func TestDebugLaunchConfigurationAndThread(t *testing.T) {
 						return
 					}
 				}
-				if mode == "exception" {
+				if strings.HasPrefix(mode, "exception") {
 					run.thread = &id
 					run.threads = threads
 					if e := run.currentException(); e == nil || e.text != "ValueError" || e.description != "Raised exception" {
@@ -125,6 +125,9 @@ func TestDebugLaunchConfigurationAndThread(t *testing.T) {
 					return
 				}
 				hit = len(frames) > 0 && frames[0].Line == 7
+				if mode == "exception-empty" {
+					hit = id == 7 && len(frames) == 0
+				}
 				cancel()
 			}, func(pending bool) { replacing = pending })
 			if len(order) != 2 || <-order != "response" || <-order != "event" {
@@ -185,10 +188,10 @@ func simulateConfiguringAdapter(mode string) {
 	}
 	reply(launch, nil)
 	body := map[string]any{"allThreadsStopped": true}
-	if mode == "exception" {
+	if strings.HasPrefix(mode, "exception") {
 		body["reason"], body["text"], body["description"] = "exception", "ValueError", "Raised exception"
 	}
-	if mode != "filters-only" {
+	if mode != "filters-only" && mode != "exception-empty" {
 		body["threadId"] = 0
 	}
 	if mode == "individual" || strings.HasPrefix(mode, "continue-") {
@@ -196,7 +199,7 @@ func simulateConfiguringAdapter(mode string) {
 	}
 	send(map[string]any{"type": "event", "event": "stopped", "body": body})
 	id := 0
-	if mode == "filters-only" {
+	if mode == "filters-only" || mode == "exception-empty" {
 		id = 7
 		reply(read("threads"), map[string]any{"threads": []any{map[string]int{"id": id}}})
 	}
@@ -217,7 +220,11 @@ func simulateConfiguringAdapter(mode string) {
 		send(map[string]any{"type": "event", "event": "stopped", "body": body})
 		stack = read("stackTrace")
 	}
-	reply(stack, map[string]any{"stackFrames": []any{map[string]any{"line": 7, "source": map[string]string{"path": "main.c"}}}})
+	if mode == "exception-empty" {
+		reply(stack, nil)
+	} else {
+		reply(stack, map[string]any{"stackFrames": []any{map[string]any{"line": 7, "source": map[string]string{"path": "main.c"}}}})
+	}
 	if strings.HasPrefix(mode, "continue-") {
 		control := read("continue")
 		switch mode {
