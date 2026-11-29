@@ -571,7 +571,7 @@ func TestMergeSourceReplaceOpensFindOnly(t *testing.T) {
 	g.MergeEditor().ApplyAction("focusNext")
 	h.exec("search.replace")
 	find, ok := h.app.Root.TopOverlayWidget().(*ui.FindBarWidget)
-	if !ok || find.OnToggleReplace != nil {
+	if !ok || find.CanReplace() {
 		t.Fatal("read-only source exposed Replace")
 	}
 	find.Input.SetText("other")
@@ -579,7 +579,10 @@ func TestMergeSourceReplaceOpensFindOnly(t *testing.T) {
 	if len(find.Matches) != 1 {
 		t.Fatal("source Find missed incoming text")
 	}
-	h.pressKey(tcell.KeyEscape, 0)
+	h.exec("search.replace")
+	if h.app.Root.TopOverlayWidget() != find {
+		t.Fatal("Replace opened on source")
+	}
 	g.MergeEditor().ApplyAction("focusNext")
 	g.MergeEditor().ApplyAction("focusNext")
 	h.exec("search.replace")

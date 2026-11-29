@@ -56,9 +56,7 @@ func (a *App) OpenFind() {
 		return
 	}
 	findBar := a.newFindBar()
-	if !a.readOnlyMergeSource() {
-		a.linkFindReplaceBars(findBar, a.newReplaceBar())
-	}
+	a.linkFindReplaceBars(findBar, a.newReplaceBar())
 	a.prefillFindBar(findBar)
 	a.ShowFindBar(findBar)
 }
@@ -306,6 +304,7 @@ func (a *App) newReplaceBar() *ui.ReplaceBarWidget {
 }
 
 func (a *App) linkFindReplaceBars(find *ui.FindBarWidget, replace *ui.ReplaceBarWidget) {
+	find.CanReplace = replace.CanReplace
 	find.OnToggleReplace = func() {
 		if a.readOnlyMergeSource() {
 			return
