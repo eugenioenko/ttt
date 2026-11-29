@@ -264,16 +264,19 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 			if err != nil || probe == 0 {
 				return err
 			}
-			id, _, traceErr := stoppedFrames(request, session, thread)
+			traceErr := probeRestartStop(request, session, thread)
 			eventMu.Lock()
 			defer eventMu.Unlock()
-			if generation == probe {
-				if traceErr != nil || id == nil {
-					through = probe
-				}
-				applyContinuation(nil, nil, through)
+			if generation != probe {
+				return nil
 			}
-			return request.Err()
+			if errors.Is(traceErr, dap.ErrNotStopped) {
+				through = probe
+			} else if traceErr != nil {
+				return traceErr
+			}
+			applyContinuation(nil, nil, through)
+			return nil
 		}
 	}
 	configure := func(request context.Context, points map[string][]int) error {

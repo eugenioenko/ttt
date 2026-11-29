@@ -216,6 +216,12 @@ func (c restartWriteBarrier) Write(p []byte) (int, error) {
 }
 
 func TestRestartRechecksStopReceivedDuringWrite(t *testing.T) {
+	for _, message := range []string{"notStopped", "inspection temporarily unavailable"} {
+		t.Run(message, func(t *testing.T) { testRestartDuringWrite(t, message) })
+	}
+}
+
+func testRestartDuringWrite(t *testing.T, message string) {
 	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
 	defer cancel()
 	client, adapter := net.Pipe()
@@ -225,6 +231,7 @@ func TestRestartRechecksStopReceivedDuringWrite(t *testing.T) {
 	r.points <- nil
 	paused, resumed := make(chan struct{}, 1), make(chan struct{}, 1)
 	finished := make(chan error, 1)
+	restarted := make(chan error, 1)
 	go func() {
 		finished <- r.runSession(ctx, func(_ context.Context, event func(dap.Event)) (*dap.Session, error) {
 			return dap.NewSession(barrier, func(e dap.Event) {
@@ -233,7 +240,7 @@ func TestRestartRechecksStopReceivedDuringWrite(t *testing.T) {
 					close(barrier.stopReceived)
 				}
 			}), nil
-		}, dap.Target{Request: "launch"}, nil, func(*dap.Session, debugCapabilities) { go func() { _ = r.restart(ctx) }() }, func(int, []debugFrame, []debugThread) { paused <- struct{}{} }, func(bool) { resumed <- struct{}{} })
+		}, dap.Target{Request: "launch"}, nil, func(*dap.Session, debugCapabilities) { go func() { restarted <- r.restart(ctx) }() }, func(int, []debugFrame, []debugThread) { paused <- struct{}{} }, func(bool) { resumed <- struct{}{} })
 	}()
 	deadline, _ := ctx.Deadline()
 	if err := adapter.SetDeadline(deadline); err != nil {
@@ -276,9 +283,13 @@ func TestRestartRechecksStopReceivedDuringWrite(t *testing.T) {
 		t.Fatal(ctx.Err())
 	}
 	reply(restart, nil)
-	send(map[string]any{"type": "response", "request_seq": read("stackTrace"), "success": false, "message": "notStopped"})
+	send(map[string]any{"type": "response", "request_seq": read("stackTrace"), "success": false, "message": message})
 	select {
-	case <-resumed:
+	case err := <-restarted:
+		wantResumed := message == "notStopped"
+		if (err == nil) != wantResumed || (len(resumed) != 0) != wantResumed {
+			t.Fatalf("probe %q returned %v, resumed=%v", message, err, len(resumed) != 0)
+		}
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}

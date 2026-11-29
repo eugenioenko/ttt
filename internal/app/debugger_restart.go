@@ -75,3 +75,25 @@ func (a *App) restartDebugging() {
 		})
 	}()
 }
+
+func probeRestartStop(ctx context.Context, session *dap.Session, thread *int) error {
+	if thread != nil {
+		_, _, err := stoppedFrames(ctx, session, thread)
+		return err
+	}
+	var reply struct{ Threads []debugThread }
+	if err := session.Call(ctx, "threads", nil, &reply); err != nil {
+		return err
+	}
+	var result error = dap.ErrNotStopped
+	for _, thread := range reply.Threads {
+		_, _, err := stoppedFrames(ctx, session, &thread.ID)
+		if err == nil {
+			return nil
+		}
+		if !errors.Is(err, dap.ErrNotStopped) {
+			result = err
+		}
+	}
+	return result
+}
