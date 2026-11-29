@@ -1542,7 +1542,7 @@ func (e *EditorPaneWidget) toggleRSTComment(startLine, endLine int, before *undo
 				continue
 			}
 			t := strings.TrimLeft(e.Buf.Lines[l], " \t")
-			payload := strings.TrimSpace(t[3:])
+			payload := t[3:]
 			base := indent(l)
 			marker := markerLen(l)
 			cursorHere, cursorCol := e.Cursor.Line == l, e.Cursor.Col
