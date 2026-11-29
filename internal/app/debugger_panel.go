@@ -264,6 +264,7 @@ func (a *App) beginDebugInspection() {
 		p.evaluation.reset()
 	}
 	p.epoch++
+	clear(p.loading)
 	p.stale = true
 }
 
