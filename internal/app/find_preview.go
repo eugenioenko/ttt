@@ -108,15 +108,16 @@ func (a *App) scanFindBatch(req *findRequest, start, size int) {
 	// Copy only this batch's line headers on the UI thread. Edits can replace
 	// entries in the live slice while the worker reads the immutable strings.
 	lines := slices.Clone(req.buf.Lines[start:end])
+	found := len(req.result.Matches)
 	a.findPreview.scan.Schedule(func(ctx context.Context) (ui.FindResults, error) {
-		return ui.ScanFindBatch(ctx, lines, start, req.query, req.opts)
+		return ui.ScanFindBatch(ctx, lines, start, found, req.query, req.opts)
 	}, func(batch ui.FindResults, err error) {
 		if a.EditorGroup != req.group || !req.group.IsEditorActive() || req.group.SearchPane() != req.pane ||
 			req.pane.Buf != req.buf || req.buf.Version() != req.version || req.pane.SearchQuery != req.visibleQuery {
 			a.stopFindPreview()
 			return
 		}
-		done := last || err != nil
+		done := last || batch.Truncated || err != nil
 		if done {
 			a.stopFindPreview()
 		}
@@ -127,6 +128,7 @@ func (a *App) scanFindBatch(req *findRequest, start, size int) {
 			return
 		}
 		req.result.Matches = append(req.result.Matches, batch.Matches...)
+		req.result.Truncated = batch.Truncated
 		if done || len(batch.Matches) > 0 {
 			req.apply(req.result, done)
 		}

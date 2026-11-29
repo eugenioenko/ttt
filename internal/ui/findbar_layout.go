@@ -66,7 +66,7 @@ func renderFindBar(surface Surface, borders *term.BorderSet, anchor Rect, result
 	count := len(results.Matches)
 	if results.Query() != "" && (count > 0 || results.phase == findReady || results.phase == findCancelled) {
 		info = fmt.Sprintf(" %d/%d", min(results.Current+1, count), count)
-		if results.phase != findReady {
+		if results.phase != findReady || results.Truncated {
 			info += "+"
 		}
 	}

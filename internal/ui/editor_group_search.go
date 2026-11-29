@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"slices"
 
 	"github.com/eugenioenko/ttt/internal/core/buffer"
@@ -145,8 +146,8 @@ func (g *EditorGroupWidget) navigateFind(delta int) {
 		if g.OnRescanFind != nil {
 			g.OnRescanFind(session.query, session.options, restore)
 		} else {
-			matches, _ := FindInLines(p.Buf.Lines, session.query, session.options)
-			restore(matches)
+			result, _ := ScanFindBatch(context.Background(), p.Buf.Lines, 0, 0, session.query, session.options)
+			restore(result.Matches)
 		}
 	} else if p.SearchQuery != session.query {
 		restore(session.matches)

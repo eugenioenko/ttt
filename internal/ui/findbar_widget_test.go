@@ -111,7 +111,7 @@ func TestFindPreviewIncludesEveryMatchOnLongLine(t *testing.T) {
 	const count = 10001
 	for _, opts := range []SearchOptions{{}, {UseRegex: true}} {
 		lines := []string{strings.Repeat("界éＤ", count)}
-		result, err := ScanFindBatch(context.Background(), lines, 5, "É", opts)
+		result, err := ScanFindBatch(context.Background(), lines, 5, 0, "É", opts)
 		if err != nil || len(result.Matches) != count {
 			t.Fatalf("opts=%+v: got %d matches, err=%v", opts, len(result.Matches), err)
 		}
@@ -131,6 +131,27 @@ func TestFindPreviewHighlightLookup(t *testing.T) {
 	} {
 		if got := pane.searchMatchAt(tc.line, tc.col); got != tc.want {
 			t.Errorf("match at %d:%d = %d, want %d", tc.line, tc.col, got, tc.want)
+		}
+	}
+}
+
+func TestFindBatchHonorsRemainingPreviewCapacity(t *testing.T) {
+	for _, opts := range []SearchOptions{{}, {UseRegex: true}} {
+		for _, tc := range []struct {
+			query           string
+			lines           []string
+			remaining, want int
+			truncated       bool
+		}{
+			{"x", []string{"abc", "x"}, 1, 1, false},
+			{"x", []string{"xxx"}, 1, 1, true},
+			{"x", []string{"abc"}, 0, 0, false},
+			{"x", []string{"abc", "x"}, 0, 0, true},
+		} {
+			got, err := ScanFindBatch(context.Background(), tc.lines, 0, findPreviewLimit-tc.remaining, tc.query, opts)
+			if err != nil || len(got.Matches) != tc.want || got.Truncated != tc.truncated {
+				t.Fatalf("opts=%+v remaining=%d: got %+v, err=%v", opts, tc.remaining, got, err)
+			}
 		}
 	}
 }
