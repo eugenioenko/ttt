@@ -25,8 +25,8 @@ type debugFrame struct {
 	Source                      struct{ Path string }
 }
 type debugVariable struct {
-	Name, Value, Type  string
-	VariablesReference int
+	Name, Value, Type, EvaluateName string
+	VariablesReference              int
 }
 type debugInspection struct {
 	frameID               int
@@ -46,7 +46,10 @@ type debugInspection struct {
 
 type debugSidebar struct {
 	debugInspection
-	stale bool
+	watch       debugWatchSection
+	collapsible []*debugSidebarSection
+	evaluation  *debugExpressionTree
+	stale       bool
 
 	variables, stack, points *widgets.TreeWidget
 	variablesSection         *widgets.VStackWidget
@@ -70,7 +73,7 @@ type debugLocation struct {
 }
 
 func (a *App) ensureDebugPanel() {
-	a.restoreBreakpoints()
+	a.restoreDebuggerWorkspace()
 	p := &a.debugger.panel
 	if p.adapter != nil {
 		return
@@ -98,31 +101,28 @@ func (a *App) ensureDebugPanel() {
 	p.variables.Config.OnMenu = a.showDebugVariableMenu
 	p.stack = widgets.NewTreeWidget(config)
 	p.points = widgets.NewTreeWidget(config)
-	title := debugHeading(i18n.Text("debug.breakpoints"))
+
 	more := widgets.NewDropdownWidget(widgets.DropdownConfig{
 		Entries: []widgets.MenuEntry{{Label: i18n.Text("debug.clearBreakpoints"), Command: "debug.clearBreakpoints"}},
 		OnMenu: func(entries []widgets.MenuEntry, x, y int) {
 			a.showWidgetMenu(entries, x, y, func(cmd string) { a.Reg.Execute(cmd) })
 		},
 	})
-	header := widgets.NewHStackWidget(title, more)
-	header.FixedHeight = 1
+
 	p.toolbar = widgets.NewHStackWidget()
 	p.toolbar.Box.PaddingLeft, p.toolbar.Box.PaddingRight = 1, 1
 	p.toolbar.FixedHeight = 1
 	p.toolbar.Gap = 1
-	section := func(heading ui.Widget, tree *widgets.TreeWidget) *widgets.VStackWidget {
-		return widgets.NewVStackWidget(heading, widgets.NewDividerWidget(widgets.DividerConfig{}), tree)
-	}
 	p.variablesHeading = debugHeading(i18n.Text("debug.variables"))
-	p.variablesSection = section(p.variablesHeading, p.variables)
+	p.variablesSection = widgets.NewVStackWidget(p.variablesHeading, widgets.NewDividerWidget(widgets.DividerConfig{}), p.variables)
 	a.initDebugInspectionTabs()
-	stack := section(debugHeading(i18n.Text("debug.stack")), p.stack)
-	inspection := debugSectionSplit(p.variablesSection, stack, 1.0/3, 2)
-	sections := debugSectionSplit(inspection, section(header, p.points), 0.25, 5)
+	withWatch := a.initDebugWatch(p.variablesSection)
+	stack := a.debugSectionSplit(withWatch, i18n.Text("debug.stack"), p.stack, nil, 1.0/3, 4)
+	points := a.debugSectionSplit(stack.split, i18n.Text("debug.breakpoints"), p.points, more, 0.25, 6)
 	a.refreshDebugConfiguration()
-	p.adapter = ui.NewWidgetAdapter(widgets.NewVStackWidget(p.toolbar, widgets.NewDividerWidget(widgets.DividerConfig{}), sections))
+	p.adapter = ui.NewWidgetAdapter(widgets.NewVStackWidget(p.toolbar, widgets.NewDividerWidget(widgets.DividerConfig{}), points.split))
 	a.Sidebar.AddPanel("debug", i18n.Text("debug.panel"), p.adapter)
+	a.restoreDebugWatches()
 	a.refreshDebugPanel()
 }
 
@@ -130,16 +130,6 @@ func debugHeading(text string) *widgets.LabelWidget {
 	label := widgets.NewLabelWidget(widgets.LabelConfig{Text: text, Style: term.StyleHoverBold})
 	label.Box.PaddingLeft = 1
 	return label
-}
-
-func debugSectionSplit(top, bottom ui.Widget, ratio float64, minTop int) *ui.ContentSplitWidget {
-	split := ui.NewContentSplitWidget()
-	split.Top, split.Bottom = top, bottom
-	split.ShowBottom = true
-	split.BottomH, split.BottomRatio = 0, ratio
-	split.MinTopH, split.MinBottomH = minTop, 2
-	split.OnResize = func(h int) { split.BottomH = h }
-	return split
 }
 
 type debugControlState struct {
@@ -261,6 +251,9 @@ func (a *App) beginDebugInspection() {
 	for _, pane := range a.assemblyPanes() {
 		pane.ClearInstructionPointer()
 	}
+	if p.evaluation != nil {
+		p.evaluation.reset()
+	}
 	p.epoch++
 	p.stale = true
 }
@@ -269,6 +262,7 @@ func (a *App) publishDebugInspection(next *debugInspection) {
 	p := &a.debugger.panel
 	p.debugInspection = *next
 	p.stale = false
+	a.refreshDebugWatches()
 	a.restoreDebugView()
 	a.refreshDisassembly()
 	a.refreshDebugPanel()
@@ -483,11 +477,26 @@ func (a *App) showDebugVariableMenu(_ []widgets.MenuEntry, n *widgets.TreeNode, 
 	if !ok || slices.Contains(p.scopes, n) || slices.Contains(p.registers, n) || slices.Contains(p.flagScopes, n) {
 		return
 	}
-	a.showWidgetMenu([]widgets.MenuEntry{
+	entries := []widgets.MenuEntry{
 		{Label: i18n.Text("debug.copyKey"), Command: "copyKey"},
 		{Label: i18n.Text("debug.copyValue"), Command: "copyValue"},
-	}, x, y, func(command string) {
+	}
+	expr := v.EvaluateName
+	if expr == "" {
+		for _, scope := range p.scopes {
+			if slices.Contains(scope.Children, n) {
+				expr = v.Name
+				break
+			}
+		}
+	}
+	if expr != "" {
+		entries = append(entries, widgets.MenuEntry{Label: i18n.Text("debug.addToWatch"), Command: "watch"})
+	}
+	a.showWidgetMenu(entries, x, y, func(command string) {
 		switch command {
+		case "watch":
+			a.changeDebugWatch("", expr)
 		case "copyKey":
 			clipboard.Set(v.Name)
 		case "copyValue":

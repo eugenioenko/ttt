@@ -229,7 +229,7 @@ func (a *App) FocusEditorIfEnabled() {
 }
 
 func (a *App) refreshWorkspaceWidgets() {
-	a.restoreBreakpoints()
+	a.restoreDebuggerWorkspace()
 	a.refreshDebugConfiguration()
 	a.updateEditorSessionWorkspace()
 	paths := a.Workspace.Paths()

@@ -42,6 +42,8 @@ type debuggerState struct {
 
 func registerDebuggerCommands(a *App) {
 	a.registerDebugViews()
+	a.Reg.Register(command.Command{ID: "debug.evaluate", Title: i18n.Text("debug.evaluateExpression"), Handler: a.evaluateDebugExpression})
+	a.Reg.Register(command.Command{ID: "debug.addWatch", Title: i18n.Text("debug.addWatch"), Handler: a.promptDebugWatch})
 	a.Reg.Register(command.Command{ID: "debug.toggleToolbarView", Title: i18n.Text("debug.view"), PaletteHidden: true, Handler: a.toggleDebugToolbarView})
 	for _, pos := range toolbarPositions() {
 		a.Reg.Register(command.Command{ID: "debug." + pos.dock, Title: pos.label, PaletteHidden: true, Handler: func() {

@@ -23,6 +23,7 @@ func (b *SavedBreakpoint) UnmarshalJSON(data []byte) error {
 }
 
 type State struct {
+	WatchExpressions       map[string][]string                     `json:"watchExpressions,omitempty"`
 	DebugToolbarViewHidden bool                                    `json:"debugToolbarViewHidden,omitempty"`
 	DebugView              string                                  `json:"debugView,omitempty"`
 	Breakpoints            map[string]map[string][]SavedBreakpoint `json:"breakpoints,omitempty"`

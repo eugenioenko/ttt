@@ -236,3 +236,37 @@ func TestDiffPointerShapeShowsHandOnGap(t *testing.T) {
 		t.Fatalf("gap row = %q, want %q", got, term.PointerHand)
 	}
 }
+
+func TestDebugToolbarPointerAndContinue(t *testing.T) {
+	root := NewRoot(&shapeWidget{shape: term.PointerText})
+	paused := true
+	var command string
+	bar := &DebugToolbar{EditorBounds: func() Rect { return Rect{W: 80, H: 20} }, CanStep: func() bool { return paused }, OnCommand: func(cmd string) { command = cmd }, ViewLabel: func() string { return "View" }, OnViewMenu: func(int, int) {}}
+	root.DebugToolbar = bar
+	bar.render(NewRenderSurface(makeGrid(80, 20), Rect{W: 80, H: 20}))
+	for _, hit := range append(bar.hits[:], bar.viewHit) {
+		if got := root.PointerShapeAt(hit.X, hit.Y); got != term.PointerHand {
+			t.Fatalf("enabled control at %+v has pointer %q", hit, got)
+		}
+	}
+	if got := root.PointerShapeAt(bar.rect.X, bar.rect.Y); got != term.PointerDefault {
+		t.Fatalf("toolbar border pointer = %q", got)
+	}
+	if got := root.PointerShapeAt(bar.rect.X, bar.rect.Y+bar.rect.H); got != term.PointerText {
+		t.Fatalf("source pointer = %q", got)
+	}
+	hit := bar.hits[3]
+	bar.click(hit.X, hit.Y)
+	if command != "debug.continue" {
+		t.Fatalf("play dispatched %q", command)
+	}
+	paused, command = false, ""
+	bar.click(hit.X, hit.Y)
+	if got := root.PointerShapeAt(hit.X, hit.Y); got != term.PointerDefault || command != "" {
+		t.Fatalf("disabled play pointer = %q, command = %q", got, command)
+	}
+	root.PushOverlay(Overlay{Widget: &mockWidget{}, Modal: true})
+	if got := root.PointerShapeAt(bar.viewHit.X, bar.viewHit.Y); got != term.PointerDefault {
+		t.Fatalf("covered toolbar pointer = %q", got)
+	}
+}

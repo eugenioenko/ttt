@@ -31,11 +31,13 @@ type ButtonSpan struct {
 }
 
 type ButtonConfig struct {
-	Icon    icons.Name    `json:"-"`
-	Label   string        `json:"label"`
-	Command string        `json:"command"`
-	Style   term.Style    `json:"-"`
-	Variant ButtonVariant `json:"-"`
+	HideMouseFocus bool          `json:"-"`
+	IconWithLabel  bool          `json:"-"`
+	Icon           icons.Name    `json:"-"`
+	Label          string        `json:"label"`
+	Command        string        `json:"command"`
+	Style          term.Style    `json:"-"`
+	Variant        ButtonVariant `json:"-"`
 	// Spans, when non-empty, replaces the plain label with styled runs.
 	// Label stays as the plain-text fallback and is ignored while spans
 	// are set.
@@ -55,6 +57,7 @@ type ButtonWidget struct {
 	accelIndex int
 	accelRune  rune
 	focused    bool
+	mouseFocus bool
 }
 
 func NewButtonWidget(config ButtonConfig) *ButtonWidget {
@@ -128,7 +131,11 @@ func (b *ButtonWidget) text() string {
 	label := b.label
 	if b.Config.Icon != "" {
 		if glyph := icons.Active(b.Config.Icon); glyph != "" {
-			label = glyph
+			if b.Config.IconWithLabel {
+				label = glyph + " " + label
+			} else {
+				label = glyph
+			}
 		}
 	}
 	if b.Config.Variant == ButtonBracket {
@@ -141,7 +148,7 @@ func (b *ButtonWidget) style() term.Style {
 	switch {
 	case b.Disabled:
 		return term.StyleMuted
-	case b.focused:
+	case b.focusVisible():
 		return term.StyleButtonFocused
 	case b.Config.Style != 0:
 		return b.Config.Style
@@ -157,9 +164,15 @@ func (b *ButtonWidget) style() term.Style {
 	return term.StyleButton
 }
 
-func (b *ButtonWidget) Focusable() bool   { return true }
-func (b *ButtonWidget) SetFocused(f bool) { b.focused = f }
-func (b *ButtonWidget) IsFocused() bool   { return b.focused }
+func (b *ButtonWidget) Focusable() bool { return true }
+func (b *ButtonWidget) SetFocused(f bool) {
+	if b.focused && !f {
+		b.mouseFocus = false
+	}
+	b.focused = f
+}
+func (b *ButtonWidget) focusVisible() bool { return b.focused && !b.mouseFocus }
+func (b *ButtonWidget) IsFocused() bool    { return b.focused }
 
 func (b *ButtonWidget) Render(surface Surface) {
 	style := b.style()
@@ -220,7 +233,7 @@ func (b *ButtonWidget) Render(surface Surface) {
 func (b *ButtonWidget) renderSpans(inner Surface, w int, bg term.Style) {
 	base := b.style()
 	spanStyle := func(s term.Style) term.Style {
-		if b.Disabled || b.focused || s == 0 {
+		if b.Disabled || b.focusVisible() || s == 0 {
 			return base
 		}
 		return s
@@ -262,13 +275,15 @@ func (b *ButtonWidget) HandleEvent(ev tcell.Event) EventResult {
 		if e.Buttons()&tcell.Button1 != 0 {
 			mx, my := e.Position()
 			r := b.GetRect()
-			if mx >= r.X && mx < r.X+r.W && my >= r.Y && my < r.Y+r.H {
+			if r.Contains(mx, my) {
+				b.mouseFocus = b.Config.HideMouseFocus
 				b.trigger()
 				return EventConsumed
 			}
 		}
 	case *tcell.EventKey:
 		if b.focused {
+			b.mouseFocus = false
 			if e.Key() == tcell.KeyEnter || (e.Key() == tcell.KeyRune && term.KeyRune(e) == ' ') {
 				b.trigger()
 				return EventConsumed

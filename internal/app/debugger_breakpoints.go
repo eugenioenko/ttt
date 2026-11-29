@@ -80,7 +80,7 @@ func (a *App) debugBindingEvent(peer *debugRun, reason string, b debugBinding) {
 	}
 }
 
-func (a *App) restoreBreakpoints() {
+func (a *App) restoreDebuggerWorkspace() {
 	if a.Workspace == nil {
 		return
 	}
@@ -98,6 +98,7 @@ func (a *App) restoreBreakpoints() {
 		return
 	}
 	a.debugger.workspaceKey = key
+	a.restoreDebugWatches()
 	a.debugger.points = make(map[string]map[int]*debugBreakpoint)
 	a.debugger.sources = nil
 	a.debugger.closedSources = nil

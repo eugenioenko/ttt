@@ -18,23 +18,36 @@ type DebugToolbar struct {
 	OnViewMenu   func(int, int)
 	viewHit      HitRegion
 	rect         Rect
-	hits         [5]HitRegion
+	hits         [6]HitRegion
 }
 
 func (b *DebugToolbar) Contains(x, y int) bool { return b != nil && b.rect.Contains(x, y) }
 
-func (b *DebugToolbar) buttons() [5]icons.Name {
-	stop := icons.DebugStop
+type debugToolbarAction struct {
+	icon       icons.Name
+	command    string
+	needsPause bool
+}
+
+func (b *DebugToolbar) buttons() [6]debugToolbarAction {
+	stop := debugToolbarAction{icons.DebugStop, "debug.stop", false}
 	if b.Attached {
-		stop = icons.DebugDetach
+		stop = debugToolbarAction{icons.DebugDetach, "debug.detach", false}
 	}
-	return [5]icons.Name{icons.DebugStepOver, icons.DebugStepIn, icons.DebugStepOut, stop, icons.More}
+	return [6]debugToolbarAction{
+		{icons.DebugStepOver, "debug.stepOver", true},
+		{icons.DebugStepIn, "debug.stepIn", true},
+		{icons.DebugStepOut, "debug.stepOut", true},
+		{icons.DebugContinue, "debug.continue", true},
+		stop,
+		{icons.More, "more", false},
+	}
 }
 
 func (b *DebugToolbar) layout() (Rect, string) {
 	width := 3
-	for _, name := range b.buttons() {
-		width += textwidth.Rune(icons.Rune(name)) + 2
+	for _, action := range b.buttons() {
+		width += textwidth.Rune(icons.Rune(action.icon)) + 2
 	}
 	label := ""
 	if b.ViewLabel != nil {
@@ -70,12 +83,12 @@ func (b *DebugToolbar) render(surface Surface) {
 		b.viewHit = HitRegion{X: ox + x, Y: oy + y, W: end - x}
 		x = end
 	}
-	for i, name := range b.buttons() {
+	for i, action := range b.buttons() {
 		style := term.StyleInputAction
-		if i < 3 && !b.CanStep() {
+		if action.needsPause && !b.CanStep() {
 			style = term.StyleMuted
 		}
-		end := surface.DrawText(x, y, " "+string(icons.Rune(name))+" ", b.rect.X+b.rect.W-1, style)
+		end := surface.DrawText(x, y, " "+string(icons.Rune(action.icon))+" ", b.rect.X+b.rect.W-1, style)
 		b.hits[i] = HitRegion{X: ox + x, Y: oy + y, W: end - x}
 		x = end
 		if i == 2 {
@@ -84,23 +97,27 @@ func (b *DebugToolbar) render(surface Surface) {
 	}
 }
 
-func (b *DebugToolbar) click(x, y int) {
+func (b *DebugToolbar) actionAt(x, y int) (string, HitRegion) {
 	if b.viewHit.Contains(x, y) && b.OnViewMenu != nil {
-		b.OnViewMenu(b.viewHit.X, b.viewHit.Y+1)
-		return
+		return "view", b.viewHit
 	}
-	if hit := b.hits[4]; hit.Contains(x, y) {
-		b.OnMenu(hit.X, hit.Y+1)
-		return
-	}
-	commands := [4]string{"debug.stepOver", "debug.stepIn", "debug.stepOut", "debug.stop"}
-	if b.Attached {
-		commands[3] = "debug.detach"
-	}
-	for i, cmd := range commands {
-		if b.hits[i].Contains(x, y) && (i >= 3 || b.CanStep()) {
-			b.OnCommand(cmd)
-			return
+	for i, action := range b.buttons() {
+		if b.hits[i].Contains(x, y) && (!action.needsPause || b.CanStep()) {
+			return action.command, b.hits[i]
 		}
+	}
+	return "", HitRegion{}
+}
+
+func (b *DebugToolbar) click(x, y int) {
+	action, hit := b.actionAt(x, y)
+	switch action {
+	case "view":
+		b.OnViewMenu(hit.X, hit.Y+1)
+	case "more":
+		b.OnMenu(hit.X, hit.Y+1)
+	case "":
+	default:
+		b.OnCommand(action)
 	}
 }
