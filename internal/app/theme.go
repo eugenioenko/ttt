@@ -248,6 +248,10 @@ func buildThemeStyles(theme config.ThemeConfig, opts ...StyleMapOption) (term.St
 		}
 	}
 
+	panel := m[term.StyleDefault]
+	m[term.StylePanelTabActive] = panel.Foreground(m[term.StyleActiveTab].GetForeground()).Bold(m[term.StyleActiveTab].HasBold())
+	m[term.StylePanelTabInactive] = panel.Foreground(m[term.StyleInactiveTab].GetForeground())
+	m[term.StylePanelTabFocus] = m[term.StylePanelTabActive].Underline(true)
 	return m, tokens
 }
 

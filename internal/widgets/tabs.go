@@ -26,6 +26,7 @@ type TabsConfig struct {
 	Actions                 []TabAction `json:"-"`
 	Style                   term.Style  `json:"-"`
 	Align                   string      `json:"align,omitempty"`
+	ForegroundOnly          bool        `json:"-"`
 	Reorderable             bool        `json:"-"`
 	PointerInteractionValid func() bool `json:"-"`
 	OnTabClick              func(index int)
@@ -90,6 +91,25 @@ func (t *TabsWidget) ActiveID() string {
 		}
 	}
 	return ""
+}
+
+func (t *TabsWidget) tabStyle(index int, item TabItem) term.Style {
+	if t.Config.ForegroundOnly {
+		if t.focused && index == t.selected && !item.Active {
+			return term.StylePanelTabFocus
+		}
+		if item.Active {
+			return term.StylePanelTabActive
+		}
+		return term.StylePanelTabInactive
+	}
+	if t.focused && index == t.selected {
+		return term.StyleSelectedTab
+	}
+	if item.Active {
+		return term.StyleActiveTab
+	}
+	return term.StyleInactiveTab
 }
 
 func (t *TabsWidget) Render(surface Surface) {
@@ -170,13 +190,7 @@ func (t *TabsWidget) Render(surface Surface) {
 			if !visible[i] {
 				continue
 			}
-			style := term.StyleInactiveTab
-			if item.Active {
-				style = term.StyleActiveTab
-			}
-			if t.focused && i == t.selected {
-				style = term.StyleSelectedTab
-			}
+			style := t.tabStyle(i, item)
 			startX := x
 			inner.SetCell(x, 0, term.Cell{Ch: ' ', Style: style})
 			x++
@@ -201,13 +215,7 @@ func (t *TabsWidget) Render(surface Surface) {
 			}
 		}
 		for i, item := range t.Config.Items {
-			style := term.StyleInactiveTab
-			if item.Active {
-				style = term.StyleActiveTab
-			}
-			if t.focused && i == t.selected {
-				style = term.StyleSelectedTab
-			}
+			style := t.tabStyle(i, item)
 			startX := x
 			inner.SetCell(x, 0, term.Cell{Ch: ' ', Style: style})
 			x++

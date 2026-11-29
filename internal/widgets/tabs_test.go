@@ -285,3 +285,14 @@ func TestOverflowChevronMarksOnlyAFlaggedHiddenTab(t *testing.T) {
 		})
 	}
 }
+
+func TestForegroundOnlyActiveTab(t *testing.T) {
+	tabs := NewTabsWidget(TabsConfig{ForegroundOnly: true, Items: []TabItem{{ID: "one", Label: "One", Active: true}, {ID: "two", Label: "Two"}}})
+	tabs.SetFocused(true)
+	for _, width := range []int{20, 9} {
+		surface := renderWidget(tabs, 0, 0, width, 1)
+		if got := surface.cells[0][1].Style; got != term.StylePanelTabActive {
+			t.Errorf("width %d: active style %v", width, got)
+		}
+	}
+}
