@@ -1389,6 +1389,34 @@ func isRSTExplicitMarkup(text string) bool {
 	return false
 }
 
+// rstCommentSpans marks every buffer line covered by an existing reStructuredText
+// comment: each marker line plus the continuation lines indented more than it. A
+// bare ".." followed by a blank physical line is an empty comment whose span is
+// the marker alone, so indented text after the blank line stays a block quote.
+func rstCommentSpans(lines []string, candidates []int) map[int]bool {
+	spans := make(map[int]bool, len(candidates))
+	indentOf := func(l int) int {
+		return len([]rune(lines[l])) - len([]rune(strings.TrimLeft(lines[l], " \t")))
+	}
+	for i := 0; i < len(candidates); i++ {
+		l := candidates[i]
+		if !isRSTCommentMarker(strings.TrimLeft(lines[l], " \t")) {
+			continue
+		}
+		spans[l] = true
+		if strings.TrimSpace(strings.TrimLeft(lines[l], " \t")[2:]) == "" &&
+			l+1 < len(lines) && strings.TrimSpace(lines[l+1]) == "" {
+			continue
+		}
+		base := indentOf(l)
+		for i+1 < len(candidates) && indentOf(candidates[i+1]) > base {
+			i++
+			spans[candidates[i]] = true
+		}
+	}
+	return spans
+}
+
 // toggleRSTComment toggles an explicit markup comment block. The marker goes
 // on the first non-blank line and every other line is indented under it,
 // because a ".. " on each line would start a separate comment. Both that block
@@ -1530,6 +1558,15 @@ func (e *EditorPaneWidget) toggleRSTComment(startLine, endLine int, before *undo
 			}
 		}
 	}
+	// Resolve each existing comment's full span up front. Lines inside a span are
+	// the comment's payload, not free-standing markup or paragraphs, so a nested
+	// ".. note::" there stays literal comment text.
+	spans := rstCommentSpans(e.Buf.Lines, nonBlank)
+	for l := range masked {
+		if spans[l] {
+			delete(masked, l)
+		}
+	}
 
 	// A selection containing masked markup needs special treatment regardless
 	// of the block/perLine structure. Plan its ordinary paragraph runs first,
@@ -1549,7 +1586,7 @@ func (e *EditorPaneWidget) toggleRSTComment(startLine, endLine int, before *undo
 			}
 		}
 		for _, l := range nonBlank {
-			if masked[l] || isRSTCommentMarker(trimmed(l)) {
+			if masked[l] || spans[l] {
 				flushPlain()
 				continue
 			}

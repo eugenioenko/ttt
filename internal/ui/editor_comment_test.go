@@ -737,6 +737,61 @@ func TestToggleLineCommentRSTMixedSelectionCommentsParagraphs(t *testing.T) {
 	}
 }
 
+// An existing comment's indented continuation lines belong to its span, so they
+// are left unchanged while a masked directive in the same selection is split and
+// the independent paragraph is wrapped.
+func TestToggleLineCommentRSTCommentSpanKeptWithMasked(t *testing.T) {
+	original := []string{
+		".. note:: masked",
+		".. Existing comment.",
+		"   Continuation text.",
+		"Paragraph one.",
+		"Paragraph two.",
+	}
+	e := newCommentEditor(t, "a.rst", slices.Clone(original), 4, len([]rune(original[4])))
+	e.Selection = &selection.Selection{}
+	e.Selection.Start(0, 0)
+
+	e.ToggleLineComment()
+	want := []string{
+		"..",
+		"   note:: masked",
+		".. Existing comment.",
+		"   Continuation text.",
+		".. Paragraph one.",
+		"   Paragraph two.",
+	}
+	if !slices.Equal(e.Buf.Lines, want) {
+		t.Fatalf("toggled lines = %q, want %q", e.Buf.Lines, want)
+	}
+}
+
+// A directive-shaped line indented inside an existing comment is literal comment
+// text, not a directive to split.
+func TestToggleLineCommentRSTNestedDirectiveInsideCommentUnchanged(t *testing.T) {
+	original := []string{
+		".. note:: masked",
+		".. Existing comment.",
+		"   .. note:: literal text",
+		"Paragraph.",
+	}
+	e := newCommentEditor(t, "a.rst", slices.Clone(original), 3, len([]rune(original[3])))
+	e.Selection = &selection.Selection{}
+	e.Selection.Start(0, 0)
+
+	e.ToggleLineComment()
+	want := []string{
+		"..",
+		"   note:: masked",
+		".. Existing comment.",
+		"   .. note:: literal text",
+		".. Paragraph.",
+	}
+	if !slices.Equal(e.Buf.Lines, want) {
+		t.Fatalf("toggled lines = %q, want %q", e.Buf.Lines, want)
+	}
+}
+
 // Masked deletions and replacements are pushed as one undo batch and mark the
 // buffer dirty.
 func TestToggleLineCommentRSTMaskedEditUndoBatch(t *testing.T) {
