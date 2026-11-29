@@ -351,7 +351,6 @@ func (e *EditorPaneWidget) InsertLineAbove() {
 // they remain available when SyntaxHighlight is off. The function does nothing
 // for plain text and languages that have no comment syntax.
 func (e *EditorPaneWidget) commentSyntax() (prefix, postfix string) {
-	prefix = ""
 	lang := e.commentLanguage()
 	if lang == highlight.PlainText {
 		return "", ""
