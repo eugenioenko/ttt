@@ -135,6 +135,11 @@ type EditorPaneWidget struct {
 	// revealGapRow asks a diff to open a gap row the cursor jumped onto,
 	// where moving onto one normally leaves it collapsed.
 	revealGapRow bool
+	// languageID and languageFile are resolved by the editor group even when
+	// syntax highlighting is off, so comment toggling keeps its language
+	// without a highlighter.
+	languageID   string
+	languageFile string
 }
 
 func NewEditorPaneWidget(buf *buffer.Buffer, cur *cursor.Cursor, vp *view.Viewport) *EditorPaneWidget {

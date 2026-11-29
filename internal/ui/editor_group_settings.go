@@ -36,20 +36,8 @@ func (g *EditorGroupWidget) SetActiveLanguage(selection string) {
 }
 
 func (g *EditorGroupWidget) tabHighlighter(t *editorTab) *highlight.Highlighter {
-	// When highlighting is off, still create a highlighter for the detected
-	// language so line-comment toggling can read language metadata. Plain
-	// text and languages without comment syntax remain no-ops.
 	if !g.SyntaxHighlight {
-		switch t.LanguageSelection {
-		case "", highlight.PlainText:
-			return nil
-		default:
-			h := highlight.NewForLanguage(t.LanguageSelection)
-			if h != nil {
-				h.SetFilename(t.FilePath)
-			}
-			return h
-		}
+		return nil
 	}
 	switch t.LanguageSelection {
 	case "":
@@ -69,6 +57,13 @@ func (g *EditorGroupWidget) rebuildHighlighter(t *editorTab) {
 	t.Highlighter.Close()
 	t.Highlighter = nil
 	t.DetectedLanguage = ""
+	t.LanguageID = ""
+	if t.Buf == nil {
+		return
+	}
+	// The detected language is recorded even with highlighting off: it drives
+	// comment syntax, which must not depend on a highlighter existing.
+	t.LanguageID = highlight.DetectLanguageID(t.FilePath, t.Buf.Lines)
 	if g.SyntaxHighlight {
 		t.Highlighter = highlight.NewForLines(t.FilePath, t.Buf.Lines)
 		if t.Highlighter != nil {
@@ -79,6 +74,21 @@ func (g *EditorGroupWidget) rebuildHighlighter(t *editorTab) {
 		t.Highlighter.Close()
 		t.Highlighter = g.tabHighlighter(t)
 	}
+}
+
+// commentLanguageID returns the language used for comment handling. A manual
+// selection wins; otherwise it is the detected language, which is recorded even
+// when syntax highlighting is off.
+func (t *editorTab) commentLanguageID() string {
+	switch {
+	case t.LanguageSelection == highlight.PlainText:
+		return ""
+	case t.LanguageSelection != "":
+		return highlight.CanonicalLanguageID(t.LanguageSelection)
+	case t.LanguageID != "":
+		return highlight.CanonicalLanguageID(t.LanguageID)
+	}
+	return ""
 }
 
 // RefreshHighlighters rebuilds every file tab's highlighter after the set of

@@ -194,6 +194,7 @@ func (g *EditorGroupWidget) syncDocumentViews(source *editorTab) {
 			t.FilePath, t.IconPath, t.Virtual = source.FilePath, source.IconPath, source.Virtual
 			t.Undo, t.ReadOnly = source.Undo, source.ReadOnly
 			t.LanguageSelection, t.DetectedLanguage = source.LanguageSelection, source.DetectedLanguage
+			t.LanguageID = source.LanguageID
 			t.TabSize, t.UseTabs = source.TabSize, source.UseTabs
 			if identityChanged {
 				peer.rebuildHighlighter(t)

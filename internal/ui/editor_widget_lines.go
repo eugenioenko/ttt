@@ -347,9 +347,9 @@ func (e *EditorPaneWidget) InsertLineAbove() {
 // the same line, such as HTML's <!-- ... -->; otherwise the comment runs to the
 // end of the line and postfix is empty.
 //
-// The delimiters rely on language metadata from tabHighlighter so that they
-// remain available when SyntaxHighlight is off. The function does nothing for
-// plain text and languages that have no comment syntax.
+// The delimiters rely on the language the editor group resolves for the tab, so
+// they remain available when SyntaxHighlight is off. The function does nothing
+// for plain text and languages that have no comment syntax.
 func (e *EditorPaneWidget) commentSyntax() (prefix, postfix string) {
 	prefix = ""
 	lang := e.commentLanguage()
@@ -417,15 +417,27 @@ func (e *EditorPaneWidget) commentSyntax() (prefix, postfix string) {
 // leaves the instruction after it executable. Files without a name, such as a
 // language override, keep NASM's marker.
 func (e *EditorPaneWidget) assemblyCommentPrefix() string {
-	if strings.EqualFold(filepath.Ext(e.Highlighter.Filename()), ".s") {
+	if strings.EqualFold(filepath.Ext(e.commentFilename()), ".s") {
 		return "#"
 	}
 	return ";"
 }
 
+// commentFilename returns the name behind the comment language, which exists
+// without a highlighter when syntax highlighting is off.
+func (e *EditorPaneWidget) commentFilename() string {
+	if e.languageFile != "" || e.Highlighter == nil {
+		return e.languageFile
+	}
+	return e.Highlighter.Filename()
+}
+
 // commentLanguage returns the canonical language ID that refines comment
-// classification, or "" without a highlighter.
+// classification, or "" when the language is unknown.
 func (e *EditorPaneWidget) commentLanguage() string {
+	if e.languageID != "" {
+		return highlight.CanonicalLanguageID(e.languageID)
+	}
 	if e.Highlighter == nil {
 		return ""
 	}
@@ -776,18 +788,6 @@ func (e *EditorPaneWidget) commentDelimitersPerLine(startLine, endLine int, pref
 		e.applyPHPDelimiters(delims, startLine, endLine)
 		return delims
 	}
-	if lang == "svelte" {
-		e.applySvelteDelimiters(delims, startLine, endLine)
-		return delims
-	}
-	if lang == "twig" {
-		e.applyTwigDelimiters(delims, startLine, endLine)
-		return delims
-	}
-	if lang == "vue" {
-		e.applyVueDelimiters(delims, startLine, endLine)
-		return delims
-	}
 	if lang == "viml" {
 		if directive := vim9ScriptLine(e.Buf.Lines); directive >= 0 {
 			for i := range delims {
@@ -804,7 +804,24 @@ func (e *EditorPaneWidget) commentDelimitersPerLine(startLine, endLine int, pref
 			return delims
 		}
 	}
-	if !isJSXLanguage(lang) || e.Highlighter == nil {
+	// Context-aware delimiters below need a highlighter; without one (syntax
+	// highlighting off) the language-wide delimiters stand.
+	if e.Highlighter == nil {
+		return delims
+	}
+	if lang == "svelte" {
+		e.applySvelteDelimiters(delims, startLine, endLine)
+		return delims
+	}
+	if lang == "twig" {
+		e.applyTwigDelimiters(delims, startLine, endLine)
+		return delims
+	}
+	if lang == "vue" {
+		e.applyVueDelimiters(delims, startLine, endLine)
+		return delims
+	}
+	if !isJSXLanguage(lang) {
 		return delims
 	}
 	for i := range delims {

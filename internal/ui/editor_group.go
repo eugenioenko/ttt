@@ -53,6 +53,10 @@ type editorTab struct {
 	LanguageSelection string
 	// Keep document lifecycle and language servers independent of the highlighting selection.
 	DetectedLanguage string
+	// LanguageID is the detected grammar ID, kept even when syntax
+	// highlighting is off so comment syntax stays available without a
+	// highlighter.
+	LanguageID string
 	// Diff shows the tab's own buffer as an editable diff against its base.
 	Diff *DiffEditorWidget
 	// Annotations shows the decorations for the tab's file when it is not

@@ -58,6 +58,41 @@ func TestEditorGroupShebangHighlighting(t *testing.T) {
 	}
 }
 
+func TestEditorGroupCommentsWithSyntaxHighlightingDisabled(t *testing.T) {
+	t.Run("detected wasm", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "a.wat")
+		if err := os.WriteFile(path, []byte("(func (export \"f\"))\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		g := NewEditorGroupWidget(nil, 4, false, "extended")
+		t.Cleanup(g.CloseAllTabs)
+		g.SyntaxHighlight = false
+		requireNoError(t, g.OpenFile(path))
+		if g.Editor.Highlighter != nil {
+			t.Fatal("syntax coloring was enabled")
+		}
+		g.Editor.ToggleLineComment()
+		if got, want := g.ActiveBuffer().Lines[0], ";; (func (export \"f\"))"; got != want {
+			t.Fatalf("commented line = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("selected wasm", func(t *testing.T) {
+		g := NewEditorGroupWidget(nil, 4, false, "extended")
+		t.Cleanup(g.CloseAllTabs)
+		g.SyntaxHighlight = false
+		g.OpenBufferReadOnly("untitled", "", []string{"(module)"})
+		g.SetActiveLanguage("source.wat")
+		if g.Editor.Highlighter != nil {
+			t.Fatal("syntax coloring was enabled")
+		}
+		g.Editor.ToggleLineComment()
+		if got, want := g.ActiveBuffer().Lines[0], ";; (module)"; got != want {
+			t.Fatalf("commented line = %q, want %q", got, want)
+		}
+	})
+}
+
 func TestEditorGroupWordWrapMaxBytes(t *testing.T) {
 	dir := t.TempDir()
 	largePath := filepath.Join(dir, "large.txt")
