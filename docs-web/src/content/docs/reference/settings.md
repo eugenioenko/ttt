@@ -202,7 +202,7 @@ All editor settings are nested under the `editor` key.
 | `editor.transparentBackground` | bool | `false` | Leave the theme's background unset so the terminal's own background shows through. Also toggled from **Options → Transparent BG** |
 | `editor.tabBarStyle` | string | `"extended"` | Tab strip: `"extended"` (three rows), `"hidden"` (one-row divider), or `"auto-hide"` (reveals on hover). Tab commands remain available. Also in **Settings > Appearance > Window** and **Options > Appearance > Tab Bar Style**. |
 | `editor.gutterStyle` | string | `"compact"` | Gutter layout: `"minimal"`, `"compact"`, or `"extended"` |
-| `editor.borderStyle` | string | `"default"` | Border style preset: `"default"`, `"rounded"`, `"sharp"`, `"double"`, `"bold"`, `"ascii"`, `"none"`. Use `"default"` or `"theme"` to defer to the active theme. |
+| `editor.borderStyle` | string | `"rounded"` | Border style preset: `"default"`, `"rounded"`, `"sharp"`, `"double"`, `"bold"`, `"ascii"`, `"none"`. Use `"default"` or `"theme"` to defer to the active theme. |
 | `editor.selectionStyle` | string | `"background"` | Selection highlight style: `"background"` (use theme's selection background) or `"invert"` (invert foreground and background colors) |
 | `editor.fullLineSelection` | bool | `false` | Extend the selection highlight to the editor's right edge on every selected line break. When off, only the selected text and one cell per selected line break are highlighted |
 | `editor.bracketPairColorization` | bool | `false` | Colorize matching bracket pairs by nesting depth |
@@ -590,7 +590,7 @@ When `editor.formatOnSave` is `true`, external formatters take priority over LSP
     "menuBar": true,
     "tabBarStyle": "extended",
     "gutterStyle": "compact",
-    "borderStyle": "default",
+    "borderStyle": "rounded",
     "selectionStyle": "background",
     "bracketPairColorization": false,
     "fullLineSelection": false

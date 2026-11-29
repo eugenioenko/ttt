@@ -346,7 +346,7 @@ func DefaultEditorSettings() EditorSettings {
 		InsertFinalNewline:      true,
 		TabBarStyle:             "extended",
 		GutterStyle:             "compact",
-		BorderStyle:             "default",
+		BorderStyle:             "rounded",
 		BracketPairColorization: false,
 		LanguageOverrides: map[string]EditorLanguageOverride{
 			"markdown": {WordWrap: boolPtr(true)},

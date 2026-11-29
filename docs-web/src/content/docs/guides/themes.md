@@ -324,4 +324,4 @@ When a theme has `tokenColors`, they decide every token's color the way VS Code 
 | `tokenColors` | Optional VS Code token color rules. See [VS Code token colors](#vs-code-token-colors). |
 | `fileIcons` | File icon colors in the Explorer and Changes panel, by hue family (`red`, `yellow`, `green`, `cyan`, `blue`, `magenta`). Each entry defaults to the matching `terminal` color, so most themes need no `fileIcons` section. Neutral icons use the row's normal text color |
 | `terminal` | ANSI color palette for the integrated terminal (16 colors), plus `selection`, the highlight background for selected terminal text. `selection` inherits `editor.selection.bg` when omitted. |
-| `borders` | Unicode characters used for drawing box borders. Overridden when `borderStyle` in settings is set to a named preset (e.g. `"rounded"`, `"double"`). Use `"default"` or `"theme"` to respect the theme's borders. |
+| `borders` | Unicode characters used for drawing box borders. The editor uses rounded borders by default. Set `editor.borderStyle` to `"default"` or `"theme"` to use the theme's borders. |

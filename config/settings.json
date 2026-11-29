@@ -58,7 +58,7 @@
     "focusOnOpen": false,
     "tabBarStyle": "extended",
     "gutterStyle": "compact",
-    "borderStyle": "default",
+    "borderStyle": "rounded",
     "bracketPairColorization": false,
     "fullLineSelection": false,
     "transparentBackground": false,
