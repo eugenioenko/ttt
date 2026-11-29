@@ -781,7 +781,9 @@ type lineCommentDelims struct {
 // commentDelimitersPerLine returns the delimiters to use for each line of the
 // range. JSX and TSX depend on whether a line starts in markup or in code, and
 // PHP on whether it starts inside a PHP block; every other language uses one
-// form for the whole range.
+// form for the whole range. Context-dependent languages are classified from the
+// buffer text when syntax coloring is off, and a line whose context cannot be
+// classified is left unchanged.
 func (e *EditorPaneWidget) commentDelimitersPerLine(startLine, endLine int, prefix, postfix, lang string) []lineCommentDelims {
 	delims := make([]lineCommentDelims, endLine-startLine+1)
 	for i := range delims {
@@ -807,9 +809,13 @@ func (e *EditorPaneWidget) commentDelimitersPerLine(startLine, endLine int, pref
 			return delims
 		}
 	}
-	// Context-aware delimiters below need a highlighter; without one (syntax
-	// highlighting off) the language-wide delimiters stand.
+	// A language with one fixed comment form keeps its language-wide delimiters
+	// for every line, with or without a highlighter.
+	if !isContextCommentLanguage(lang) {
+		return delims
+	}
 	if e.Highlighter == nil {
+		e.applyTextContextDelimiters(delims, startLine, endLine, lang)
 		return delims
 	}
 	if lang == "svelte" {
@@ -833,6 +839,16 @@ func (e *EditorPaneWidget) commentDelimitersPerLine(startLine, endLine int, pref
 		}
 	}
 	return delims
+}
+
+// applyTextContextDelimiters classifies lines without a highlighter, so the
+// comment at the caret still matches the syntax around it.
+func (e *EditorPaneWidget) applyTextContextDelimiters(delims []lineCommentDelims, startLine, endLine int, lang string) {
+	contexts := classifyTextContexts(e.Buf.Lines[:endLine+1], lang)
+	for i := range delims {
+		line := startLine + i
+		delims[i] = textContextDelimiters(lang, contexts[line], e.Buf.Lines[line])
+	}
 }
 
 func (e *EditorPaneWidget) applyVueDelimiters(delims []lineCommentDelims, startLine, endLine int) {

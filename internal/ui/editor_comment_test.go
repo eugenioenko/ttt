@@ -1793,3 +1793,116 @@ func TestToggleLineCommentMapsSelectionsInsideXMLEntities(t *testing.T) {
 		}
 	}
 }
+
+// commentEditorWithoutHighlighter builds an editor whose language is known but
+// whose syntax coloring is off, so comment delimiters come from the buffer text.
+func commentEditorWithoutHighlighter(t *testing.T, filename, language string, lines []string, line, col int) *EditorPaneWidget {
+	t.Helper()
+	e := newCommentEditor(t, filename, lines, line, col)
+	e.Highlighter = nil
+	e.languageID = language
+	return e
+}
+
+func TestToggleLineCommentVueWithoutHighlighter(t *testing.T) {
+	lines := []string{"<template>", "  <p>Hello</p>", "</template>", "<script>", "  const x = 1;", "</script>", "<style>", "  .a { color: red; }", "</style>"}
+	for _, tc := range []struct {
+		line int
+		want string
+	}{
+		{1, "  <!-- <p>Hello</p> -->"},
+		{4, "  // const x = 1;"},
+		{7, "  /* .a { color: red; } */"},
+	} {
+		e := commentEditorWithoutHighlighter(t, "a.vue", "vue", slices.Clone(lines), tc.line, 4)
+		e.ToggleLineComment()
+		if got := e.Buf.Lines[tc.line]; got != tc.want {
+			t.Fatalf("line %d = %q, want %q", tc.line, got, tc.want)
+		}
+		e.ToggleLineComment()
+		if got := e.Buf.Lines[tc.line]; got != lines[tc.line] {
+			t.Fatalf("line %d = %q, want %q restored", tc.line, got, lines[tc.line])
+		}
+	}
+}
+
+func TestToggleLineCommentSvelteWithoutHighlighter(t *testing.T) {
+	original := []string{"<div>", "  {items.map((item) => (", "    item.name", "  ))}", "</div>"}
+	e := commentEditorWithoutHighlighter(t, "a.svelte", "svelte", slices.Clone(original), 3, len("  ))}"))
+	e.Selection = &selection.Selection{}
+	e.Selection.Start(2, 0)
+
+	e.ToggleLineComment()
+	want := []string{"<div>", "  {items.map((item) => (", "    // item.name", "  ))}", "</div>"}
+	if !slices.Equal(e.Buf.Lines, want) {
+		t.Fatalf("commented lines = %q, want %q", e.Buf.Lines, want)
+	}
+
+	e.ToggleLineComment()
+	if !slices.Equal(e.Buf.Lines, original) {
+		t.Fatalf("uncommented lines = %q, want %q", e.Buf.Lines, original)
+	}
+}
+
+func TestToggleLineCommentTwigWithoutHighlighter(t *testing.T) {
+	for _, tc := range []struct {
+		lines []string
+		line  int
+		want  string
+	}{
+		{[]string{"<div>", "  <p>Hello</p>", "</div>"}, 1, "  {# <p>Hello</p> #}"},
+		{[]string{"{% verbatim %}", "  <p>literal</p>", "{% endverbatim %}"}, 1, "  <!-- <p>literal</p> -->"},
+	} {
+		e := commentEditorWithoutHighlighter(t, "a.twig", "twig", slices.Clone(tc.lines), tc.line, 4)
+		e.ToggleLineComment()
+		if got := e.Buf.Lines[tc.line]; got != tc.want {
+			t.Fatalf("line %d = %q, want %q", tc.line, got, tc.want)
+		}
+		e.ToggleLineComment()
+		if got := e.Buf.Lines[tc.line]; got != tc.lines[tc.line] {
+			t.Fatalf("line %d = %q, want %q restored", tc.line, got, tc.lines[tc.line])
+		}
+	}
+}
+
+func TestToggleLineCommentTSXWithoutHighlighter(t *testing.T) {
+	original := []string{"const x = 1;", "<div>", "  hello", "</div>"}
+	e := commentEditorWithoutHighlighter(t, "a.tsx", "tsx", slices.Clone(original), 3, len([]rune(original[3])))
+	e.Selection = &selection.Selection{}
+	e.Selection.Start(0, 0)
+
+	e.ToggleLineComment()
+	want := []string{"// const x = 1;", "{/* <div> */}", "{/*   hello */}", "{/* </div> */}"}
+	if !slices.Equal(e.Buf.Lines, want) {
+		t.Fatalf("commented lines = %q, want %q", e.Buf.Lines, want)
+	}
+
+	e.ToggleLineComment()
+	if !slices.Equal(e.Buf.Lines, original) {
+		t.Fatalf("uncommented lines = %q, want %q", e.Buf.Lines, original)
+	}
+}
+
+// A line whose context the text scan cannot follow stays untouched.
+func TestToggleLineCommentTSXWithoutHighlighterSkipsUnclassified(t *testing.T) {
+	original := []string{"<div>", "  }", "</div>"}
+	e := commentEditorWithoutHighlighter(t, "a.tsx", "tsx", slices.Clone(original), 1, 3)
+	e.Selection = &selection.Selection{}
+	e.Selection.Start(1, 0)
+
+	e.ToggleLineComment()
+	if !slices.Equal(e.Buf.Lines, original) {
+		t.Fatalf("unclassified lines changed to %q", e.Buf.Lines)
+	}
+}
+
+// A language with one fixed comment form keeps it when syntax coloring is off.
+func TestToggleLineCommentWebAssemblyWithoutHighlighter(t *testing.T) {
+	original := "(func (export \"f\"))"
+	e := commentEditorWithoutHighlighter(t, "a.wat", "wasm", []string{original}, 0, 0)
+
+	e.ToggleLineComment()
+	if got, want := e.Buf.Lines[0], ";; (func (export \"f\"))"; got != want {
+		t.Fatalf("commented line = %q, want %q", got, want)
+	}
+}
