@@ -268,6 +268,7 @@ func (g *EditorGroupWidget) JumpBookmark(delta int) bool {
 	if e := g.keyEditor(); e != nil {
 		jumped := e.JumpBookmark(delta)
 		g.saveMultiState()
+		g.syncMergeNavigation()
 		return jumped
 	}
 	return false
