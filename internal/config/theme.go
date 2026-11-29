@@ -98,6 +98,10 @@ type DiffStyles struct {
 	Added             StyleDef `json:"added"`
 	Deleted           StyleDef `json:"deleted"`
 	Modified          StyleDef `json:"modified"`
+	Current           StyleDef `json:"current,omitempty"`
+	Incoming          StyleDef `json:"incoming,omitempty"`
+	CurrentMarker     StyleDef `json:"-"`
+	IncomingMarker    StyleDef `json:"-"`
 	CollapsedEmphasis StyleDef `json:"collapsedEmphasis,omitempty"`
 	CollapsedHover    StyleDef `json:"collapsedHover,omitempty"`
 	// Collapsed is retained for themes created against the original collapsed-gap contract.
@@ -409,6 +413,15 @@ func DefaultTheme() ThemeConfig {
 	return t
 }
 
+func (t *ThemeConfig) resolveMergeSide(side *StyleDef, accent string) StyleDef {
+	fillFg(side, accent)
+	fillBg(side, mixThemeColor(t.Default.Bg, side.Fg, 0.15, t.Default.Bg))
+	marker := *side
+	marker.Bg = mixThemeColor(t.Default.Bg, side.Fg, 0.30, side.Bg)
+	marker.Fg = contrastSafeForeground(side.Fg, marker.Bg, t.Default.Fg)
+	return marker
+}
+
 func (t *ThemeConfig) ResolveColors() {
 	fillFg(&t.CommitHeader, t.Default.Fg)
 	fillBg(&t.CommitHeader, t.Default.Bg)
@@ -431,6 +444,8 @@ func (t *ThemeConfig) ResolveColors() {
 	fillBg(&t.Diff.Added, "#1e2e1e")
 	fillBg(&t.Diff.Deleted, "#2e1e1e")
 	fillBg(&t.Diff.Modified, "#2e2e1e")
+	t.Diff.CurrentMarker = t.resolveMergeSide(&t.Diff.Current, t.Terminal.Green)
+	t.Diff.IncomingMarker = t.resolveMergeSide(&t.Diff.Incoming, t.Terminal.Blue)
 	fillFg(&t.Diff.CollapsedEmphasis, t.Default.Fg)
 	emphasisBg := t.Diff.CollapsedEmphasis.Bg
 	if emphasisBg == "" {
