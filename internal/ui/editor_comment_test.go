@@ -10,6 +10,7 @@ import (
 
 	"github.com/eugenioenko/ttt/internal/core/buffer"
 	"github.com/eugenioenko/ttt/internal/core/cursor"
+	"github.com/eugenioenko/ttt/internal/core/fold"
 	"github.com/eugenioenko/ttt/internal/core/selection"
 	"github.com/eugenioenko/ttt/internal/core/undo"
 	"github.com/eugenioenko/ttt/internal/highlight"
@@ -789,6 +790,54 @@ func TestToggleLineCommentRSTNestedDirectiveInsideCommentUnchanged(t *testing.T)
 	}
 	if !slices.Equal(e.Buf.Lines, want) {
 		t.Fatalf("toggled lines = %q, want %q", e.Buf.Lines, want)
+	}
+}
+
+// Splitting a masked directive rewrites its header in place, so a fold collapsed
+// on that header survives the toggle.
+func TestToggleLineCommentRSTMaskedSplitKeepsHeaderFold(t *testing.T) {
+	original := []string{"Container", "  .. note:: masked", "     body"}
+	e := newCommentEditor(t, "a.rst", slices.Clone(original), 1, 0)
+	e.Folds = fold.NewState()
+	e.refreshFolds()
+	e.Folds.Collapse(1)
+	if !e.Folds.IsCollapsed(1) {
+		t.Fatal("setup: expected a collapsed fold on the header")
+	}
+	e.Selection = &selection.Selection{}
+	e.Selection.Start(1, 0)
+
+	e.ToggleLineComment()
+	want := []string{"Container", "  ..", "     note:: masked", "     body"}
+	if !slices.Equal(e.Buf.Lines, want) {
+		t.Fatalf("toggled lines = %q, want %q", e.Buf.Lines, want)
+	}
+	if !e.Folds.IsCollapsed(1) {
+		t.Fatal("the header's collapsed fold was lost by the split")
+	}
+}
+
+// The payload line is inserted below the header, so folds further down shift by
+// one line and keep their collapsed state.
+func TestToggleLineCommentRSTMaskedSplitShiftsFoldsBelow(t *testing.T) {
+	original := []string{".. note:: masked", "Section", "   body"}
+	e := newCommentEditor(t, "a.rst", slices.Clone(original), 0, 0)
+	e.Folds = fold.NewState()
+	e.refreshFolds()
+	e.Folds.Collapse(1)
+	if !e.Folds.IsCollapsed(1) {
+		t.Fatal("setup: expected a collapsed fold below the header")
+	}
+	e.Selection = &selection.Selection{}
+	e.Selection.Start(0, 0)
+
+	e.ToggleLineComment()
+	want := []string{"..", "   note:: masked", "Section", "   body"}
+	if !slices.Equal(e.Buf.Lines, want) {
+		t.Fatalf("toggled lines = %q, want %q", e.Buf.Lines, want)
+	}
+	if e.Folds.IsCollapsed(1) || !e.Folds.IsCollapsed(2) {
+		t.Fatal("the fold below the inserted line did not shift to line 2")
 	}
 }
 

@@ -1619,12 +1619,19 @@ func (e *EditorPaneWidget) toggleRSTComment(startLine, endLine int, before *undo
 				anchorHere, anchorCol = e.Selection.Anchor.Line == l, e.Selection.Anchor.Col
 			}
 			remove(l, base, marker)
-			cmd := &undo.ReplaceLinesCommand{
+			// Rewrite the header in place and insert the payload below it: a
+			// one-to-two splice reads as a removed header, which drops the fold the
+			// header may be collapsed on, while a one-to-one change keeps it and
+			// lets the inserted line shift only the folds under it.
+			header := &undo.ReplaceLinesCommand{
 				Start: l, OldLines: []string{e.Buf.Lines[l]},
-				NewLines: []string{prefix + "..", prefix + "   " + payload},
+				NewLines: []string{prefix + ".."},
 			}
-			cmd.Apply(e.Buf)
-			cmds = append(cmds, cmd)
+			header.Apply(e.Buf)
+			cmds = append(cmds, header)
+			added := &undo.InsertLineCommand{Idx: l + 1, Text: prefix + "   " + payload}
+			added.Apply(e.Buf)
+			cmds = append(cmds, added)
 			remapLine := func(line, col *int, here bool, orig int) {
 				switch {
 				case here && orig >= base+marker:
