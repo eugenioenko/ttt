@@ -918,9 +918,9 @@ func (e *EditorPaneWidget) applySvelteDelimiters(delims []lineCommentDelims, sta
 		case highlight.SvelteScript:
 			delims[i] = lineCommentDelims{prefix: "//", col: -1}
 		case highlight.SvelteExpression:
-			// A line that carries the expression's closing brace cannot take a
-			// // comment: it would comment out the brace and break the template.
-			if svelteExpressionCloses(e.Buf.Lines[startLine+i]) {
+			// A // comment on either brace of an expression spanning lines would
+			// leave the template unbalanced, so those lines stay unchanged.
+			if closes, open := svelteBraceBalance(e.Buf.Lines[startLine+i]); closes || open > 0 {
 				delims[i] = lineCommentDelims{skip: true, col: -1}
 				continue
 			}
@@ -928,25 +928,31 @@ func (e *EditorPaneWidget) applySvelteDelimiters(delims []lineCommentDelims, sta
 		case highlight.SvelteStyle:
 			delims[i] = lineCommentDelims{prefix: "/*", postfix: "*/", col: -1}
 		default:
+			// A line that opens a template expression continuing below cannot be
+			// wrapped in an HTML comment: the opening brace would be lost.
+			if _, open := svelteBraceBalance(e.Buf.Lines[startLine+i]); open > 0 {
+				delims[i] = lineCommentDelims{skip: true, col: -1}
+				continue
+			}
 			delims[i] = lineCommentDelims{prefix: "<!--", postfix: "-->", col: -1}
 		}
 	}
 }
 
-// svelteExpressionCloses reports whether line holds the } that ends a template
-// expression opened on an earlier line. Braces nested within the line (an
-// object literal) and braces inside strings and comments do not count.
-func svelteExpressionCloses(line string) bool {
-	depth := 0
+// svelteBraceBalance reports whether line holds the } that ends a template
+// expression opened on an earlier line, and how many braces the line leaves
+// open for the lines below. Braces nested within the line (an object literal)
+// and braces inside strings and comments do not count.
+func svelteBraceBalance(line string) (closes bool, open int) {
 	for i := 0; i < len(line); i++ {
 		iBeforeLiteral := i
 		switch c := line[i]; {
 		case c == '/' && i+1 < len(line) && line[i+1] == '/':
-			return false
+			return false, open
 		case c == '/' && i+1 < len(line) && line[i+1] == '*':
 			end := strings.Index(line[i+2:], "*/")
 			if end < 0 {
-				return false
+				return false, open
 			}
 			i += end + 3
 		case c == '\'' || c == '"' || c == '`':
@@ -955,15 +961,20 @@ func svelteExpressionCloses(line string) bool {
 				i = iBeforeLiteral + 1
 			}
 		case c == '{':
-			depth++
+			open++
 		case c == '}':
-			if depth == 0 {
-				return true
+			if open == 0 {
+				return true, 0
 			}
-			depth--
+			open--
 		}
 	}
-	return false
+	return false, open
+}
+
+func svelteExpressionCloses(line string) bool {
+	closes, _ := svelteBraceBalance(line)
+	return closes
 }
 
 // skipScriptLiteral returns the index just past the JavaScript string or

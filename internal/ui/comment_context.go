@@ -59,11 +59,16 @@ func textContextDelimiters(lang string, ctx textContext, line string) lineCommen
 		case textContextStyle:
 			return lineCommentDelims{prefix: "/*", postfix: "*/", col: -1}
 		case textContextExpression:
-			if svelteExpressionCloses(line) {
+			// A comment marker on either brace of an expression spanning lines
+			// would leave the template unbalanced, so those lines stay unchanged.
+			if closes, open := svelteBraceBalance(line); closes || open > 0 {
 				return skip
 			}
 			return lineCommentDelims{prefix: "//", col: -1}
 		case textContextMarkup:
+			if _, open := svelteBraceBalance(line); open > 0 {
+				return skip
+			}
 			return lineCommentDelims{prefix: "<!--", postfix: "-->", col: -1}
 		}
 	case "twig":

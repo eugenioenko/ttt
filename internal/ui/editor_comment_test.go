@@ -1016,6 +1016,64 @@ func TestToggleLineCommentSvelteSkipsExpressionClosingLine(t *testing.T) {
 	}
 }
 
+// A multi-line template expression must stay balanced when the whole span is
+// toggled: the opener cannot take an HTML comment and the closer cannot take a
+// // marker, while the lines in between still toggle.
+func TestToggleLineCommentSvelteKeepsMultilineExpressionBalanced(t *testing.T) {
+	original := []string{"<div>", "  {items.map((item) => (", "    item.name", "  ))}", "</div>"}
+	want := []string{"<div>", "  {items.map((item) => (", "    // item.name", "  ))}", "</div>"}
+	for _, tc := range []struct {
+		name   string
+		create func() *EditorPaneWidget
+	}{
+		{"highlighter", func() *EditorPaneWidget {
+			return newCommentEditor(t, "a.svelte", slices.Clone(original), 1, 0)
+		}},
+		{"text context", func() *EditorPaneWidget {
+			return commentEditorWithoutHighlighter(t, "a.svelte", "svelte", slices.Clone(original), 1, 0)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := tc.create()
+			e.Selection = &selection.Selection{}
+			e.Selection.Start(1, 0)
+			e.Cursor.Line, e.Cursor.Col = 3, len("  ))}")
+
+			e.ToggleLineComment()
+			if !slices.Equal(e.Buf.Lines, want) {
+				t.Fatalf("commented lines = %q, want %q", e.Buf.Lines, want)
+			}
+
+			e.ToggleLineComment()
+			if !slices.Equal(e.Buf.Lines, original) {
+				t.Fatalf("uncommented lines = %q, want %q", e.Buf.Lines, original)
+			}
+		})
+	}
+}
+
+func TestSvelteBraceBalance(t *testing.T) {
+	for _, tc := range []struct {
+		line   string
+		closes bool
+		open   int
+	}{
+		{"  {items.map((item) => (", false, 1},
+		{"  {", false, 1},
+		{"  ))}", true, 0},
+		{"  {a: 1}", false, 0},
+		{"  {{ a }}", false, 0},
+		{"  `}`", false, 0},
+		{"  // {", false, 0},
+		{"  x} else {", true, 0},
+	} {
+		closes, open := svelteBraceBalance(tc.line)
+		if closes != tc.closes || open != tc.open {
+			t.Errorf("svelteBraceBalance(%q) = %v, %d, want %v, %d", tc.line, closes, open, tc.closes, tc.open)
+		}
+	}
+}
+
 func TestSvelteExpressionCloses(t *testing.T) {
 	for _, tc := range []struct {
 		line string
