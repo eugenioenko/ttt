@@ -295,6 +295,17 @@ func (a *App) focusedTerminalWidget() *ui.TerminalWidget {
 	return nil
 }
 
+// ackTerminalUpdates must run once per frame, before Render: a second ack lets
+// continuous output queue two wakeups per frame, and the backlog starves input.
+func (a *App) ackTerminalUpdates() {
+	for _, tt := range a.Terminals {
+		tt.Term.AckUpdate()
+	}
+	for _, tt := range a.EditorTerminals {
+		tt.Term.AckUpdate()
+	}
+}
+
 func resizeTerminals(app *App) {
 	app.resizeEditorTerminals()
 	if !app.ContentSplit.ShowBottom {
@@ -302,7 +313,6 @@ func resizeTerminals(app *App) {
 	}
 	r := app.ContentSplit.BottomRect()
 	for _, tt := range app.Terminals {
-		tt.Term.AckUpdate()
 		content := app.TerminalPanel.ContentRectFor(tt.Widget, ui.Rect{W: r.W, H: r.H - 2}, tt.Widget.ScrollbarVisible())
 		if content.W > 0 && content.H > 0 {
 			tt.Term.Resize(content.W, content.H)

@@ -157,6 +157,7 @@ func RunEventLoop(
 		app.SyncEmptyState()
 		app.SyncBlame()
 		app.SyncReloadSegment()
+		app.ackTerminalUpdates()
 		cells := renderer.NextFrame(app.Root.Width, app.Root.Height)
 		if app.ImageLayer != nil {
 			app.ImageLayer.Begin()

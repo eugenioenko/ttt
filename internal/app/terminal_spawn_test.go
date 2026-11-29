@@ -354,6 +354,7 @@ func TestInactiveTerminalOutputRearmsUpdatesAndScrollbarSizing(t *testing.T) {
 	}
 	t.Cleanup(func() { close(stopUpdates) })
 	redraw := func() {
+		a.ackTerminalUpdates()
 		a.Root.Render(a.Renderer.NextFrame(120, 40))
 		resizeTerminals(a)
 	}
@@ -384,6 +385,43 @@ func TestInactiveTerminalOutputRearmsUpdatesAndScrollbarSizing(t *testing.T) {
 	waitForUpdate("second-wave", true)
 	if cols, _ := dev.Size(); cols != wide-1 {
 		t.Fatalf("inactive terminal width = %d, want %d with scrollbar", cols, wide-1)
+	}
+}
+
+func TestContinuousTerminalOutputQueuesOneWakeupPerFrame(t *testing.T) {
+	a := spawnTestApp(t)
+	a.Renderer = &render.Renderer{}
+	a.Root.SetSize(120, 40)
+	a.ContentSplit.ShowBottom = true
+	dev, err := terminal.New("/bin/sh", 80, 24, 1000, nil, "", "-c", "yes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(dev.Close)
+	wakeups := make(chan struct{}, 1024)
+	dev.OnUpdate = func() {
+		select {
+		case wakeups <- struct{}{}:
+		default:
+		}
+	}
+	widget := ui.NewTerminalWidget(dev, a.Palette)
+	a.Terminals = append(a.Terminals, TerminalTab{Term: dev, Widget: widget})
+	a.TerminalPanel.AddTerminal(widget)
+	dev.Run()
+
+	for frame := range 20 {
+		select {
+		case <-wakeups:
+		case <-time.After(3 * time.Second):
+			t.Fatalf("frame %d: no terminal wakeup", frame)
+		}
+		a.ackTerminalUpdates()
+		a.Root.Render(a.Renderer.NextFrame(120, 40))
+		resizeTerminals(a)
+		if n := len(wakeups); n > 1 {
+			t.Fatalf("frame %d left %d queued wakeups, want at most 1", frame, n)
+		}
 	}
 }
 
