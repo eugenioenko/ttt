@@ -67,6 +67,7 @@ func registerDebuggerCommands(a *App) {
 	a.Reg.Register(command.Command{ID: "debug.startOrContinue", Title: i18n.Text("debug.startOrContinue"), Handler: a.startOrContinueDebugging})
 	a.Reg.Register(command.Command{ID: "debug.start", Title: i18n.Text("debug.start"), Handler: a.StartDebugging})
 	a.Reg.Register(command.Command{ID: "debug.detach", Title: i18n.Text("debug.detach"), Handler: a.DetachDebugger})
+	a.Reg.Register(command.Command{ID: "debug.restart", Title: i18n.Text("debug.restart"), Handler: a.restartDebugging})
 	a.Reg.Register(command.Command{ID: "debug.stop", Title: i18n.Text("debug.stop"), Handler: a.StopDebugging})
 	a.Reg.Register(command.Command{ID: "debug.toggleBreakpoint", Title: i18n.Text("debug.toggleBreakpoint"), Handler: a.ToggleDebugBreakpoint})
 }
@@ -188,12 +189,14 @@ func (a *App) StopDebugging() {
 	}
 	if r := a.debugger.run; r != nil {
 		a.dismissDebugHover()
+		r.relaunch = false
 		r.cancel()
 	}
 }
 func (a *App) DetachDebugger() {
 	if r := a.debugger.run; r != nil && r.attached {
 		a.dismissDebugHover()
+		r.relaunch = false
 		r.cancel()
 	}
 }
@@ -287,22 +290,14 @@ func (a *App) prepareDebugTarget(t dap.Target) {
 		a.StatusError(err.Error())
 		return
 	}
-	for _, g := range a.editorGroups() {
-		for _, path := range g.OpenFilePaths() {
-			owner := a.Workspace.FolderForFile(path)
-			if owner != nil && owner.Path == t.Folder && g.IsDirtyPath(path) {
-				a.activateEditorGroup(g)
-				g.SwitchToTabByPath(path)
-				a.saveFile(func() { a.prepareDebugTarget(t) })
-				return
-			}
-		}
+	if a.saveDirtyDebugSource(t.Folder, t.File, func() { a.prepareDebugTarget(t) }) {
+		return
 	}
 	if a.debugger.picker != nil {
 		a.debugger.picker.Stop()
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	r := &debugRun{ctx: ctx, cancel: cancel, attached: t.Request == "attach", folder: t.Folder, file: t.File, languages: adapter.Languages, points: make(chan map[string][]int, 1), closed: make(chan struct{})}
+	r := &debugRun{target: t, ctx: ctx, cancel: cancel, attached: t.Request == "attach", folder: t.Folder, file: t.File, languages: adapter.Languages, points: make(chan map[string][]int, 1), closed: make(chan struct{})}
 	for path, points := range a.debugger.points {
 		a.checkDebugSource(path)
 		for line, pt := range points {
@@ -363,13 +358,30 @@ func (a *App) prepareDebugTarget(t dap.Target) {
 			a.debugger.file = ""
 			a.debugger.line = 0
 			a.clearDebugInspection()
-			if err != nil && !canceled {
+			if r.relaunch && !a.tasks.closed {
+				a.prepareDebugTarget(r.target)
+			} else if err != nil && !canceled {
 				a.StatusError(err.Error())
 			} else {
 				a.StatusNotify(i18n.Text("debug.ended"))
 			}
 		})
 	}()
+}
+
+func (a *App) saveDirtyDebugSource(folder, file string, retry func()) bool {
+	for _, g := range a.editorGroups() {
+		for _, path := range g.OpenFilePaths() {
+			owner := a.Workspace.FolderForFile(path)
+			if (owner != nil && owner.Path == folder || path == file) && g.IsDirtyPath(path) {
+				a.activateEditorGroup(g)
+				g.SwitchToTabByPath(path)
+				a.saveFile(retry)
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (a *App) clearDebugBreakpoints() {

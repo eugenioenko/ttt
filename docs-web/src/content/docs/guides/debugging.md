@@ -60,6 +60,10 @@ For large collections in Variables, Watch, or Evaluate Expression, select **Load
 
 While debugging, the floating toolbar provides stepping, continue, and stop controls. Use its menu or the Debug sidebar menu to dock it in any corner or hide it. When multiple threads are paused, select a thread in Call Stack to inspect it.
 
+Choose **Restart Debugging** from the toolbar menu, sidebar menu, or command palette to run the same target again. TTT uses native restart when the adapter supports it for the active target. For adapters without native restart, TTT launches the program again or detaches and reconnects to the same attach target. For a launched target, editing a source file with breakpoints triggers a fresh launch so TTT can bind the saved lines before execution.
+
+Delve starts a fresh launch for prebuilt binaries (`mode: "exec"`) and programs using remote output. Delve PID attach restarts by detaching and reattaching to the same PID. Restart is unavailable for Delve address attach because a single-client headless server exits when disconnected.
+
 The Output panel shows output sent by the adapter under `debug:<target name>`. A program launched in a terminal can use that terminal for input and output.
 
 ## Attach to a running program

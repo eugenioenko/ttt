@@ -153,7 +153,7 @@ func (a *App) refreshDebugControls() {
 	}
 	state := debugControlState{idle: p.idle}
 	if r := a.activeDebugPeer(); r != nil {
-		state = debugControlState{active: true, attached: a.debugger.run.attached, paused: r.thread != nil, ready: r.session != nil && !r.busy}
+		state = debugControlState{active: true, attached: a.debugger.run.attached, paused: r.thread != nil, ready: r.session != nil && !r.busy && !a.debugger.run.restarting}
 	} else {
 		_, state.fileReady = a.currentFileDebugTarget()
 	}
@@ -557,7 +557,7 @@ func (a *App) toggleDebugToolbar() {
 		Attached:     r.attached,
 		CanStep: func() bool {
 			peer := a.activeDebugPeer()
-			return peer != nil && peer.session != nil && peer.thread != nil && !peer.busy && !peer.stepping
+			return !r.restarting && peer != nil && peer.session != nil && peer.thread != nil && !peer.busy && !peer.stepping
 		},
 		OnCommand: func(cmd string) { a.Reg.Execute(cmd) },
 		OnMenu:    a.showDebugToolbarDropdown,
@@ -585,6 +585,7 @@ func (a *App) debugToolbarMenu() []ui.ContextMenuItem {
 		label = i18n.Text("debug.hideToolbar")
 	}
 	return []ui.ContextMenuItem{
+		a.debugRestartMenuItem(),
 		{Label: label, Command: "debug.toggleToolbar", Disabled: a.debugger.run == nil},
 		{Label: i18n.Text("debug.toolbarPosition"), Submenu: a.debugToolbarPositionItems()},
 		{Label: i18n.Text("debug.sidebarView"), Submenu: a.debugViewItems()},
@@ -604,7 +605,8 @@ func (a *App) showDebugToolbarDropdown(x, y int) {
 	if a.State.DebugToolbarViewHidden {
 		viewLabel = i18n.Text("debug.showView")
 	}
-	items := append(a.debugToolbarPositionItems(), ui.MenuSep(),
+	items := append([]ui.ContextMenuItem{a.debugRestartMenuItem(), ui.MenuSep()}, a.debugToolbarPositionItems()...)
+	items = append(items, ui.MenuSep(),
 		ui.ContextMenuItem{Label: viewLabel, Command: "debug.toggleToolbarView"},
 		ui.ContextMenuItem{Label: i18n.Text("debug.toolbarHidden"), Command: "debug.toggleToolbar"},
 	)
