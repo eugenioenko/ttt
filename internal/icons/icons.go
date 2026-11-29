@@ -26,7 +26,7 @@ const (
 	Commit            Name = "commit"
 	Lock              Name = "lock"
 	Pinned            Name = "pinned"
-  Bookmark          Name = "bookmark"
+	Bookmark          Name = "bookmark"
 
 	MergeUnchecked Name = "merge-unchecked"
 	MergeChecked   Name = "merge-checked"
@@ -100,7 +100,7 @@ var table = map[Name]glyphs{
 	Commit:            {Plain: "●", Nerd: "\ueafc"},
 	Lock:              {Plain: "⚿", Nerd: ""},
 	Pinned:            {Plain: "♦", Nerd: ""},
-  Bookmark:          {Plain: "⚑", Nerd: "\uf02e"},
+	Bookmark:          {Plain: "⚑", Nerd: "\uf02e"},
 
 	ChevronRight: {Plain: string(PlainChevronRight), Nerd: ""},
 	ChevronLeft:  {Plain: string(PlainChevronLeft), Nerd: ""},
