@@ -202,6 +202,9 @@ func (a *App) refreshDebugPanel() {
 	}
 	a.refreshDebugControls()
 	var stack []*widgets.TreeNode
+	if exception := a.activeDebugPeer().currentException(); exception != nil {
+		stack = append(stack, &widgets.TreeNode{ID: "exception", Label: exception.label(), Heading: true})
+	}
 	p.frameNodes = make(map[*widgets.TreeNode]debugFrame)
 	frames := &stack
 	p.threadNodes = make(map[*widgets.TreeNode]int)
@@ -522,6 +525,11 @@ func (a *App) showDebugStop(r *debugRun, tid int, frames []debugFrame) {
 	r.lastThread = &tid
 	a.beginDebugInspection()
 	a.refreshDebugControls()
+	exception := r.currentException()
+	if exception != nil {
+		a.notifyDebugException(exception, frames)
+		a.loadDebugException(r, tid, exception)
+	}
 	next := &debugInspection{frames: frames}
 	if len(frames) == 0 {
 		a.debugger.file = ""
@@ -530,7 +538,7 @@ func (a *App) showDebugStop(r *debugRun, tid int, frames []debugFrame) {
 	}
 	f := frames[0]
 	a.debugger.file, a.debugger.line = f.Source.Path, f.Line
-	if f.Source.Path != "" && f.Line > 0 {
+	if exception == nil && f.Source.Path != "" && f.Line > 0 {
 		a.StatusNotify(i18n.Format("debug.stoppedAt", i18n.Args{"file": filepath.Base(f.Source.Path), "line": f.Line}))
 	}
 	a.loadDebugFrame(r, next, f)

@@ -928,6 +928,8 @@
   "debug.assemblyView": "Disassembly",
   "debug.splitView": "Source + Disassembly",
   "debug.noInstructions": "No instructions available for this frame",
+  "debug.exception": "Exception",
+  "debug.exceptionAt": "{exception} at {file}:{line}",
   "debug.stoppedAt": "Debugger stopped at {file}:{line}",
   "debug.missingAdapter": "Debug adapter '{type}' is not configured. Search Plugins for a debugger for your language, or configure debug.adapters in Settings.",
   "permissions.debugCommand": "Install debugger command",
