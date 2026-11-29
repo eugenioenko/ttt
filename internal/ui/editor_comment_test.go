@@ -1055,22 +1055,53 @@ func TestToggleLineCommentSvelteKeepsMultilineExpressionBalanced(t *testing.T) {
 func TestSvelteBraceBalance(t *testing.T) {
 	for _, tc := range []struct {
 		line   string
+		markup bool
 		closes bool
 		open   int
 	}{
-		{"  {items.map((item) => (", false, 1},
-		{"  {", false, 1},
-		{"  ))}", true, 0},
-		{"  {a: 1}", false, 0},
-		{"  {{ a }}", false, 0},
-		{"  `}`", false, 0},
-		{"  // {", false, 0},
-		{"  x} else {", true, 0},
+		{"  {items.map((item) => (", false, false, 1},
+		{"  {", false, false, 1},
+		{"  ))}", false, true, 0},
+		{"  {a: 1}", false, false, 0},
+		{"  {{ a }}", false, false, 0},
+		{"  `}`", false, false, 0},
+		{"  // {", false, false, 0},
+		{"  x} else {", false, true, 0},
+		{"<p>Don't panic</p>", true, false, 0},
+		{"<p>It's {items.map((item) => (", true, false, 1},
+		{"<p>{'}'}</p>", true, false, 0},
+		{"<a href=\"x//y\">Don't {open", true, false, 1},
+		{"  `}`", true, false, 0},
 	} {
-		closes, open := svelteBraceBalance(tc.line)
+		closes, open := svelteBraceBalance(tc.line, !tc.markup)
 		if closes != tc.closes || open != tc.open {
-			t.Errorf("svelteBraceBalance(%q) = %v, %d, want %v, %d", tc.line, closes, open, tc.closes, tc.open)
+			t.Errorf("svelteBraceBalance(%q, %v) = %v, %d, want %v, %d", tc.line, !tc.markup, closes, open, tc.closes, tc.open)
 		}
+	}
+}
+
+// An apostrophe in markup text does not hide the template expression the line
+// opens, so the line stays untouched; a balanced expression on the line is
+// still commentable.
+func TestToggleLineCommentSvelteMarkupQuotes(t *testing.T) {
+	opening := []string{"<div>", "  <p>It's {items.map((item) => (", "  ))}</p>", "</div>"}
+	e := commentEditorWithoutHighlighter(t, "a.svelte", "svelte", slices.Clone(opening), 1, 8)
+	e.ToggleLineComment()
+	if !slices.Equal(e.Buf.Lines, opening) {
+		t.Fatalf("lines = %q, want unchanged %q", e.Buf.Lines, opening)
+	}
+
+	balanced := []string{"<div>", "  <p>It's {name}</p>", "</div>"}
+	e = commentEditorWithoutHighlighter(t, "a.svelte", "svelte", slices.Clone(balanced), 1, 8)
+	e.ToggleLineComment()
+	want := []string{"<div>", "  <!-- <p>It's {name}</p> -->", "</div>"}
+	if !slices.Equal(e.Buf.Lines, want) {
+		t.Fatalf("commented lines = %q, want %q", e.Buf.Lines, want)
+	}
+
+	e.ToggleLineComment()
+	if !slices.Equal(e.Buf.Lines, balanced) {
+		t.Fatalf("uncommented lines = %q, want %q", e.Buf.Lines, balanced)
 	}
 }
 
