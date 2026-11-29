@@ -33,10 +33,12 @@ func (a *App) initDebugInspectionTabs() {
 
 func (a *App) refreshDebugInspectionTabs() {
 	p := &a.debugger.panel
+	active := "variables"
 	rows := p.scopes
 	body := widgets.Widget(p.variables)
 	var items []widgets.TabItem
 	header := widgets.Widget(p.variablesHeading)
+	padding := 0
 	if len(p.registers)+len(p.flagScopes) > 0 {
 		header = p.inspectionTabs
 		items = append(items, widgets.TabItem{ID: "variables", Label: i18n.Text("debug.variables")})
@@ -48,7 +50,6 @@ func (a *App) refreshDebugInspectionTabs() {
 		if len(flags) > 0 {
 			items = append(items, widgets.TabItem{ID: "flags", Label: i18n.Text("debug.flags")})
 		}
-		active := "variables"
 		for _, item := range items {
 			if item.ID == p.inspectionTab {
 				active = item.ID
@@ -58,6 +59,7 @@ func (a *App) refreshDebugInspectionTabs() {
 		p.inspectionTabs.SetActive(active)
 		switch active {
 		case "registers":
+			padding = 1
 			rows = p.registers
 			if len(rows) == 1 && len(rows[0].Children) > 0 {
 				rows = rows[0].Children
@@ -72,6 +74,8 @@ func (a *App) refreshDebugInspectionTabs() {
 		p.variablesSection.Children[0] = header
 		p.adapter.RebuildFocus()
 	}
+	p.variables.Config.BadgeRight = active == "registers"
+	p.variables.Box.PaddingLeft, p.variables.Box.PaddingRight = padding, padding
 	p.variables.SetItems(rows)
 }
 
@@ -130,7 +134,7 @@ func walkDebugRows(nodes []*widgets.TreeNode, visit func(*widgets.TreeNode)) {
 
 func (p *debugInspection) registerSnapshot() map[string]string {
 	values := make(map[string]string)
-	collect := func(n *widgets.TreeNode) { values[n.ID] = n.Label }
+	collect := func(n *widgets.TreeNode) { values[n.ID] = p.values[n].Value }
 	walkDebugRows(p.registers, collect)
 	walkDebugRows(p.flagScopes, collect)
 	walkDebugRows(p.registerFlags(), collect)
@@ -139,8 +143,8 @@ func (p *debugInspection) registerSnapshot() map[string]string {
 
 func (p *debugInspection) markRegisterChanges(flags []*widgets.TreeNode) {
 	mark := func(n *widgets.TreeNode) {
-		if old, ok := p.registerBaseline[n.ID]; ok && n.Label != old {
-			n.LabelStyle = term.StyleDiffModified
+		if old, ok := p.registerBaseline[n.ID]; ok && p.values[n].Value != old {
+			n.BadgeStyle = term.StyleDiffModified
 		}
 	}
 	walkDebugRows(p.registers, mark)
@@ -208,8 +212,8 @@ func (p *debugInspection) flagCells(flags []*widgets.TreeNode) []widgets.Widget 
 		if v.Value == "1" {
 			style = term.StyleHoverBold
 		}
-		if n.LabelStyle == term.StyleDiffModified {
-			style = n.LabelStyle
+		if n.BadgeStyle == term.StyleDiffModified {
+			style = n.BadgeStyle
 		}
 		name := widgets.NewLabelWidget(widgets.LabelConfig{Text: v.Name})
 		value := widgets.NewLabelWidget(widgets.LabelConfig{Text: v.Value, Style: style})

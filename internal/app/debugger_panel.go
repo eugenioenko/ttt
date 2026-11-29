@@ -93,6 +93,7 @@ func (a *App) ensureDebugPanel() {
 		}
 	}}
 	p.variables = widgets.NewTreeWidget(config)
+	p.variables.Config.PlainBadges = true
 	p.variables.Config.OnMenu = a.showDebugVariableMenu
 	p.stack = widgets.NewTreeWidget(config)
 	p.points = widgets.NewTreeWidget(config)
@@ -401,7 +402,12 @@ func (a *App) loadDebugVariables(r *debugRun, inspection *debugInspection, n *wi
 			if registers && isAddressRegister(v) {
 				v.VariablesReference = 0
 			}
-			child := &widgets.TreeNode{ID: n.ID + "/" + strconv.Quote(v.Name), Label: v.Name + " = " + v.Value, Expandable: v.VariablesReference != 0}
+			child := &widgets.TreeNode{ID: n.ID + "/" + strconv.Quote(v.Name), Label: v.Name, Expandable: v.VariablesReference != 0}
+			if registers {
+				child.Badge = v.Value
+			} else {
+				child.Label += " = " + v.Value
+			}
 			n.Children = append(n.Children, child)
 			inspection.values[child] = v
 			if registers && isStatusRegister(v.Name) {
@@ -419,7 +425,7 @@ func (a *App) expandDebugNode(n *widgets.TreeNode) {
 		return
 	}
 	if p.values[n].VariablesReference != 0 && len(n.Children) == 0 && !p.loading[n] {
-		a.loadDebugVariables(r, &p.debugInspection, n, p.inspectionTabs.ActiveID() == "registers", a.refreshDebugInspectionTabs)
+		a.loadDebugVariables(r, &p.debugInspection, n, len(p.registers) > 0 && p.inspectionTabs.ActiveID() == "registers", a.refreshDebugInspectionTabs)
 	}
 }
 

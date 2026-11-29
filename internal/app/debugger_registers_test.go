@@ -51,6 +51,11 @@ func TestRegisterTabsAcrossStops(t *testing.T) {
 			t.Fatal("missing flags tab")
 		}
 		if i == 0 {
+			p.inspectionTabs.Config.OnTabClick(1)
+			group := p.variables.Config.Items[0]
+			if !p.variables.Config.BadgeRight || group.Label != "General Purpose Registers" || !group.Expandable {
+				t.Fatal("missing expandable register group")
+			}
 			p.inspectionTabs.Config.OnTabClick(2)
 		}
 		if p.inspectionTabs.ActiveID() != "flags" {
@@ -63,7 +68,11 @@ func TestRegisterTabsAcrossStops(t *testing.T) {
 			t.Fatalf("flag layout heights = %d, %d; want 2, 4", wide, narrow)
 		}
 		for _, n := range p.registerFlags() {
-			if changed := n.LabelStyle == term.StyleDiffModified; changed != (i == 1 && n.Label == "ZF = 1") {
+			raw := p.values[n]
+			if n.Label != raw.Name || n.Badge != raw.Value || n.LabelStyle != term.StyleDefault {
+				t.Fatalf("register row %q / %q, want %q / %q with a plain label", n.Label, n.Badge, raw.Name, raw.Value)
+			}
+			if changed := n.BadgeStyle == term.StyleDiffModified; changed != (i == 1 && n.Label == "ZF") {
 				t.Fatalf("unexpected highlight on %q: %v", n.Label, changed)
 			}
 		}

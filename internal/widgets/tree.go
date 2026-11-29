@@ -67,6 +67,8 @@ type TreeConfig struct {
 	TruncateLeft       bool `json:"truncateLeft,omitempty"` // truncate labels from the left (…tail) so the end stays visible
 	// BadgeRight draws badges against the right edge instead of after the label.
 	BadgeRight bool `json:"-"`
+	// PlainBadges uses the row foreground for badges without an explicit style.
+	PlainBadges bool `json:"-"`
 	// Inset indents rows; the selection highlight still spans the full width.
 	Inset int `json:"-"`
 
@@ -666,6 +668,12 @@ func rightBadgeWidth(space, labelW, badgeW, gap int) int {
 }
 
 func (t *TreeWidget) badgeStyle(node *TreeNode, idx int, rowStyle term.Style) term.Style {
+	if t.Config.PlainBadges {
+		if node.BadgeStyle == term.StyleDefault || rowStyle == term.StyleSidebarSelected {
+			return rowStyle
+		}
+		return node.BadgeStyle
+	}
 	if idx == t.selected {
 		return rowStyle
 	}
