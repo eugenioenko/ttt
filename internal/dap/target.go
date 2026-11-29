@@ -9,7 +9,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/tidwall/jsonc"
@@ -173,6 +172,10 @@ func (t Target) Expand(value any) (any, error) {
 	}
 }
 func (a Adapter) Arguments(t Target) (map[string]any, error) {
+	return t.expandedArguments()
+}
+
+func (t Target) expandedArguments() (map[string]any, error) {
 	if t.Request != "launch" && t.Request != "attach" {
 		return nil, fmt.Errorf("unsupported request %q", t.Request)
 	}
@@ -186,19 +189,18 @@ func (a Adapter) Arguments(t Target) (map[string]any, error) {
 	return out.(map[string]any), nil
 }
 
-func (t Target) Fields(defaults map[string]any, allowed ...string) (map[string]any, error) {
-	for key, v := range t.Arguments {
-		if key == "request" || key == "name" || key == "type" || key == "presentation" {
-			continue
-		}
-		if !slices.Contains(allowed, key) {
-			return nil, fmt.Errorf("%s: unsupported %s %s field %q", t.Name, t.Type, t.Request, key)
-		}
-		x, err := t.Expand(v)
-		if err != nil {
-			return nil, err
-		}
-		defaults[key] = x
+func (t Target) Fields(defaults map[string]any) (map[string]any, error) {
+	args, err := t.expandedArguments()
+	if err != nil {
+		return nil, err
 	}
-	return defaults, nil
+	for _, key := range []string{"request", "name", "type", "presentation"} {
+		delete(args, key)
+	}
+	for key, value := range defaults {
+		if _, ok := args[key]; !ok {
+			args[key] = value
+		}
+	}
+	return args, nil
 }
