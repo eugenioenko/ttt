@@ -89,11 +89,12 @@ func (g *EditorGroupWidget) rebuildHighlighter(t *editorTab) {
 
 // commentLanguageID returns the language used for comment handling. A manual
 // selection wins; otherwise it is the detected language, which is recorded even
-// when syntax highlighting is off.
+// when syntax highlighting is off. Plain Text is carried explicitly so it does
+// not fall back to the detected language.
 func (t *editorTab) commentLanguageID() string {
 	switch {
 	case t.LanguageSelection == highlight.PlainText:
-		return ""
+		return highlight.PlainText
 	case t.LanguageSelection != "":
 		return highlight.CanonicalLanguageID(t.LanguageSelection)
 	case t.LanguageID != "":

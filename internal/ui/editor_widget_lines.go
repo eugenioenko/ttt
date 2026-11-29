@@ -353,6 +353,9 @@ func (e *EditorPaneWidget) InsertLineAbove() {
 func (e *EditorPaneWidget) commentSyntax() (prefix, postfix string) {
 	prefix = ""
 	lang := e.commentLanguage()
+	if lang == highlight.PlainText {
+		return "", ""
+	}
 	switch lang {
 	case "awk", "cmake", "coffee", "crystal", "desktop", "docker", "dotenv",
 		"elixir", "fish", "gdscript", "gherkin", "graphql", "julia", "make",

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/eugenioenko/ttt/internal/highlight"
 	"github.com/eugenioenko/ttt/internal/term"
 )
 
@@ -94,6 +95,42 @@ func TestEditorGroupCommentsWithSyntaxHighlightingDisabled(t *testing.T) {
 			t.Fatalf("commented line = %q, want %q", got, want)
 		}
 	})
+}
+
+// Explicit Plain Text must not fall back to the detected language for comment
+// delimiters, with or without syntax highlighting.
+func TestEditorGroupExplicitPlainTextHasNoCommentSyntax(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		syntax bool
+	}{
+		{"highlighting on", true},
+		{"highlighting off", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "a.go")
+			if err := os.WriteFile(path, []byte("package main\n"), 0644); err != nil {
+				t.Fatal(err)
+			}
+			g := NewEditorGroupWidget(nil, 4, false, "extended")
+			t.Cleanup(g.CloseAllTabs)
+			g.SyntaxHighlight = tc.syntax
+			requireNoError(t, g.OpenFile(path))
+			g.SetActiveLanguage(highlight.PlainText)
+
+			if got := g.Editor.commentLanguage(); got != highlight.PlainText {
+				t.Fatalf("comment language = %q, want %q", got, highlight.PlainText)
+			}
+			if prefix, postfix := g.Editor.commentSyntax(); prefix != "" || postfix != "" {
+				t.Fatalf("comment syntax = %q, %q, want none", prefix, postfix)
+			}
+
+			g.Editor.ToggleLineComment()
+			if got, want := g.ActiveBuffer().Lines[0], "package main"; got != want {
+				t.Fatalf("line = %q, want unchanged %q", got, want)
+			}
+		})
+	}
 }
 
 func TestEditorGroupWordWrapMaxBytes(t *testing.T) {
