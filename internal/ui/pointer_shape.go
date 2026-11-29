@@ -17,6 +17,11 @@ func (r *Root) PointerShapeAt(mx, my int) string {
 			return term.PointerHand
 		}
 		return term.PointerDefault
+	} else if r.DebugToolbar.Contains(mx, my) && !r.PointerCaptureActive() {
+		if action, _ := r.DebugToolbar.actionAt(mx, my); action != "" {
+			return term.PointerHand
+		}
+		return term.PointerDefault
 	}
 	if shape := widgets.PointerShapeAt(target, mx, my); shape != "" {
 		return shape
