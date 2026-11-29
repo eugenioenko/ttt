@@ -15,7 +15,7 @@ func TestChangesPanelUnmergedActions(t *testing.T) {
 		runTreeGit(t, dir, "config", "user.email", "test@example.com")
 		runTreeGit(t, dir, "config", "user.name", "test")
 		const path = "file [1].txt"
-		writeFolderRepoFile(t, dir, ".gitattributes", "*.txt conflict-marker-size=3\n")
+		writeFolderRepoFile(t, dir, ".gitattributes", "*.txt -diff conflict-marker-size=3\n")
 		writeFolderRepoFile(t, dir, path, "base\n")
 		writeFolderRepoFile(t, dir, "ordinary", "original\n")
 		runTreeGit(t, dir, "add", ".")

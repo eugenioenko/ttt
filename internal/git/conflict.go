@@ -117,7 +117,7 @@ func FirstMarkedConflict(ctx context.Context, dir string, paths []string) (strin
 	for width, files := range byWidth {
 		n := fmt.Sprintf("{%d}", width)
 		pattern := "^(<" + n + "|>" + n + "|[|]" + n + ")( |\r?$)|^=" + n + "\r?$"
-		args := append([]string{"-C", dir, "--literal-pathspecs", "grep", "--no-textconv", "--full-name", "-I", "-l", "-z", "-E", "-e", pattern, "--"}, files...)
+		args := append([]string{"-C", dir, "--literal-pathspecs", "grep", "--no-textconv", "--full-name", "-a", "-l", "-z", "-E", "-e", pattern, "--"}, files...)
 		out, err := gitCommandContext(ctx, args...).Output()
 		var exit *exec.ExitError
 		if errors.As(err, &exit) && exit.ExitCode() == 1 {
