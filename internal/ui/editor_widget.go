@@ -46,6 +46,7 @@ type EditorPaneWidget struct {
 	IndentGuides            bool
 	FullLineSelection       bool
 	GutterStyle             string
+	markerGutterPadding     int
 	LegacyScrollbarGlyphs   bool
 	ScrollbarGitMarks       bool
 	FoldChevronCollapsed    rune
@@ -95,6 +96,7 @@ type EditorPaneWidget struct {
 	Bookmarks               map[int]Bookmark
 	OnBookmarkChange        func(line int, action string, b Bookmark)
 	OnGutterClick           func(line int) bool
+	mergeTextEdit           func(mergeConflict, int, []string) undo.EditCommand
 	ReadOnly                bool
 	bracketColorCache       bracketColorMap
 	bracketColorDirty       bool
@@ -172,7 +174,7 @@ func (e *EditorPaneWidget) GutterWidth() int {
 	}
 	if !e.LineNumbers {
 		if e.GutterStyle != "minimal" {
-			return 1
+			return 1 + e.markerGutterPadding
 		}
 		return 0
 	}

@@ -17,28 +17,46 @@ import (
 )
 
 type debugThread struct {
-	ID   int
-	Name string
+	ID        int
+	Name      string
+	exception *debugException
+}
+
+type debugCapabilities struct {
+	SupportsExceptionInfoRequest                                                                                      bool
+	SupportsConfigurationDoneRequest, SupportsTerminateRequest, SupportsEvaluateForHovers, SupportsDisassembleRequest bool
+	ExceptionBreakpointFilters                                                                                        []struct {
+		Filter  string
+		Default bool
+	}
+	SupportsRestartRequest bool
 }
 
 type debugRun struct {
-	inspectionError func(error)
-	resumeControl   func(context.Context, *dap.Session, string, int) error
-	threads         []debugThread
-	bindings        map[string]map[int]debugBinding
-	onBindings      func(string, []int, []debugBinding)
+	target               dap.Target
+	restart              func(context.Context) error
+	restarting, relaunch bool
+	inspectionError      func(error)
+	resumeControl        func(context.Context, *dap.Session, string, int) error
+	threads              []debugThread
+	bindings             map[string]map[int]debugBinding
+	onBindings           func(string, []int, []debugBinding)
 
-	output         map[string]string
-	terminalIDs    []string
-	stopChildren   func()
-	frames         []debugFrame
-	ctx            context.Context
-	session        *dap.Session
-	thread         *int
-	lastThread     *int
-	generation     uint64
-	busy, stepping bool
-	attached       bool
+	output            map[string]string
+	terminalIDs       []string
+	stopChildren      func()
+	frames            []debugFrame
+	ctx               context.Context
+	session           *dap.Session
+	thread            *int
+	lastThread        *int
+	generation        uint64
+	busy, stepping    bool
+	attached          bool
+	evaluateForHovers bool
+	disassembles      bool
+	exceptionInfo     bool
+	viewInitialized   bool
 
 	file      string
 	folder    string
@@ -48,19 +66,20 @@ type debugRun struct {
 	cancel    context.CancelFunc
 }
 
-func (r *debugRun) runSession(ctx context.Context, open func(context.Context, func(dap.Event)) (*dap.Session, error), target dap.Target, args map[string]any, ready func(*dap.Session), stopped func(int, []debugFrame, []debugThread), resumed func(bool)) error {
+func (r *debugRun) runSession(ctx context.Context, open func(context.Context, func(dap.Event)) (*dap.Session, error), target dap.Target, args map[string]any, ready func(*dap.Session, debugCapabilities), stopped func(int, []debugFrame, []debugThread), resumed func(bool)) error {
 	var initial map[string][]int
 	select {
 	case initial = <-r.points:
 	case <-ctx.Done():
 		return ctx.Err()
 	}
-	initSignal, terminated := make(chan struct{}), make(chan struct{})
-	var initOnce, endOnce sync.Once
+	initSignal, terminated := make(chan struct{}, 1), make(chan struct{})
+	var endOnce sync.Once
 	type stopEvent struct {
 		all        bool
 		threadID   *int
 		generation uint64
+		exception  *debugException
 	}
 	var eventMu sync.Mutex
 	var generation uint64
@@ -69,14 +88,15 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 	stops := make(chan stopEvent, 1)
 	var pausedIDs []int
 	stopGeneration := make(map[int]uint64)
+	exceptions := make(map[int]*debugException)
 	uncertain := make(map[int]bool)
 	var lastContinuation, lastAllStop uint64
-	queueStop := func(all bool, id *int, gen uint64) {
+	queueStop := func(all bool, id *int, gen uint64, exception *debugException) {
 		select {
 		case <-stops:
 		default:
 		}
-		stops <- stopEvent{all, id, gen}
+		stops <- stopEvent{all, id, gen, exception}
 	}
 
 	applyContinuation := func(tid *int, all *bool, through uint64) {
@@ -88,6 +108,7 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 			remove := stopGeneration[id] <= through && (tid == nil || all == nil || *all || id == *tid)
 			if remove {
 				delete(stopGeneration, id)
+				delete(exceptions, id)
 				delete(uncertain, id)
 			}
 			return remove
@@ -104,7 +125,7 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 				id = *pausedThread
 			}
 			pausedThread = &id
-			queueStop(false, &id, generation)
+			queueStop(false, &id, generation, exceptions[id])
 		} else {
 			paused = false
 		}
@@ -142,7 +163,10 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 	session, err := open(startup, func(e dap.Event) {
 		switch e.Name {
 		case "initialized":
-			initOnce.Do(func() { close(initSignal) })
+			select {
+			case initSignal <- struct{}{}:
+			default:
+			}
 		case "terminated":
 			endOnce.Do(func() { close(terminated) })
 		case "continued":
@@ -156,24 +180,30 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 			eventMu.Unlock()
 		case "stopped":
 			var body struct {
-				ThreadID          *int
-				AllThreadsStopped bool
+				ThreadID                  *int
+				AllThreadsStopped         bool
+				Reason, Description, Text string
 			}
 			if json.Unmarshal(e.Body, &body) == nil {
 				eventMu.Lock()
 				generation++
+				var exception *debugException
+				if body.Reason == "exception" {
+					exception = &debugException{description: body.Description, text: body.Text}
+				}
 				if body.AllThreadsStopped || body.ThreadID == nil {
 					lastAllStop = generation
 				}
 				if body.ThreadID != nil {
 					delete(uncertain, *body.ThreadID)
 					stopGeneration[*body.ThreadID] = generation
+					exceptions[*body.ThreadID] = exception
 				}
 				paused, pausedThread = true, body.ThreadID
 				if body.ThreadID != nil && !slices.Contains(pausedIDs, *body.ThreadID) {
 					pausedIDs = append(pausedIDs, *body.ThreadID)
 				}
-				queueStop(body.AllThreadsStopped, body.ThreadID, generation)
+				queueStop(body.AllThreadsStopped, body.ThreadID, generation, exception)
 				eventMu.Unlock()
 			}
 		}
@@ -181,13 +211,7 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 	if err != nil {
 		return err
 	}
-	var caps struct {
-		SupportsConfigurationDoneRequest, SupportsTerminateRequest bool
-		ExceptionBreakpointFilters                                 []struct {
-			Filter  string
-			Default bool
-		}
-	}
+	var caps debugCapabilities
 	var sent map[string][]int
 	defer func() {
 		if r.stopChildren != nil {
@@ -225,8 +249,74 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 		}
 		_ = session.Disconnect(stop, !r.attached)
 	}()
-	if err = session.Call(startup, "initialize", map[string]any{"adapterID": target.Type, "clientID": "ttt", "supportsStartDebuggingRequest": session.SupportsStartDebugging(), "supportsRunInTerminalRequest": session.SupportsRunInTerminal(), "linesStartAt1": true, "columnsStartAt1": true, "pathFormat": "path"}, &caps); err != nil {
+	if err = session.Call(startup, "initialize", map[string]any{"adapterID": target.Type, "clientID": "ttt", "supportsVariablePaging": true, "supportsStartDebuggingRequest": session.SupportsStartDebugging(), "supportsRunInTerminalRequest": session.SupportsRunInTerminal(), "linesStartAt1": true, "columnsStartAt1": true, "pathFormat": "path"}, &caps); err != nil {
 		return err
+	}
+	if caps.SupportsRestartRequest && session.RestartPolicy() == dap.RestartDefault {
+		r.restart = func(request context.Context) error {
+			eventMu.Lock()
+			through := generation
+			eventMu.Unlock()
+			var written, probe uint64
+			var thread *int
+			err := session.CallWithResponse(request, "restart", struct{}{}, func() {
+				eventMu.Lock()
+				written = generation
+				eventMu.Unlock()
+			}, func(json.RawMessage) {
+				eventMu.Lock()
+				defer eventMu.Unlock()
+				if paused && generation > through && generation <= written {
+					// A stop received during the write can belong to either instance.
+					probe, thread = generation, pausedThread
+					return
+				}
+				applyContinuation(nil, nil, through)
+			})
+			if err != nil || probe == 0 {
+				return err
+			}
+			traceErr := probeRestartStop(request, session, thread)
+			eventMu.Lock()
+			defer eventMu.Unlock()
+			if generation != probe {
+				return nil
+			}
+			if errors.Is(traceErr, dap.ErrNotStopped) {
+				through = probe
+			} else if traceErr != nil {
+				return traceErr
+			}
+			applyContinuation(nil, nil, through)
+			return nil
+		}
+	}
+	configure := func(request context.Context, points map[string][]int) error {
+		previous := maps.Clone(sent)
+		for path := range points {
+			delete(previous, path)
+		}
+		if err := syncDebugPoints(request, session, previous, points, r.onBindings); err != nil {
+			return err
+		}
+		sent = points
+		if len(caps.ExceptionBreakpointFilters) > 0 {
+			filters := make([]string, 0, len(caps.ExceptionBreakpointFilters))
+			for _, f := range caps.ExceptionBreakpointFilters {
+				if f.Default {
+					filters = append(filters, f.Filter)
+				}
+			}
+			if err := session.Call(request, "setExceptionBreakpoints", map[string]any{"filters": filters}, nil); err != nil {
+				return err
+			}
+		}
+		if caps.SupportsConfigurationDoneRequest {
+			if err := session.Call(request, "configurationDone", struct{}{}, nil); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 	launch := make(chan error, 1)
 	go func(result chan<- error) { result <- session.Call(startup, target.Request, args, nil) }(launch)
@@ -246,25 +336,8 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 			case initial = <-r.points:
 			default:
 			}
-			if err = syncDebugPoints(startup, session, nil, initial, r.onBindings); err != nil {
+			if err := configure(startup, initial); err != nil {
 				return err
-			}
-			sent = initial
-			if len(caps.ExceptionBreakpointFilters) > 0 {
-				filters := make([]string, 0, len(caps.ExceptionBreakpointFilters))
-				for _, f := range caps.ExceptionBreakpointFilters {
-					if f.Default {
-						filters = append(filters, f.Filter)
-					}
-				}
-				if err = session.Call(startup, "setExceptionBreakpoints", map[string]any{"filters": filters}, nil); err != nil {
-					return err
-				}
-			}
-			if caps.SupportsConfigurationDoneRequest {
-				if err = session.Call(startup, "configurationDone", struct{}{}, nil); err != nil {
-					return err
-				}
 			}
 			configured = true
 		case <-terminated:
@@ -276,7 +349,7 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 		}
 	}
 	cancel()
-	ready(session)
+	ready(session, caps)
 	for {
 		select {
 		case <-ctx.Done():
@@ -289,6 +362,18 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 				return nil
 			default:
 				return io.EOF
+			}
+		case <-initSignal:
+			points := sent
+			select {
+			case points = <-r.points:
+			default:
+			}
+			request, finish := context.WithTimeout(ctx, 10*time.Second)
+			err := configure(request, points)
+			finish()
+			if err != nil {
+				return err
 			}
 		case next := <-r.points:
 			request, finish := context.WithTimeout(ctx, 10*time.Second)
@@ -312,6 +397,7 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 					if errors.Is(probeErr, dap.ErrNotStopped) {
 						pausedIDs = slices.DeleteFunc(pausedIDs, func(n int) bool { return n == id })
 						delete(stopGeneration, id)
+						delete(exceptions, id)
 					}
 				}
 				eventMu.Unlock()
@@ -331,6 +417,7 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 				if event.threadID != nil && !slices.Contains(pausedIDs, *event.threadID) {
 					id := pausedIDs[0]
 					event.threadID = &id
+					event.exception = exceptions[id]
 					pausedThread = &id
 				}
 				eventMu.Unlock()
@@ -381,11 +468,15 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 						pausedIDs = append(pausedIDs, t.ID)
 					}
 				}
+				exceptions[*tid] = event.exception
 				threads := slices.Clone(listed.Threads)
 				for _, id := range pausedIDs {
 					if !slices.ContainsFunc(threads, func(t debugThread) bool { return t.ID == id }) {
 						threads = append(threads, debugThread{ID: id, Name: fmt.Sprint(id)})
 					}
+				}
+				for i := range threads {
+					threads[i].exception = exceptions[threads[i].ID]
 				}
 				stopped(*tid, frames, threads)
 			}
@@ -403,6 +494,7 @@ func stoppedFrames(ctx context.Context, session *dap.Session, id *int) (*int, []
 	} else {
 		threads.Threads = append(threads.Threads, struct{ ID int }{*id})
 	}
+	var emptyStackThread *int
 	for _, thread := range threads.Threads {
 		var trace struct {
 			StackFrames []debugFrame
@@ -417,8 +509,11 @@ func stoppedFrames(ctx context.Context, session *dap.Session, id *int) (*int, []
 		if id != nil || len(trace.StackFrames) > 0 {
 			return &thread.ID, trace.StackFrames, nil
 		}
+		if emptyStackThread == nil {
+			emptyStackThread = &thread.ID
+		}
 	}
-	return nil, nil, nil
+	return emptyStackThread, nil, nil
 }
 
 func syncDebugPoints(ctx context.Context, s *dap.Session, prev, next map[string][]int, apply func(string, []int, []debugBinding)) error {
@@ -471,7 +566,7 @@ func (a *App) DebugStepIn()   { a.debugControl("stepIn") }
 func (a *App) DebugStepOut()  { a.debugControl("stepOut") }
 func (a *App) debugControl(cmd string) {
 	r := a.activeDebugPeer()
-	if r == nil || r.session == nil || r.busy || (cmd == "pause") != (r.thread == nil) {
+	if r == nil || r.session == nil || r.busy || a.debugger.run.restarting || (cmd == "pause") != (r.thread == nil) {
 		return
 	}
 	if r.stepping && cmd != "pause" {
@@ -481,6 +576,7 @@ func (a *App) debugControl(cmd string) {
 		r.stepping = true
 	}
 	r.busy = true
+	a.dismissDebugHover()
 	a.refreshDebugControls()
 	generation := r.generation
 	tid := r.thread

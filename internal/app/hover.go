@@ -22,13 +22,16 @@ type hoverKey struct {
 	Line, Col, AnchorX, AnchorY                 int
 	Version                                     uint64
 	Manager                                     *lsp.Manager
+	Debug                                       debugHover
 }
 
 type hoverState struct {
-	task   *asynctask.Task[string]
-	delay  time.Duration
-	button *widgets.ButtonWidget
-	tab    tabHoverKey
+	task      *asynctask.Task[string]
+	delay     time.Duration
+	debug     bool
+	button    *widgets.ButtonWidget
+	mergeHint ui.HitRegion
+	tab       tabHoverKey
 }
 
 type tabHoverKey struct {
@@ -58,13 +61,13 @@ func (a *App) RequestHover(path, lang string, line, col, anchorX, anchorY int, d
 	if a.hover.task != nil {
 		a.hover.task.Invalidate()
 	}
-	a.scheduleHover(path, lang, line, col, anchorX, anchorY, diagText)
+	a.scheduleHover(path, lang, line, col, anchorX, anchorY, diagText, true)
 	if a.hover.task != nil {
 		a.hover.task.Flush()
 	}
 }
 
-func (a *App) scheduleHover(path, lang string, line, col, anchorX, anchorY int, diagText string) {
+func (a *App) scheduleHover(path, lang string, line, col, anchorX, anchorY int, diagText string, includeLSP bool) {
 	if a.EditorGroup.ActiveBuffer() == nil || a.EditorGroup.IsActiveVirtual() {
 		a.DismissHover()
 		return
@@ -73,10 +76,20 @@ func (a *App) scheduleHover(path, lang string, line, col, anchorX, anchorY int, 
 		a.DismissHover()
 	}
 	a.ensureHoverTask()
-	server, _, _ := a.lspResolve(path, lang)
+	debug := a.sourceDebugHover(path, line, col)
+	server := ""
+	if includeLSP {
+		server, _, _ = a.lspResolve(path, lang)
+	} else if debug.session == nil {
+		a.DismissHover()
+		return
+	} else {
+		diagText = ""
+	}
+	a.hover.debug = debug.session != nil
 	key := hoverKey{Path: path, Language: lang, Server: server, WorkDir: a.lspWorkDirFor(path, lang),
 		Line: line, Col: a.lspColumn(path, line, col), AnchorX: anchorX, AnchorY: anchorY, Diagnostic: diagText,
-		Version: a.EditorGroup.ActiveBuffer().Version(), Manager: a.LspManager}
+		Version: a.EditorGroup.ActiveBuffer().Version(), Manager: a.LspManager, Debug: debug}
 	a.hover.task.ScheduleKey(key, func(ctx context.Context) (string, error) {
 		return readHover(ctx, key)
 	}, func(text string, err error) {
@@ -110,12 +123,50 @@ func (a *App) ensureHoverTask() {
 	}
 }
 
+func (a *App) mergeHintAt(x, y int) (string, ui.HitRegion) {
+	if a.Root.MergeToolbar.Contains(x, y) {
+		return a.Root.MergeToolbar.HintAt(x, y)
+	}
+	if a.Root.DebugToolbar.Contains(x, y) {
+		return "", ui.HitRegion{}
+	}
+	for _, g := range a.editorGroups() {
+		if g != nil && g.GetRect().Contains(x, y) {
+			return g.MergeHeaderHintAt(x, y)
+		}
+	}
+	return "", ui.HitRegion{}
+}
+
 // TrackMouseHover shows, keeps or dismisses hover popups for a mouse event
 // before it is routed to the widget tree.
 func (a *App) TrackMouseHover(ev *tcell.EventMouse) {
 	mx, my := ev.Position()
 	btn := ev.Buttons()
+	if btn == 0 && !a.Root.HasOverlay() && !a.Root.PointerCaptureActive() {
+		if label, hit := a.mergeHintAt(mx, my); label != "" {
+			if a.hover.mergeHint != hit {
+				a.DismissHover()
+				a.ensureHoverTask()
+				a.hover.mergeHint = hit
+				a.hover.task.ScheduleKey(hit, func(context.Context) (string, error) { return escapeMarkdown(label), nil }, func(text string, err error) {
+					current, region := a.mergeHintAt(mx, my)
+					if err == nil && !a.Root.HasOverlay() && current == label && region == hit && a.hover.mergeHint == hit {
+						h := ui.NewHoverWidget(text, hit.X, hit.Y)
+						h.Borders = a.Borders
+						h.BelowToolbar = true
+						a.Root.ButtonHover = h
+					}
+				})
+			}
+			return
+		}
+	}
 	if btn == 0 {
+		if !a.Root.HasOverlay() && a.Root.MergeToolbar.Contains(mx, my) {
+			a.DismissHover()
+			return
+		}
 		if b := a.debugButtonAt(mx, my); b != nil {
 			if a.hover.button != b {
 				a.DismissHover()
@@ -145,7 +196,7 @@ func (a *App) TrackMouseHover(ev *tcell.EventMouse) {
 			return
 		}
 	}
-	if a.hover.button != nil {
+	if a.hover.button != nil || a.hover.mergeHint.W != 0 {
 		a.DismissHover()
 	}
 	// Dismiss before routing: an existing hover can consume the Ctrl mouse event.
@@ -184,7 +235,8 @@ func (a *App) debugButtonAt(x, y int) *widgets.ButtonWidget {
 }
 
 func (a *App) checkMouseHover(mx, my int) {
-	if a.EditorGroup.Editor == nil || !a.Settings.LSP.IsHoverEnabled() {
+	includeLSP := a.Settings.LSP.IsHoverEnabled()
+	if a.EditorGroup.Editor == nil || (!includeLSP && a.activeDebugPeer() == nil) {
 		a.DismissHover()
 		return
 	}
@@ -194,7 +246,7 @@ func (a *App) checkMouseHover(mx, my int) {
 		return
 	}
 	path, lang := a.editorPathLang()
-	a.scheduleHover(path, lang, line, col, mx, my, a.hoverDiagnostic(line, col))
+	a.scheduleHover(path, lang, line, col, mx, my, a.hoverDiagnostic(line, col), includeLSP)
 }
 
 func (a *App) ShowHover(text string, anchorX, anchorY int) {
@@ -308,7 +360,7 @@ func readHover(ctx context.Context, key hoverKey) (string, error) {
 			}
 		}
 	}
-	return joinHoverText(key.Diagnostic, text), nil
+	return joinHoverText(key.Debug.evaluate(ctx, key.Path, key.Line), joinHoverText(key.Diagnostic, text)), nil
 }
 
 func (a *App) stopHoverTask() {
@@ -319,8 +371,10 @@ func (a *App) stopHoverTask() {
 
 func (a *App) DismissHover() {
 	a.hoverEditorGroup().Hover = nil
+	a.hover.debug = false
 	a.hover.tab = tabHoverKey{}
 	a.hover.button = nil
+	a.hover.mergeHint = ui.HitRegion{}
 	a.Root.ButtonHover = nil
 	a.stopHoverTask()
 }

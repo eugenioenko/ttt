@@ -22,7 +22,7 @@ func (a *App) DiscardSelected() {
 		return
 	}
 	dir, status, ok := a.Changes.SelectedFile()
-	if !ok || status.Group == scm.Staged {
+	if !ok || status.Group == scm.Staged || (status.Kind == scm.Conflicted && !a.Changes.isJujutsu(dir)) {
 		return
 	}
 	if a.Changes.isJujutsu(dir) {
@@ -372,7 +372,7 @@ func registerGitCommands(app *App) {
 		Handler: func() {
 			dir, status, ok := app.Changes.SelectedFile()
 			if ok && status.Group != scm.Staged {
-				app.Changes.applied(app.Changes.stagePaths(dir, false, status.Path))
+				app.Changes.stageChanges(dir, []scm.Change{status})
 			}
 		},
 	})
@@ -557,6 +557,16 @@ func (a *App) CommitChanges(dir string, message string) {
 		Ops:      []RepoOp{a.Changes.commitOp(dir, message)},
 		OnDone:   func() { a.Changes.ClearInput(dir) },
 	})
+}
+
+func (a *App) confirmStageMarkers(path string, apply func()) {
+	message := i18n.Format("changes.stageMarkers", i18n.Args{"path": path})
+	a.ShowConfirmDialogEx(i18n.Text("menu.stage"), message,
+		[]string{i18n.Text("general.cancel"), i18n.Text("menu.stage")},
+		[]func(){a.DismissDialog, func() {
+			a.DismissDialog()
+			apply()
+		}})
 }
 
 func (a *App) ConfirmDiscard(message string, onConfirm func()) {

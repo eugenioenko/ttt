@@ -6,15 +6,6 @@ import (
 	"github.com/eugenioenko/ttt/internal/textwidth"
 )
 
-type ToolbarCorner int
-
-const (
-	ToolbarTopRight ToolbarCorner = iota
-	ToolbarTopLeft
-	ToolbarBottomRight
-	ToolbarBottomLeft
-)
-
 type DebugToolbar struct {
 	Corner       ToolbarCorner
 	EditorBounds func() Rect
@@ -23,46 +14,81 @@ type DebugToolbar struct {
 	Attached     bool
 	OnCommand    func(string)
 	OnMenu       func(int, int)
+	ViewLabel    func() string
+	OnViewMenu   func(int, int)
+	viewHit      HitRegion
 	rect         Rect
-	hits         [5]HitRegion
+	hits         [6]HitRegion
 }
 
-func (b *DebugToolbar) buttons() [5]icons.Name {
-	stop := icons.DebugStop
+func (b *DebugToolbar) Contains(x, y int) bool { return b != nil && b.rect.Contains(x, y) }
+
+type debugToolbarAction struct {
+	icon       icons.Name
+	command    string
+	needsPause bool
+}
+
+func (b *DebugToolbar) buttons() [6]debugToolbarAction {
+	stop := debugToolbarAction{icons.DebugStop, "debug.stop", false}
 	if b.Attached {
-		stop = icons.DebugDetach
+		stop = debugToolbarAction{icons.DebugDetach, "debug.detach", false}
 	}
-	return [5]icons.Name{icons.DebugStepOver, icons.DebugStepIn, icons.DebugStepOut, stop, icons.More}
+	return [6]debugToolbarAction{
+		{icons.DebugStepOver, "debug.stepOver", true},
+		{icons.DebugStepIn, "debug.stepIn", true},
+		{icons.DebugStepOut, "debug.stepOut", true},
+		{icons.DebugContinue, "debug.continue", true},
+		stop,
+		{icons.More, "more", false},
+	}
+}
+
+func (b *DebugToolbar) layout() (Rect, string) {
+	width := 3
+	for _, action := range b.buttons() {
+		width += textwidth.Rune(icons.Rune(action.icon)) + 2
+	}
+	label := ""
+	if b.ViewLabel != nil {
+		if view := b.ViewLabel(); view != "" {
+			label = " " + view + " " + string(icons.Rune(icons.ChevronDown)) + " "
+		}
+	}
+	bounds := b.EditorBounds()
+	rect := toolbarRect(bounds, width+textwidth.String(label), b.Corner)
+	if rect.W == 0 && label != "" {
+		label = " " + string(icons.Rune(icons.ChevronDown)) + " "
+		rect = toolbarRect(bounds, width+textwidth.String(label), b.Corner)
+	}
+	if rect.W == 0 {
+		label = ""
+		rect = toolbarRect(bounds, width, b.Corner)
+	}
+	return rect, label
 }
 
 func (b *DebugToolbar) render(surface Surface) {
-	buttons := b.buttons()
-	width := 3
-	for _, name := range buttons {
-		width += textwidth.Rune(icons.Rune(name)) + 2
-	}
-	bounds := b.EditorBounds()
-	if bounds.W < width+2 || bounds.H < 3 {
-		b.rect = Rect{}
+	var label string
+	b.rect, label = b.layout()
+	b.viewHit = HitRegion{}
+	if b.rect.W == 0 {
 		return
 	}
-	xPos, yPos := bounds.X+bounds.W-width-1, bounds.Y
-	if b.Corner == ToolbarTopLeft || b.Corner == ToolbarBottomLeft {
-		xPos = bounds.X + 1
-	}
-	if b.Corner == ToolbarBottomLeft || b.Corner == ToolbarBottomRight {
-		yPos = bounds.Y + max(0, bounds.H-4)
-	}
-	b.rect = Rect{X: xPos, Y: yPos, W: width, H: 3}
 	drawFloatingBar(surface, b.Borders, b.rect)
 	x, y := b.rect.X+1, b.rect.Y+1
 	ox, oy := surface.Origin()
-	for i, name := range buttons {
+	if label != "" {
+		end := surface.DrawText(x, y, label, b.rect.X+b.rect.W-1, term.StyleInputAction)
+		b.viewHit = HitRegion{X: ox + x, Y: oy + y, W: end - x}
+		x = end
+	}
+	for i, action := range b.buttons() {
 		style := term.StyleInputAction
-		if i < 3 && !b.CanStep() {
+		if action.needsPause && !b.CanStep() {
 			style = term.StyleMuted
 		}
-		end := surface.DrawText(x, y, " "+string(icons.Rune(name))+" ", b.rect.X+b.rect.W-1, style)
+		end := surface.DrawText(x, y, " "+string(icons.Rune(action.icon))+" ", b.rect.X+b.rect.W-1, style)
 		b.hits[i] = HitRegion{X: ox + x, Y: oy + y, W: end - x}
 		x = end
 		if i == 2 {
@@ -71,19 +97,27 @@ func (b *DebugToolbar) render(surface Surface) {
 	}
 }
 
-func (b *DebugToolbar) click(x, y int) {
-	if hit := b.hits[4]; hit.Contains(x, y) {
-		b.OnMenu(hit.X, hit.Y+1)
-		return
+func (b *DebugToolbar) actionAt(x, y int) (string, HitRegion) {
+	if b.viewHit.Contains(x, y) && b.OnViewMenu != nil {
+		return "view", b.viewHit
 	}
-	commands := [4]string{"debug.stepOver", "debug.stepIn", "debug.stepOut", "debug.stop"}
-	if b.Attached {
-		commands[3] = "debug.detach"
-	}
-	for i, cmd := range commands {
-		if b.hits[i].Contains(x, y) && (i >= 3 || b.CanStep()) {
-			b.OnCommand(cmd)
-			return
+	for i, action := range b.buttons() {
+		if b.hits[i].Contains(x, y) && (!action.needsPause || b.CanStep()) {
+			return action.command, b.hits[i]
 		}
+	}
+	return "", HitRegion{}
+}
+
+func (b *DebugToolbar) click(x, y int) {
+	action, hit := b.actionAt(x, y)
+	switch action {
+	case "view":
+		b.OnViewMenu(hit.X, hit.Y+1)
+	case "more":
+		b.OnMenu(hit.X, hit.Y+1)
+	case "":
+	default:
+		b.OnCommand(action)
 	}
 }

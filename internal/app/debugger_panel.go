@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/eugenioenko/ttt/internal/core/clipboard"
@@ -18,26 +19,49 @@ import (
 )
 
 type debugFrame struct {
-	ID, Line int
-	Name     string
-	Source   struct{ Path string }
+	InstructionPointerReference string
+	ID, Line                    int
+	Name                        string
+	Source                      struct{ Path string }
 }
+type debugChildCounts struct{ NamedVariables, IndexedVariables int }
+
 type debugVariable struct {
-	Name, Value        string
-	VariablesReference int
+	debugChildCounts
+	Name, Value, Type, EvaluateName string
+	VariablesReference              int
 }
 type debugInspection struct {
-	frameID int
-	frames  []debugFrame
-	scopes  []*widgets.TreeNode
-	values  map[*widgets.TreeNode]debugVariable
+	frameID               int
+	frames                []debugFrame
+	scopes                []*widgets.TreeNode
+	registers, flagScopes []*widgets.TreeNode
+	registerBaseline      map[string]string
+	registerContext       struct {
+		peer          *debugRun
+		thread, depth int
+		frame, file   string
+	}
+	pages        map[*widgets.TreeNode]debugVariablePage
+	summaryFlags map[*widgets.TreeNode][]*widgets.TreeNode
+	loading      map[*widgets.TreeNode]bool
+	values       map[*widgets.TreeNode]debugVariable
 }
 
 type debugSidebar struct {
 	debugInspection
-	stale bool
+	watch       debugWatchSection
+	collapsible []*debugSidebarSection
+	evaluation  *debugExpressionTree
+	stale       bool
 
 	variables, stack, points *widgets.TreeWidget
+	variablesSection         *widgets.VStackWidget
+	variablesHeading         *widgets.LabelWidget
+	inspectionTabs           *widgets.TabsWidget
+	flagsLayout              *widgets.WrapStackWidget
+	flagsScroll              *widgets.ScrollViewWidget
+	inspectionTab            string
 	toolbar                  *widgets.HStackWidget
 	adapter                  *ui.WidgetAdapter
 	idle                     debugIdleAction
@@ -53,7 +77,7 @@ type debugLocation struct {
 }
 
 func (a *App) ensureDebugPanel() {
-	a.restoreBreakpoints()
+	a.restoreDebuggerWorkspace()
 	p := &a.debugger.panel
 	if p.adapter != nil {
 		return
@@ -77,32 +101,37 @@ func (a *App) ensureDebugPanel() {
 		}
 	}}
 	p.variables = widgets.NewTreeWidget(config)
+	p.variables.Config.OnCommand = func(cmd string, n *widgets.TreeNode) {
+		if cmd == "activate" {
+			a.loadMoreDebugVariables(&p.debugInspection, n, a.refreshDebugInspectionTabs)
+		}
+	}
+	p.variables.Config.PlainBadges = true
 	p.variables.Config.OnMenu = a.showDebugVariableMenu
 	p.stack = widgets.NewTreeWidget(config)
 	p.points = widgets.NewTreeWidget(config)
-	title := debugHeading(i18n.Text("debug.breakpoints"))
+
 	more := widgets.NewDropdownWidget(widgets.DropdownConfig{
 		Entries: []widgets.MenuEntry{{Label: i18n.Text("debug.clearBreakpoints"), Command: "debug.clearBreakpoints"}},
 		OnMenu: func(entries []widgets.MenuEntry, x, y int) {
 			a.showWidgetMenu(entries, x, y, func(cmd string) { a.Reg.Execute(cmd) })
 		},
 	})
-	header := widgets.NewHStackWidget(title, more)
-	header.FixedHeight = 1
+
 	p.toolbar = widgets.NewHStackWidget()
 	p.toolbar.Box.PaddingLeft, p.toolbar.Box.PaddingRight = 1, 1
 	p.toolbar.FixedHeight = 1
 	p.toolbar.Gap = 1
-	section := func(heading ui.Widget, tree *widgets.TreeWidget) *widgets.VStackWidget {
-		return widgets.NewVStackWidget(heading, widgets.NewDividerWidget(widgets.DividerConfig{}), tree)
-	}
-	variables := section(debugHeading(i18n.Text("debug.variables")), p.variables)
-	stack := section(debugHeading(i18n.Text("debug.stack")), p.stack)
-	inspection := debugSectionSplit(variables, stack, 1.0/3, 2)
-	sections := debugSectionSplit(inspection, section(header, p.points), 0.25, 5)
+	p.variablesHeading = debugHeading(i18n.Text("debug.variables"))
+	p.variablesSection = widgets.NewVStackWidget(p.variablesHeading, widgets.NewDividerWidget(widgets.DividerConfig{}), p.variables)
+	a.initDebugInspectionTabs()
+	withWatch := a.initDebugWatch(p.variablesSection)
+	stack := a.debugSectionSplit(withWatch, i18n.Text("debug.stack"), p.stack, nil, 1.0/3, 4)
+	points := a.debugSectionSplit(stack.split, i18n.Text("debug.breakpoints"), p.points, more, 0.25, 6)
 	a.refreshDebugConfiguration()
-	p.adapter = ui.NewWidgetAdapter(widgets.NewVStackWidget(p.toolbar, widgets.NewDividerWidget(widgets.DividerConfig{}), sections))
+	p.adapter = ui.NewWidgetAdapter(widgets.NewVStackWidget(p.toolbar, widgets.NewDividerWidget(widgets.DividerConfig{}), points.split))
 	a.Sidebar.AddPanel("debug", i18n.Text("debug.panel"), p.adapter)
+	a.restoreDebugWatches()
 	a.refreshDebugPanel()
 }
 
@@ -110,16 +139,6 @@ func debugHeading(text string) *widgets.LabelWidget {
 	label := widgets.NewLabelWidget(widgets.LabelConfig{Text: text, Style: term.StyleHoverBold})
 	label.Box.PaddingLeft = 1
 	return label
-}
-
-func debugSectionSplit(top, bottom ui.Widget, ratio float64, minTop int) *ui.ContentSplitWidget {
-	split := ui.NewContentSplitWidget()
-	split.Top, split.Bottom = top, bottom
-	split.ShowBottom = true
-	split.BottomH, split.BottomRatio = 0, ratio
-	split.MinTopH, split.MinBottomH = minTop, 2
-	split.OnResize = func(h int) { split.BottomH = h }
-	return split
 }
 
 type debugControlState struct {
@@ -134,7 +153,7 @@ func (a *App) refreshDebugControls() {
 	}
 	state := debugControlState{idle: p.idle}
 	if r := a.activeDebugPeer(); r != nil {
-		state = debugControlState{active: true, attached: a.debugger.run.attached, paused: r.thread != nil, ready: r.session != nil && !r.busy}
+		state = debugControlState{active: true, attached: a.debugger.run.attached, paused: r.thread != nil, ready: r.session != nil && !r.busy && !a.debugger.run.restarting}
 	} else {
 		_, state.fileReady = a.currentFileDebugTarget()
 	}
@@ -183,6 +202,9 @@ func (a *App) refreshDebugPanel() {
 	}
 	a.refreshDebugControls()
 	var stack []*widgets.TreeNode
+	if exception := a.activeDebugPeer().currentException(); exception != nil {
+		stack = append(stack, &widgets.TreeNode{ID: "exception", Label: exception.label(), Heading: true})
+	}
 	p.frameNodes = make(map[*widgets.TreeNode]debugFrame)
 	frames := &stack
 	p.threadNodes = make(map[*widgets.TreeNode]int)
@@ -231,13 +253,21 @@ func (a *App) refreshDebugPanel() {
 		}
 	}
 	p.points.SetItems(points)
-	p.variables.SetItems(p.scopes)
+	a.refreshDebugInspectionTabs()
 	p.stack.SetItems(stack)
 }
 
 func (a *App) beginDebugInspection() {
 	p := &a.debugger.panel
+	a.dismissDebugHover()
+	for _, pane := range a.assemblyPanes() {
+		pane.ClearInstructionPointer()
+	}
+	if p.evaluation != nil {
+		p.evaluation.reset()
+	}
 	p.epoch++
+	clear(p.loading)
 	p.stale = true
 }
 
@@ -245,6 +275,9 @@ func (a *App) publishDebugInspection(next *debugInspection) {
 	p := &a.debugger.panel
 	p.debugInspection = *next
 	p.stale = false
+	a.refreshDebugWatches()
+	a.restoreDebugView()
+	a.refreshDisassembly()
 	a.refreshDebugPanel()
 	if p.stack != nil && len(next.frames) > 0 {
 		p.stack.SelectByID(fmt.Sprintf("frame:%d", next.frameID))
@@ -273,6 +306,15 @@ func (a *App) debugResumed(r *debugRun) {
 
 // DAP frame and variable references expire as soon as execution resumes.
 func debugQuery[T any](a *App, r *debugRun, method string, args any, apply func(T, error)) {
+	debugQueryResult(a, r, method, args, func(result T, err error) {
+		if err != nil {
+			a.StatusError(err.Error())
+		}
+		apply(result, err)
+	})
+}
+
+func debugQueryResult[T any](a *App, r *debugRun, method string, args any, apply func(T, error)) {
 	epoch := a.debugger.panel.epoch
 	post := a.tasks.post
 	go func() {
@@ -284,18 +326,34 @@ func debugQuery[T any](a *App, r *debugRun, method string, args any, apply func(
 			if a.activeDebugPeer() != r || a.debugger.panel.epoch != epoch || r.ctx.Err() != nil {
 				return
 			}
-			if err != nil {
-				a.StatusError(err.Error())
-			}
 			apply(result, err)
 		})
 	}()
 }
 func (a *App) loadDebugFrame(r *debugRun, next *debugInspection, f debugFrame) {
 	next.frameID = f.ID
-	if f.Source.Path != "" && f.Line > 0 {
-		a.revealDebugLocation(f.Source.Path, f.Line)
+	previous := &a.debugger.panel.debugInspection
+	next.registerContext.peer = r
+	for i, frame := range next.frames {
+		if frame.ID == f.ID {
+			next.registerContext.depth = len(next.frames) - i
+			break
+		}
 	}
+	next.registerContext.frame = f.Name
+	next.registerContext.file = f.Source.Path
+	if r.thread != nil {
+		next.registerContext.thread = *r.thread
+	}
+	next.registerBaseline = nil
+	if previous.registerContext == next.registerContext {
+		next.registerBaseline = previous.registerSnapshot()
+	}
+	next.summaryFlags = make(map[*widgets.TreeNode][]*widgets.TreeNode)
+	next.loading = make(map[*widgets.TreeNode]bool)
+	next.pages = make(map[*widgets.TreeNode]debugVariablePage)
+	a.debugger.file, a.debugger.line = f.Source.Path, f.Line
+	a.showDebugFrameSource(f)
 	expanded := make(map[string]bool)
 	for n := range a.debugger.panel.values {
 		if n.Expandable {
@@ -303,12 +361,16 @@ func (a *App) loadDebugFrame(r *debugRun, next *debugInspection, f debugFrame) {
 		}
 	}
 	next.scopes = nil
+	next.registers = nil
+	next.flagScopes = nil
 	next.values = make(map[*widgets.TreeNode]debugVariable)
 	debugQuery(a, r, "scopes", map[string]int{"frameId": f.ID}, func(result struct {
 		Scopes []struct {
+			debugChildCounts
 			Name               string
 			VariablesReference int
 			Expensive          bool
+			PresentationHint   string
 		}
 	}, _ error) {
 		// Count the scopes response as pending until every visible child request is scheduled.
@@ -317,6 +379,7 @@ func (a *App) loadDebugFrame(r *debugRun, next *debugInspection, f debugFrame) {
 			pending--
 			if pending == 0 {
 				a.publishDebugInspection(next)
+				a.loadDebugRegisters(r, next, expanded)
 			}
 		}
 		var loadExpanded func(*widgets.TreeNode)
@@ -328,7 +391,7 @@ func (a *App) loadDebugFrame(r *debugRun, next *debugInspection, f debugFrame) {
 				return
 			}
 			pending++
-			a.loadDebugVariables(r, next, n, func() {
+			a.loadDebugVariables(r, next, n, false, func() {
 				for _, child := range n.Children {
 					loadExpanded(child)
 				}
@@ -337,22 +400,18 @@ func (a *App) loadDebugFrame(r *debugRun, next *debugInspection, f debugFrame) {
 		}
 		for _, scope := range result.Scopes {
 			n := &widgets.TreeNode{ID: "scope:" + strconv.Quote(scope.Name), Label: scope.Name, Expandable: scope.VariablesReference != 0, Expanded: !scope.Expensive}
-			next.scopes = append(next.scopes, n)
-			next.values[n] = debugVariable{VariablesReference: scope.VariablesReference}
-			loadExpanded(n)
-		}
-		done()
-	})
-}
-
-func (a *App) loadDebugVariables(r *debugRun, inspection *debugInspection, n *widgets.TreeNode, done func()) {
-	ref := inspection.values[n].VariablesReference
-	debugQuery(a, r, "variables", map[string]int{"variablesReference": ref}, func(result struct{ Variables []debugVariable }, _ error) {
-		n.Children = nil
-		for _, v := range result.Variables {
-			child := &widgets.TreeNode{ID: n.ID + "/" + strconv.Quote(v.Name), Label: v.Name + " = " + v.Value, Expandable: v.VariablesReference != 0}
-			n.Children = append(n.Children, child)
-			inspection.values[child] = v
+			next.values[n] = debugVariable{VariablesReference: scope.VariablesReference, debugChildCounts: scope.debugChildCounts}
+			switch {
+			case scope.PresentationHint == "registers" || strings.EqualFold(scope.Name, "Registers"):
+				next.registers = append(next.registers, n)
+				n.Expanded = true
+			case strings.EqualFold(scope.Name, "Flags") && scope.PresentationHint != "locals":
+				next.flagScopes = append(next.flagScopes, n)
+				n.Expanded = true
+			default:
+				next.scopes = append(next.scopes, n)
+				loadExpanded(n)
+			}
 		}
 		done()
 	})
@@ -364,8 +423,8 @@ func (a *App) expandDebugNode(n *widgets.TreeNode) {
 	if p.stale || r == nil || r.thread == nil || r.stepping {
 		return
 	}
-	if p.values[n].VariablesReference != 0 && len(n.Children) == 0 {
-		a.loadDebugVariables(r, &p.debugInspection, n, func() { p.variables.SetItems(p.variables.Config.Items) })
+	if p.values[n].VariablesReference != 0 && len(n.Children) == 0 && !p.loading[n] {
+		a.loadDebugVariables(r, &p.debugInspection, n, len(p.registers) > 0 && p.inspectionTabs.ActiveID() == "registers", a.refreshDebugInspectionTabs)
 	}
 }
 
@@ -400,14 +459,29 @@ func (a *App) revealDebugLocation(path string, line int) {
 func (a *App) showDebugVariableMenu(_ []widgets.MenuEntry, n *widgets.TreeNode, x, y int) {
 	p := &a.debugger.panel
 	v, ok := p.values[n]
-	if !ok || slices.Contains(p.scopes, n) {
+	if !ok || slices.Contains(p.scopes, n) || slices.Contains(p.registers, n) || slices.Contains(p.flagScopes, n) {
 		return
 	}
-	a.showWidgetMenu([]widgets.MenuEntry{
+	entries := []widgets.MenuEntry{
 		{Label: i18n.Text("debug.copyKey"), Command: "copyKey"},
 		{Label: i18n.Text("debug.copyValue"), Command: "copyValue"},
-	}, x, y, func(command string) {
+	}
+	expr := v.EvaluateName
+	if expr == "" {
+		for _, scope := range p.scopes {
+			if slices.Contains(scope.Children, n) {
+				expr = v.Name
+				break
+			}
+		}
+	}
+	if expr != "" {
+		entries = append(entries, widgets.MenuEntry{Label: i18n.Text("debug.addToWatch"), Command: "watch"})
+	}
+	a.showWidgetMenu(entries, x, y, func(command string) {
 		switch command {
+		case "watch":
+			a.changeDebugWatch("", expr)
 		case "copyKey":
 			clipboard.Set(v.Name)
 		case "copyValue":
@@ -451,6 +525,11 @@ func (a *App) showDebugStop(r *debugRun, tid int, frames []debugFrame) {
 	r.lastThread = &tid
 	a.beginDebugInspection()
 	a.refreshDebugControls()
+	exception := r.currentException()
+	if exception != nil {
+		a.notifyDebugException(exception, frames)
+		a.loadDebugException(r, tid, exception)
+	}
 	next := &debugInspection{frames: frames}
 	if len(frames) == 0 {
 		a.debugger.file = ""
@@ -459,7 +538,7 @@ func (a *App) showDebugStop(r *debugRun, tid int, frames []debugFrame) {
 	}
 	f := frames[0]
 	a.debugger.file, a.debugger.line = f.Source.Path, f.Line
-	if f.Source.Path != "" && f.Line > 0 {
+	if exception == nil && f.Source.Path != "" && f.Line > 0 {
 		a.StatusNotify(i18n.Format("debug.stoppedAt", i18n.Args{"file": filepath.Base(f.Source.Path), "line": f.Line}))
 	}
 	a.loadDebugFrame(r, next, f)
@@ -478,24 +557,25 @@ func (a *App) toggleDebugToolbar() {
 		Attached:     r.attached,
 		CanStep: func() bool {
 			peer := a.activeDebugPeer()
-			return peer != nil && peer.session != nil && peer.thread != nil && !peer.busy && !peer.stepping
+			return !r.restarting && peer != nil && peer.session != nil && peer.thread != nil && !peer.busy && !peer.stepping
 		},
 		OnCommand: func(cmd string) { a.Reg.Execute(cmd) },
 		OnMenu:    a.showDebugToolbarDropdown,
+		ViewLabel: a.debugViewLabel, OnViewMenu: a.showDebugViewMenu,
 	}
 }
 
-type debugToolbarPosition struct {
-	corner         ui.ToolbarCorner
-	command, label string
+type toolbarPosition struct {
+	corner               ui.ToolbarCorner
+	dock, setting, label string
 }
 
-func debugToolbarPositions() []debugToolbarPosition {
-	return []debugToolbarPosition{
-		{ui.ToolbarTopLeft, "debug.dockTopLeft", i18n.Text("debug.dockTopLeft")},
-		{ui.ToolbarTopRight, "debug.dockTopRight", i18n.Text("debug.dockTopRight")},
-		{ui.ToolbarBottomLeft, "debug.dockBottomLeft", i18n.Text("debug.dockBottomLeft")},
-		{ui.ToolbarBottomRight, "debug.dockBottomRight", i18n.Text("debug.dockBottomRight")},
+func toolbarPositions() []toolbarPosition {
+	return []toolbarPosition{
+		{ui.ToolbarTopLeft, "dockTopLeft", "top-left", i18n.Text("debug.dockTopLeft")},
+		{ui.ToolbarTopRight, "dockTopRight", "top-right", i18n.Text("debug.dockTopRight")},
+		{ui.ToolbarBottomLeft, "dockBottomLeft", "bottom-left", i18n.Text("debug.dockBottomLeft")},
+		{ui.ToolbarBottomRight, "dockBottomRight", "bottom-right", i18n.Text("debug.dockBottomRight")},
 	}
 }
 
@@ -505,20 +585,30 @@ func (a *App) debugToolbarMenu() []ui.ContextMenuItem {
 		label = i18n.Text("debug.hideToolbar")
 	}
 	return []ui.ContextMenuItem{
+		a.debugRestartMenuItem(),
 		{Label: label, Command: "debug.toggleToolbar", Disabled: a.debugger.run == nil},
 		{Label: i18n.Text("debug.toolbarPosition"), Submenu: a.debugToolbarPositionItems()},
+		{Label: i18n.Text("debug.sidebarView"), Submenu: a.debugViewItems()},
 	}
 }
 
 func (a *App) debugToolbarPositionItems() []ui.ContextMenuItem {
 	var positions []ui.ContextMenuItem
-	for _, pos := range debugToolbarPositions() {
-		positions = append(positions, ui.ContextMenuItem{Label: pos.label, Command: pos.command, Checked: menuChecked(pos.corner == a.debugger.toolbarCorner)})
+	for _, pos := range toolbarPositions() {
+		positions = append(positions, ui.ContextMenuItem{Label: pos.label, Command: "debug." + pos.dock, Checked: menuChecked(pos.corner == a.debugger.toolbarCorner)})
 	}
 	return positions
 }
 
 func (a *App) showDebugToolbarDropdown(x, y int) {
-	items := append(a.debugToolbarPositionItems(), ui.MenuSep(), ui.ContextMenuItem{Label: i18n.Text("debug.toolbarHidden"), Command: "debug.toggleToolbar"})
+	viewLabel := i18n.Text("debug.hideView")
+	if a.State.DebugToolbarViewHidden {
+		viewLabel = i18n.Text("debug.showView")
+	}
+	items := append([]ui.ContextMenuItem{a.debugRestartMenuItem(), ui.MenuSep()}, a.debugToolbarPositionItems()...)
+	items = append(items, ui.MenuSep(),
+		ui.ContextMenuItem{Label: viewLabel, Command: "debug.toggleToolbarView"},
+		ui.ContextMenuItem{Label: i18n.Text("debug.toolbarHidden"), Command: "debug.toggleToolbar"},
+	)
 	openContextMenu(a, items, x, y)
 }

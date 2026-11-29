@@ -122,9 +122,7 @@ func (a *App) SpawnTerminalSpec(spec TerminalSpec) (string, error) {
 		a.Root.SetFocus(a.TerminalPanel)
 	}
 
-	t.OnUpdate = func() {
-		_ = a.Screen.PostEvent(tcell.NewEventInterrupt(nil))
-	}
+	t.OnUpdate = a.postTerminalWake
 	t.OnExit = func() {
 		if spec.KeepOpen {
 			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(nil))
@@ -295,6 +293,25 @@ func (a *App) focusedTerminalWidget() *ui.TerminalWidget {
 	return nil
 }
 
+func (a *App) postTerminalWake() {
+	if a.terminalWake.CompareAndSwap(false, true) {
+		_ = a.Screen.PostEvent(tcell.NewEventInterrupt(nil))
+	}
+}
+
+// ackTerminalUpdates must run once per frame, before Render. Terminals share
+// one pending wakeup: more than one per frame outpaces the event loop, and
+// the backlog starves input.
+func (a *App) ackTerminalUpdates() {
+	a.terminalWake.Store(false)
+	for _, tt := range a.Terminals {
+		tt.Term.AckUpdate()
+	}
+	for _, tt := range a.EditorTerminals {
+		tt.Term.AckUpdate()
+	}
+}
+
 func resizeTerminals(app *App) {
 	app.resizeEditorTerminals()
 	if !app.ContentSplit.ShowBottom {
@@ -302,7 +319,6 @@ func resizeTerminals(app *App) {
 	}
 	r := app.ContentSplit.BottomRect()
 	for _, tt := range app.Terminals {
-		tt.Term.AckUpdate()
 		content := app.TerminalPanel.ContentRectFor(tt.Widget, ui.Rect{W: r.W, H: r.H - 2}, tt.Widget.ScrollbarVisible())
 		if content.W > 0 && content.H > 0 {
 			tt.Term.Resize(content.W, content.H)

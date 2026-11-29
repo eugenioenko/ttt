@@ -444,8 +444,19 @@ func openEditorContextMenu(app *App, mx, my int) {
 
 	items := make([]ui.ContextMenuItem, len(editorContextMenu))
 	copy(items, editorContextMenu)
+	if app.EditorGroup.HasTextMerge() && app.EditorGroup.CanSwitchMergeView() {
+		items = append(items, ui.ContextMenuItem{Label: i18n.Text("merge.open"), Command: "merge.openEditor"})
+	}
 
 	callbacks := map[string]func(){}
+	if ok && app.debugExpressionPeer() != nil {
+		expr := app.EditorGroup.SelectedText()
+		if expr == "" {
+			expr = word
+		}
+		items = append(items, ui.ContextMenuItem{Label: i18n.Text("debug.evaluateExpression"), Command: "debug.evaluate"})
+		callbacks["debug.evaluate"] = func() { app.showDebugEvaluation(expr) }
+	}
 	if ok && app.PluginManager != nil {
 		for _, p := range app.PluginManager.Plugins() {
 			if !p.Enabled {

@@ -28,11 +28,14 @@ type Provider struct{ dap.Adapter }
 func (Provider) Arguments(t dap.Target) (map[string]any, error) {
 	if t.Request == "attach" {
 		if raw, ok := t.Arguments["processId"]; ok {
+			if t.Arguments["connect"] != nil {
+				return nil, fmt.Errorf("%s: specify either processId or connect", t.Name)
+			}
 			pid, err := dap.ProcessID(raw)
 			if err != nil {
 				return nil, err
 			}
-			args, err := t.Fields(map[string]any{"python": defaultPython(t)}, "processId", "python", "justMyCode", "pathMappings")
+			args, err := t.Fields(map[string]any{"python": defaultPython(t)})
 			if err != nil {
 				return nil, err
 			}
@@ -47,13 +50,13 @@ func (Provider) Arguments(t dap.Target) (map[string]any, error) {
 		if _, err := endpoint(t); err != nil {
 			return nil, err
 		}
-		return t.Fields(map[string]any{}, "connect", "justMyCode", "pathMappings")
+		return t.Fields(map[string]any{})
 	}
 	if t.Request != "launch" {
 		return nil, fmt.Errorf("%s: unsupported request %s", t.Name, t.Request)
 	}
 
-	out, err := t.Fields(map[string]any{"cwd": t.Folder, "python": defaultPython(t), "console": "internalConsole", "subProcess": false}, "cwd", "python", "program", "module", "args", "env", "justMyCode", "stopOnEntry", "console", "redirectOutput")
+	out, err := t.Fields(map[string]any{"cwd": t.Folder, "python": defaultPython(t), "console": "internalConsole", "subProcess": false})
 	if err != nil {
 		return nil, err
 	}

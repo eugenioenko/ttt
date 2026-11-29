@@ -14,19 +14,21 @@ type FindMatch struct {
 
 type FindBarWidget struct {
 	BaseWidget
-	Input             *widgets.InputWidget
-	Matches           []FindMatch
-	Current           int
-	Options           SearchOptions
-	Borders           *term.BorderSet
-	AnchorRect        func() Rect
-	OnSearch          func(query string, opts SearchOptions) []FindMatch
-	OnNavigate        func(match FindMatch)
-	OnEditorTabChange func()
-	OnDismiss         func()
-	Debounce          Debouncer
-	focused           bool
-	OnToggleReplace   func()
+	Input               *widgets.InputWidget
+	Matches             []FindMatch
+	Current             int
+	Options             SearchOptions
+	Borders             *term.BorderSet
+	AnchorRect          func() Rect
+	OnSearch            func(query string, opts SearchOptions) []FindMatch
+	SearchTargetChanged func() bool
+	OnNavigate          func(match FindMatch)
+	OnEditorTabChange   func()
+	OnDismiss           func()
+	Debounce            Debouncer
+	focused             bool
+	CanReplace          func() bool
+	OnToggleReplace     func()
 	findBarLayout
 }
 
@@ -83,9 +85,13 @@ func (f *FindBarWidget) CursorPosition() (int, int, bool) {
 	return f.Input.CursorPosition()
 }
 
+func (f *FindBarWidget) canToggleReplace() bool {
+	return f.OnToggleReplace != nil && (f.CanReplace == nil || f.CanReplace())
+}
+
 func (f *FindBarWidget) Render(surface Surface) {
 	f.syncActions()
-	f.findBarLayout = renderFindBar(surface, f.Borders, findBarAnchor(f.AnchorRect), f.Input.Text(), f.Current, len(f.Matches), false, f.OnToggleReplace != nil)
+	f.findBarLayout = renderFindBar(surface, f.Borders, findBarAnchor(f.AnchorRect), f.Input.Text(), f.Current, len(f.Matches), false, f.canToggleReplace())
 	renderFindBarInput(surface, f.Input, f.inputX, f.barRect.Y+1, f.inputW)
 }
 
@@ -122,6 +128,9 @@ func (f *FindBarWidget) Query() string { return f.Input.Text() }
 func (f *FindBarWidget) CurrentMatch() int { return f.Current }
 
 func (f *FindBarWidget) NavigateMatch(delta int) {
+	if f.SearchTargetChanged != nil && f.SearchTargetChanged() {
+		f.Refresh()
+	}
 	if len(f.Matches) == 0 {
 		return
 	}
@@ -149,7 +158,7 @@ func (f *FindBarWidget) HandleEvent(ev tcell.Event) EventResult {
 			localY := my - r.Y
 			if localY >= barY && localY < barY+barH && localX >= barX && localX < barX+barW {
 				f.focused = true
-				if f.btnToggle.Contains(mx, my) && f.OnToggleReplace != nil {
+				if f.btnToggle.Contains(mx, my) && f.canToggleReplace() {
 					f.OnToggleReplace()
 					return EventConsumed
 				}

@@ -42,7 +42,7 @@ Choose **Configure** in the sidebar to create and open `.ttt/launch.json`. TTT a
 }
 ```
 
-Choose **Run & Debug** to run a workspace target. If several are configured, TTT opens a target picker. TTT reads `.vscode/launch.json` when the workspace has no `.ttt/launch.json`. Build compiled targets first. TTT saves source changes before launching and does not run VS Code build tasks.
+Choose **Run & Debug** to run a workspace target. If several are configured, TTT opens a target picker. TTT reads `.vscode/launch.json` when the workspace has no `.ttt/launch.json`. Adapter-specific options in launch and attach configurations are forwarded after workspace path substitution. Build compiled targets first. TTT saves source changes before launching and does not run VS Code build tasks.
 
 **Debug File** uses the adapter’s `fileLaunch` recipe for the active file. It works independently of the selected workspace target and is enabled when the adapter declares the file’s language and supplies a recipe.
 
@@ -50,9 +50,19 @@ Choose **Run & Debug** to run a workspace target. If several are configured, TTT
 
 Click the left half of the line-number gutter to toggle a breakpoint, or use **Toggle Breakpoint** from the command palette. Breakpoints apply to the adapter’s configured languages. TTT remembers breakpoint lines per workspace. A hollow marker indicates that a breakpoint needs confirmation or the adapter has yet to verify it. The Breakpoints section shows any location or explanation returned by the adapter. When the program stops, the execution marker shows the current line.
 
-Use **F5** to start debugging or continue a paused session and **Shift+F5** to stop. Select a frame in **Call Stack** to inspect its **Variables**. Expand a value to see its children, or right-click it to copy its name or value. Drag the dividers to resize the sidebar sections. Use **F10** to step over, **F11** to step in, and **Shift+F11** to step out. The sidebar also provides pause, continue, and stop controls.
+Use **F5** to start debugging or continue a paused session and **Shift+F5** to stop. Select a frame in **Call Stack** to inspect its **Variables**. Expand a value to see its children, or right-click it to copy its name or value. Drag the dividers to resize the sidebar sections. Select the Watch, Call Stack, or Breakpoints heading to collapse or expand it. Use **F10** to step over, **F11** to step in, and **Shift+F11** to step out. The sidebar also provides pause, continue, and stop controls.
 
-While debugging, the floating toolbar provides stepping and stop controls. Use its menu or the Debug sidebar menu to dock it in any corner or hide it. When multiple threads are paused, select a thread in Call Stack to inspect it.
+Use **+** beside **Watch** to add an expression, or right-click a variable and select **Add to Watch**. Watch expressions are saved per workspace and evaluated in the selected frame whenever execution pauses. Expand a result to inspect its children. Right-click a watch to edit or remove it.
+
+For a one-time check, select an expression in the editor and choose **Evaluate Expression** from the context menu or command palette. Press **Enter** to evaluate it in the paused frame. Choose **Add to Watch** to keep it.
+
+For large collections in Variables, Watch, or Evaluate Expression, select **Load more…** to inspect the next page when the adapter reports how many children the value has.
+
+While debugging, the floating toolbar provides stepping, continue, and stop controls. Use its menu or the Debug sidebar menu to dock it in any corner or hide it. When multiple threads are paused, select a thread in Call Stack to inspect it.
+
+Choose **Restart Debugging** from the toolbar menu, sidebar menu, or command palette to run the same target again. TTT uses native restart when the adapter supports it for the active target. For adapters without native restart, TTT launches the program again or detaches and reconnects to the same attach target. For a launched target, editing a source file with breakpoints triggers a fresh launch so TTT can bind the saved lines before execution.
+
+Delve starts a fresh launch for prebuilt binaries (`mode: "exec"`) and programs using remote output. Delve PID attach restarts by detaching and reattaching to the same PID. Restart is unavailable for Delve address attach because a single-client headless server exits when disconnected.
 
 The Output panel shows output sent by the adapter under `debug:<target name>`. A program launched in a terminal can use that terminal for input and output.
 

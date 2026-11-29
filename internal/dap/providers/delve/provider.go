@@ -16,11 +16,14 @@ type Provider struct{ dap.Adapter }
 func (Provider) Arguments(t dap.Target) (map[string]any, error) {
 	if t.Request == "attach" {
 		if raw, ok := t.Arguments["processId"]; ok {
+			if t.Arguments["host"] != nil || t.Arguments["port"] != nil {
+				return nil, fmt.Errorf("%s: specify either processId or a remote address", t.Name)
+			}
 			pid, err := dap.ProcessID(raw)
 			if err != nil {
 				return nil, err
 			}
-			args, err := t.Fields(map[string]any{"mode": "local"}, "processId", "mode", "substitutePath")
+			args, err := t.Fields(map[string]any{"mode": "local"})
 			if err != nil {
 				return nil, err
 			}
@@ -33,7 +36,7 @@ func (Provider) Arguments(t dap.Target) (map[string]any, error) {
 		if _, err := dap.Endpoint(t, t.Arguments); err != nil {
 			return nil, err
 		}
-		args, err := t.Fields(map[string]any{"mode": "remote"}, "host", "port", "mode", "substitutePath")
+		args, err := t.Fields(map[string]any{"mode": "remote"})
 		if err != nil {
 			return nil, err
 		}
@@ -47,7 +50,7 @@ func (Provider) Arguments(t dap.Target) (map[string]any, error) {
 	if t.Request != "launch" {
 		return nil, fmt.Errorf("%s: unsupported %s %s configuration", t.Name, t.Type, t.Request)
 	}
-	out, err := t.Fields(map[string]any{"mode": "debug", "outputMode": "remote"}, "program", "cwd", "mode", "args", "env", "buildFlags", "stopOnEntry", "console", "output")
+	out, err := t.Fields(map[string]any{"mode": "debug", "outputMode": "remote"})
 	if err != nil {
 		return nil, err
 	}
@@ -82,11 +85,17 @@ func (Provider) Arguments(t dap.Target) (map[string]any, error) {
 }
 
 func (p Provider) Open(ctx context.Context, t dap.Target, args map[string]any, onEvent func(dap.Event), options dap.SessionOptions) (*dap.Session, error) {
+	// Delve acknowledges restart before reporting that attached processes, prebuilt binaries, or remote output cannot restart in place.
+	if t.Request == "attach" || args["mode"] == "exec" || args["outputMode"] == "remote" {
+		options.RestartPolicy = dap.RestartReconnect
+	}
 	if t.Request == "attach" && args["processId"] == nil {
 		addr, err := dap.Endpoint(t, t.Arguments)
 		if err != nil {
 			return nil, err
 		}
+		// DAP does not identify whether this headless server accepts another client after disconnect.
+		options.RestartPolicy = dap.RestartUnavailable
 		options.ResumeBeforeDetach = true
 		return dap.Connect(ctx, addr, onEvent, options)
 	}
@@ -98,7 +107,7 @@ func (p Provider) Open(ctx context.Context, t dap.Target, args map[string]any, o
 		args["output"] = filepath.Join(dir, "debuggee")
 	}
 	var session *dap.Session
-	if t.Arguments["console"] != "externalTerminal" {
+	if t.Request != "launch" || t.Arguments["console"] != "externalTerminal" {
 		session, err = p.Adapter.Open(ctx, t, args, onEvent, options)
 	} else {
 		session, err = dap.ReverseProcess(ctx, filepath.Join(dir, "adapter.sock"), t.Folder, func(address string) (*exec.Cmd, bool, error) {

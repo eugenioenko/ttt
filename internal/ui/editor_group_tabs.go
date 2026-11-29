@@ -139,6 +139,10 @@ func (g *EditorGroupWidget) MoveActiveTab(direction int) bool {
 }
 
 func (g *EditorGroupWidget) SwitchToTabByPath(path string) bool {
+	if i := g.workingFileTabIndex(path); i >= 0 {
+		g.SwitchTab(i)
+		return true
+	}
 	for i, t := range g.tabs {
 		if t.FilePath == path {
 			g.SwitchTab(i)
@@ -168,6 +172,13 @@ func (g *EditorGroupWidget) FocusPluginTab(key string) bool {
 func (g *EditorGroupWidget) SwitchTab(idx int) {
 	if idx >= 0 && idx < len(g.tabs) {
 		changed := idx != g.active
+		if p := g.activeAssembly(); changed && p != nil {
+			p.cancelSplit()
+			p.focused = false
+		}
+		if m := g.visualMerge(); changed && m != nil {
+			m.CancelPointerCapture()
+		}
 		if changed && g.TabBar.OwnsPointerCapture() {
 			g.TabBar.CancelPointerCapture()
 		}
@@ -553,6 +564,9 @@ func (g *EditorGroupWidget) notifyContentTabClose(tab editorTab) {
 }
 
 func (g *EditorGroupWidget) releaseTabResources(tab editorTab) {
+	if tab.Merge != nil {
+		tab.Merge.close()
+	}
 	tab.Highlighter.Close()
 	if tab.autoClosing != nil {
 		tab.autoClosing.syntax.Close()

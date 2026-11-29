@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/eugenioenko/ttt/internal/asynctask"
@@ -99,14 +100,20 @@ type App struct {
 	Repository                *RepositoryState
 	runningRepoOp             string // Progress label, empty when idle.
 	pendingCurrentChangesOpen bool
+	mergeCompletion           *asynctask.Task[mergeStageTarget]
+	diffOpenWorktreePath      string
 	diffOpenTask              *asynctask.Task[*diffOpenResult]
 	inlineDiffRepos           map[string]inlineDiffRepo
 	blame                     statusBlameState
 	gitGutterDebounce         *asynctask.Task[struct{}]
 	gitGutterTask             *asynctask.Task[*gitGutterResult]
-	commitDetailMu            sync.Mutex
-	commitDetailNext          uint64
-	commitDetailRequests      map[string]commitDetailRequest
+	gutterConflict            struct {
+		path       string
+		markerSize int
+	}
+	commitDetailMu       sync.Mutex
+	commitDetailNext     uint64
+	commitDetailRequests map[string]commitDetailRequest
 
 	Palette         *ui.TerminalColorPalette
 	TerminalPalette interface {
@@ -116,6 +123,7 @@ type App struct {
 	TerminalPanel   *ui.TerminalPanelWidget
 	Terminals       []TerminalTab // Matches TerminalPanel tab order.
 	EditorTerminals []TerminalTab
+	terminalWake    atomic.Bool
 	TerminalSeq     int    // Monotonic to keep plugin terminal handles unique.
 	forwardSocket   string // UI goroutine only, including listener startup and shutdown.
 
@@ -128,6 +136,7 @@ type App struct {
 	PluginManager          *plugin.Manager
 	PluginsPanel           *PluginsPanel
 	PendingPluginApprovals []*plugin.Plugin
+	pluginUpdateApprovals  map[*plugin.Plugin]bool
 	approvalDialog         ui.Widget
 	pluginDetailWidgets    map[string]*pluginDetailState
 	pluginDrawer           ui.Widget
@@ -222,7 +231,7 @@ func (a *App) FocusEditorIfEnabled() {
 }
 
 func (a *App) refreshWorkspaceWidgets() {
-	a.restoreBreakpoints()
+	a.restoreDebuggerWorkspace()
 	a.refreshDebugConfiguration()
 	a.updateEditorSessionWorkspace()
 	paths := a.Workspace.Paths()

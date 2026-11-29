@@ -334,6 +334,10 @@ func (a *App) SaveFile() {
 }
 
 func (a *App) saveFile(onSaved func()) {
+	a.checkSaveFile(func() { a.doSaveFile(onSaved) })
+}
+
+func (a *App) checkSaveFile(save func()) {
 	path := a.EditorGroup.ActiveFilePath()
 	buf := a.EditorGroup.ActiveBuffer()
 	if buf != nil && !a.EditorGroup.IsActiveVirtual() && buf.ReadOnlyOnDisk {
@@ -342,29 +346,34 @@ func (a *App) saveFile(onSaved func()) {
 			[]string{i18n.Text("general.cancel"), i18n.Text("general.overwrite")},
 			[]func(){
 				func() { a.DismissDialog() },
-				func() { a.DismissDialog(); a.saveFileCheckingDisk(onSaved) },
+				func() { a.DismissDialog(); a.saveFileCheckingDisk(save) },
 			},
 		)
 		return
 	}
-	a.saveFileCheckingDisk(onSaved)
+	a.saveFileCheckingDisk(save)
 }
 
-func (a *App) saveFileCheckingDisk(onSaved func()) {
+func (a *App) saveFileCheckingDisk(save func()) {
 	path := a.EditorGroup.ActiveFilePath()
 	buf := a.EditorGroup.ActiveBuffer()
+	saveInDirectory := func() {
+		if buf != nil && !a.confirmCreateSaveDirectory(path, save) {
+			save()
+		}
+	}
 	if buf != nil && !a.EditorGroup.IsActiveVirtual() && buf.DiskChanged(path) {
 		a.ShowConfirmDialog(
 			i18n.Format("dialog.wasModifiedOnDiskOverwriteWithYourVersion", i18n.Args{"filename": filepath.Base(path)}),
 			[]string{i18n.Text("general.overwrite"), i18n.Text("general.cancel")},
 			[]func(){
-				func() { a.DismissDialog(); a.doSaveFile(onSaved) },
+				func() { a.DismissDialog(); saveInDirectory() },
 				func() { a.DismissDialog() },
 			},
 		)
 		return
 	}
-	a.doSaveFile(onSaved)
+	saveInDirectory()
 }
 
 func (a *App) doSaveFile(onSaved func()) {
@@ -373,10 +382,7 @@ func (a *App) doSaveFile(onSaved func()) {
 		return
 	}
 	path, lang := a.editorPathLang()
-	if a.confirmCreateSaveDirectory(path, func() { a.doSaveFile(onSaved) }) {
-		return
-	}
-	if lang != "" {
+	if lang != "" && a.EditorGroup.MergeEditor() == nil {
 		a.RunCodeActionsOnSave(path, lang)
 		if a.Settings.Editor.FormatOnSave {
 			if !a.FormatExternalOnSave(path) {

@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/eugenioenko/ttt/internal/scm"
 )
 
 type FileStatus struct {
@@ -150,6 +152,10 @@ func parseStatusPorcelainZ(out []byte) []FileStatus {
 			continue
 		}
 
+		if code := string(record[:2]); changeKinds[code] == scm.Conflicted {
+			files = append(files, FileStatus{Status: code, Path: path})
+			continue
+		}
 		if x != ' ' && x != '?' {
 			files = append(files, FileStatus{Status: string(x), Path: path, OldPath: oldPath, Staged: true})
 		}

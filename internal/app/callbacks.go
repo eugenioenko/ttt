@@ -244,6 +244,7 @@ func registerWidgetCallbacks(app *App) {
 	app.Changes.OnRefreshPR = app.FetchAndOpenPR
 	app.Changes.OnGroupMenu = app.ShowGroupMenu
 	app.Changes.OnCommit = app.CommitChanges
+	app.Changes.OnConfirmStage = app.confirmStageMarkers
 	app.Changes.OnConfirmDiscard = app.ConfirmDiscard
 	app.Changes.OnError = app.StatusError
 	app.Changes.OnRefresh = app.RefreshChanges

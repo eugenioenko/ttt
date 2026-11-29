@@ -97,13 +97,16 @@ func TestStepPublishesStackAndExpandedVariablesTogether(t *testing.T) {
 	}
 	reply("scopes", `{"scopes":[{"name":"Locals","variablesReference":100}]}`)
 	reply("variables", `{"variables":[{"name":"obj","variablesReference":101}]}`)
-	reply("variables", `{"variables":[{"name":"value","value":"42"}]}`)
+	reply("variables", `{"variables":[{"name":"値=x","value":"a=b"}]}`)
 	if p.stale || len(p.frames) != 1 || p.frames[0].ID != 2 || len(p.scopes) != 1 || len(p.scopes[0].Children) != 1 {
 		t.Fatal("new stack and locals missing after final reply")
 	}
 	obj := p.scopes[0].Children[0]
-	if !obj.Expanded || len(obj.Children) != 1 || obj.Children[0].Label != "value = 42" {
+	if !obj.Expanded || len(obj.Children) != 1 || obj.Children[0].Label != "値=x = a=b" {
 		t.Fatalf("expanded object: %+v", obj)
+	}
+	if got := obj.Children[0].MutedLabelRange; got != [2]int{len("値=x "), len("値=x =")} {
+		t.Fatalf("nested variable muted range = %v", got)
 	}
 	if _, ok := p.values[old]; ok {
 		t.Fatal("previous stop's variable reference survived")

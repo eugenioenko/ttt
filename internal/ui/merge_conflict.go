@@ -22,6 +22,12 @@ func conflictAt(lines []string, header int) (mergeConflict, bool) {
 	if header < 0 || header >= len(lines) || !conflictHeader(lines[header]) {
 		return mergeConflict{}, false
 	}
+	if c, ok := gitConflictAt(lines, header, gitMarkerWidth(lines[header])); ok {
+		return c, true
+	}
+	if !strings.HasPrefix(strings.TrimSpace(lines[header]), "<<<<<<<") {
+		return mergeConflict{}, false
+	}
 	c := mergeConflict{start: header, separator: -1, end: -1, base: -1}
 	for i := header + 1; i < len(lines); i++ {
 		marker := strings.TrimSpace(lines[i])
@@ -44,7 +50,10 @@ func conflictHeader(line string) bool {
 		case ' ', '\t':
 			continue
 		}
-		return strings.HasPrefix(line[i:], "<<<<<<<")
+		if strings.HasPrefix(line[i:], "<<<<<<<") {
+			return true
+		}
+		return i == 0 && line[i] == '<' && gitMarkerWidth(line) != 0
 	}
 	return false
 }
@@ -57,7 +66,7 @@ func conflictMarker(line string) bool {
 			continue
 		}
 		rest := line[i:]
-		return strings.HasPrefix(rest, "<<<<<<<") || strings.HasPrefix(rest, "|||||||") ||
+		return (i == 0 && gitMarkerWidth(rest) != 0) || strings.HasPrefix(rest, "<<<<<<<") || strings.HasPrefix(rest, "|||||||") ||
 			strings.HasPrefix(rest, "=======") || strings.HasPrefix(rest, ">>>>>>>")
 	}
 	return false
@@ -181,10 +190,7 @@ func (e *EditorPaneWidget) resolveConflict(line, choice int) bool {
 	if !ok || choice < 0 || choice > 2 {
 		return false
 	}
-	currentEnd := c.separator
-	if c.base >= 0 {
-		currentEnd = c.base
-	}
+	currentEnd := c.currentEnd()
 	var replacement []string
 	switch choice {
 	case 0:
@@ -207,9 +213,14 @@ func (e *EditorPaneWidget) resolveConflict(line, choice int) bool {
 	if e.Undo != nil {
 		e.Undo.BreakGroup()
 	}
-	e.exec(&undo.ReplaceLinesCommand{
-		Start: c.start, OldLines: append([]string(nil), e.Buf.Lines[c.start:c.end+1]...), NewLines: replacement,
-	})
+	var cmd undo.EditCommand
+	if e.mergeTextEdit != nil {
+		cmd = e.mergeTextEdit(c, choice, replacement)
+	}
+	if cmd == nil {
+		cmd = &undo.ReplaceLinesCommand{Start: c.start, OldLines: append([]string(nil), e.Buf.Lines[c.start:c.end+1]...), NewLines: replacement}
+	}
+	e.exec(cmd)
 	e.Cursor.Line = c.start
 	e.Cursor.Col = 0
 	e.clampCursor()

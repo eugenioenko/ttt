@@ -157,9 +157,9 @@ func NewDiffEditorWidget(filePath string, fd diff.FileDiff, oldLines, newLines [
 		syntax:          true,
 		signsColor:      true,
 		gutterHighlight: true,
-		unified:         newDiffPane(),
-		left:            newDiffPane(),
-		right:           newDiffPane(),
+		unified:         newReadOnlyPane(),
+		left:            newReadOnlyPane(),
+		right:           newReadOnlyPane(),
 		unifiedGen:      -1,
 		splitGen:        -1,
 	}
@@ -172,7 +172,7 @@ func NewDiffEditorWidget(filePath string, fd diff.FileDiff, oldLines, newLines [
 	return d
 }
 
-func newDiffPane() *EditorPaneWidget {
+func newReadOnlyPane() *EditorPaneWidget {
 	p := NewEditorPaneWidget(&buffer.Buffer{Lines: []string{""}}, &cursor.Cursor{}, &view.Viewport{})
 	p.Undo = &undo.UndoStack{}
 	p.Selection = &selection.Selection{}

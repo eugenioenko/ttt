@@ -21,7 +21,8 @@ type editorRow struct {
 	phantom int
 	// conflict marks a merge-conflict action row drawn above the conflict's
 	// header line.
-	conflict bool
+	conflict       bool
+	bookmarkAction bool
 }
 
 func (r editorRow) isPhantom() bool { return r.phantom >= 0 || r.conflict }
