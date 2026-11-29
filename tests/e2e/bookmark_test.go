@@ -12,7 +12,9 @@ func TestBookmarkCommandsToggleAndNavigate(t *testing.T) {
 	if err := os.WriteFile(path, []byte("one\ntwo\nthree\nfour\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	h.app.EditorGroup.OpenFile(path)
+	if err := h.app.EditorGroup.OpenFile(path); err != nil {
+		t.Fatal(err)
+	}
 	h.redraw()
 	e := h.app.EditorGroup.Editor
 	e.Cursor.Line = 1

@@ -23,15 +23,17 @@ func openBookmarkFiles(t *testing.T) (g *EditorGroupWidget, a, b string) {
 	g = NewEditorGroupWidget(nil, 4, true, "relative")
 	requireNoError(t, g.OpenFile(a))
 	requireNoError(t, g.OpenFile(a))
-	g.Editor.SetBookmark(1, '*', term.StyleDefault)
 	requireNoError(t, g.OpenFile(b))
+	e := g.Editor
+	e.SetBookmark(1, '*', term.StyleDefault)
+	requireNoError(t, g.OpenFile(a))
 	return g, a, b
 }
 
 func TestToggleBookmarkCommand(t *testing.T) {
-	g, a, _ := openBookmarkFiles(t)
-	g.OpenFile(a)
-	g.Editor.Cursor.Line = 2
+	g, _, _ := openBookmarkFiles(t)
+	e := g.Editor
+	e.Cursor.Line = 2
 
 	g.ToggleBookmark()
 	if _, ok := g.Editor.GetBookmark(2); !ok {
@@ -47,7 +49,8 @@ func TestToggleBookmarkCommand(t *testing.T) {
 func TestToggleBookmarkOnReadOnlyPane(t *testing.T) {
 	g, a, _ := openBookmarkFiles(t)
 	requireNoError(t, g.OpenFileReadOnly(a, ""))
-	g.Editor.Cursor.Line = 2
+	e := g.Editor
+	e.Cursor.Line = 2
 
 	g.ToggleBookmark()
 	if _, ok := g.Editor.GetBookmark(2); !ok {
@@ -62,7 +65,7 @@ func TestToggleBookmarkOnReadOnlyPane(t *testing.T) {
 
 func TestJumpBookmarkWrapsAtBothEnds(t *testing.T) {
 	g, a, _ := openBookmarkFiles(t)
-	g.OpenFile(a)
+	requireNoError(t, g.OpenFile(a))
 	g.Editor.ClearBookmarks()
 	g.Editor.SetBookmark(0, '*', term.StyleDefault)
 	g.Editor.SetBookmark(2, '*', term.StyleDefault)
@@ -157,7 +160,7 @@ func TestBookmarksMergeWhenLinesCollapse(t *testing.T) {
 
 func TestBookmarksSurviveUndoGroupLongerThanChangeLog(t *testing.T) {
 	g, a, _ := openBookmarkFiles(t)
-	g.OpenFile(a)
+	requireNoError(t, g.OpenFile(a))
 	g.Editor.SetBookmark(2, 'C', term.StyleDefault)
 	g.Editor.Cursor.Line = 0
 	g.Editor.Cursor.Col = 0
@@ -214,7 +217,7 @@ func TestBookmarksFollowRepeatedEnterSplits(t *testing.T) {
 
 func TestJumpBookmarkWithoutBookmarksReportsNothing(t *testing.T) {
 	g, a, _ := openBookmarkFiles(t)
-	g.OpenFile(a)
+	requireNoError(t, g.OpenFile(a))
 	g.Editor.ClearBookmarks()
 
 	if g.JumpBookmark(1) {
