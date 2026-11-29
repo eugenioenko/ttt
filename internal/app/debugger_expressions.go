@@ -29,11 +29,16 @@ func (a *App) newDebugExpressionTree() *debugExpressionTree {
 			})
 		}
 	}
+	t.Config.OnCommand = func(cmd string, n *widgets.TreeNode) {
+		if cmd == "activate" {
+			a.loadMoreDebugVariables(t.inspection, n, func() { t.SetItems(t.Config.Items) })
+		}
+	}
 	return t
 }
 
 func (t *debugExpressionTree) reset() {
-	t.inspection = &debugInspection{values: make(map[*widgets.TreeNode]debugVariable), loading: make(map[*widgets.TreeNode]bool)}
+	t.inspection = &debugInspection{pages: make(map[*widgets.TreeNode]debugVariablePage), values: make(map[*widgets.TreeNode]debugVariable), loading: make(map[*widgets.TreeNode]bool)}
 	t.SetItems(nil)
 }
 
@@ -53,6 +58,7 @@ func (a *App) requestExpression(t *debugExpressionTree, n *widgets.TreeNode, exp
 	}
 	ins := t.inspection
 	type result struct {
+		debugChildCounts
 		Result             string
 		VariablesReference int
 	}
@@ -71,7 +77,7 @@ func (a *App) requestExpression(t *debugExpressionTree, n *widgets.TreeNode, exp
 		}
 		n.Expandable = err == nil && reply.VariablesReference != 0
 		if n.Expandable {
-			ins.values[n] = debugVariable{VariablesReference: reply.VariablesReference}
+			ins.values[n] = debugVariable{VariablesReference: reply.VariablesReference, debugChildCounts: reply.debugChildCounts}
 		}
 		if n.Expanded && n.Expandable {
 			t.Config.OnExpand(n)

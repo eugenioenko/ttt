@@ -908,6 +908,7 @@
   "debug.evaluateExpression": "Evaluate Expression",
   "debug.evaluate": "Evaluate",
   "debug.pauseToEvaluate": "Pause the debugger and select a stack frame to evaluate an expression.",
+  "debug.loadMoreVariables": "Load more…",
   "debug.variables": "Variables",
   "debug.startOrContinue": "Debug: Start or Continue",
   "debug.start": "Start Debugging",

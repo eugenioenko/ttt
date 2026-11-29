@@ -56,6 +56,8 @@ Use **+** beside **Watch** to add an expression, or right-click a variable and s
 
 For a one-time check, select an expression in the editor and choose **Evaluate Expression** from the context menu or command palette. Press **Enter** to evaluate it in the paused frame. Choose **Add to Watch** to keep it.
 
+For large collections in Variables, Watch, or Evaluate Expression, select **Load more…** to inspect the next page when the adapter reports how many children the value has.
+
 While debugging, the floating toolbar provides stepping, continue, and stop controls. Use its menu or the Debug sidebar menu to dock it in any corner or hide it. When multiple threads are paused, select a thread in Call Stack to inspect it.
 
 The Output panel shows output sent by the adapter under `debug:<target name>`. A program launched in a terminal can use that terminal for input and output.
