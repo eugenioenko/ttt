@@ -1565,49 +1565,48 @@ func (e *EditorPaneWidget) toggleRSTComment(startLine, endLine int, before *undo
 				remapLine(&e.Selection.Anchor.Line, &e.Selection.Anchor.Col, anchorHere, anchorCol)
 			}
 		}
-		return
-	}
-
-	switch {
-	case perLine:
-		// All lines are independent markers at the same indent. Strip each.
-		for _, l := range nonBlank {
-			remove(l, indent(l), markerLen(l))
-		}
-	case block:
-		// The first line is a marker with continuations. Remove the marker from
-		// the first line and the indentation from the continuations.
-		base := indent(first)
-		remove(first, base, markerLen(first))
-		for _, l := range nonBlank[1:] {
-			if l > outerEnd {
-				break
-			}
-			runes := []rune(e.Buf.Lines[l])
-			n := 0
-			for n < 3 && base+n < len(runes) && runes[base+n] == ' ' {
-				n++
-			}
-			remove(l, base, n)
-		}
-		// Handle sibling markers after the outer comment's continuations.
-		for _, l := range nonBlank {
-			if l <= outerEnd {
-				continue
-			}
-			if isRSTCommentMarker(trimmed(l)) && indent(l) == outerBase {
+	} else {
+		switch {
+		case perLine:
+			// All lines are independent markers at the same indent. Strip each.
+			for _, l := range nonBlank {
 				remove(l, indent(l), markerLen(l))
 			}
-		}
-	default:
-		// Lines are not comments; add markers using block form.
-		base := indent(first)
-		for _, l := range nonBlank {
-			base = min(base, indent(l))
-		}
-		insert(first, base, ".. ")
-		for _, l := range nonBlank[1:] {
-			insert(l, base, "   ")
+		case block:
+			// The first line is a marker with continuations. Remove the marker from
+			// the first line and the indentation from the continuations.
+			base := indent(first)
+			remove(first, base, markerLen(first))
+			for _, l := range nonBlank[1:] {
+				if l > outerEnd {
+					break
+				}
+				runes := []rune(e.Buf.Lines[l])
+				n := 0
+				for n < 3 && base+n < len(runes) && runes[base+n] == ' ' {
+					n++
+				}
+				remove(l, base, n)
+			}
+			// Handle sibling markers after the outer comment's continuations.
+			for _, l := range nonBlank {
+				if l <= outerEnd {
+					continue
+				}
+				if isRSTCommentMarker(trimmed(l)) && indent(l) == outerBase {
+					remove(l, indent(l), markerLen(l))
+				}
+			}
+		default:
+			// Lines are not comments; add markers using block form.
+			base := indent(first)
+			for _, l := range nonBlank {
+				base = min(base, indent(l))
+			}
+			insert(first, base, ".. ")
+			for _, l := range nonBlank[1:] {
+				insert(l, base, "   ")
+			}
 		}
 	}
 

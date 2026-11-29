@@ -660,6 +660,34 @@ func TestToggleLineCommentRSTExplicitMarkupBecomesBlockComment(t *testing.T) {
 	}
 }
 
+// Masked deletions and replacements are pushed as one undo batch and mark the
+// buffer dirty.
+func TestToggleLineCommentRSTMaskedEditUndoBatch(t *testing.T) {
+	original := []string{".. directive:: a", "plain", ".. _target:"}
+	e := newCommentEditor(t, "a.rst", slices.Clone(original), 2, 11)
+	e.Undo = &undo.UndoStack{}
+	e.Selection = &selection.Selection{}
+	e.Selection.Start(0, 0)
+
+	e.ToggleLineComment()
+	want := []string{"..", "   directive:: a", "plain", "..", "   _target:"}
+	if !slices.Equal(e.Buf.Lines, want) {
+		t.Fatalf("uncommented lines = %q, want %q", e.Buf.Lines, want)
+	}
+	if !e.bufferDirty {
+		t.Fatal("masked edit did not mark the buffer dirty")
+	}
+
+	e.Undo.Undo(e.Buf)
+	if !slices.Equal(e.Buf.Lines, original) {
+		t.Fatalf("undo = %q, want %q", e.Buf.Lines, original)
+	}
+	e.Undo.Redo(e.Buf)
+	if !slices.Equal(e.Buf.Lines, want) {
+		t.Fatalf("redo = %q, want %q", e.Buf.Lines, want)
+	}
+}
+
 // Several masked lines split at once, and positions after each inserted line
 // shift with the buffer.
 func TestToggleLineCommentRSTMaskedLinesShiftPositions(t *testing.T) {
