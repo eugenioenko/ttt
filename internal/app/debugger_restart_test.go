@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -11,6 +12,7 @@ import (
 	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/config/debugadapter"
 	"github.com/eugenioenko/ttt/internal/dap"
+	"github.com/eugenioenko/ttt/internal/dap/providers/delve"
 	"github.com/eugenioenko/ttt/internal/jsonrpc"
 )
 
@@ -161,5 +163,36 @@ func serveRestartFixture(listener net.Listener, request string, native bool) err
 			}
 			return nil
 		}
+	}
+}
+
+func TestRestartPreservesDelveAddressAttach(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	target := dap.Target{Request: "attach", Arguments: map[string]any{"port": listener.Addr().(*net.TCPAddr).Port}}
+	s, err := (delve.Provider{}).Open(ctx, target, map[string]any{"mode": "remote"}, nil, dap.SessionOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Close)
+	conn, err := listener.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	a := buildTestApp(t, config.DefaultSettings())
+	r := &debugRun{ctx: ctx, cancel: cancel, attached: true, session: s}
+	a.debugger.run = r
+	if !a.debugRestartMenuItem().Disabled {
+		t.Fatal("restart offered on a single-client endpoint")
+	}
+	a.restartDebugging()
+	if r.relaunch || ctx.Err() != nil {
+		t.Fatal("restart disconnected the active attach target")
 	}
 }

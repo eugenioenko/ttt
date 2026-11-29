@@ -240,7 +240,7 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 	if err = session.Call(startup, "initialize", map[string]any{"adapterID": target.Type, "clientID": "ttt", "supportsStartDebuggingRequest": session.SupportsStartDebugging(), "supportsRunInTerminalRequest": session.SupportsRunInTerminal(), "linesStartAt1": true, "columnsStartAt1": true, "pathFormat": "path"}, &caps); err != nil {
 		return err
 	}
-	if caps.SupportsRestartRequest && !session.ReconnectOnRestart() {
+	if caps.SupportsRestartRequest && session.RestartPolicy() == dap.RestartDefault {
 		r.restart = func(request context.Context) error {
 			eventMu.Lock()
 			through := generation

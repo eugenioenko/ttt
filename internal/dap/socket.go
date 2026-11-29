@@ -7,20 +7,28 @@ import (
 )
 
 type OpenChild func(context.Context, func(Event), SessionOptions) (*Session, error)
+type RestartPolicy uint8
+
+const (
+	RestartDefault RestartPolicy = iota
+	RestartReconnect
+	RestartUnavailable
+)
+
 type SessionOptions struct {
 	RunInTerminal      RunInTerminal
 	StartDebugging     func(context.Context, string, map[string]any, OpenChild) error
 	openChild          OpenChild
 	verifyPeer         func(context.Context, net.Conn) error
 	ResumeBeforeDetach bool
-	ReconnectOnRestart bool
+	RestartPolicy      RestartPolicy
 }
 
 func (s *Session) SupportsStartDebugging() bool {
 	return s.options.StartDebugging != nil && s.options.openChild != nil
 }
-func (s *Session) ResumeBeforeDetach() bool { return s.options.ResumeBeforeDetach }
-func (s *Session) ReconnectOnRestart() bool { return s.options.ReconnectOnRestart }
+func (s *Session) ResumeBeforeDetach() bool     { return s.options.ResumeBeforeDetach }
+func (s *Session) RestartPolicy() RestartPolicy { return s.options.RestartPolicy }
 func (s *Session) OnCleanup(clean func()) {
 	s.cleanupMu.Lock()
 	if s.cleaned {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/eugenioenko/ttt/internal/dap"
 	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/ui"
 )
@@ -11,7 +12,7 @@ import (
 func (a *App) canRestartDebugging() bool {
 	r := a.debugger.run
 	peer := a.activeDebugPeer()
-	return r != nil && r.session != nil && r.ctx.Err() == nil && !r.restarting && !r.busy && !r.stepping && !peer.busy && !peer.stepping
+	return r != nil && r.session != nil && r.session.RestartPolicy() != dap.RestartUnavailable && r.ctx.Err() == nil && !r.restarting && !r.busy && !r.stepping && !peer.busy && !peer.stepping
 }
 
 func (a *App) debugRestartMenuItem() ui.ContextMenuItem {
@@ -20,7 +21,14 @@ func (a *App) debugRestartMenuItem() ui.ContextMenuItem {
 
 func (a *App) restartDebugging() {
 	r := a.debugger.run
-	if a.Root.HasModalOverlay() || !a.canRestartDebugging() {
+	if a.Root.HasModalOverlay() {
+		return
+	}
+	if r != nil && r.session != nil && r.session.RestartPolicy() == dap.RestartUnavailable {
+		a.StatusNotify(i18n.Text("debug.restartUnavailable"))
+		return
+	}
+	if !a.canRestartDebugging() {
 		return
 	}
 	if a.saveDirtyDebugSource(r.folder, r.file, func() {

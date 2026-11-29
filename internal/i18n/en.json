@@ -912,6 +912,7 @@
   "debug.startOrContinue": "Debug: Start or Continue",
   "debug.start": "Start Debugging",
   "debug.restart": "Restart Debugging",
+  "debug.restartUnavailable": "Restart is unavailable for this debug session.",
   "debug.stop": "Stop Debugging",
   "debug.toggleBreakpoint": "Toggle Breakpoint",
   "debug.noTargets": "Define a debug configuration in .ttt/launch.json.",
