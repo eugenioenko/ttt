@@ -7,11 +7,11 @@ A hands-on test pass in the real binary. It is either a **feature test** of a PR
 1. **Scope.** Agree on the scope and skip known gaps.
    - **Feature test:** the PR, its design doc and docs.
    - **Full regression:** everything changed since the last release, plus a re-check of the previous audit's fixes.
-2. **Worktrees.** Check out the build under test and a baseline in separate worktrees, and build both binaries. For a feature test, that is the PR head against `main`. For a full regression, it is `main` against the last release tag. Never test in the main checkout. The baseline binary tells whether a bug is new.
+2. **Worktrees.** Check out the build under test and a baseline in separate worktrees, and build both binaries. For a feature test, that is the PR head against its merge base with `main`, so fixes that landed on `main` later aren't blamed on the PR. For a full regression, it is `main` against the last release tag. Never test in the main checkout. The baseline binary tells whether a bug is new.
 3. **Brief.** Write a brief for the tester:
    - Use a fresh, literal `TTT_CONFIG_DIR` for every run. An empty value falls back to the real config.
    - Keep fixtures outside the repo.
-   - Never run commands that open external apps.
+   - Never run commands that open external apps, check for updates, restart, or install plugins.
    - Drive runs with `--exec`, screenshots and `debug` JSON.
    - Skip anything in `audit/decisions.md` or declared intended by the docs.
    - Reproduce each bug twice.
