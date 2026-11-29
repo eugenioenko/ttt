@@ -135,6 +135,25 @@ func TestFindPreviewHighlightLookup(t *testing.T) {
 	}
 }
 
+func TestFindRescanPreservesCurrentBeyondFirstBatch(t *testing.T) {
+	search := FindBarSearch{Current: 2, query: func() string { return "d" }}
+	search.OnNavigate = func(FindMatch) { t.Fatal("navigated before the selected match arrived") }
+	active := -1
+	search.OnActive = func(index int) { active = index }
+	search.OnSearch = func(_ string, _ SearchOptions, publish func(FindResults, bool)) {
+		matches := []FindMatch{{Line: 0}, {Line: 1}, {Line: 2}}
+		publish(FindResults{Matches: matches[:1]}, false)
+		if search.Current != 2 || active != -1 {
+			t.Fatalf("partial batch: current = %d, active = %d", search.Current, active)
+		}
+		publish(FindResults{Matches: matches}, true)
+	}
+	search.search()
+	if active != 2 {
+		t.Fatalf("completed scan: active = %d, want 2", active)
+	}
+}
+
 func TestFindBatchHonorsRemainingPreviewCapacity(t *testing.T) {
 	for _, opts := range []SearchOptions{{}, {UseRegex: true}} {
 		for _, tc := range []struct {

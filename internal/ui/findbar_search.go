@@ -82,7 +82,7 @@ func (s *FindBarSearch) run(first, complete func()) {
 func (s *FindBarSearch) search() {
 	navigate := s.OnNavigate
 	s.run(func() {
-		if navigate != nil {
+		if navigate != nil && s.Current < len(s.Matches) {
 			navigate(s.Matches[s.Current])
 		}
 	}, nil)
