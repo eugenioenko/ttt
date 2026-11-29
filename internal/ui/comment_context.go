@@ -611,7 +611,7 @@ func jsxLineContext(state *jsxScanState, line string) textContext {
 }
 
 func startsJSXTag(trimmed string) bool {
-	if len(trimmed) < 2 || trimmed[0] != '<' {
+	if len(trimmed) < 2 || trimmed[0] != '<' || jsxGenericArrowAt(trimmed, 0) {
 		return false
 	}
 	c := trimmed[1]
@@ -803,8 +803,11 @@ func popJSXMarkup(state *jsxScanState) bool {
 }
 
 // jsxStartsAt reports whether the '<' at i can open a JSX element rather than
-// being a comparison or a generic type argument.
+// being a comparison, a generic type argument, or a generic arrow function.
 func jsxStartsAt(line string, i int) bool {
+	if jsxGenericArrowAt(line, i) {
+		return false
+	}
 	j := i - 1
 	for j >= 0 && (line[j] == ' ' || line[j] == '\t') {
 		j--
@@ -817,6 +820,31 @@ func jsxStartsAt(line string, i int) bool {
 		return true
 	case 'n':
 		return strings.HasSuffix(strings.TrimRight(line[:j+1], " \t"), "return")
+	}
+	return false
+}
+
+// jsxGenericArrowAt reports whether the '<' at i opens a TypeScript generic
+// parameter list for an arrow function, as in <T,>(x: T) => x or
+// <T extends X>(x: T) => x. TSX requires the comma or the extends clause to
+// tell the list apart from a JSX element.
+func jsxGenericArrowAt(line string, i int) bool {
+	depth := 0
+	for j := i; j < len(line); j++ {
+		switch line[j] {
+		case '<':
+			depth++
+		case '>':
+			depth--
+			if depth > 0 {
+				continue
+			}
+			params := line[i+1 : j]
+			if !strings.Contains(params, ",") && !strings.Contains(params, "extends") {
+				return false
+			}
+			return strings.HasPrefix(strings.TrimLeft(line[j+1:], " \t"), "(")
+		}
 	}
 	return false
 }

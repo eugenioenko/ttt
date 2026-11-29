@@ -210,6 +210,23 @@ func TestClassifyTextContextsTwigVerbatimSameLineEnd(t *testing.T) {
 		})
 }
 
+// A TSX generic arrow stays code instead of opening a JSX frame, while real
+// elements at the same position are still recognized.
+func TestClassifyTextContextsJSXGenericArrow(t *testing.T) {
+	assertTextContexts(t, "tsx",
+		[]string{
+			"<T,>(value: T): T => value;",
+			"<T extends unknown>(value: T) => value;",
+			"const el = cond ? <T,>(v: T) => v : null;",
+			"<div>hello</div>",
+			"<span />",
+		},
+		[]textContext{
+			textContextCode, textContextCode, textContextCode,
+			textContextJSXRoot, textContextJSXRoot,
+		})
+}
+
 func TestClassifyTextContextsUppercaseClosingTag(t *testing.T) {
 	assertTextContexts(t, "vue",
 		[]string{"<SCRIPT>", "  let x = 1;", "</SCRIPT>", "<div>x</div>"},

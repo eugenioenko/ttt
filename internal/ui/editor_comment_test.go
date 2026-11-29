@@ -1944,6 +1944,24 @@ func TestToggleLineCommentTSXWithoutHighlighter(t *testing.T) {
 	}
 }
 
+// A TSX generic arrow is code, so it takes a line comment rather than being
+// left alone as a JSX root expression would be.
+func TestToggleLineCommentTSXGenericArrowWithoutHighlighter(t *testing.T) {
+	original := []string{"<T,>(value: T): T => value;", "<div>hello</div>"}
+	e := commentEditorWithoutHighlighter(t, "a.tsx", "tsx", slices.Clone(original), 0, 0)
+
+	e.ToggleLineComment()
+	want := []string{"// <T,>(value: T): T => value;", "<div>hello</div>"}
+	if !slices.Equal(e.Buf.Lines, want) {
+		t.Fatalf("commented lines = %q, want %q", e.Buf.Lines, want)
+	}
+
+	e.ToggleLineComment()
+	if !slices.Equal(e.Buf.Lines, original) {
+		t.Fatalf("uncommented lines = %q, want %q", e.Buf.Lines, original)
+	}
+}
+
 // A line whose context the text scan cannot follow stays untouched.
 func TestToggleLineCommentTSXWithoutHighlighterSkipsUnclassified(t *testing.T) {
 	original := []string{"<div>", "  }", "</div>"}
