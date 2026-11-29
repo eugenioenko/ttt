@@ -42,7 +42,7 @@ Choose **Configure** in the sidebar to create and open `.ttt/launch.json`. For a
 }
 ```
 
-Choose **Run & Debug** to run a workspace target. If several are configured, TTT opens a target picker. TTT reads `.vscode/launch.json` when the workspace has no `.ttt/launch.json`. Build compiled targets first. TTT saves source changes before launching and does not run VS Code build tasks.
+Choose **Run & Debug** to run a workspace target. If several are configured, TTT opens a target picker. TTT reads `.vscode/launch.json` when the workspace has no `.ttt/launch.json`. Adapter-specific options in launch and attach configurations are forwarded after workspace path substitution. Build compiled targets first. TTT saves source changes before launching and does not run VS Code build tasks.
 
 **Debug File** uses the adapter’s `fileLaunch` recipe for the active file. It works independently of the selected workspace target and is enabled when the adapter declares the file’s language and supplies a recipe.
 

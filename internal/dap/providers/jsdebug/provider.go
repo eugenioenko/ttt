@@ -20,7 +20,11 @@ func (Provider) Arguments(t dap.Target) (map[string]any, error) {
 		out["console"] = "internalConsole"
 		out["outputCapture"] = "std"
 	}
-	for key, val := range t.Arguments {
+	out, err := t.Fields(out)
+	if err != nil {
+		return nil, err
+	}
+	for key, val := range out {
 		switch key {
 		case "program", "args", "env", "runtimeArgs", "runtimeExecutable", "console":
 			if t.Request != "launch" {
@@ -32,8 +36,6 @@ func (Provider) Arguments(t dap.Target) (map[string]any, error) {
 			}
 		}
 		switch key {
-		case "type", "name", "request", "presentation":
-			continue
 		case "processId":
 			if t.Request != "attach" {
 				return nil, fmt.Errorf("%s: processId requires attach", t.Name)
@@ -47,15 +49,7 @@ func (Provider) Arguments(t dap.Target) (map[string]any, error) {
 			if _, err := nodeServerAddress(t); err != nil {
 				return nil, err
 			}
-			continue
-		case "cwd", "program", "args", "env", "runtimeExecutable", "runtimeArgs", "outFiles", "sourceMaps", "skipFiles", "stopOnEntry", "console", "port", "address", "timeout", "localRoot", "remoteRoot":
-			x, err := t.Expand(val)
-			if err != nil {
-				return nil, err
-			}
-			out[key] = x
-		default:
-			return nil, fmt.Errorf("%s: unsupported Node configuration field %q", t.Name, key)
+			delete(out, key)
 		}
 	}
 	if port, ok := out["port"]; ok {
