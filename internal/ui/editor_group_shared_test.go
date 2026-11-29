@@ -77,7 +77,7 @@ func TestSharedDocumentRefreshesSourceLanguageBeforeSync(t *testing.T) {
 	}
 }
 
-func TestSharedDocumentKeepsPeerLanguageWhenSourceDetectionIsEmpty(t *testing.T) {
+func TestSharedDocumentPropagatesEmptyDetectionToPeer(t *testing.T) {
 	left, right := sharedTestGroups(t)
 	source, peer := left.activeTab(), right.activeTab()
 	source.FilePath, source.IconPath = "", ""
@@ -90,8 +90,8 @@ func TestSharedDocumentKeepsPeerLanguageWhenSourceDetectionIsEmpty(t *testing.T)
 	if source.LanguageID != "" {
 		t.Fatalf("source language = %q, want empty", source.LanguageID)
 	}
-	if peer.LanguageID != "peer-detected" {
-		t.Fatalf("peer language = %q, want peer-detected", peer.LanguageID)
+	if peer.LanguageID != "" {
+		t.Fatalf("peer language = %q, want empty after propagation", peer.LanguageID)
 	}
 }
 
