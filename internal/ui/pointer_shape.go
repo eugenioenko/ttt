@@ -12,6 +12,11 @@ func (r *Root) PointerShapeAt(mx, my int) string {
 	target := r.Main
 	if top := r.TopOverlayWidget(); top != nil {
 		target = top
+	} else if r.MergeToolbar.Contains(mx, my) && !r.PointerCaptureActive() {
+		if hint, _ := r.MergeToolbar.HintAt(mx, my); hint != "" {
+			return term.PointerHand
+		}
+		return term.PointerDefault
 	}
 	if shape := widgets.PointerShapeAt(target, mx, my); shape != "" {
 		return shape
@@ -159,6 +164,8 @@ func (g *EditorGroupWidget) PointerShapeAt(mx, my int) string {
 	switch {
 	case t == nil:
 		return ""
+	case g.visualMerge() != nil:
+		return t.Merge.PointerShapeAt(mx, my)
 	case t.Content != nil:
 		return widgets.PointerShapeAt(t.Content, mx, my)
 	case t.Diff != nil:
@@ -213,7 +220,20 @@ func (e *EditorPaneWidget) PointerShapeAt(mx, my int) string {
 		my >= e.scrollbar.Y && my < e.scrollbar.Y+e.scrollbar.Height
 	overHScrollbar := e.hscrollbar.Visible() && my == e.hscrollbar.Y &&
 		mx >= e.hscrollbar.X && mx < e.hscrollbar.X+e.hscrollbar.Width
-	if overScrollbar || overHScrollbar || mx < r.X+e.GutterWidth() {
+	if overScrollbar || overHScrollbar {
+		return term.PointerDefault
+	}
+	if mx < r.X+e.GutterWidth() {
+		row := e.rowAt(my - r.Y)
+		if row.bookmarkAction && mx-r.X < row.bookmarkWidth {
+			return term.PointerHand
+		}
+		return term.PointerDefault
+	}
+	if row := e.rowAt(my - r.Y); row.conflict {
+		if e.conflictActionAt(row, mx-r.X-e.GutterWidth()) >= 0 {
+			return term.PointerHand
+		}
 		return term.PointerDefault
 	}
 	if e.rowAt(my - r.Y).isPhantom() {

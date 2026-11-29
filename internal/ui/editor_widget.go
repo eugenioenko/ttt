@@ -95,6 +95,7 @@ type EditorPaneWidget struct {
 	Bookmarks               map[int]Bookmark
 	OnBookmarkChange        func(line int, action string, b Bookmark)
 	OnGutterClick           func(line int) bool
+	mergeTextEdit           func(mergeConflict, int, []string) undo.EditCommand
 	ReadOnly                bool
 	bracketColorCache       bracketColorMap
 	bracketColorDirty       bool
@@ -116,6 +117,14 @@ type EditorPaneWidget struct {
 	goalContext             cursorGoalContext
 	phantoms                map[int]int
 	phantomGen              uint64
+	conflicts               map[int]mergeConflict
+	conflictValid           bool
+	conflictIncomplete      bool
+	conflictVer             uint64
+	conflictData            *string
+	conflictGen             uint64
+	conflictHover           [2]int
+	conflictPress           bool
 	DiffOverlay             *DiffOverlay
 	diffNumDigits           int
 	// Passive panes draw no active line or bracket match: a diff pane that
@@ -156,6 +165,7 @@ func NewEditorPaneWidget(buf *buffer.Buffer, cur *cursor.Cursor, vp *view.Viewpo
 		ScrollbarGitMarks: true,
 		bracketColorDirty: true,
 		SyntaxHighlight:   true,
+		conflictHover:     [2]int{-1, -1},
 	}
 }
 

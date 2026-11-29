@@ -334,6 +334,10 @@ func (a *App) SaveFile() {
 }
 
 func (a *App) saveFile(onSaved func()) {
+	a.checkSaveFile(func() { a.doSaveFile(onSaved) })
+}
+
+func (a *App) checkSaveFile(save func()) {
 	path := a.EditorGroup.ActiveFilePath()
 	buf := a.EditorGroup.ActiveBuffer()
 	if buf != nil && !a.EditorGroup.IsActiveVirtual() && buf.ReadOnlyOnDisk {
@@ -342,29 +346,34 @@ func (a *App) saveFile(onSaved func()) {
 			[]string{i18n.Text("general.cancel"), i18n.Text("general.overwrite")},
 			[]func(){
 				func() { a.DismissDialog() },
-				func() { a.DismissDialog(); a.saveFileCheckingDisk(onSaved) },
+				func() { a.DismissDialog(); a.saveFileCheckingDisk(save) },
 			},
 		)
 		return
 	}
-	a.saveFileCheckingDisk(onSaved)
+	a.saveFileCheckingDisk(save)
 }
 
-func (a *App) saveFileCheckingDisk(onSaved func()) {
+func (a *App) saveFileCheckingDisk(save func()) {
 	path := a.EditorGroup.ActiveFilePath()
 	buf := a.EditorGroup.ActiveBuffer()
+	saveInDirectory := func() {
+		if buf != nil && !a.confirmCreateSaveDirectory(path, save) {
+			save()
+		}
+	}
 	if buf != nil && !a.EditorGroup.IsActiveVirtual() && buf.DiskChanged(path) {
 		a.ShowConfirmDialog(
 			i18n.Format("dialog.wasModifiedOnDiskOverwriteWithYourVersion", i18n.Args{"filename": filepath.Base(path)}),
 			[]string{i18n.Text("general.overwrite"), i18n.Text("general.cancel")},
 			[]func(){
-				func() { a.DismissDialog(); a.doSaveFile(onSaved) },
+				func() { a.DismissDialog(); saveInDirectory() },
 				func() { a.DismissDialog() },
 			},
 		)
 		return
 	}
-	a.doSaveFile(onSaved)
+	saveInDirectory()
 }
 
 func (a *App) doSaveFile(onSaved func()) {
@@ -373,10 +382,7 @@ func (a *App) doSaveFile(onSaved func()) {
 		return
 	}
 	path, lang := a.editorPathLang()
-	if a.confirmCreateSaveDirectory(path, func() { a.doSaveFile(onSaved) }) {
-		return
-	}
-	if lang != "" {
+	if lang != "" && a.EditorGroup.MergeEditor() == nil {
 		a.RunCodeActionsOnSave(path, lang)
 		if a.Settings.Editor.FormatOnSave {
 			if !a.FormatExternalOnSave(path) {
@@ -461,7 +467,7 @@ func (a *App) quitWithAction(onQuit func()) {
 		buttons = append(buttons, i18n.Text("dialog.saveAllQuit"))
 		callbacks = append(callbacks, func() {
 			cancel()
-			a.saveAllAndQuit(onQuit, a.Root.TopOverlayWidget())
+			a.saveAll(onQuit, a.Root.TopOverlayWidget())
 		})
 	}
 	hint := ""
@@ -474,7 +480,14 @@ func (a *App) quitWithAction(onQuit func()) {
 	dialog.OnDismiss = cancel
 }
 
-func (a *App) saveAllAndQuit(onQuit func(), previousOverlay ui.Widget) {
+func (a *App) SaveAll() {
+	if a.Root.HasModalOverlay() {
+		return
+	}
+	a.saveAll(nil, a.Root.TopOverlayWidget())
+}
+
+func (a *App) saveAll(onDone func(), previousOverlay ui.Widget) {
 	if a.Root.TopOverlayWidget() != previousOverlay {
 		return
 	}
@@ -494,17 +507,22 @@ func (a *App) saveAllAndQuit(onQuit func(), previousOverlay ui.Widget) {
 	if next < 0 {
 		for _, group := range a.editorGroups() {
 			if group != a.EditorGroup && group.AnyDirty() {
+				// Switching groups closes the search bar, so take the overlay baseline after that.
+				a.closeFindBarOnGroupChange()
+				previousOverlay = a.Root.TopOverlayWidget()
 				a.activateEditorGroup(group)
 				a.FocusEditor()
-				a.saveAllAndQuit(onQuit, previousOverlay)
+				a.saveAll(onDone, previousOverlay)
 				return
 			}
 		}
-		onQuit()
+		if onDone != nil {
+			onDone()
+		}
 		return
 	}
 	a.EditorGroup.SwitchTab(next)
-	a.saveFile(func() { a.saveAllAndQuit(onQuit, previousOverlay) })
+	a.saveFile(func() { a.saveAll(onDone, previousOverlay) })
 }
 
 // hunkStarts returns the buffer-line indices (0-based) at which each diff hunk
@@ -922,6 +940,12 @@ func registerEditorCommands(app *App) {
 		ID: "file.saveAs", Title: i18n.Text("command.saveAs"),
 		Keywords: []string{"file", "write", "export"},
 		Handler:  app.SaveFileAs,
+	})
+
+	reg.Register(command.Command{
+		ID: "file.saveAll", Title: i18n.Text("general.saveAll"),
+		Keywords: []string{"file", "write"},
+		Handler:  app.SaveAll,
 	})
 
 	reg.Register(command.Command{

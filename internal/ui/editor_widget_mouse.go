@@ -8,7 +8,17 @@ import (
 )
 
 func (e *EditorPaneWidget) OwnsPointerCapture() bool {
-	return e.mouseDown || e.scrollbar.IsDragging() || e.hscrollbar.IsDragging()
+	return e.mouseDown || e.conflictPress || e.scrollbar.IsDragging() || e.hscrollbar.IsDragging()
+}
+
+func (e *EditorPaneWidget) CancelPointerCapture() bool {
+	if !e.OwnsPointerCapture() {
+		return false
+	}
+	e.mouseDown, e.conflictPress = false, false
+	e.scrollbar.dragging, e.hscrollbar.dragging = false, false
+	e.cancelDragAutoScroll()
+	return true
 }
 
 func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
@@ -17,6 +27,14 @@ func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 		return EventConsumed
 	}
 	btn := mev.Buttons()
+
+	if e.conflictPress {
+		if btn == tcell.ButtonNone {
+			e.conflictPress = false
+		} else {
+			return EventConsumed
+		}
+	}
 
 	if !e.mouseDown {
 		if result, handled := e.handleScrollbarMouse(mev); handled {
@@ -59,15 +77,18 @@ func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 	gutterW := e.GutterWidth()
 	inGutter := gutterW > 0 && mx >= r.X && mx < r.X+gutterW
 
-	bookmarkSide := false
-	if inGutter && btn == tcell.ButtonNone {
+	bookmarkSide, bookmarkAction := false, false
+	if inGutter {
 		row := e.rowAt(my - r.Y)
 		bookmarkSide = mx-r.X < row.bookmarkWidth
+		bookmarkAction = bookmarkSide && row.bookmarkAction
 	}
 
 	if btn == tcell.ButtonNone && !e.mouseDown {
 		prevHover := e.gutterHover
 		prevLine := e.gutterHoverLine
+		prevConflict := e.conflictHover
+		e.conflictHover = [2]int{-1, -1}
 		if inGutter && !bookmarkSide {
 			screenY := my - r.Y
 			bufLine := e.screenToBufferLine(screenY)
@@ -75,13 +96,28 @@ func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 			e.gutterHoverLine = bufLine
 		} else {
 			e.gutterHover = false
+			if row := e.rowAt(my - r.Y); row.conflict {
+				if action := e.conflictActionAt(row, mx-r.X-gutterW); action >= 0 {
+					e.conflictHover = [2]int{row.bufLine, action}
+				}
+			}
 		}
-		if e.gutterHover != prevHover || e.gutterHoverLine != prevLine {
+		if e.gutterHover != prevHover || e.gutterHoverLine != prevLine || e.conflictHover != prevConflict {
 			return EventConsumed
 		}
 	}
 
 	if btn&tcell.Button1 != 0 {
+		if !e.mouseDown {
+			if row := e.rowAt(my - r.Y); row.conflict {
+				if action := e.conflictActionAt(row, mx-r.X-gutterW); action >= 0 {
+					if e.resolveConflict(row.bufLine, action) {
+						e.conflictPress = true
+					}
+				}
+				return EventConsumed
+			}
+		}
 		e.ResetCursorGoal()
 		if e.Undo != nil {
 			e.Undo.BreakGroup()
@@ -140,7 +176,9 @@ func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 			e.extendDragSelection(mx, my)
 			return EventCaptured
 		}
-		e.scrollViewport()
+		if !bookmarkAction {
+			e.scrollViewport()
+		}
 		return EventCaptured
 	}
 	if btn == tcell.ButtonNone && e.mouseDown {

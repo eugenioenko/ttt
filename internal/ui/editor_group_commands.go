@@ -42,7 +42,10 @@ func (e *EditorPaneWidget) applyUndoCursor(pos *undo.CursorPos, sel selection.Se
 
 func (g *EditorGroupWidget) Undo() {
 	t := g.activeTab()
-	if t == nil || g.editableKeyEditor() == nil {
+	if m := g.visualMerge(); m != nil {
+		m.flushProjection()
+	}
+	if t == nil || (g.visualMerge() == nil && g.editableKeyEditor() == nil) {
 		return
 	}
 	// Undo has no concept of e.Multi; collapsing first avoids stranding
@@ -64,7 +67,10 @@ func (g *EditorGroupWidget) Undo() {
 
 func (g *EditorGroupWidget) Redo() {
 	t := g.activeTab()
-	if t == nil || g.editableKeyEditor() == nil {
+	if m := g.visualMerge(); m != nil {
+		m.flushProjection()
+	}
+	if t == nil || (g.visualMerge() == nil && g.editableKeyEditor() == nil) {
 		return
 	}
 	if g.IsEditorActive() && g.Editor.isMultiActive() {
@@ -125,58 +131,42 @@ func (g *EditorGroupWidget) PlaceCursor(line, col int) bool {
 	if !g.IsEditorActive() {
 		return false
 	}
-	g.Editor.ResetCursorGoal()
-	if line < 1 {
-		line = 1
-	}
-	if line > len(g.Editor.Buf.Lines) {
-		line = len(g.Editor.Buf.Lines)
-	}
-	bufLine := line - 1
-	g.Editor.ExpandFoldContaining(bufLine)
-	g.Editor.Cursor.Line = bufLine
-	g.Editor.Cursor.Col = 0
-	if col > 1 {
-		lineLen := len([]rune(g.Editor.Buf.Lines[bufLine]))
-		c := min(col-1, lineLen)
-		g.Editor.Cursor.Col = c
-	}
+	p := g.SearchPane()
+	p.ResetCursorGoal()
+	bufLine := p.Buf.ClampLine(line - 1)
+	p.ExpandFoldContaining(bufLine)
+	p.Cursor.Line, p.Cursor.Col = bufLine, min(max(0, col-1), len([]rune(p.Buf.Lines[bufLine])))
 	return true
 }
 
 func (g *EditorGroupWidget) GoToLine(line int) {
-	if !g.PlaceCursor(line, 0) {
+	g.GoToLineCol(line, 1)
+}
+
+func (g *EditorGroupWidget) GoToLineCol(line, col int) {
+	if !g.PlaceCursor(line, col) {
 		return
 	}
-	bufLine := g.Editor.Cursor.Line
-	h := g.Editor.Viewport.Height
+	p := g.SearchPane()
+	h := p.Viewport.Height
 	if h <= 0 {
-		r := g.GetRect()
-		h = r.H - 3
+		h = g.GetRect().H - 3
 		if h > 0 {
-			g.Editor.Viewport.Height = h
+			p.Viewport.Height = h
 		}
 	}
 	if h > 0 {
-		margin := h / 3
-		top := max(bufLine-margin, 0)
-		g.Editor.Viewport.TopLine = top
+		p.Viewport.TopLine = max(0, p.Cursor.Line-h/3)
 	}
-	g.Editor.scrollViewport()
+	p.scrollViewport()
+	g.syncMergeNavigation()
 }
 
-// GoToLineCol moves the cursor to a 1-based line and column. The column is
-// clamped to the line's rune length; col 0 or 1 leaves the cursor at the
-// start of the line, matching GoToLine.
-func (g *EditorGroupWidget) GoToLineCol(line, col int) {
-	g.GoToLine(line)
-	if !g.IsEditorActive() || col <= 1 {
-		return
+func (g *EditorGroupWidget) syncMergeNavigation() {
+	if m := g.visualMerge(); m != nil {
+		m.trackCursor(m.focus)
+		m.syncScroll(m.focus)
 	}
-	lineLen := len([]rune(g.Editor.Buf.Lines[g.Editor.Cursor.Line]))
-	c := min(col-1, lineLen)
-	g.Editor.Cursor.Col = c
-	g.Editor.scrollViewport()
 }
 
 func (g *EditorGroupWidget) ScrollToCursor() {
@@ -266,6 +256,7 @@ func (g *EditorGroupWidget) TrimTrailingWhitespaceLines() {
 func (g *EditorGroupWidget) MoveToFileEdge(end, shift bool) {
 	if e := g.keyEditor(); e != nil {
 		e.MoveToFileEdge(end, shift)
+		g.syncMergeNavigation()
 	} else if d := g.ActiveDiffWidget(); d != nil {
 		d.KeyPane().MoveToFileEdge(end, shift)
 	}

@@ -564,8 +564,8 @@ func (a *App) BuildOptionsMenu() []ui.ContextMenuItem {
 			{Label: i18n.Text("menu.selectionStyle"), Command: "options.terminalSelectionStyle"},
 		}},
 		ui.MenuSep(),
-		{Label: i18n.Text("general.settings"), Command: "settings.openUI"},
 		{Label: i18n.Text("menu.theme"), Command: "theme.switch"},
+		{Label: i18n.Text("general.settings"), Command: "settings.openUI"},
 	}
 	return items
 }
@@ -616,6 +616,7 @@ func (a *App) buildGitFileOptions(expandCommand, collapseCommand string) []ui.Co
 }
 
 func registerOptionsCommands(app *App) {
+	app.registerMergeCommands()
 	reg := app.Reg
 	reg.Register(command.Command{
 		ID: "options.toggleExplorerShowHiddenFiles", Title: i18n.Text("command.toggleExplorerShowHiddenFiles"),

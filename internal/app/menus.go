@@ -33,6 +33,7 @@ func initMenuText() {
 			ui.MenuSep(),
 			{Label: i18n.Text("general.save"), Command: "file.save"},
 			{Label: i18n.Text("menu.saveAs"), Command: "file.saveAs"},
+			{Label: i18n.Text("general.saveAll"), Command: "file.saveAll"},
 			ui.MenuSep(),
 			{Label: i18n.Text("general.openFile"), Command: "file.open"},
 			{Label: i18n.Text("general.openFolder"), Command: "workspace.openFolder"},
@@ -443,6 +444,9 @@ func openEditorContextMenu(app *App, mx, my int) {
 
 	items := make([]ui.ContextMenuItem, len(editorContextMenu))
 	copy(items, editorContextMenu)
+	if app.EditorGroup.HasTextMerge() && app.EditorGroup.CanSwitchMergeView() {
+		items = append(items, ui.ContextMenuItem{Label: i18n.Text("merge.open"), Command: "merge.openEditor"})
+	}
 
 	callbacks := map[string]func(){}
 	if ok && app.PluginManager != nil {

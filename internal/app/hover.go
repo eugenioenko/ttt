@@ -11,6 +11,7 @@ import (
 	"github.com/eugenioenko/ttt/internal/lsp"
 	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/internal/widgets"
 	"github.com/gdamore/tcell/v3"
 )
 
@@ -24,9 +25,11 @@ type hoverKey struct {
 }
 
 type hoverState struct {
-	task  *asynctask.Task[string]
-	delay time.Duration
-	tab   tabHoverKey
+	task      *asynctask.Task[string]
+	delay     time.Duration
+	button    *widgets.ButtonWidget
+	mergeHint ui.HitRegion
+	tab       tabHoverKey
 }
 
 type tabHoverKey struct {
@@ -108,11 +111,82 @@ func (a *App) ensureHoverTask() {
 	}
 }
 
+func (a *App) mergeHintAt(x, y int) (string, ui.HitRegion) {
+	if a.Root.MergeToolbar.Contains(x, y) {
+		return a.Root.MergeToolbar.HintAt(x, y)
+	}
+	if a.Root.DebugToolbar.Contains(x, y) {
+		return "", ui.HitRegion{}
+	}
+	for _, g := range a.editorGroups() {
+		if g != nil && g.GetRect().Contains(x, y) {
+			return g.MergeHeaderHintAt(x, y)
+		}
+	}
+	return "", ui.HitRegion{}
+}
+
 // TrackMouseHover shows, keeps or dismisses hover popups for a mouse event
 // before it is routed to the widget tree.
 func (a *App) TrackMouseHover(ev *tcell.EventMouse) {
 	mx, my := ev.Position()
 	btn := ev.Buttons()
+	if btn == 0 && !a.Root.HasOverlay() && !a.Root.PointerCaptureActive() {
+		if label, hit := a.mergeHintAt(mx, my); label != "" {
+			if a.hover.mergeHint != hit {
+				a.DismissHover()
+				a.ensureHoverTask()
+				a.hover.mergeHint = hit
+				a.hover.task.ScheduleKey(hit, func(context.Context) (string, error) { return escapeMarkdown(label), nil }, func(text string, err error) {
+					current, region := a.mergeHintAt(mx, my)
+					if err == nil && !a.Root.HasOverlay() && current == label && region == hit && a.hover.mergeHint == hit {
+						h := ui.NewHoverWidget(text, hit.X, hit.Y)
+						h.Borders = a.Borders
+						h.BelowToolbar = true
+						a.Root.ButtonHover = h
+					}
+				})
+			}
+			return
+		}
+	}
+	if btn == 0 {
+		if !a.Root.HasOverlay() && a.Root.MergeToolbar.Contains(mx, my) {
+			a.DismissHover()
+			return
+		}
+		if b := a.debugButtonAt(mx, my); b != nil {
+			if a.hover.button != b {
+				a.DismissHover()
+				a.ensureHoverTask()
+				a.hover.button = b
+				label := b.Config.Label
+				key := a.KeyFor(b.Config.Command)
+				if key == "" {
+					switch b.Config.Command {
+					case "debug.continue":
+						key = a.KeyFor("debug.startOrContinue")
+					case "debug.detach":
+						key = a.KeyFor("debug.stop")
+					}
+				}
+				if key != "" {
+					label += " (" + key + ")"
+				}
+				a.hover.task.ScheduleKey(b, func(context.Context) (string, error) { return escapeMarkdown(label), nil }, func(text string, err error) {
+					if err == nil && a.hover.button == b && a.debugButtonAt(mx, my) == b {
+						rect := b.GetRect()
+						a.Root.ButtonHover = ui.NewHoverWidget(text, rect.X, rect.Y)
+						a.Root.ButtonHover.Borders = a.Borders
+					}
+				})
+			}
+			return
+		}
+	}
+	if a.hover.button != nil || a.hover.mergeHint.W != 0 {
+		a.DismissHover()
+	}
 	// Dismiss before routing: an existing hover can consume the Ctrl mouse event.
 	if term.ControlModifierHeld(ev.Modifiers(), &a.Root.ControlModifiers) {
 		for _, group := range a.editorGroups() {
@@ -133,6 +207,19 @@ func (a *App) TrackMouseHover(ev *tcell.EventMouse) {
 	} else if !a.isMouseOverHover(mx, my) && !hover.IsDragging() {
 		a.DismissHover()
 	}
+}
+
+func (a *App) debugButtonAt(x, y int) *widgets.ButtonWidget {
+	p := a.debugger.panel
+	if p.toolbar == nil || !p.controls.active || !a.Sidebar.Visible || a.Sidebar.ActivePanel != "debug" || a.Root.HasOverlay() || !p.toolbar.GetRect().Contains(x, y) {
+		return nil
+	}
+	for _, child := range p.toolbar.Children {
+		if b, ok := child.(*widgets.ButtonWidget); ok && b.GetRect().Contains(x, y) {
+			return b
+		}
+	}
+	return nil
 }
 
 func (a *App) checkMouseHover(mx, my int) {
@@ -272,5 +359,8 @@ func (a *App) stopHoverTask() {
 func (a *App) DismissHover() {
 	a.hoverEditorGroup().Hover = nil
 	a.hover.tab = tabHoverKey{}
+	a.hover.button = nil
+	a.hover.mergeHint = ui.HitRegion{}
+	a.Root.ButtonHover = nil
 	a.stopHoverTask()
 }

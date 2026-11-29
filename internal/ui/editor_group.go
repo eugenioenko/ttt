@@ -58,7 +58,17 @@ type editorTab struct {
 	// highlighter.
 	LanguageID string
 	// Diff shows the tab's own buffer as an editable diff against its base.
-	Diff *DiffEditorWidget
+	Diff               *DiffEditorWidget
+	Merge              *MergeEditorWidget
+	conflictPath       string
+	conflictCheck      uint64
+	conflictMarkerSize int
+	mergeViewCheck     struct {
+		buf     *buffer.Buffer
+		version uint64
+		width   int
+		valid   bool
+	}
 	// Annotations shows the decorations for the tab's file when it is not
 	// showing a diff.
 	Annotations    *DiffOverlay
@@ -150,6 +160,7 @@ type EditorGroupWidget struct {
 	pendingNotify []string
 	focused       bool
 	find          findSession
+	searchedPane  *EditorPaneWidget
 	// diagSources holds diagnostics keyed by source ("lsp:<server>", "plugin:<name>")
 	// then by file path. Merged per-path into each tab's Diagnostics.
 	diagSources map[string]map[string][]Diagnostic
@@ -227,6 +238,7 @@ func NewEditorGroupWidget(borders *term.BorderSet, tabSize int, lineNumbers bool
 			g.OnBookmarkChanged(g.ActiveFilePath(), line, action, b.Icon, b.Style)
 		}
 	}
+	editor.mergeTextEdit = g.mergeTextEdit
 	editor.OnGutterClick = func(line int) bool {
 		return g.OnGutterClick != nil && g.OnGutterClick(g.ActiveFilePath(), line)
 	}
@@ -324,6 +336,10 @@ func (g *EditorGroupWidget) CursorPosition() (int, int, bool) {
 		}
 	}
 	if g.IsEditorActive() {
+		if m := g.visualMerge(); m != nil {
+			p := m.pane(m.focus)
+			return p.CursorX, p.CursorY, editorCursorVisible(p)
+		}
 		if d := g.activeInlineDiff(); d != nil && d.headFocused() {
 			return d.left.CursorX, d.left.CursorY, editorCursorVisible(d.left)
 		}
@@ -482,7 +498,12 @@ func (g *EditorGroupWidget) Render(surface Surface) {
 	if detail, ok := t.Content.(*CommitDetailWidget); ok {
 		detail.configurePaneLinks = g.configurePaneLinks
 	}
-	if t.Content != nil {
+	if m := g.visualMerge(); m != nil {
+		m.result = g.Editor
+		m.borders = g.Borders
+		m.SetRect(contentRect)
+		m.Render(contentSurface)
+	} else if t.Content != nil {
 		t.Content.SetRect(contentRect)
 		t.Content.Render(contentSurface)
 	} else if t.Diff != nil {
@@ -527,7 +548,9 @@ func (g *EditorGroupWidget) CancelPointerCapture() bool {
 	canceled := g.TabBar.CancelPointerCapture()
 	t := g.activeTab()
 	if t != nil {
-		if t.Content != nil {
+		if m := g.visualMerge(); m != nil {
+			canceled = m.CancelPointerCapture() || canceled
+		} else if t.Content != nil {
 			canceled = widgets.CancelPointerCapture(t.Content) || canceled
 		} else if t.Diff != nil {
 			canceled = widgets.CancelPointerCapture(t.Diff) || canceled
@@ -555,6 +578,8 @@ func (g *EditorGroupWidget) contentOwnsPointerCapture() bool {
 	switch {
 	case t == nil:
 		return false
+	case g.visualMerge() != nil:
+		return t.Merge.captured != nil || t.Merge.splits.drag != nil
 	case t.Content != nil:
 		owner, ok := t.Content.(widgets.PointerCaptureOwner)
 		return ok && owner.OwnsPointerCapture()
@@ -565,7 +590,11 @@ func (g *EditorGroupWidget) contentOwnsPointerCapture() bool {
 }
 
 func (g *EditorGroupWidget) InvalidatePointerInteraction() bool {
-	return g.TabBar.InvalidatePointerInteraction()
+	invalidated := g.TabBar.InvalidatePointerInteraction()
+	if m := g.visualMerge(); m != nil {
+		return m.CancelPointerCapture() || invalidated
+	}
+	return invalidated
 }
 
 func (g *EditorGroupWidget) SetPointerCaptureInvalidated(invalidated func()) {
@@ -624,7 +653,9 @@ func (g *EditorGroupWidget) HandleEvent(ev tcell.Event) EventResult {
 		return EventIgnored
 	}
 	var result EventResult
-	if t.Diff != nil {
+	if m := g.visualMerge(); m != nil {
+		result = m.HandleEvent(ev)
+	} else if t.Diff != nil {
 		result = t.Diff.HandleEvent(ev)
 	} else {
 		result = g.Editor.HandleEvent(ev)
