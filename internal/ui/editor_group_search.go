@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"slices"
 
 	"github.com/eugenioenko/ttt/internal/core/buffer"
@@ -13,6 +14,7 @@ type findSession struct {
 	options        SearchOptions
 	matchesBuffer  *buffer.Buffer
 	matchesVersion uint64
+	matches        []FindMatch
 	activeMatch    int // Match index in matchesBuffer; -1 when no match is selected.
 }
 
@@ -22,7 +24,7 @@ func (g *EditorGroupWidget) SetSearch(query string, opts SearchOptions, matches 
 }
 
 func (g *EditorGroupWidget) SetFindSearch(query string, matches []FindMatch, opts SearchOptions) {
-	g.find = findSession{query: query, options: opts, activeMatch: -1}
+	g.find = findSession{query: query, options: opts, matches: matches, activeMatch: -1}
 	if !g.IsEditorActive() {
 		return
 	}
@@ -43,7 +45,11 @@ func (g *EditorGroupWidget) applySearch(query string, opts SearchOptions, matche
 	g.SearchPane().SearchOptions = opts
 	g.SearchPane().SearchMatches = matches
 	g.SearchPane().SearchActive = 0
-	g.SearchPane().buildSearchIndex()
+	if g.find.query != "" {
+		g.SearchPane().searchByLine = nil
+	} else {
+		g.SearchPane().buildSearchIndex()
+	}
 }
 
 func (g *EditorGroupWidget) SetSearchActive(idx int) {
@@ -59,6 +65,13 @@ func (g *EditorGroupWidget) SetSearchActive(idx int) {
 func (g *EditorGroupWidget) ClearSearch() {
 	g.find = findSession{}
 	g.clearSearchState()
+}
+
+// F3 must retry a cancelled scan that stopped before publishing its first hit.
+func (g *EditorGroupWidget) CancelFindPreview() {
+	if len(g.find.matches) == 0 {
+		g.find.matchesBuffer = nil
+	}
 }
 
 func (g *EditorGroupWidget) ClearFindHighlights() {
@@ -88,56 +101,74 @@ func (g *EditorGroupWidget) SearchTargetChanged() bool {
 	return g.searchedPane != nil && g.searchedPane != g.SearchPane()
 }
 
-func (g *EditorGroupWidget) refreshFindSearch() bool {
-	if !g.IsEditorActive() || g.find.query == "" ||
-		(g.find.matchesBuffer == g.SearchPane().Buf && g.SearchPane().SearchQuery == g.find.query &&
-			g.find.matchesVersion == g.SearchPane().Buf.Version()) {
-		return false
-	}
-	matches, err := FindInLines(g.SearchPane().Buf.Lines, g.find.query, g.find.options)
-	if err != nil {
-		return false
-	}
-	bufferChanged := g.find.matchesBuffer != g.SearchPane().Buf
-	active := g.find.activeMatch
-	if bufferChanged {
-		active = -1
-	}
-	g.find.matchesBuffer = g.SearchPane().Buf
-	g.find.matchesVersion = g.SearchPane().Buf.Version()
-	g.applySearch(g.find.query, g.find.options, matches)
-	if len(matches) == 0 {
-		g.find.activeMatch = -1
-	} else {
-		if active < 0 || active >= len(matches) {
-			active = 0
-		}
-		g.find.activeMatch = active
-		g.SearchPane().SearchActive = active
-	}
-	return bufferChanged
+func (g *EditorGroupWidget) FindTargetChanged() bool {
+	p := g.SearchPane()
+	return g.SearchTargetChanged() || (g.find.query != "" && (p.Buf != g.find.matchesBuffer || p.Buf == nil || p.Buf.Version() != g.find.matchesVersion))
 }
 
-func (g *EditorGroupWidget) FindNext() {
+func (g *EditorGroupWidget) RefreshSearch() {
+	if g.find.query == "" {
+		g.SearchPane().RefreshSearch()
+	} else if g.searchedPane != nil && g.FindTargetChanged() {
+		g.navigateFind(0)
+	}
+}
+
+func (g *EditorGroupWidget) FindNext() { g.navigateFind(1) }
+func (g *EditorGroupWidget) FindPrev() { g.navigateFind(-1) }
+
+func (g *EditorGroupWidget) navigateFind(delta int) {
 	if !g.IsEditorActive() {
 		return
 	}
-	refreshed := g.refreshFindSearch()
-	if len(g.SearchPane().SearchMatches) == 0 {
+	p := g.SearchPane()
+	if g.find.query == "" {
+		g.stepFind(delta)
 		return
 	}
-	g.SearchPane().ResetCursorGoal()
-	cur := g.SearchPane().SearchActive
-	if refreshed {
-		cur = -1
+	session := g.find
+	restore := func(matches []FindMatch) {
+		active := session.activeMatch
+		if active < 0 || active >= len(matches) {
+			active = 0
+		}
+		if session.matchesBuffer != p.Buf {
+			active = 0
+			if delta > 0 {
+				active = -1
+			}
+		}
+		g.SetFindSearch(session.query, matches, session.options)
+		g.SetSearchActive(active)
+		g.stepFind(delta)
 	}
-	cur = (cur + 1) % len(g.SearchPane().SearchMatches)
+	if g.FindTargetChanged() {
+		if g.OnRescanFind != nil {
+			g.OnRescanFind(session.query, session.options, restore)
+		} else {
+			result, _ := ScanFindBatch(context.Background(), p.Buf.Lines, 0, 0, session.query, session.options)
+			restore(result.Matches)
+		}
+	} else if p.SearchQuery != session.query {
+		restore(session.matches)
+	} else {
+		g.stepFind(delta)
+	}
+}
+
+func (g *EditorGroupWidget) stepFind(delta int) {
+	p := g.SearchPane()
+	n := len(p.SearchMatches)
+	if n == 0 || delta == 0 {
+		return
+	}
+	cur := (p.SearchActive + delta + n) % n
 	g.SetSearchActive(cur)
-	m := g.SearchPane().SearchMatches[cur]
-	g.SearchPane().ExpandFoldContaining(m.Line)
-	g.SearchPane().Cursor.Line = m.Line
-	g.SearchPane().Cursor.Col = m.Col
-	g.SearchPane().scrollViewport()
+	m := p.SearchMatches[cur]
+	p.ResetCursorGoal()
+	p.ExpandFoldContaining(m.Line)
+	p.Cursor.Line, p.Cursor.Col = m.Line, m.Col
+	p.scrollViewport()
 }
 
 func (g *EditorGroupWidget) ReplaceMatch(match FindMatch, replacement string) {
@@ -186,28 +217,6 @@ func (g *EditorGroupWidget) ReplaceAll(query, replacement string, opts SearchOpt
 	for _, match := range slices.Backward(matches) {
 		g.ReplaceMatch(match, replacement)
 	}
-}
-
-func (g *EditorGroupWidget) FindPrev() {
-	if !g.IsEditorActive() {
-		return
-	}
-	refreshed := g.refreshFindSearch()
-	if len(g.SearchPane().SearchMatches) == 0 {
-		return
-	}
-	g.SearchPane().ResetCursorGoal()
-	cur := g.SearchPane().SearchActive
-	if refreshed {
-		cur = 0
-	}
-	cur = (cur - 1 + len(g.SearchPane().SearchMatches)) % len(g.SearchPane().SearchMatches)
-	g.SetSearchActive(cur)
-	m := g.SearchPane().SearchMatches[cur]
-	g.SearchPane().ExpandFoldContaining(m.Line)
-	g.SearchPane().Cursor.Line = m.Line
-	g.SearchPane().Cursor.Col = m.Col
-	g.SearchPane().scrollViewport()
 }
 
 func (g *EditorGroupWidget) SearchPane() *EditorPaneWidget {

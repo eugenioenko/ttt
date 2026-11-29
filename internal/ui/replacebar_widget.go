@@ -11,49 +11,27 @@ import (
 
 type ReplaceBarWidget struct {
 	BaseWidget
-	SearchInput         *widgets.InputWidget
-	ReplaceInput        *widgets.InputWidget
-	Matches             []FindMatch
-	Current             int
-	Options             SearchOptions
-	Borders             *term.BorderSet
-	AnchorRect          func() Rect
-	OnSearch            func(query string, opts SearchOptions) []FindMatch
-	SearchTargetChanged func() bool
-	OnNavigate          func(match FindMatch)
-	CanReplace          func() bool
-	OnReplace           func(match FindMatch, replacement string)
-	OnReplaceAll        func(query, replacement string, opts SearchOptions)
-	OnDismiss           func()
-	focused             bool
-	focusRow            int
-	OnToggleFind        func()
+	SearchInput  *widgets.InputWidget
+	ReplaceInput *widgets.InputWidget
+	FindBarSearch
+	Borders      *term.BorderSet
+	AnchorRect   func() Rect
+	CanReplace   func() bool
+	OnReplace    func(match FindMatch, replacement string)
+	OnReplaceAll func(query, replacement string, opts SearchOptions)
+	OnDismiss    func()
+	focused      bool
+	focusRow     int
+	OnToggleFind func()
 	findBarLayout
 }
 
 func NewReplaceBarWidget() *ReplaceBarWidget {
 	r := &ReplaceBarWidget{focused: true}
 	r.SearchInput = newPanelInput()
+	r.initInput(r.SearchInput)
 	r.SearchInput.Config.Prefix = ""
 	r.SearchInput.Config.Placeholder = i18n.Text("search.search")
-	r.SearchInput.Config.OnChange = func(string) {
-		r.Current = 0
-		r.search()
-	}
-	r.SearchInput.Actions = []widgets.InputAction{
-		{Label: "Aa", OnClick: func() {
-			r.Options.CaseSensitive = !r.Options.CaseSensitive
-			r.syncActions()
-			r.Current = 0
-			r.search()
-		}},
-		{Label: ".*", OnClick: func() {
-			r.Options.UseRegex = !r.Options.UseRegex
-			r.syncActions()
-			r.Current = 0
-			r.search()
-		}},
-	}
 
 	r.ReplaceInput = newPanelInput()
 	r.ReplaceInput.Config.Prefix = ""
@@ -64,13 +42,6 @@ func NewReplaceBarWidget() *ReplaceBarWidget {
 	}
 
 	return r
-}
-
-func (r *ReplaceBarWidget) syncActions() {
-	if len(r.SearchInput.Actions) >= 2 {
-		r.SearchInput.Actions[0].Active = r.Options.CaseSensitive
-		r.SearchInput.Actions[1].Active = r.Options.UseRegex
-	}
 }
 
 func (r *ReplaceBarWidget) Focusable() bool { return true }
@@ -97,52 +68,15 @@ func (r *ReplaceBarWidget) CursorPosition() (int, int, bool) {
 }
 
 func (r *ReplaceBarWidget) Render(surface Surface) {
-	r.syncActions()
+	r.syncActions(r.SearchInput)
 	if icons.ActiveIsNerd() {
 		r.ReplaceInput.Actions[1].Label = string(icons.Rune(icons.ReplaceAll))
 	} else {
 		r.ReplaceInput.Actions[1].Label = i18n.Text("search.all")
 	}
-	r.findBarLayout = renderFindBar(surface, r.Borders, findBarAnchor(r.AnchorRect), r.SearchInput.Text(), r.Current, len(r.Matches), true, r.OnToggleFind != nil)
-	renderFindBarInput(surface, r.SearchInput, r.inputX, r.barRect.Y+1, r.inputW)
-	renderFindBarInput(surface, r.ReplaceInput, r.inputX, r.barRect.Y+2, max(r.barRect.X+r.barRect.W-1-r.inputX, 0))
-}
-
-func (r *ReplaceBarWidget) search() {
-	if r.OnSearch != nil {
-		r.Matches = r.OnSearch(r.SearchInput.Text(), r.Options)
-		if len(r.Matches) > 0 {
-			if r.Current >= len(r.Matches) {
-				r.Current = 0
-			}
-			r.navigate()
-		}
-	}
-}
-
-// Refresh re-runs the query against content that changed under the bar,
-// keeping the current match index where it still exists, without navigating.
-func (r *ReplaceBarWidget) Refresh() {
-	if r.OnSearch == nil || r.SearchInput.Text() == "" {
-		return
-	}
-	r.Matches = r.OnSearch(r.SearchInput.Text(), r.Options)
-	r.Current = max(min(r.Current, len(r.Matches)-1), 0)
-}
-
-func (r *ReplaceBarWidget) Query() string { return r.SearchInput.Text() }
-
-func (r *ReplaceBarWidget) CurrentMatch() int { return r.Current }
-
-func (r *ReplaceBarWidget) NavigateMatch(delta int) {
-	if r.SearchTargetChanged != nil && r.SearchTargetChanged() {
-		r.Refresh()
-	}
-	if len(r.Matches) == 0 {
-		return
-	}
-	r.Current = (r.Current + delta + len(r.Matches)) % len(r.Matches)
-	r.navigate()
+	r.findBarLayout = renderFindBar(surface, r.Borders, findBarAnchor(r.AnchorRect), &r.FindBarSearch, true, r.OnToggleFind != nil)
+	renderFindBarInput(surface, r.SearchInput, r.inputX, r.barRect.Y+1, r.inputW, r.phase == findSlow)
+	renderFindBarInput(surface, r.ReplaceInput, r.inputX, r.barRect.Y+2, max(r.barRect.X+r.barRect.W-1-r.inputX, 0), false)
 }
 
 func (r *ReplaceBarWidget) replaceAll() {
@@ -156,30 +90,29 @@ func (r *ReplaceBarWidget) replaceCurrent() {
 	if r.CanReplace != nil && !r.CanReplace() {
 		return
 	}
-	r.Refresh()
-	if len(r.Matches) == 0 || r.OnReplace == nil {
+	if r.OnReplace == nil || r.Query() == "" {
 		return
 	}
-	match, replacement := r.Matches[r.Current], r.ReplaceInput.Text()
-	r.OnReplace(match, replacement)
-	if r.OnSearch == nil {
-		return
+	replacement := r.ReplaceInput.Text()
+	replace := func() {
+		match := r.Matches[r.Current]
+		r.OnReplace(match, replacement)
+		r.run(nil, func() {
+			r.Current = 0
+			end := match.Col + len([]rune(replacement))
+			for i, m := range r.Matches {
+				if m.Line > match.Line || m.Line == match.Line && m.Col >= end {
+					r.Current = i
+					break
+				}
+			}
+			r.navigate()
+		})
 	}
-	r.Matches = r.OnSearch(r.SearchInput.Text(), r.Options)
-	r.Current = 0
-	end := match.Col + len([]rune(replacement))
-	for i, m := range r.Matches {
-		if m.Line > match.Line || m.Line == match.Line && m.Col >= end {
-			r.Current = i
-			break
-		}
-	}
-	r.navigate()
-}
-
-func (r *ReplaceBarWidget) navigate() {
-	if r.OnNavigate != nil && len(r.Matches) > 0 {
-		r.OnNavigate(r.Matches[r.Current])
+	if r.Current < len(r.Matches) && (r.SearchTargetChanged == nil || !r.SearchTargetChanged()) {
+		replace()
+	} else {
+		r.run(nil, replace)
 	}
 }
 
@@ -284,13 +217,13 @@ func (r *ReplaceBarWidget) handleKey(kev *tcell.EventKey) EventResult {
 			return EventConsumed
 		case 'c':
 			r.Options.CaseSensitive = !r.Options.CaseSensitive
-			r.syncActions()
+			r.syncActions(r.SearchInput)
 			r.Current = 0
 			r.search()
 			return EventConsumed
 		case 'x':
 			r.Options.UseRegex = !r.Options.UseRegex
-			r.syncActions()
+			r.syncActions(r.SearchInput)
 			r.Current = 0
 			r.search()
 			return EventConsumed

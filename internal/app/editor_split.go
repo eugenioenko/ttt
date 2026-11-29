@@ -272,6 +272,9 @@ func (app *App) editorTabChanged() {
 	app.Root.ClearEditorLinkHover()
 	if findBar, ok := app.Root.TopOverlayWidget().(*ui.FindBarWidget); ok && findBar.OnEditorTabChange != nil {
 		findBar.OnEditorTabChange()
+	} else if bar, ok := app.Root.TopOverlayWidget().(*ui.ReplaceBarWidget); ok {
+		bar.Current = 0
+		bar.Refresh()
 	}
 	if bar := app.findBar(); bar != nil && bar.Query() != "" {
 		return

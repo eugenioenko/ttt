@@ -1,6 +1,10 @@
 package ui
 
-import "testing"
+import (
+	"context"
+	"strings"
+	"testing"
+)
 
 func TestFindInLines(t *testing.T) {
 	lines := []string{"hello world", "foo bar", "hello again"}
@@ -100,5 +104,73 @@ func TestFindInLinesNoMatch(t *testing.T) {
 	matches, _ := FindInLines(lines, "xyz", SearchOptions{})
 	if len(matches) != 0 {
 		t.Fatalf("expected 0 matches, got %d", len(matches))
+	}
+}
+
+func TestFindPreviewIncludesEveryMatchOnLongLine(t *testing.T) {
+	const count = 10001
+	for _, opts := range []SearchOptions{{}, {UseRegex: true}} {
+		lines := []string{strings.Repeat("界éＤ", count)}
+		result, err := ScanFindBatch(context.Background(), lines, 5, 0, "É", opts)
+		if err != nil || len(result.Matches) != count {
+			t.Fatalf("opts=%+v: got %d matches, err=%v", opts, len(result.Matches), err)
+		}
+		want := FindMatch{Line: 5, Col: 3*(count-1) + 1, Len: 1}
+		if got := result.Matches[count-1]; got != want {
+			t.Fatalf("last match = %+v, want %+v", got, want)
+		}
+	}
+}
+
+func TestFindPreviewHighlightLookup(t *testing.T) {
+	pane := EditorPaneWidget{SearchMatches: []FindMatch{
+		{Line: 1, Col: 4, Len: 2}, {Line: 1, Col: 6, Len: 1}, {Line: 3, Col: 0, Len: 0},
+	}}
+	for _, tc := range []struct{ line, col, want int }{
+		{0, 4, -1}, {1, 3, -1}, {1, 4, 0}, {1, 5, 0}, {1, 6, 1}, {1, 7, -1}, {2, 0, -1}, {3, 0, -1},
+	} {
+		if got := pane.searchMatchAt(tc.line, tc.col); got != tc.want {
+			t.Errorf("match at %d:%d = %d, want %d", tc.line, tc.col, got, tc.want)
+		}
+	}
+}
+
+func TestFindRescanPreservesCurrentBeyondFirstBatch(t *testing.T) {
+	search := FindBarSearch{Current: 2, query: func() string { return "d" }}
+	search.OnNavigate = func(FindMatch) { t.Fatal("navigated before the selected match arrived") }
+	active := -1
+	search.OnActive = func(index int) { active = index }
+	search.OnSearch = func(_ string, _ SearchOptions, publish func(FindResults, bool)) {
+		matches := []FindMatch{{Line: 0}, {Line: 1}, {Line: 2}}
+		publish(FindResults{Matches: matches[:1]}, false)
+		if search.Current != 2 || active != -1 {
+			t.Fatalf("partial batch: current = %d, active = %d", search.Current, active)
+		}
+		publish(FindResults{Matches: matches}, true)
+	}
+	search.search()
+	if active != 2 {
+		t.Fatalf("completed scan: active = %d, want 2", active)
+	}
+}
+
+func TestFindBatchHonorsRemainingPreviewCapacity(t *testing.T) {
+	for _, opts := range []SearchOptions{{}, {UseRegex: true}} {
+		for _, tc := range []struct {
+			query           string
+			lines           []string
+			remaining, want int
+			truncated       bool
+		}{
+			{"x", []string{"abc", "x"}, 1, 1, false},
+			{"x", []string{"xxx"}, 1, 1, true},
+			{"x", []string{"abc"}, 0, 0, false},
+			{"x", []string{"abc", "x"}, 0, 0, true},
+		} {
+			got, err := ScanFindBatch(context.Background(), tc.lines, 0, findPreviewLimit-tc.remaining, tc.query, opts)
+			if err != nil || len(got.Matches) != tc.want || got.Truncated != tc.truncated {
+				t.Fatalf("opts=%+v remaining=%d: got %+v, err=%v", opts, tc.remaining, got, err)
+			}
+		}
 	}
 }

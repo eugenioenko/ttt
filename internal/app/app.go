@@ -92,6 +92,7 @@ type App struct {
 
 	Search        *ui.SearchWidget
 	searchReplace searchReplaceState
+	findPreview   findPreviewState
 	findRefresh   *asynctask.Task[struct{}]
 	findStale     bool
 	quickOpen     *quickOpenState

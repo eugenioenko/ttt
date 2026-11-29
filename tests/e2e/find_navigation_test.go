@@ -1,8 +1,10 @@
 package e2e
 
 import (
+	"strings"
 	"testing"
 
+	"github.com/eugenioenko/ttt/internal/ui"
 	"github.com/gdamore/tcell/v3"
 )
 
@@ -98,5 +100,47 @@ func TestFindNavigationWithZeroOrOneMatch(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestFindAndReplaceBeyondTenThousandMatches(t *testing.T) {
+	h := newTestHarness(t, 100, 25)
+	defer h.stop()
+	h.exec("file.new")
+	text := strings.Repeat("d\n", 10000) + "debug"
+	pasteText(h, pasteKeys(text))
+	h.exec("search.find")
+	h.pressRune('d')
+	h.assertContains("1/10001")
+	h.pressKey(tcell.KeyUp, tcell.ModNone)
+	h.assertContains("10001/10001")
+	if line := h.app.EditorGroup.Editor.Cursor.Line; line != 10000 {
+		t.Fatalf("last match landed on line %d", line)
+	}
+	h.pressKey(tcell.KeyEscape, tcell.ModNone)
+	h.pressKey(tcell.KeyF3, tcell.ModNone)
+	editor := h.app.EditorGroup.Editor
+	if editor.Cursor.Line != 0 || len(editor.SearchMatches) != 10001 {
+		t.Fatalf("F3 restored %d matches at line %d", len(editor.SearchMatches), editor.Cursor.Line)
+	}
+	h.exec("search.find")
+	for _, r := range "debug" {
+		h.pressRune(r)
+	}
+	h.assertContains("1/1")
+	if editor.Cursor.Line != 10000 {
+		t.Fatalf("refined query landed on line %d", editor.Cursor.Line)
+	}
+
+	h.exec("search.replace")
+	bar := h.app.Root.TopOverlayWidget().(*ui.ReplaceBarWidget)
+	bar.SearchInput.SetText("d")
+	bar.ReplaceInput.SetText("x")
+	h.redraw()
+	h.assertContains("1/10001")
+	hit := bar.ReplaceInput.ActionHits[1]
+	h.click(hit.X, hit.Y)
+	if got := editorText(h); got != strings.ReplaceAll(text, "d", "x") {
+		t.Fatal("Replace All missed a match")
 	}
 }
