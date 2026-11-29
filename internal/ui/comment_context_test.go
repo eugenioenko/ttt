@@ -109,7 +109,7 @@ func TestClassifyTextContextsJSX(t *testing.T) {
 	want := []textContext{
 		textContextCode, textContextCode, textContextJSXRoot, textContextJSXMarkup,
 		textContextJSXMarkup, textContextCode, textContextJSXMarkup, textContextCode,
-		textContextJSXMarkup, textContextJSXMarkup, textContextJSXMarkup,
+		textContextJSXMarkup, textContextJSXMarkup, textContextJSXRoot,
 		textContextCode, textContextCode,
 	}
 	assertTextContexts(t, "tsx", lines, want)
@@ -128,7 +128,7 @@ func TestClassifyTextContextsJSXMultilineTag(t *testing.T) {
 	}
 	want := []textContext{
 		textContextCode, textContextJSXRoot, textContextJSXMarkup, textContextJSXMarkup,
-		textContextJSXMarkup, textContextJSXMarkup, textContextJSXMarkup, textContextCode,
+		textContextJSXMarkup, textContextJSXMarkup, textContextJSXRoot, textContextCode,
 	}
 	assertTextContexts(t, "tsx", lines, want)
 }

@@ -550,11 +550,17 @@ const (
 type jsxFrame struct {
 	kind  jsxFrameKind
 	depth int
+	// skipClose marks an element whose opening line stays uncommented, so its
+	// closing tag must stay uncommented too instead of being wrapped alone.
+	skipClose bool
 }
 
 type jsxScanState struct {
-	stack []jsxFrame
-	inTag bool
+	stack         []jsxFrame
+	inTag         bool
+	lineSkipped   bool
+	tagSkipped    bool
+	closedSkipped bool
 }
 
 // scanJSXContexts follows JSX/TSX markup and the expressions embedded in it.
@@ -569,9 +575,15 @@ func scanJSXContexts(lines []string) []textContext {
 			continue
 		}
 		contexts[i] = jsxLineContext(&state, line)
+		state.lineSkipped = contexts[i] == textContextJSXRoot
 		if !scanJSXLine(line, &state) || len(state.stack) == 0 {
 			contexts[i] = textContextUnknown
 			broken = true
+			continue
+		}
+		if state.closedSkipped {
+			contexts[i] = textContextJSXRoot
+			state.closedSkipped = false
 		}
 	}
 	return contexts
@@ -621,7 +633,7 @@ func scanJSXLine(line string, state *jsxScanState) bool {
 				return true
 			}
 			state.inTag = false
-			if !openJSXTag(state, selfClosing) {
+			if !openJSXTag(state, selfClosing, state.tagSkipped) {
 				return false
 			}
 			i = end
@@ -751,7 +763,7 @@ func scanJSXTagAt(line string, i int, state *jsxScanState) (int, bool) {
 		if closing {
 			return j + 1, popJSXMarkup(state)
 		}
-		return j + 1, openJSXTag(state, false)
+		return j + 1, openJSXTag(state, false, state.lineSkipped)
 	}
 	name, nameLen := markupTagName(line[j:])
 	if name == "" {
@@ -766,12 +778,13 @@ func scanJSXTagAt(line string, i int, state *jsxScanState) (int, bool) {
 	}
 	if !closed {
 		state.inTag = true
+		state.tagSkipped = state.lineSkipped
 		return len(line), true
 	}
-	return end, openJSXTag(state, selfClosing)
+	return end, openJSXTag(state, selfClosing, state.lineSkipped)
 }
 
-func openJSXTag(state *jsxScanState, selfClosing bool) bool {
+func openJSXTag(state *jsxScanState, selfClosing, skipped bool) bool {
 	if selfClosing {
 		return true
 	}
@@ -780,7 +793,7 @@ func openJSXTag(state *jsxScanState, selfClosing bool) bool {
 		top.depth++
 		return true
 	}
-	state.stack = append(state.stack, jsxFrame{kind: jsxMarkupFrame, depth: 1})
+	state.stack = append(state.stack, jsxFrame{kind: jsxMarkupFrame, depth: 1, skipClose: skipped})
 	return true
 }
 
@@ -791,6 +804,9 @@ func popJSXMarkup(state *jsxScanState) bool {
 	}
 	top.depth--
 	if top.depth == 0 {
+		if top.skipClose {
+			state.closedSkipped = true
+		}
 		state.stack = state.stack[:len(state.stack)-1]
 	}
 	return true
