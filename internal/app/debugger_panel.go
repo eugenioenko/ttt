@@ -406,6 +406,8 @@ func (a *App) loadDebugVariables(r *debugRun, inspection *debugInspection, n *wi
 			if registers {
 				child.Badge = v.Value
 			} else {
+				sep := len(v.Name) + 1
+				child.MutedLabelRange = [2]int{sep, sep + 1}
 				child.Label += " = " + v.Value
 			}
 			n.Children = append(n.Children, child)
