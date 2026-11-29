@@ -198,6 +198,7 @@ func (g *EditorGroupWidget) syncDocumentViews(source *editorTab) {
 				continue
 			}
 			identityChanged := t.FilePath != source.FilePath || t.LanguageSelection != source.LanguageSelection
+			languageChanged := t.LanguageID != source.LanguageID
 			if t.FilePath != source.FilePath {
 				peer.movePathState(t.FilePath, source.FilePath)
 			}
@@ -210,7 +211,7 @@ func (g *EditorGroupWidget) syncDocumentViews(source *editorTab) {
 			t.LanguageSelection, t.DetectedLanguage = source.LanguageSelection, source.DetectedLanguage
 			t.LanguageID = source.LanguageID
 			t.TabSize, t.UseTabs = source.TabSize, source.UseTabs
-			if identityChanged {
+			if identityChanged || languageChanged {
 				peer.rebuildHighlighter(t)
 			}
 			peer.syncSharedTab(t)
