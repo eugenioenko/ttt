@@ -61,6 +61,40 @@ func TestSharedDocumentIndependentViewsAndUndo(t *testing.T) {
 	}
 }
 
+func TestSharedDocumentRefreshesSourceLanguageBeforeSync(t *testing.T) {
+	left, right := sharedTestGroups(t)
+	source, peer := left.activeTab(), right.activeTab()
+	source.FilePath = filepath.Join(filepath.Dir(source.FilePath), "renamed.wat")
+	source.LanguageID = ""
+
+	left.SyncDocumentViews()
+
+	if source.LanguageID != "wasm" {
+		t.Fatalf("source language = %q, want wasm", source.LanguageID)
+	}
+	if peer.LanguageID != "wasm" {
+		t.Fatalf("peer language = %q, want wasm", peer.LanguageID)
+	}
+}
+
+func TestSharedDocumentKeepsPeerLanguageWhenSourceDetectionIsEmpty(t *testing.T) {
+	left, right := sharedTestGroups(t)
+	source, peer := left.activeTab(), right.activeTab()
+	source.FilePath, source.IconPath = "", ""
+	peer.FilePath, peer.IconPath = "", ""
+	source.LanguageID = ""
+	peer.LanguageID = "peer-detected"
+
+	left.SyncDocumentViews()
+
+	if source.LanguageID != "" {
+		t.Fatalf("source language = %q, want empty", source.LanguageID)
+	}
+	if peer.LanguageID != "peer-detected" {
+		t.Fatalf("peer language = %q, want peer-detected", peer.LanguageID)
+	}
+}
+
 func TestSharedDocumentCloseKeepsLanguageAndSaveAsUpdatesBoth(t *testing.T) {
 	left, right := sharedTestGroups(t)
 	closed := 0

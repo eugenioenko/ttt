@@ -6,6 +6,7 @@ import (
 	"github.com/eugenioenko/ttt/internal/core/buffer"
 	"github.com/eugenioenko/ttt/internal/core/fold"
 	"github.com/eugenioenko/ttt/internal/core/selection"
+	"github.com/eugenioenko/ttt/internal/highlight"
 )
 
 func (g *EditorGroupWidget) relatedGroups() []*EditorGroupWidget {
@@ -183,6 +184,9 @@ func (g *EditorGroupWidget) syncDocumentViews(source *editorTab) {
 	if source == nil || source.Buf == nil {
 		return
 	}
+	// Refresh before sharing it: a peer that rebuilds on an identity change can
+	// otherwise be overwritten by a stale detected language.
+	source.LanguageID = highlight.DetectLanguageID(source.FilePath, source.Buf.Lines)
 	source.rememberView()
 	for _, peer := range g.relatedGroups() {
 		if peer == g {
@@ -204,7 +208,9 @@ func (g *EditorGroupWidget) syncDocumentViews(source *editorTab) {
 			}
 			t.Undo, t.ReadOnly = source.Undo, source.ReadOnly
 			t.LanguageSelection, t.DetectedLanguage = source.LanguageSelection, source.DetectedLanguage
-			t.LanguageID = source.LanguageID
+			if source.LanguageID != "" {
+				t.LanguageID = source.LanguageID
+			}
 			t.TabSize, t.UseTabs = source.TabSize, source.UseTabs
 			if identityChanged {
 				peer.rebuildHighlighter(t)
