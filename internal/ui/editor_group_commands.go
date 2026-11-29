@@ -263,7 +263,9 @@ func (g *EditorGroupWidget) ToggleBookmark() {
 
 func (g *EditorGroupWidget) JumpBookmark(delta int) bool {
 	if e := g.keyEditor(); e != nil {
-		return e.JumpBookmark(delta)
+		jumped := e.JumpBookmark(delta)
+		g.saveMultiState()
+		return jumped
 	}
 	return false
 }
