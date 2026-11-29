@@ -45,3 +45,21 @@ func TestPorcelainUnmergedCodesAppearOnce(t *testing.T) {
 		}
 	}
 }
+
+func TestMarkerScanAcrossReads(t *testing.T) {
+	for _, tc := range []struct {
+		text   string
+		marked bool
+	}{
+		{"before\n<<<<<<< HEAD\n", true}, {"a\n=======\r\n", true}, {"||||||| base", true}, {">>>>>>>", true},
+		{"========\n", false}, {"<<<<<<<x\n", false}, {"======= x\n", false}, {"<<<<<<<\rX\n", false}, {"======\n=\n", false},
+	} {
+		for split := 0; split <= len(tc.text); split++ {
+			s := markerScan{width: 7}
+			got := s.consume([]byte(tc.text[:split])) || s.consume([]byte(tc.text[split:])) || s.consume([]byte{'\n'})
+			if got != tc.marked {
+				t.Fatalf("%q at split %d: got %t", tc.text, split, got)
+			}
+		}
+	}
+}

@@ -14,7 +14,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func readWorkingTreeFilePlatform(ctx context.Context, root, path string) (workingTreeFile, error) {
+func readWorkingTreeFilePlatform(ctx context.Context, root, path string, visit func([]byte) bool) (workingTreeFile, error) {
 	if err := ctx.Err(); err != nil {
 		return workingTreeFile{}, err
 	}
@@ -99,7 +99,7 @@ func readWorkingTreeFilePlatform(ctx context.Context, root, path string) (workin
 		return workingTreeFile{}, err
 	}
 	handles = append(handles, readHandle)
-	content, err := readWindowsRegularFileContext(ctx, readHandle)
+	content, err := readWindowsRegularFileContext(ctx, readHandle, visit)
 	if err != nil {
 		return workingTreeFile{}, err
 	}
@@ -151,7 +151,7 @@ func classifyWindowsWorkingTreeOpenError(path string, err error) error {
 	return &workingTreePathError{Path: path, Kind: kind, Err: err}
 }
 
-func readWindowsRegularFileContext(ctx context.Context, handle windows.Handle) ([]byte, error) {
+func readWindowsRegularFileContext(ctx context.Context, handle windows.Handle, visit func([]byte) bool) ([]byte, error) {
 	var content bytes.Buffer
 	buf := make([]byte, workingTreeReadChunk)
 	for {
@@ -161,7 +161,11 @@ func readWindowsRegularFileContext(ctx context.Context, handle windows.Handle) (
 		var read uint32
 		err := windows.ReadFile(handle, buf, &read, nil)
 		if read > 0 {
-			_, _ = content.Write(buf[:read])
+			if visit == nil {
+				_, _ = content.Write(buf[:read])
+			} else if visit(buf[:read]) {
+				return nil, nil
+			}
 		}
 		if errors.Is(err, io.EOF) || (err == nil && read == 0) {
 			return content.Bytes(), nil
