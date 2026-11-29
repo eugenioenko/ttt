@@ -1442,23 +1442,11 @@ func (e *EditorPaneWidget) toggleRSTComment(startLine, endLine int, before *undo
 	}
 
 	// block is true when the first line is a marker followed by at least one
-	// continuation indented more than it.
+	// continuation indented more than it. A block keeps its continuations even
+	// when sibling comments follow, so it must not fall into the per-line branch.
 	block := outerIsMarker && outerEnd > first
-
-	// If the first line is a marker with continuations but there are sibling
-	// markers after the continuations at the same indent, treat the siblings
-	// as per-line comments. The outer comment + its continuations form a
-	// block; the siblings are independent.
 	if block {
-		for _, l := range nonBlank {
-			if l <= outerEnd {
-				continue
-			}
-			if isRSTCommentMarker(trimmed(l)) && indent(l) == outerBase {
-				perLine = true
-				break
-			}
-		}
+		perLine = false
 	}
 
 	selected := e.Selection != nil && e.Selection.Active

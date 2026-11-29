@@ -542,6 +542,20 @@ func TestToggleLineCommentRSTBlock(t *testing.T) {
 	}
 }
 
+// Sibling comments after a block stay separate: the block's continuation
+// indentation is removed, and each sibling keeps its own marker handling.
+func TestToggleLineCommentRSTBlockWithSiblingComments(t *testing.T) {
+	e := newCommentEditor(t, "a.rst", []string{".. Comment.", "   More comment.", ".. sibling"}, 2, 10)
+	e.Selection = &selection.Selection{}
+	e.Selection.Start(0, 0)
+
+	e.ToggleLineComment()
+	want := []string{"Comment.", "More comment.", "sibling"}
+	if !slices.Equal(e.Buf.Lines, want) {
+		t.Fatalf("uncommented lines = %q, want %q", e.Buf.Lines, want)
+	}
+}
+
 // An indented block keeps its indentation and its continuation lines stay
 // aligned under the marker's text.
 func TestToggleLineCommentRSTIndentedBlock(t *testing.T) {
