@@ -24,7 +24,10 @@ type debugFrame struct {
 	Name                        string
 	Source                      struct{ Path string }
 }
+type debugChildCounts struct{ NamedVariables, IndexedVariables int }
+
 type debugVariable struct {
+	debugChildCounts
 	Name, Value, Type, EvaluateName string
 	VariablesReference              int
 }
@@ -39,6 +42,7 @@ type debugInspection struct {
 		thread, depth int
 		frame, file   string
 	}
+	pages        map[*widgets.TreeNode]debugVariablePage
 	summaryFlags map[*widgets.TreeNode][]*widgets.TreeNode
 	loading      map[*widgets.TreeNode]bool
 	values       map[*widgets.TreeNode]debugVariable
@@ -97,6 +101,11 @@ func (a *App) ensureDebugPanel() {
 		}
 	}}
 	p.variables = widgets.NewTreeWidget(config)
+	p.variables.Config.OnCommand = func(cmd string, n *widgets.TreeNode) {
+		if cmd == "activate" {
+			a.loadMoreDebugVariables(&p.debugInspection, n, a.refreshDebugInspectionTabs)
+		}
+	}
 	p.variables.Config.PlainBadges = true
 	p.variables.Config.OnMenu = a.showDebugVariableMenu
 	p.stack = widgets.NewTreeWidget(config)
@@ -338,6 +347,7 @@ func (a *App) loadDebugFrame(r *debugRun, next *debugInspection, f debugFrame) {
 	}
 	next.summaryFlags = make(map[*widgets.TreeNode][]*widgets.TreeNode)
 	next.loading = make(map[*widgets.TreeNode]bool)
+	next.pages = make(map[*widgets.TreeNode]debugVariablePage)
 	a.debugger.file, a.debugger.line = f.Source.Path, f.Line
 	a.showDebugFrameSource(f)
 	expanded := make(map[string]bool)
@@ -352,6 +362,7 @@ func (a *App) loadDebugFrame(r *debugRun, next *debugInspection, f debugFrame) {
 	next.values = make(map[*widgets.TreeNode]debugVariable)
 	debugQuery(a, r, "scopes", map[string]int{"frameId": f.ID}, func(result struct {
 		Scopes []struct {
+			debugChildCounts
 			Name               string
 			VariablesReference int
 			Expensive          bool
@@ -385,7 +396,7 @@ func (a *App) loadDebugFrame(r *debugRun, next *debugInspection, f debugFrame) {
 		}
 		for _, scope := range result.Scopes {
 			n := &widgets.TreeNode{ID: "scope:" + strconv.Quote(scope.Name), Label: scope.Name, Expandable: scope.VariablesReference != 0, Expanded: !scope.Expensive}
-			next.values[n] = debugVariable{VariablesReference: scope.VariablesReference}
+			next.values[n] = debugVariable{VariablesReference: scope.VariablesReference, debugChildCounts: scope.debugChildCounts}
 			switch {
 			case scope.PresentationHint == "registers" || strings.EqualFold(scope.Name, "Registers"):
 				next.registers = append(next.registers, n)
@@ -396,36 +407,6 @@ func (a *App) loadDebugFrame(r *debugRun, next *debugInspection, f debugFrame) {
 			default:
 				next.scopes = append(next.scopes, n)
 				loadExpanded(n)
-			}
-		}
-		done()
-	})
-}
-
-func (a *App) loadDebugVariables(r *debugRun, inspection *debugInspection, n *widgets.TreeNode, registers bool, done func()) {
-	if inspection.loading != nil {
-		inspection.loading[n] = true
-	}
-	ref := inspection.values[n].VariablesReference
-	debugQuery(a, r, "variables", map[string]int{"variablesReference": ref}, func(result struct{ Variables []debugVariable }, _ error) {
-		delete(inspection.loading, n)
-		n.Children = nil
-		for _, v := range result.Variables {
-			if registers && isAddressRegister(v) {
-				v.VariablesReference = 0
-			}
-			child := &widgets.TreeNode{ID: n.ID + "/" + strconv.Quote(v.Name), Label: v.Name, Expandable: v.VariablesReference != 0}
-			if registers {
-				child.Badge = v.Value
-			} else {
-				sep := len(v.Name) + 1
-				child.MutedLabelRange = [2]int{sep, sep + 1}
-				child.Label += " = " + v.Value
-			}
-			n.Children = append(n.Children, child)
-			inspection.values[child] = v
-			if registers && isStatusRegister(v.Name) {
-				inspection.addSummaryFlags(child, v.Value)
 			}
 		}
 		done()
