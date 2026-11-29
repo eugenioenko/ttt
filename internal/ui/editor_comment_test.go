@@ -722,6 +722,21 @@ func TestToggleLineCommentRSTMaskedPayloadKeepsIndentation(t *testing.T) {
 	}
 }
 
+// A mixed selection comments ordinary paragraph lines as well as splitting
+// masked directives, with each paragraph run kept as its own comment block.
+func TestToggleLineCommentRSTMixedSelectionCommentsParagraphs(t *testing.T) {
+	original := []string{".. directive:: name", "First paragraph.", "Second paragraph."}
+	e := newCommentEditor(t, "a.rst", slices.Clone(original), 2, len([]rune(original[2])))
+	e.Selection = &selection.Selection{}
+	e.Selection.Start(0, 0)
+
+	e.ToggleLineComment()
+	want := []string{"..", "   directive:: name", ".. First paragraph.", "   Second paragraph."}
+	if !slices.Equal(e.Buf.Lines, want) {
+		t.Fatalf("toggled lines = %q, want %q", e.Buf.Lines, want)
+	}
+}
+
 // Masked deletions and replacements are pushed as one undo batch and mark the
 // buffer dirty.
 func TestToggleLineCommentRSTMaskedEditUndoBatch(t *testing.T) {
@@ -732,7 +747,7 @@ func TestToggleLineCommentRSTMaskedEditUndoBatch(t *testing.T) {
 	e.Selection.Start(0, 0)
 
 	e.ToggleLineComment()
-	want := []string{"..", "   directive:: a", "plain", "..", "   _target:"}
+	want := []string{"..", "   directive:: a", ".. plain", "..", "   _target:"}
 	if !slices.Equal(e.Buf.Lines, want) {
 		t.Fatalf("uncommented lines = %q, want %q", e.Buf.Lines, want)
 	}
@@ -758,7 +773,7 @@ func TestToggleLineCommentRSTMaskedLinesShiftPositions(t *testing.T) {
 	e.Selection.Start(0, 0)
 
 	e.ToggleLineComment()
-	want := []string{"..", "   directive:: a", "plain", "..", "   _target:"}
+	want := []string{"..", "   directive:: a", ".. plain", "..", "   _target:"}
 	if !slices.Equal(e.Buf.Lines, want) {
 		t.Fatalf("uncommented lines = %q, want %q", e.Buf.Lines, want)
 	}

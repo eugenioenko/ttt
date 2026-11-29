@@ -1531,12 +1531,41 @@ func (e *EditorPaneWidget) toggleRSTComment(startLine, endLine int, before *undo
 		}
 	}
 
-	// Handle masked markup lines first, since they need special treatment
-	// regardless of the block/perLine structure. Splitting one line into two
-	// shifts every later line, so process bottom-up and move cursor and anchor
-	// positions that fall after the new payload line.
+	// A selection containing masked markup needs special treatment regardless
+	// of the block/perLine structure. Plan its ordinary paragraph runs first,
+	// then split masked lines bottom-up; splitting one line into two shifts
+	// every later line, so move cursor and anchor positions that fall after the
+	// new payload line.
 	if len(masked) > 0 {
 		version, prevLines := e.Buf.Version(), len(e.Buf.Lines)
+		// Plan the ordinary paragraph runs before any split changes line text:
+		// a mixed selection must comment them too, each run as its own block.
+		var plainRuns [][]int
+		var plainRun []int
+		flushPlain := func() {
+			if len(plainRun) > 0 {
+				plainRuns = append(plainRuns, plainRun)
+				plainRun = nil
+			}
+		}
+		for _, l := range nonBlank {
+			if masked[l] || isRSTCommentMarker(trimmed(l)) {
+				flushPlain()
+				continue
+			}
+			plainRun = append(plainRun, l)
+		}
+		flushPlain()
+		for _, run := range plainRuns {
+			base := indent(run[0])
+			for _, l := range run[1:] {
+				base = min(base, indent(l))
+			}
+			insert(run[0], base, ".. ")
+			for _, l := range run[1:] {
+				insert(l, base, "   ")
+			}
+		}
 		for i := len(nonBlank) - 1; i >= 0; i-- {
 			l := nonBlank[i]
 			if !masked[l] {
