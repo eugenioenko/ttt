@@ -630,6 +630,13 @@ func TestMergeFinishKeepsNewlineTypedAfterPartialSave(t *testing.T) {
 	if !g.Save() {
 		t.Fatal("partial save")
 	}
+	g.Undo()
+	h.redraw()
+	if got := strings.Join(g.SearchPane().Buf.Lines, "\n"); got != "mine\ncontext" {
+		t.Fatalf("undo added a newline: %q", got)
+	}
+	g.Redo()
+	h.redraw()
 	g.MoveToFileEdge(true, false)
 	h.pressKey(tcell.KeyEnter, 0)
 	h.redraw()

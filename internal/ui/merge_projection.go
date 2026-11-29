@@ -96,7 +96,7 @@ func (g *EditorGroupWidget) SaveMergeResult(writeResult func(string, []string) e
 	// Keep partial resolutions undoable, including when staging subsequently fails.
 	var edits []undo.EditCommand
 	if m.projection.omittedTrailingRow {
-		edits = append(edits, &mergePlainEdit{start: len(s.buf.Lines) - 1, old: []string{""}})
+		edits = append(edits, s.deleteTrailingRow())
 	}
 	for i := len(s.blocks) - 1; i >= 0; i-- {
 		b, r := s.blocks[i], m.projection.blocks[i]

@@ -97,6 +97,21 @@ func newMergeSession(buf *buffer.Buffer, inputs scm.ConflictInputs) (*mergeSessi
 	return m, panes
 }
 
+type deleteMergeTrailingRow struct {
+	undo.DeleteLineCommand
+	session *mergeSession
+}
+
+func (s *mergeSession) deleteTrailingRow() undo.EditCommand {
+	return &deleteMergeTrailingRow{DeleteLineCommand: undo.DeleteLineCommand{Idx: s.syntheticTrailingRow}, session: s}
+}
+
+func (c *deleteMergeTrailingRow) Undo(buf *buffer.Buffer) {
+	c.DeleteLineCommand.Undo(buf)
+	c.session.sync()
+	c.session.syntheticTrailingRow = c.Idx
+}
+
 func (m *mergeSession) moveTrailingRow(c buffer.Change) {
 	if c.Start+c.Removed <= m.syntheticTrailingRow {
 		m.syntheticTrailingRow += c.Added - c.Removed

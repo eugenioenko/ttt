@@ -45,7 +45,14 @@ func (g *EditorGroupWidget) applySaveCleanups(t *editorTab) {
 	}
 	switch {
 	case len(cleaned) < len(lines):
-		edits = append(edits, &undo.DeleteLineCommand{Idx: common})
+		var cmd undo.EditCommand = &undo.DeleteLineCommand{Idx: common}
+		if m := t.Merge; m != nil {
+			m.session.sync()
+			if m.session.syntheticTrailingRow == common {
+				cmd = m.session.deleteTrailingRow()
+			}
+		}
+		edits = append(edits, cmd)
 	case len(cleaned) > len(lines):
 		edits = append(edits, &undo.InsertLineCommand{Idx: common, Text: cleaned[common]})
 	}
