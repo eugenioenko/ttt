@@ -706,6 +706,22 @@ func TestToggleLineCommentRSTMaskedPayloadKeepsTrailingSpaces(t *testing.T) {
 	}
 }
 
+// An indented masked directive keeps its indentation on the marker and moves
+// the payload three columns past it.
+func TestToggleLineCommentRSTMaskedPayloadKeepsIndentation(t *testing.T) {
+	const original = "  .. directive:: name"
+	e := newCommentEditor(t, "a.rst", []string{original}, 0, len([]rune(original)))
+
+	e.ToggleLineComment()
+	want := []string{"  ..", "     directive:: name"}
+	if !slices.Equal(e.Buf.Lines, want) {
+		t.Fatalf("uncommented lines = %q, want %q", e.Buf.Lines, want)
+	}
+	if e.Cursor.Line != 1 || e.Cursor.Col != len([]rune(want[1])) {
+		t.Fatalf("cursor = %d:%d, want 1:%d", e.Cursor.Line, e.Cursor.Col, len([]rune(want[1])))
+	}
+}
+
 // Masked deletions and replacements are pushed as one undo batch and mark the
 // buffer dirty.
 func TestToggleLineCommentRSTMaskedEditUndoBatch(t *testing.T) {

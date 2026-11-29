@@ -1544,6 +1544,7 @@ func (e *EditorPaneWidget) toggleRSTComment(startLine, endLine int, before *undo
 			t := strings.TrimLeft(e.Buf.Lines[l], " \t")
 			payload := t[3:]
 			base := indent(l)
+			prefix := string([]rune(e.Buf.Lines[l])[:base])
 			marker := markerLen(l)
 			cursorHere, cursorCol := e.Cursor.Line == l, e.Cursor.Col
 			anchorHere, anchorCol := false, 0
@@ -1553,20 +1554,21 @@ func (e *EditorPaneWidget) toggleRSTComment(startLine, endLine int, before *undo
 			remove(l, base, marker)
 			cmd := &undo.ReplaceLinesCommand{
 				Start: l, OldLines: []string{e.Buf.Lines[l]},
-				NewLines: []string{"..", "   " + payload},
+				NewLines: []string{prefix + "..", prefix + "   " + payload},
 			}
 			cmd.Apply(e.Buf)
 			cmds = append(cmds, cmd)
 			remapLine := func(line, col *int, here bool, orig int) {
 				switch {
 				case here && orig >= base+marker:
-					// The payload now lives on the second entry, three columns in.
-					*line, *col = l+1, 3+(orig-base-marker)
+					// The payload now lives on the second entry, three columns
+					// past the original indentation.
+					*line, *col = l+1, base+3+(orig-base-marker)
 				case here:
-					if orig <= base {
-						*col = min(orig, 2)
+					if orig < base {
+						*col = orig
 					} else {
-						*col = min(orig-base, 2)
+						*col = base + min(orig-base, 2)
 					}
 				case *line > l:
 					*line++
