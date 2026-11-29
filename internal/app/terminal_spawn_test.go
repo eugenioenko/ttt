@@ -389,6 +389,25 @@ func TestInactiveTerminalOutputRearmsUpdatesAndScrollbarSizing(t *testing.T) {
 	}
 }
 
+func TestTerminalWakeupsShareOnePendingEvent(t *testing.T) {
+	a := buildTestApp(t, config.DefaultSettings())
+	sim := term.NewSimScreen()
+	if err := sim.Init(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(sim.Fini)
+	a.Screen = term.NewTcellScreenFrom(sim)
+	for round := range 2 {
+		a.postTerminalWake()
+		a.postTerminalWake()
+		if n := len(sim.EventQ()); n != 1 {
+			t.Fatalf("round %d: %d queued wakeups, want 1", round, n)
+		}
+		<-sim.EventQ()
+		a.ackTerminalUpdates()
+	}
+}
+
 func TestContinuousTerminalOutputQueuesOneWakeupPerFrame(t *testing.T) {
 	for _, panelShown := range []bool{true, false} {
 		t.Run(fmt.Sprintf("panelShown=%v", panelShown), func(t *testing.T) {
