@@ -21,6 +21,14 @@ type debugThread struct {
 	Name string
 }
 
+type debugCapabilities struct {
+	SupportsConfigurationDoneRequest, SupportsTerminateRequest, SupportsEvaluateForHovers, SupportsDisassembleRequest bool
+	ExceptionBreakpointFilters                                                                                        []struct {
+		Filter  string
+		Default bool
+	}
+}
+
 type debugRun struct {
 	inspectionError func(error)
 	resumeControl   func(context.Context, *dap.Session, string, int) error
@@ -40,6 +48,8 @@ type debugRun struct {
 	busy, stepping    bool
 	attached          bool
 	evaluateForHovers bool
+	disassembles      bool
+	viewInitialized   bool
 
 	file      string
 	folder    string
@@ -49,7 +59,7 @@ type debugRun struct {
 	cancel    context.CancelFunc
 }
 
-func (r *debugRun) runSession(ctx context.Context, open func(context.Context, func(dap.Event)) (*dap.Session, error), target dap.Target, args map[string]any, ready func(*dap.Session, bool), stopped func(int, []debugFrame, []debugThread), resumed func(bool)) error {
+func (r *debugRun) runSession(ctx context.Context, open func(context.Context, func(dap.Event)) (*dap.Session, error), target dap.Target, args map[string]any, ready func(*dap.Session, debugCapabilities), stopped func(int, []debugFrame, []debugThread), resumed func(bool)) error {
 	var initial map[string][]int
 	select {
 	case initial = <-r.points:
@@ -182,13 +192,7 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 	if err != nil {
 		return err
 	}
-	var caps struct {
-		SupportsConfigurationDoneRequest, SupportsTerminateRequest, SupportsEvaluateForHovers bool
-		ExceptionBreakpointFilters                                                            []struct {
-			Filter  string
-			Default bool
-		}
-	}
+	var caps debugCapabilities
 	var sent map[string][]int
 	defer func() {
 		if r.stopChildren != nil {
@@ -277,7 +281,7 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 		}
 	}
 	cancel()
-	ready(session, caps.SupportsEvaluateForHovers)
+	ready(session, caps)
 	for {
 		select {
 		case <-ctx.Done():

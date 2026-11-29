@@ -74,6 +74,7 @@ type editorTab struct {
 }
 
 type EditorGroupWidget struct {
+	assembly *DisassemblyPane
 	BaseWidget
 	TabBar            *TabBarWidget
 	Editor            *EditorPaneWidget
@@ -325,6 +326,9 @@ func (g *EditorGroupWidget) ActiveTerminalTab() *TerminalTabWidget {
 }
 
 func (g *EditorGroupWidget) CursorPosition() (int, int, bool) {
+	if p := g.activeAssembly(); p != nil && p.focused {
+		return p.CursorX, p.CursorY, editorCursorVisible(p.EditorPaneWidget)
+	}
 	// Content tabs (settings, plugin panels) own their own cursor.
 	if t := g.activeTab(); t != nil && t.Content != nil {
 		if cp, ok := t.Content.(widgets.CursorPositioner); ok {
@@ -512,8 +516,12 @@ func (g *EditorGroupWidget) Render(surface Surface) {
 			path = ""
 		}
 		g.configurePaneLinks(g.Editor, path)
-		g.Editor.SetRect(contentRect)
-		g.Editor.Render(contentSurface)
+		if p := g.activeAssembly(); p != nil {
+			p.renderSplit(g, contentSurface)
+		} else {
+			g.Editor.SetRect(contentRect)
+			g.Editor.Render(contentSurface)
+		}
 	}
 
 	if g.SignatureHelp != nil && g.SignatureHelp.Label != "" {
@@ -542,6 +550,9 @@ func (g *EditorGroupWidget) Render(surface Surface) {
 
 func (g *EditorGroupWidget) CancelPointerCapture() bool {
 	canceled := g.TabBar.CancelPointerCapture()
+	if p := g.assembly; p != nil {
+		canceled = p.cancelSplit() || canceled
+	}
 	t := g.activeTab()
 	if t != nil {
 		if m := g.visualMerge(); m != nil {
@@ -582,11 +593,17 @@ func (g *EditorGroupWidget) contentOwnsPointerCapture() bool {
 	case t.Diff != nil:
 		return t.Diff.OwnsPointerCapture()
 	}
+	if p := g.activeAssembly(); p != nil && (p.OwnsPointerCapture() || p.divider.dragging) {
+		return true
+	}
 	return g.Editor != nil && g.Editor.OwnsPointerCapture()
 }
 
 func (g *EditorGroupWidget) InvalidatePointerInteraction() bool {
 	invalidated := g.TabBar.InvalidatePointerInteraction()
+	if p := g.assembly; p != nil {
+		invalidated = p.cancelSplit() || invalidated
+	}
 	if m := g.visualMerge(); m != nil {
 		return m.CancelPointerCapture() || invalidated
 	}
@@ -653,6 +670,8 @@ func (g *EditorGroupWidget) HandleEvent(ev tcell.Event) EventResult {
 		result = m.HandleEvent(ev)
 	} else if t.Diff != nil {
 		result = t.Diff.HandleEvent(ev)
+	} else if p := g.activeAssembly(); p != nil {
+		result = p.handleSplit(g.Editor, ev)
 	} else {
 		result = g.Editor.HandleEvent(ev)
 	}

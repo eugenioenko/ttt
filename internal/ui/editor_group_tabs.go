@@ -172,6 +172,10 @@ func (g *EditorGroupWidget) FocusPluginTab(key string) bool {
 func (g *EditorGroupWidget) SwitchTab(idx int) {
 	if idx >= 0 && idx < len(g.tabs) {
 		changed := idx != g.active
+		if p := g.activeAssembly(); changed && p != nil {
+			p.cancelSplit()
+			p.focused = false
+		}
 		if m := g.visualMerge(); changed && m != nil {
 			m.CancelPointerCapture()
 		}

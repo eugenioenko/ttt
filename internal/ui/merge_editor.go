@@ -117,7 +117,7 @@ func (g *EditorGroupWidget) OpenMerge(inputs scm.ConflictInputs, view string, co
 	m := &MergeEditorWidget{splits: newMergeSplits(), borders: g.Borders, session: session, result: g.Editor, View: view, Identity: inputs.Identity, focus: 2, confirm: confirm}
 	m.finish = widgets.NewButtonWidget(widgets.ButtonConfig{Label: i18n.Text("merge.finish"), Variant: widgets.ButtonFilled, OnClick: complete})
 	m.reset = widgets.NewButtonWidget(widgets.ButtonConfig{Icon: icons.Undo, Variant: widgets.ButtonFilled, OnClick: func() { m.chooseAll(0) }})
-	m.preview = newDiffPane()
+	m.preview = newReadOnlyPane()
 	m.preview.ReadOnly = false
 	m.preview.Undo = nil
 	m.preview.TabSize = t.TabSize
@@ -133,7 +133,7 @@ func (g *EditorGroupWidget) OpenMerge(inputs scm.ConflictInputs, view string, co
 			Box:     &widgets.BoxModel{PaddingRight: 1},
 			OnClick: func() { m.chooseAll(1 << side) },
 		})
-		p := newDiffPane()
+		p := newReadOnlyPane()
 		p.Buf.SetLines(lines[side])
 		if g.SyntaxHighlight {
 			p.Highlighter = highlight.NewForLines(t.FilePath, p.Buf.Lines)

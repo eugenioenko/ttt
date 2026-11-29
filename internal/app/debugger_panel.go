@@ -19,9 +19,10 @@ import (
 )
 
 type debugFrame struct {
-	ID, Line int
-	Name     string
-	Source   struct{ Path string }
+	InstructionPointerReference string
+	ID, Line                    int
+	Name                        string
+	Source                      struct{ Path string }
 }
 type debugVariable struct {
 	Name, Value, Type  string
@@ -257,6 +258,9 @@ func (a *App) refreshDebugPanel() {
 func (a *App) beginDebugInspection() {
 	p := &a.debugger.panel
 	a.dismissDebugHover()
+	for _, pane := range a.assemblyPanes() {
+		pane.ClearInstructionPointer()
+	}
 	p.epoch++
 	p.stale = true
 }
@@ -265,6 +269,8 @@ func (a *App) publishDebugInspection(next *debugInspection) {
 	p := &a.debugger.panel
 	p.debugInspection = *next
 	p.stale = false
+	a.restoreDebugView()
+	a.refreshDisassembly()
 	a.refreshDebugPanel()
 	if p.stack != nil && len(next.frames) > 0 {
 		p.stack.SelectByID(fmt.Sprintf("frame:%d", next.frameID))
@@ -293,6 +299,15 @@ func (a *App) debugResumed(r *debugRun) {
 
 // DAP frame and variable references expire as soon as execution resumes.
 func debugQuery[T any](a *App, r *debugRun, method string, args any, apply func(T, error)) {
+	debugQueryResult(a, r, method, args, func(result T, err error) {
+		if err != nil {
+			a.StatusError(err.Error())
+		}
+		apply(result, err)
+	})
+}
+
+func debugQueryResult[T any](a *App, r *debugRun, method string, args any, apply func(T, error)) {
 	epoch := a.debugger.panel.epoch
 	post := a.tasks.post
 	go func() {
@@ -303,9 +318,6 @@ func debugQuery[T any](a *App, r *debugRun, method string, args any, apply func(
 		_ = post(func() {
 			if a.activeDebugPeer() != r || a.debugger.panel.epoch != epoch || r.ctx.Err() != nil {
 				return
-			}
-			if err != nil {
-				a.StatusError(err.Error())
 			}
 			apply(result, err)
 		})
@@ -332,9 +344,8 @@ func (a *App) loadDebugFrame(r *debugRun, next *debugInspection, f debugFrame) {
 	}
 	next.summaryFlags = make(map[*widgets.TreeNode][]*widgets.TreeNode)
 	next.loading = make(map[*widgets.TreeNode]bool)
-	if f.Source.Path != "" && f.Line > 0 {
-		a.revealDebugLocation(f.Source.Path, f.Line)
-	}
+	a.debugger.file, a.debugger.line = f.Source.Path, f.Line
+	a.showDebugFrameSource(f)
 	expanded := make(map[string]bool)
 	for n := range a.debugger.panel.values {
 		if n.Expandable {
@@ -551,6 +562,7 @@ func (a *App) toggleDebugToolbar() {
 		},
 		OnCommand: func(cmd string) { a.Reg.Execute(cmd) },
 		OnMenu:    a.showDebugToolbarDropdown,
+		ViewLabel: a.debugViewLabel, OnViewMenu: a.showDebugViewMenu,
 	}
 }
 
@@ -576,6 +588,7 @@ func (a *App) debugToolbarMenu() []ui.ContextMenuItem {
 	return []ui.ContextMenuItem{
 		{Label: label, Command: "debug.toggleToolbar", Disabled: a.debugger.run == nil},
 		{Label: i18n.Text("debug.toolbarPosition"), Submenu: a.debugToolbarPositionItems()},
+		{Label: i18n.Text("debug.sidebarView"), Submenu: a.debugViewItems()},
 	}
 }
 
@@ -588,6 +601,13 @@ func (a *App) debugToolbarPositionItems() []ui.ContextMenuItem {
 }
 
 func (a *App) showDebugToolbarDropdown(x, y int) {
-	items := append(a.debugToolbarPositionItems(), ui.MenuSep(), ui.ContextMenuItem{Label: i18n.Text("debug.toolbarHidden"), Command: "debug.toggleToolbar"})
+	viewLabel := i18n.Text("debug.hideView")
+	if a.State.DebugToolbarViewHidden {
+		viewLabel = i18n.Text("debug.showView")
+	}
+	items := append(a.debugToolbarPositionItems(), ui.MenuSep(),
+		ui.ContextMenuItem{Label: viewLabel, Command: "debug.toggleToolbarView"},
+		ui.ContextMenuItem{Label: i18n.Text("debug.toolbarHidden"), Command: "debug.toggleToolbar"},
+	)
 	openContextMenu(a, items, x, y)
 }

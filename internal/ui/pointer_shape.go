@@ -171,6 +171,14 @@ func (g *EditorGroupWidget) PointerShapeAt(mx, my int) string {
 	case t.Diff != nil:
 		return t.Diff.PointerShapeAt(mx, my)
 	}
+	if p := g.activeAssembly(); p != nil {
+		if p.divider.dragging || p.divider.OverDivider(mx, my) {
+			return p.divider.pointerShape()
+		}
+		if p.GetRect().Contains(mx, my) || p.OwnsPointerCapture() {
+			return p.PointerShapeAt(mx, my)
+		}
+	}
 	return g.Editor.PointerShapeAt(mx, my)
 }
 
