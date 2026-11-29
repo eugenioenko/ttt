@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/eugenioenko/ttt/internal/highlight"
 	"github.com/eugenioenko/ttt/internal/markdown"
 	"github.com/eugenioenko/ttt/internal/term"
 )
@@ -82,7 +83,9 @@ func TestPendingRuntimeHoverExpiresWhenFrameChanges(t *testing.T) {
 	if got := a.sourceDebugHover(path+".other", 0, 0); got.session != nil {
 		t.Fatal("used a frame from another source")
 	}
-	a.RequestHover(path, "plaintext", 0, 0, 8, 4, "")
+	a.EditorGroup.Editor.Highlighter = highlight.New("file.go")
+	t.Cleanup(a.EditorGroup.Editor.Highlighter.Close)
+	a.RequestHover(path, "go", 0, 0, 8, 4, "")
 	if !a.hover.debug || len(h.work) != 1 {
 		t.Fatal("hover was not scheduled for the selected frame")
 	}

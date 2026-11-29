@@ -36,21 +36,24 @@ func (h *Highlighter) StringAt(buf *buffer.Buffer, line, col int) (inside, known
 	return false, false
 }
 
-func (h *Highlighter) InCommentOrString(buf *buffer.Buffer, line, col int) bool {
+func (h *Highlighter) InCommentOrString(buf *buffer.Buffer, line, col int) (inside, known bool) {
+	if h == nil || line < 0 || line >= len(buf.Lines) || col < 0 {
+		return false, false
+	}
 	h.SyncBuffer(buf)
 	h.HighlightLineAt(buf.Lines, line)
-	if line < 0 || line >= h.doc.MaterializedLines() {
-		return false
+	if line >= h.doc.MaterializedLines() {
+		return false, false
 	}
 	result, ok := h.doc.Line(line)
-	if !ok {
-		return false
+	if !ok || result.Stopped {
+		return false, false
 	}
 	for _, token := range result.Tokens {
 		if token.Start <= col && col < token.End {
 			category := token.Category()
-			return category == textmate.TokenCategoryComment || category == textmate.TokenCategoryString
+			return category == textmate.TokenCategoryComment || category == textmate.TokenCategoryString, true
 		}
 	}
-	return false
+	return false, false
 }

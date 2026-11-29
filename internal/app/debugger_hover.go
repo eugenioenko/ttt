@@ -41,7 +41,7 @@ func (a *App) sourceDebugHover(path string, line, col int) debugHover {
 		if expr == "" {
 			break
 		}
-		if h := a.EditorGroup.Editor.Highlighter; h != nil && h.InCommentOrString(buf, line, col) {
+		if inside, known := a.EditorGroup.Editor.Highlighter.InCommentOrString(buf, line, col); inside || !known {
 			break
 		}
 		return debugHover{session: r.session, frame: f.ID, column: lsp.RuneToUTF16(buf.Lines[line], start) + 1, expression: expr}
