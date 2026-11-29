@@ -589,6 +589,36 @@ func TestToggleLineCommentRSTUncommentsBlock(t *testing.T) {
 	}
 }
 
+// A bare ".." followed by a blank line is an empty comment. Indented text
+// after the blank line is a block quote and keeps its indentation.
+func TestToggleLineCommentRSTEmptyCommentKeepsBlockQuote(t *testing.T) {
+	original := []string{"..", "", "   Block quote."}
+	e := newCommentEditor(t, "a.rst", slices.Clone(original), 2, len([]rune(original[2])))
+	e.Selection = &selection.Selection{}
+	e.Selection.Start(0, 0)
+
+	e.ToggleLineComment()
+	want := []string{"", "", "   Block quote."}
+	if !slices.Equal(e.Buf.Lines, want) {
+		t.Fatalf("uncommented lines = %q, want %q", e.Buf.Lines, want)
+	}
+}
+
+// An indented payload immediately after a bare ".." is still a continuation
+// of the comment, with no blank line ending it.
+func TestToggleLineCommentRSTEmptyMarkerIndentedPayload(t *testing.T) {
+	original := []string{"..", "   Payload."}
+	e := newCommentEditor(t, "a.rst", slices.Clone(original), 1, len([]rune(original[1])))
+	e.Selection = &selection.Selection{}
+	e.Selection.Start(0, 0)
+
+	e.ToggleLineComment()
+	want := []string{"", "Payload."}
+	if !slices.Equal(e.Buf.Lines, want) {
+		t.Fatalf("uncommented lines = %q, want %q", e.Buf.Lines, want)
+	}
+}
+
 // A block below the top of the buffer is found by buffer line, not by its
 // position in the non-blank list, which previously sliced past the end.
 func TestToggleLineCommentRSTBlockBelowBufferStart(t *testing.T) {

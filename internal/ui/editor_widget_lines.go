@@ -1421,12 +1421,20 @@ func (e *EditorPaneWidget) toggleRSTComment(startLine, endLine int, before *undo
 	// Find the extent of the outer comment: the first line plus any
 	// continuations indented strictly more than outerBase.
 	outerEnd := first
+	emptyComment := false
 	if outerIsMarker {
-		for _, l := range nonBlank[1:] {
-			if indent(l) <= outerBase {
-				break
+		// A bare ".." followed by a blank physical line is an empty comment.
+		// The blank line ends it, so indented text after it is a block quote,
+		// not payload for the comment.
+		if strings.TrimSpace(trimmed(first)[2:]) == "" && first+1 < len(e.Buf.Lines) && strings.TrimSpace(e.Buf.Lines[first+1]) == "" {
+			emptyComment = true
+		} else {
+			for _, l := range nonBlank[1:] {
+				if indent(l) <= outerBase {
+					break
+				}
+				outerEnd = l
 			}
-			outerEnd = l
 		}
 	}
 
@@ -1445,9 +1453,10 @@ func (e *EditorPaneWidget) toggleRSTComment(startLine, endLine int, before *undo
 	}
 
 	// block is true when the first line is a marker followed by at least one
-	// continuation indented more than it. A block keeps its continuations even
-	// when sibling comments follow, so it must not fall into the per-line branch.
-	block := outerIsMarker && outerEnd > first
+	// continuation indented more than it, or is an empty comment ended by a
+	// blank line. A block keeps its continuations even when sibling comments
+	// follow, so it must not fall into the per-line branch.
+	block := outerIsMarker && (outerEnd > first || emptyComment)
 	if block {
 		perLine = false
 	}
