@@ -36,3 +36,12 @@ func TestConflictCodeFromAvailableSides(t *testing.T) {
 		}
 	}
 }
+
+func TestPorcelainUnmergedCodesAppearOnce(t *testing.T) {
+	for _, code := range []string{"DD", "AU", "UD", "UA", "DU", "AA", "UU"} {
+		files := parseStatusPorcelainZ([]byte(code + " a.txt\x00MM ordinary\x00"))
+		if len(files) != 3 || files[0] != (FileStatus{Status: code, Path: "a.txt"}) || !files[1].Staged || files[2].Staged {
+			t.Fatalf("%s: %+v", code, files)
+		}
+	}
+}

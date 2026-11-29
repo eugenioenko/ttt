@@ -3,6 +3,7 @@ package git
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -88,4 +89,45 @@ func (r repository) conflictMarkerSize(ctx context.Context, path string) (int, e
 		width = 7
 	}
 	return width, nil
+}
+
+// Only inspect the unmerged paths in the selection. Grouping by marker width
+// keeps Stage All from starting two Git processes per conflicted file.
+func FirstMarkedConflict(ctx context.Context, dir string, paths []string) (string, error) {
+	if len(paths) == 0 {
+		return "", nil
+	}
+	args := append([]string{"-C", dir, "--literal-pathspecs", "check-attr", "-z", "conflict-marker-size", "--"}, paths...)
+	out, err := gitCommandContext(ctx, args...).Output()
+	if err != nil {
+		return "", err
+	}
+	attrs := strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00")
+	if len(attrs) != 3*len(paths) {
+		return "", errors.ErrUnsupported
+	}
+	byWidth := map[int][]string{}
+	for i := 0; i < len(attrs); i += 3 {
+		width, err := strconv.Atoi(attrs[i+2])
+		if err != nil || width <= 0 {
+			width = 7
+		}
+		byWidth[width] = append(byWidth[width], attrs[i])
+	}
+	for width, files := range byWidth {
+		n := fmt.Sprintf("{%d}", width)
+		pattern := "^(<" + n + "|>" + n + "|[|]" + n + ")( |\r?$)|^=" + n + "\r?$"
+		args := append([]string{"-C", dir, "--literal-pathspecs", "grep", "--no-textconv", "--full-name", "-I", "-l", "-z", "-E", "-e", pattern, "--"}, files...)
+		out, err := gitCommandContext(ctx, args...).Output()
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && exit.ExitCode() == 1 {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		path, _, _ := strings.Cut(string(out), "\x00")
+		return path, nil
+	}
+	return "", nil
 }
