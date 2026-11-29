@@ -1618,27 +1618,61 @@ func (e *EditorPaneWidget) toggleRSTComment(startLine, endLine int, before *undo
 				remove(l, indent(l), markerLen(l))
 			}
 		case block:
-			// The first line is a marker with continuations. Remove the marker from
-			// the first line and the indentation from the continuations.
+			// The first line is a marker with continuations. For every sibling
+			// comment whose marker is removed, also unwrap its own continuation
+			// span so its body keeps the block indent; siblings with no
+			// continuations are flattened to one-line edits only.
 			base := indent(first)
 			remove(first, base, markerLen(first))
 			for _, l := range nonBlank[1:] {
-				if l > outerEnd {
-					break
+				if l > first {
+					if l > outerEnd {
+						break
+					}
+					if indent(l) <= base {
+						continue
+					}
+					runes := []rune(e.Buf.Lines[l])
+					n := 0
+					for n < 3 && base+n < len(runes) && runes[base+n] == ' ' {
+						n++
+					}
+					remove(l, base, n)
+					if l > first {
+						base = min(base, indent(l)+n)
+					}
 				}
-				runes := []rune(e.Buf.Lines[l])
-				n := 0
-				for n < 3 && base+n < len(runes) && runes[base+n] == ' ' {
-					n++
-				}
-				remove(l, base, n)
 			}
-			// Handle sibling markers after the outer comment's continuations.
+			// Remove the marker from each sibling whose body, on removal, is the
+			// only remaining line in its span: those stay as one-line edits.
 			for _, l := range nonBlank {
 				if l <= outerEnd {
 					continue
 				}
-				if isRSTCommentMarker(trimmed(l)) && indent(l) == outerBase {
+				if !isRSTCommentMarker(trimmed(l)) || indent(l) != outerBase {
+					continue
+				}
+				nl := l
+				for i := len(nonBlank) - 1; i >= 0; i-- {
+					m := nonBlank[i]
+					if m <= l {
+						break
+					}
+					if indent(m) <= indent(l) {
+						nl = m
+						for i--; i >= 0; i-- {
+							m = nonBlank[i]
+							if m <= nl || indent(m) > indent(l) {
+								break
+							}
+							if indent(m) <= indent(l) && !isRSTCommentMarker(trimmed(m)) {
+								nl = m
+							}
+						}
+						break
+					}
+				}
+				if nl == l {
 					remove(l, indent(l), markerLen(l))
 				}
 			}
