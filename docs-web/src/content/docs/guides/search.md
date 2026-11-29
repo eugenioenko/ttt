@@ -29,3 +29,5 @@ Use **Ctrl+K R** to open the sidebar search and replace panel. This lets you fin
 - **Alt+C** toggles case sensitivity
 - **Alt+R** / **Alt+X** toggles regex matching
 - Replace-one and replace-all support
+
+In text files, Find and Replace highlight and navigate the first 10,000 matches. A count such as `1/10000+` means more matches exist. Refine the query to search the whole file again. **Replace All** applies to every match in the file.

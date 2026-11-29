@@ -40,6 +40,7 @@ func (g *EditorGroupWidget) applySearch(query string, opts SearchOptions, matche
 	}
 	g.searchedPane = g.SearchPane()
 	g.SearchPane().SearchQuery = query
+	g.SearchPane().findPreview = g.find.query != ""
 	g.SearchPane().SearchOptions = opts
 	g.SearchPane().SearchMatches = matches
 	g.SearchPane().SearchActive = 0
@@ -77,6 +78,7 @@ func (g *EditorGroupWidget) clearSearchState() {
 		p = g.SearchPane()
 	}
 	p.SearchQuery = ""
+	p.findPreview = false
 	p.SearchOptions = SearchOptions{}
 	p.SearchMatches = nil
 	p.SearchActive = 0
@@ -94,7 +96,7 @@ func (g *EditorGroupWidget) refreshFindSearch() bool {
 			g.find.matchesVersion == g.SearchPane().Buf.Version()) {
 		return false
 	}
-	matches, err := FindInLines(g.SearchPane().Buf.Lines, g.find.query, g.find.options)
+	matches, err := findInLines(g.SearchPane().Buf.Lines, g.find.query, g.find.options, findPreviewLimit)
 	if err != nil {
 		return false
 	}

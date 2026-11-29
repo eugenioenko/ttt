@@ -1,6 +1,9 @@
 package ui
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestFindInLines(t *testing.T) {
 	lines := []string{"hello world", "foo bar", "hello again"}
@@ -100,5 +103,24 @@ func TestFindInLinesNoMatch(t *testing.T) {
 	matches, _ := FindInLines(lines, "xyz", SearchOptions{})
 	if len(matches) != 0 {
 		t.Fatalf("expected 0 matches, got %d", len(matches))
+	}
+}
+
+func TestFindPreviewTruncation(t *testing.T) {
+	for _, opts := range []SearchOptions{{}, {UseRegex: true}} {
+		lines := []string{"界éＤ", strings.Repeat("界éＤ", findPreviewLimit-1)}
+		for _, more := range []bool{false, true} {
+			if more {
+				lines[1] += "é"
+			}
+			result, err := FindPreview(lines, "É", opts)
+			if err != nil || result.Truncated != more || len(result.Matches) != findPreviewLimit {
+				t.Fatalf("opts=%+v: got %d matches, truncated=%v, err=%v", opts, len(result.Matches), result.Truncated, err)
+			}
+			want := FindMatch{Line: 1, Col: 3*(findPreviewLimit-2) + 1, Len: 1}
+			if got := result.Matches[findPreviewLimit-1]; got != want {
+				t.Fatalf("last match = %+v, want %+v", got, want)
+			}
+		}
 	}
 }

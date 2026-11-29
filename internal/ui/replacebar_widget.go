@@ -11,14 +11,14 @@ import (
 
 type ReplaceBarWidget struct {
 	BaseWidget
-	SearchInput         *widgets.InputWidget
-	ReplaceInput        *widgets.InputWidget
-	Matches             []FindMatch
+	SearchInput  *widgets.InputWidget
+	ReplaceInput *widgets.InputWidget
+	FindResults
 	Current             int
 	Options             SearchOptions
 	Borders             *term.BorderSet
 	AnchorRect          func() Rect
-	OnSearch            func(query string, opts SearchOptions) []FindMatch
+	OnSearch            func(query string, opts SearchOptions) FindResults
 	SearchTargetChanged func() bool
 	OnNavigate          func(match FindMatch)
 	CanReplace          func() bool
@@ -103,14 +103,14 @@ func (r *ReplaceBarWidget) Render(surface Surface) {
 	} else {
 		r.ReplaceInput.Actions[1].Label = i18n.Text("search.all")
 	}
-	r.findBarLayout = renderFindBar(surface, r.Borders, findBarAnchor(r.AnchorRect), r.SearchInput.Text(), r.Current, len(r.Matches), true, r.OnToggleFind != nil)
+	r.findBarLayout = renderFindBar(surface, r.Borders, findBarAnchor(r.AnchorRect), r.SearchInput.Text(), r.Current, r.FindResults, true, r.OnToggleFind != nil)
 	renderFindBarInput(surface, r.SearchInput, r.inputX, r.barRect.Y+1, r.inputW)
 	renderFindBarInput(surface, r.ReplaceInput, r.inputX, r.barRect.Y+2, max(r.barRect.X+r.barRect.W-1-r.inputX, 0))
 }
 
 func (r *ReplaceBarWidget) search() {
 	if r.OnSearch != nil {
-		r.Matches = r.OnSearch(r.SearchInput.Text(), r.Options)
+		r.FindResults = r.OnSearch(r.SearchInput.Text(), r.Options)
 		if len(r.Matches) > 0 {
 			if r.Current >= len(r.Matches) {
 				r.Current = 0
@@ -126,7 +126,7 @@ func (r *ReplaceBarWidget) Refresh() {
 	if r.OnSearch == nil || r.SearchInput.Text() == "" {
 		return
 	}
-	r.Matches = r.OnSearch(r.SearchInput.Text(), r.Options)
+	r.FindResults = r.OnSearch(r.SearchInput.Text(), r.Options)
 	r.Current = max(min(r.Current, len(r.Matches)-1), 0)
 }
 
@@ -165,7 +165,7 @@ func (r *ReplaceBarWidget) replaceCurrent() {
 	if r.OnSearch == nil {
 		return
 	}
-	r.Matches = r.OnSearch(r.SearchInput.Text(), r.Options)
+	r.FindResults = r.OnSearch(r.SearchInput.Text(), r.Options)
 	r.Current = 0
 	end := match.Col + len([]rune(replacement))
 	for i, m := range r.Matches {

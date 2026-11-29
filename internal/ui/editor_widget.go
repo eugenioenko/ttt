@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -89,6 +90,7 @@ type EditorPaneWidget struct {
 	autoScrollTimer         *time.Timer
 	autoScrollGeneration    uint64
 	maxWidthSeen            int
+	findPreview             bool
 	searchByLine            map[int][]int
 	diagByLine              map[int][]int
 	LineChanges             []diff.LineChangeKind
@@ -281,7 +283,11 @@ func (e *EditorPaneWidget) RefreshSearch() {
 	if e.SearchQuery == "" || e.Buf == nil {
 		return
 	}
-	matches, err := FindInLines(e.Buf.Lines, e.SearchQuery, e.SearchOptions)
+	limit := math.MaxInt
+	if e.findPreview {
+		limit = findPreviewLimit
+	}
+	matches, err := findInLines(e.Buf.Lines, e.SearchQuery, e.SearchOptions, limit)
 	if err != nil {
 		return
 	}

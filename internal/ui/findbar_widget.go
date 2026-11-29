@@ -14,13 +14,13 @@ type FindMatch struct {
 
 type FindBarWidget struct {
 	BaseWidget
-	Input               *widgets.InputWidget
-	Matches             []FindMatch
+	Input *widgets.InputWidget
+	FindResults
 	Current             int
 	Options             SearchOptions
 	Borders             *term.BorderSet
 	AnchorRect          func() Rect
-	OnSearch            func(query string, opts SearchOptions) []FindMatch
+	OnSearch            func(query string, opts SearchOptions) FindResults
 	SearchTargetChanged func() bool
 	OnNavigate          func(match FindMatch)
 	OnEditorTabChange   func()
@@ -91,7 +91,7 @@ func (f *FindBarWidget) canToggleReplace() bool {
 
 func (f *FindBarWidget) Render(surface Surface) {
 	f.syncActions()
-	f.findBarLayout = renderFindBar(surface, f.Borders, findBarAnchor(f.AnchorRect), f.Input.Text(), f.Current, len(f.Matches), false, f.canToggleReplace())
+	f.findBarLayout = renderFindBar(surface, f.Borders, findBarAnchor(f.AnchorRect), f.Input.Text(), f.Current, f.FindResults, false, f.canToggleReplace())
 	renderFindBarInput(surface, f.Input, f.inputX, f.barRect.Y+1, f.inputW)
 }
 
@@ -103,7 +103,7 @@ func (f *FindBarWidget) search() {
 
 func (f *FindBarWidget) doSearch() {
 	if f.OnSearch != nil {
-		f.Matches = f.OnSearch(f.Input.Text(), f.Options)
+		f.FindResults = f.OnSearch(f.Input.Text(), f.Options)
 		if len(f.Matches) > 0 {
 			if f.Current >= len(f.Matches) {
 				f.Current = 0
@@ -119,7 +119,7 @@ func (f *FindBarWidget) Refresh() {
 	if f.OnSearch == nil || f.Input.Text() == "" {
 		return
 	}
-	f.Matches = f.OnSearch(f.Input.Text(), f.Options)
+	f.FindResults = f.OnSearch(f.Input.Text(), f.Options)
 	f.Current = max(min(f.Current, len(f.Matches)-1), 0)
 }
 

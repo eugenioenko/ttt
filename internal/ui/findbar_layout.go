@@ -45,7 +45,7 @@ func findBarRect(surface Surface, anchor Rect, expanded bool) Rect {
 	return Rect{X: sw - w - 1, Y: 4, W: w, H: h}
 }
 
-func renderFindBar(surface Surface, borders *term.BorderSet, anchor Rect, query string, current, matches int, expanded, toggle bool) findBarLayout {
+func renderFindBar(surface Surface, borders *term.BorderSet, anchor Rect, query string, current int, results FindResults, expanded, toggle bool) findBarLayout {
 	l := findBarLayout{barRect: findBarRect(surface, anchor, expanded)}
 	r := l.barRect
 	w := r.W
@@ -65,13 +65,16 @@ func renderFindBar(surface Surface, borders *term.BorderSet, anchor Rect, query 
 	info := ""
 	if query != "" {
 		display := 0
-		if matches > 0 {
+		if len(results.Matches) > 0 {
 			display = current + 1
 		}
-		info = fmt.Sprintf(" %d/%d", display, matches)
+		info = fmt.Sprintf(" %d/%d", display, len(results.Matches))
+		if results.Truncated {
+			info += "+"
+		}
 	}
 	nav := ""
-	if matches > 0 || expanded {
+	if len(results.Matches) > 0 || expanded {
 		nav = " " + icons.TriangleUp + " " + icons.TriangleDown
 	}
 	available := max(r.X+w-1-l.inputX, 0)

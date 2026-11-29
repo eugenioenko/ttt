@@ -68,26 +68,28 @@ func (a *App) activeEditorContentRect() ui.Rect {
 	return a.EditorGroup.ContentRect()
 }
 
+func (a *App) searchEditorPreview(query string, opts ui.SearchOptions) ui.FindResults {
+	if !a.EditorGroup.IsEditorActive() {
+		a.EditorGroup.SetFindSearch(query, nil, opts)
+		return ui.FindResults{}
+	}
+	results, err := ui.FindPreview(a.EditorGroup.SearchPane().Buf.Lines, query, opts)
+	if err != nil {
+		a.EditorGroup.ClearSearch()
+		a.StatusWarn(i18n.Format("status.invalidRegex", i18n.Args{"error": err.Error()}))
+		return ui.FindResults{}
+	}
+	a.EditorGroup.SetFindSearch(query, results.Matches, opts)
+	return results
+}
+
 func (a *App) newFindBar() *ui.FindBarWidget {
 	findBar := ui.NewFindBarWidget()
 	findBar.Input.ControlModifiers = &a.Root.ControlModifiers
 	findBar.Borders = a.Borders
 	findBar.AnchorRect = a.activeEditorContentRect
 	findBar.SearchTargetChanged = a.EditorGroup.SearchTargetChanged
-	findBar.OnSearch = func(query string, opts ui.SearchOptions) []ui.FindMatch {
-		if !a.EditorGroup.IsEditorActive() {
-			a.EditorGroup.SetFindSearch(query, nil, opts)
-			return nil
-		}
-		matches, err := ui.FindInLines(a.EditorGroup.SearchPane().Buf.Lines, query, opts)
-		if err != nil {
-			a.EditorGroup.ClearSearch()
-			a.StatusWarn(i18n.Format("status.invalidRegex", i18n.Args{"error": err.Error()}))
-			return nil
-		}
-		a.EditorGroup.SetFindSearch(query, matches, opts)
-		return matches
-	}
+	findBar.OnSearch = a.searchEditorPreview
 	findBar.OnNavigate = func(match ui.FindMatch) {
 		a.EditorGroup.SearchPane().ResetCursorGoal()
 		a.EditorGroup.SetSearchActive(findBar.Current)
@@ -118,14 +120,14 @@ func (a *App) showDiffFindBar(dv *ui.DiffEditorWidget) {
 	findBar.Input.ControlModifiers = &a.Root.ControlModifiers
 	findBar.Borders = a.Borders
 	findBar.AnchorRect = a.activeEditorContentRect
-	findBar.OnSearch = func(query string, opts ui.SearchOptions) []ui.FindMatch {
+	findBar.OnSearch = func(query string, opts ui.SearchOptions) ui.FindResults {
 		leftMatches, err := ui.FindInLines(dv.LeftLines(), query, opts)
 		if err != nil {
 			a.StatusWarn(i18n.Format("status.invalidRegex", i18n.Args{"error": err.Error()}))
-			return nil
+			return ui.FindResults{}
 		}
 		rightMatches, _ := ui.FindInLines(dv.RightLines(), query, opts)
-		return dv.SetSearchMatches(leftMatches, rightMatches)
+		return ui.FindResults{Matches: dv.SetSearchMatches(leftMatches, rightMatches)}
 	}
 	findBar.OnNavigate = func(match ui.FindMatch) {
 		dv.SetActiveMatch(findBar.Current)
@@ -271,16 +273,7 @@ func (a *App) newReplaceBar() *ui.ReplaceBarWidget {
 	bar.Borders = a.Borders
 	bar.AnchorRect = a.activeEditorContentRect
 	bar.SearchTargetChanged = a.EditorGroup.SearchTargetChanged
-	bar.OnSearch = func(query string, opts ui.SearchOptions) []ui.FindMatch {
-		matches, err := ui.FindInLines(a.EditorGroup.SearchPane().Buf.Lines, query, opts)
-		if err != nil {
-			a.EditorGroup.ClearSearch()
-			a.StatusWarn(i18n.Format("status.invalidRegex", i18n.Args{"error": err.Error()}))
-			return nil
-		}
-		a.EditorGroup.SetSearch(query, opts, matches)
-		return matches
-	}
+	bar.OnSearch = a.searchEditorPreview
 	bar.OnNavigate = func(match ui.FindMatch) {
 		a.EditorGroup.SearchPane().ResetCursorGoal()
 		a.EditorGroup.SetSearchActive(bar.Current)
@@ -313,7 +306,7 @@ func (a *App) linkFindReplaceBars(find *ui.FindBarWidget, replace *ui.ReplaceBar
 		find.Debounce.Stop()
 		replace.SearchInput.CopyTextState(find.Input)
 		replace.Options, replace.Current = find.Options, find.Current
-		replace.Matches = find.Matches
+		replace.FindResults = find.FindResults
 		replace.Refresh()
 		a.EditorGroup.SetSearchActive(replace.Current)
 		replace.Focus()
@@ -323,7 +316,7 @@ func (a *App) linkFindReplaceBars(find *ui.FindBarWidget, replace *ui.ReplaceBar
 	replace.OnToggleFind = func() {
 		find.Input.CopyTextState(replace.SearchInput)
 		find.Options, find.Current = replace.Options, replace.Current
-		find.Matches = replace.Matches
+		find.FindResults = replace.FindResults
 		find.Refresh()
 		a.EditorGroup.SetSearchActive(find.Current)
 		find.Focus()
