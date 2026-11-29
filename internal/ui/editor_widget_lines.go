@@ -1536,6 +1536,7 @@ func (e *EditorPaneWidget) toggleRSTComment(startLine, endLine int, before *undo
 	// shifts every later line, so process bottom-up and move cursor and anchor
 	// positions that fall after the new payload line.
 	if len(masked) > 0 {
+		version, prevLines := e.Buf.Version(), len(e.Buf.Lines)
 		for i := len(nonBlank) - 1; i >= 0; i-- {
 			l := nonBlank[i]
 			if !masked[l] {
@@ -1579,6 +1580,7 @@ func (e *EditorPaneWidget) toggleRSTComment(startLine, endLine int, before *undo
 				remapLine(&e.Selection.Anchor.Line, &e.Selection.Anchor.Col, anchorHere, anchorCol)
 			}
 		}
+		e.refreshFoldsAfterEdit(version, prevLines)
 	} else {
 		switch {
 		case perLine:
