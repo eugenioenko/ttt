@@ -27,14 +27,18 @@ type debugCapabilities struct {
 		Filter  string
 		Default bool
 	}
+	SupportsRestartRequest bool
 }
 
 type debugRun struct {
-	inspectionError func(error)
-	resumeControl   func(context.Context, *dap.Session, string, int) error
-	threads         []debugThread
-	bindings        map[string]map[int]debugBinding
-	onBindings      func(string, []int, []debugBinding)
+	target               dap.Target
+	restart              func(context.Context) error
+	restarting, relaunch bool
+	inspectionError      func(error)
+	resumeControl        func(context.Context, *dap.Session, string, int) error
+	threads              []debugThread
+	bindings             map[string]map[int]debugBinding
+	onBindings           func(string, []int, []debugBinding)
 
 	output            map[string]string
 	terminalIDs       []string
@@ -66,8 +70,8 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 	case <-ctx.Done():
 		return ctx.Err()
 	}
-	initSignal, terminated := make(chan struct{}), make(chan struct{})
-	var initOnce, endOnce sync.Once
+	initSignal, terminated := make(chan struct{}, 1), make(chan struct{})
+	var endOnce sync.Once
 	type stopEvent struct {
 		all        bool
 		threadID   *int
@@ -153,7 +157,10 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 	session, err := open(startup, func(e dap.Event) {
 		switch e.Name {
 		case "initialized":
-			initOnce.Do(func() { close(initSignal) })
+			select {
+			case initSignal <- struct{}{}:
+			default:
+			}
 		case "terminated":
 			endOnce.Do(func() { close(terminated) })
 		case "continued":
@@ -233,6 +240,41 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 	if err = session.Call(startup, "initialize", map[string]any{"adapterID": target.Type, "clientID": "ttt", "supportsStartDebuggingRequest": session.SupportsStartDebugging(), "supportsRunInTerminalRequest": session.SupportsRunInTerminal(), "linesStartAt1": true, "columnsStartAt1": true, "pathFormat": "path"}, &caps); err != nil {
 		return err
 	}
+	if caps.SupportsRestartRequest && !session.ReconnectOnRestart() {
+		r.restart = func(request context.Context) error {
+			eventMu.Lock()
+			through := generation
+			eventMu.Unlock()
+			return session.CallWithResponse(request, "restart", struct{}{}, nil, func(json.RawMessage) {
+				eventMu.Lock()
+				applyContinuation(nil, nil, through)
+				eventMu.Unlock()
+			})
+		}
+	}
+	configure := func(request context.Context, points map[string][]int) error {
+		if err := syncDebugPoints(request, session, nil, points, r.onBindings); err != nil {
+			return err
+		}
+		sent = points
+		if len(caps.ExceptionBreakpointFilters) > 0 {
+			filters := make([]string, 0, len(caps.ExceptionBreakpointFilters))
+			for _, f := range caps.ExceptionBreakpointFilters {
+				if f.Default {
+					filters = append(filters, f.Filter)
+				}
+			}
+			if err := session.Call(request, "setExceptionBreakpoints", map[string]any{"filters": filters}, nil); err != nil {
+				return err
+			}
+		}
+		if caps.SupportsConfigurationDoneRequest {
+			if err := session.Call(request, "configurationDone", struct{}{}, nil); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 	launch := make(chan error, 1)
 	go func(result chan<- error) { result <- session.Call(startup, target.Request, args, nil) }(launch)
 	// Some adapters acknowledge launch only after configurationDone.
@@ -251,25 +293,8 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 			case initial = <-r.points:
 			default:
 			}
-			if err = syncDebugPoints(startup, session, nil, initial, r.onBindings); err != nil {
+			if err := configure(startup, initial); err != nil {
 				return err
-			}
-			sent = initial
-			if len(caps.ExceptionBreakpointFilters) > 0 {
-				filters := make([]string, 0, len(caps.ExceptionBreakpointFilters))
-				for _, f := range caps.ExceptionBreakpointFilters {
-					if f.Default {
-						filters = append(filters, f.Filter)
-					}
-				}
-				if err = session.Call(startup, "setExceptionBreakpoints", map[string]any{"filters": filters}, nil); err != nil {
-					return err
-				}
-			}
-			if caps.SupportsConfigurationDoneRequest {
-				if err = session.Call(startup, "configurationDone", struct{}{}, nil); err != nil {
-					return err
-				}
 			}
 			configured = true
 		case <-terminated:
@@ -294,6 +319,13 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 				return nil
 			default:
 				return io.EOF
+			}
+		case <-initSignal:
+			request, finish := context.WithTimeout(ctx, 10*time.Second)
+			err := configure(request, sent)
+			finish()
+			if err != nil {
+				return err
 			}
 		case next := <-r.points:
 			request, finish := context.WithTimeout(ctx, 10*time.Second)
@@ -476,7 +508,7 @@ func (a *App) DebugStepIn()   { a.debugControl("stepIn") }
 func (a *App) DebugStepOut()  { a.debugControl("stepOut") }
 func (a *App) debugControl(cmd string) {
 	r := a.activeDebugPeer()
-	if r == nil || r.session == nil || r.busy || (cmd == "pause") != (r.thread == nil) {
+	if r == nil || r.session == nil || r.busy || a.debugger.run.restarting || (cmd == "pause") != (r.thread == nil) {
 		return
 	}
 	if r.stepping && cmd != "pause" {

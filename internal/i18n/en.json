@@ -911,6 +911,7 @@
   "debug.variables": "Variables",
   "debug.startOrContinue": "Debug: Start or Continue",
   "debug.start": "Start Debugging",
+  "debug.restart": "Restart Debugging",
   "debug.stop": "Stop Debugging",
   "debug.toggleBreakpoint": "Toggle Breakpoint",
   "debug.noTargets": "Define a debug configuration in .ttt/launch.json.",

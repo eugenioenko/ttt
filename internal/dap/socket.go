@@ -13,12 +13,14 @@ type SessionOptions struct {
 	openChild          OpenChild
 	verifyPeer         func(context.Context, net.Conn) error
 	ResumeBeforeDetach bool
+	ReconnectOnRestart bool
 }
 
 func (s *Session) SupportsStartDebugging() bool {
 	return s.options.StartDebugging != nil && s.options.openChild != nil
 }
 func (s *Session) ResumeBeforeDetach() bool { return s.options.ResumeBeforeDetach }
+func (s *Session) ReconnectOnRestart() bool { return s.options.ReconnectOnRestart }
 func (s *Session) OnCleanup(clean func()) {
 	s.cleanupMu.Lock()
 	if s.cleaned {

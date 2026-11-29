@@ -1,0 +1,63 @@
+package app
+
+import (
+	"context"
+	"time"
+
+	"github.com/eugenioenko/ttt/internal/i18n"
+	"github.com/eugenioenko/ttt/internal/ui"
+)
+
+func (a *App) canRestartDebugging() bool {
+	r := a.debugger.run
+	peer := a.activeDebugPeer()
+	return r != nil && r.session != nil && r.ctx.Err() == nil && !r.restarting && !r.busy && !r.stepping && !peer.busy && !peer.stepping
+}
+
+func (a *App) debugRestartMenuItem() ui.ContextMenuItem {
+	return ui.ContextMenuItem{Label: i18n.Text("debug.restart"), Command: "debug.restart", Disabled: !a.canRestartDebugging()}
+}
+
+func (a *App) restartDebugging() {
+	r := a.debugger.run
+	if a.Root.HasModalOverlay() || !a.canRestartDebugging() {
+		return
+	}
+	if a.saveDirtyDebugSource(r.folder, r.file, func() {
+		if a.debugger.run == r {
+			a.restartDebugging()
+		}
+	}) {
+		return
+	}
+	a.dismissDebugHover()
+	r.restarting = true
+	a.refreshDebugControls()
+	// A fresh launch binds edited sources before the program can reach its first breakpoint.
+	if r.restart == nil || !r.attached && len(a.debugger.edited) > 0 {
+		r.relaunch = true
+		r.cancel()
+		return
+	}
+	r.busy = true
+	generation := r.generation
+	post := a.tasks.post
+	go func() {
+		ctx, cancel := context.WithTimeout(r.ctx, 30*time.Second)
+		defer cancel()
+		err := r.restart(ctx)
+		_ = post(func() {
+			if a.debugger.run != r || r.ctx.Err() != nil {
+				return
+			}
+			r.restarting = false
+			if generation == r.generation {
+				r.busy = false
+			}
+			if err != nil {
+				a.StatusError(err.Error())
+			}
+			a.refreshDebugControls()
+		})
+	}()
+}

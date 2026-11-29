@@ -58,6 +58,8 @@ For a one-time check, select an expression in the editor and choose **Evaluate E
 
 While debugging, the floating toolbar provides stepping, continue, and stop controls. Use its menu or the Debug sidebar menu to dock it in any corner or hide it. When multiple threads are paused, select a thread in Call Stack to inspect it.
 
+Choose **Restart Debugging** from the toolbar menu, sidebar menu, or command palette to run the same target again. TTT uses the adapter’s restart request when available. For adapters without native restart, TTT launches the program again or detaches and reconnects to the same attach target. When a source file with breakpoints has changed, TTT uses a fresh launch to bind the saved lines before execution.
+
 The Output panel shows output sent by the adapter under `debug:<target name>`. A program launched in a terminal can use that terminal for input and output.
 
 ## Attach to a running program

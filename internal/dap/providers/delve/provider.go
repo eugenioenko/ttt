@@ -82,6 +82,8 @@ func (Provider) Arguments(t dap.Target) (map[string]any, error) {
 }
 
 func (p Provider) Open(ctx context.Context, t dap.Target, args map[string]any, onEvent func(dap.Event), options dap.SessionOptions) (*dap.Session, error) {
+	// Delve acknowledges restart before reporting that attached processes, prebuilt binaries, or remote output cannot restart in place.
+	options.ReconnectOnRestart = t.Request == "attach" || args["mode"] == "exec" || args["outputMode"] == "remote"
 	if t.Request == "attach" && args["processId"] == nil {
 		addr, err := dap.Endpoint(t, t.Arguments)
 		if err != nil {
