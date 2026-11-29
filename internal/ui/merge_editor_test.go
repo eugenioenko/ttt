@@ -376,7 +376,7 @@ func TestMergeBlockChoicesUndoAndPartialSave(t *testing.T) {
 func TestSaveMergeResultKeepsPartialResolutionOnUndo(t *testing.T) {
 	g, m, path := openTestMerge(t)
 	g.SwitchMergeView(config.MergeText)
-	if g.SaveMergeResult() {
+	if g.SaveMergeResult(g.ActiveBuffer().SaveLines) {
 		t.Fatal("saved Text with unresolved markers")
 	}
 	g.SwitchMergeView(config.MergeThree)
@@ -386,7 +386,7 @@ func TestSaveMergeResultKeepsPartialResolutionOnUndo(t *testing.T) {
 	if _, count, ready := g.MergeToolbarState(); !ready || count != 2 {
 		t.Fatalf("Complete Merge availability = %t, remaining = %d", ready, count)
 	}
-	if !g.SaveMergeResult() {
+	if !g.SaveMergeResult(g.ActiveBuffer().SaveLines) {
 		t.Fatal("could not finish with pending blocks")
 	}
 	want := "pre\nleft edited \nmiddle\npost"

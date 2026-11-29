@@ -618,3 +618,29 @@ func TestMergeNoFinalNewline(t *testing.T) {
 		})
 	}
 }
+
+func TestMergeFinishKeepsNewlineTypedAfterPartialSave(t *testing.T) {
+	h := newTestHarness(t, 120, 30)
+	defer h.stop()
+	path := createMergeConflictWithContents(t, h, "base\ncontext", "mine\ncontext", "other\ncontext")
+	g := h.app.EditorGroup
+	g.InsertFinalNewline = false
+	g.ShowTrailingNewline = true
+	h.app.OpenChangeDiff(h.dir, git.ToChange(git.FileStatus{Path: "conflict.txt", Status: "U"}), false)
+	if !g.Save() {
+		t.Fatal("partial save")
+	}
+	g.MoveToFileEdge(true, false)
+	h.pressKey(tcell.KeyEnter, 0)
+	h.redraw()
+	want := "mine\ncontext\n"
+	if got := strings.Join(g.SearchPane().Buf.Lines, "\n"); got != want {
+		t.Fatalf("Results = %q", got)
+	}
+	h.click(textAt(t, h, "Finish"))
+	data, err := os.ReadFile(path)
+	requireNoError(t, err)
+	if string(data) != want {
+		t.Fatalf("disk = %q", data)
+	}
+}

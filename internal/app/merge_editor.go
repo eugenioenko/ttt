@@ -161,7 +161,7 @@ func (a *App) completeMerge() {
 			return
 		}
 		a.checkSaveFile(func() {
-			if !stillCurrent() || !g.SaveMergeResult() {
+			if !stillCurrent() || !g.SaveMergeResult(buf.SaveLines) {
 				return
 			}
 			saved, err := os.Stat(path)

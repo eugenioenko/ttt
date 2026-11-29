@@ -38,13 +38,13 @@ func (b mergeBlock) includesSide(side int) bool {
 }
 
 type mergeSession struct {
-	buf             *buffer.Buffer
-	version         uint64
-	markerSize      int
-	omitTrailingRow bool
-	blocks          []mergeBlock
-	valid           bool
-	labels          [2]string
+	buf                  *buffer.Buffer
+	version              uint64
+	markerSize           int
+	syntheticTrailingRow int
+	blocks               []mergeBlock
+	valid                bool
+	labels               [2]string
 }
 
 // Input excerpts come from the materialized conflict. Other lines in the
@@ -61,9 +61,13 @@ func newMergeSession(buf *buffer.Buffer, inputs scm.ConflictInputs) (*mergeSessi
 		return nil, panes
 	}
 	// SetText can expose a trailing editor row even for unterminated files.
-	m.omitTrailingRow = buf.ShowTrailingNewline && !buf.InsertFinalNewline &&
+	m.syntheticTrailingRow = -1
+	last := len(buf.Lines) - 1
+	if last > 0 && buf.Lines[last] == "" && buf.ShowTrailingNewline && !buf.InsertFinalNewline &&
 		!strings.HasSuffix(inputs.Base.Content, "\n") && !strings.HasSuffix(inputs.Current.Content, "\n") &&
-		!strings.HasSuffix(inputs.Incoming.Content, "\n")
+		!strings.HasSuffix(inputs.Incoming.Content, "\n") {
+		m.syntheticTrailingRow = last
+	}
 	at := 0
 	for _, c := range conflicts {
 		i := c.start
@@ -93,11 +97,20 @@ func newMergeSession(buf *buffer.Buffer, inputs scm.ConflictInputs) (*mergeSessi
 	return m, panes
 }
 
+func (m *mergeSession) moveTrailingRow(c buffer.Change) {
+	if c.Start+c.Removed <= m.syntheticTrailingRow {
+		m.syntheticTrailingRow += c.Added - c.Removed
+	} else if c.Start <= m.syntheticTrailingRow {
+		m.syntheticTrailingRow = -1
+	}
+}
+
 func (m *mergeSession) sync() {
 	if m.version == m.buf.Version() {
 		return
 	}
 	if !m.buf.ChangesSince(m.version, func(c buffer.Change) {
+		m.moveTrailingRow(c)
 		for i := range m.blocks {
 			b := &m.blocks[i]
 			end := b.start + b.count
@@ -174,6 +187,7 @@ func (c *mergeEdit) replace(buf *buffer.Buffer, remove int, lines []string, stat
 	m := c.session
 	m.sync()
 	buf.Splice(state.start, remove, lines...)
+	m.moveTrailingRow(buffer.Change{Start: state.start, Removed: remove, Added: len(lines)})
 	buf.Dirty = true
 	m.blocks[c.block].mergeRange = state
 	for j := c.block + 1; j < len(m.blocks); j++ {

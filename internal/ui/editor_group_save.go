@@ -70,6 +70,9 @@ func (g *EditorGroupWidget) Save() bool {
 		m.flushProjection()
 	}
 	g.applySaveCleanups(t)
+	if m := g.visualMerge(); m != nil {
+		m.project()
+	}
 	return g.finishSave(t, t.Buf.SaveLines(t.FilePath, t.Buf.Lines))
 }
 

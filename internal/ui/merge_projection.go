@@ -47,7 +47,7 @@ func (m *MergeEditorWidget) project() {
 		at = b.start + b.count
 	}
 	end := len(s.buf.Lines)
-	omit := s.omitTrailingRow && end > at && end > 1 && s.buf.Lines[end-1] == ""
+	omit := s.syntheticTrailingRow == end-1 && end > at && end > 1 && s.buf.Lines[end-1] == ""
 	if omit {
 		end--
 	}
@@ -78,7 +78,7 @@ func (m *MergeEditorWidget) project() {
 	m.projection = mergeProjection{lines: lines, blocks: ranges, fileVer: s.buf.Version(), paneVer: p.Buf.Version(), omittedTrailingRow: omit}
 }
 
-func (g *EditorGroupWidget) SaveMergeResult() bool {
+func (g *EditorGroupWidget) SaveMergeResult(writeResult func(string, []string) error) bool {
 	m := g.MergeEditor()
 	if m == nil || m.session.buf != g.ActiveBuffer() || !m.CanComplete() {
 		return false
@@ -89,7 +89,7 @@ func (g *EditorGroupWidget) SaveMergeResult() bool {
 	m.project()
 	t := g.activeTab()
 	s := m.session
-	if err := s.buf.SaveLines(t.FilePath, m.projection.lines); err != nil {
+	if err := writeResult(t.FilePath, m.projection.lines); err != nil {
 		return g.finishSave(t, err)
 	}
 
