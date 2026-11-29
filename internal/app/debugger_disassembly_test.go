@@ -181,3 +181,41 @@ func TestDisassemblyClosePreservesOtherTabs(t *testing.T) {
 		t.Fatal("lost user's split or previous tab")
 	}
 }
+
+func TestReplacingSoleDisassemblyTabFollowsSelectedFrame(t *testing.T) {
+	a := buildTestApp(t, config.DefaultSettings())
+	frame := debugFrame{Line: 3, InstructionPointerReference: "pc"}
+	frame.Source.Path = filepath.Join(t.TempDir(), "main.c")
+	if err := os.WriteFile(frame.Source.Path, []byte("first\nsecond\nthird\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a.debugger.panel.frames = []debugFrame{frame}
+	a.SplitEditor()
+	group := a.EditorGroup
+	group.OpenPluginTab(assemblyTab, "Disassembly", ui.NewDisassemblyPane(0, false))
+	group.SwitchTab(0)
+	group.CloseTab()
+	if group.TabCount() != 1 || group.ActiveFilePath() != assemblyTab {
+		t.Fatal("expected a group containing only disassembly")
+	}
+	a.applyDebugView(debugSideBySide)
+	pane := group.ActiveDisassemblyPane()
+	if a.EditorGroup != group || len(a.editorGroups()) != 2 || pane == nil || group.Editor.Cursor.Line != 2 {
+		t.Fatal("replacement did not keep the group and reveal the frame")
+	}
+	a.showDebugFrameSource(debugFrame{InstructionPointerReference: "runtime-pc"})
+	if group.ActiveDisassemblyPane() != pane {
+		t.Fatal("frame without source discarded the split")
+	}
+	frame.Line = 2
+	a.showDebugFrameSource(frame)
+	if group.ActiveDisassemblyPane() != pane || group.Editor.Cursor.Line != 1 {
+		t.Fatal("split did not follow source after the native frame")
+	}
+	a.applyDebugView(debugAssemblyOnly)
+	a.debugger.panel.frames[0].Line = 3
+	a.applyDebugView(debugSourceOnly)
+	if group.ActiveFilePath() != frame.Source.Path || group.Editor.Cursor.Line != 2 {
+		t.Fatal("returning to an existing source tab left its cursor behind")
+	}
+}

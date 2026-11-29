@@ -106,7 +106,7 @@ func (a *App) showDebugViewMenu(x, y int) { openContextMenu(a, a.debugViewItems(
 
 func (a *App) showDebugFrameSource(f debugFrame) {
 	g := a.EditorGroup
-	if g == nil {
+	if g == nil || f.Source.Path == "" {
 		return
 	}
 	path := f.Source.Path
@@ -115,7 +115,7 @@ func (a *App) showDebugFrameSource(f debugFrame) {
 		if pane == nil || group.ActiveFilePath() == path {
 			continue
 		}
-		if group.ActiveDisassemblyPane() == pane && path != "" && f.Line > 0 {
+		if group.ActiveDisassemblyPane() == pane && f.Line > 0 {
 			if group.SwitchToTabByPath(path) || group.OpenFile(path) == nil {
 				group.SetDisassemblyPane(pane)
 				group.GoToLine(f.Line)
@@ -125,7 +125,7 @@ func (a *App) showDebugFrameSource(f debugFrame) {
 		group.SetDisassemblyPane(nil)
 		pane.Close()
 	}
-	if path != "" && f.Line > 0 && groupDebugMode(g) != debugAssemblyOnly {
+	if f.Line > 0 && groupDebugMode(g) != debugAssemblyOnly {
 		a.revealDebugLocation(path, f.Line)
 	}
 }
@@ -189,12 +189,15 @@ func (a *App) restoreDebugView() {
 func (a *App) applyDebugView(mode string) {
 	g := a.EditorGroup
 	f := a.selectedDebugFrame()
-	a.closeGroupDisassembly(g)
-	if mode != debugAssemblyOnly && f.Source.Path != "" && g.ActiveFilePath() != f.Source.Path && !g.SwitchToTabByPath(f.Source.Path) {
+	reveal := mode != debugAssemblyOnly && f.Source.Path != "" && g.ActiveFilePath() != f.Source.Path
+	if reveal && !g.SwitchToTabByPath(f.Source.Path) {
 		if err := g.OpenFile(f.Source.Path); err != nil {
 			a.StatusError(err.Error())
 			return
 		}
+	}
+	a.closeGroupDisassembly(g)
+	if reveal && f.Line > 0 {
 		g.GoToLine(f.Line)
 	}
 	if mode == debugSourceOnly {
