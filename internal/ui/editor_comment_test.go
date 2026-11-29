@@ -1910,6 +1910,7 @@ func TestToggleLineCommentTwigWithoutHighlighter(t *testing.T) {
 	}{
 		{[]string{"<div>", "  <p>Hello</p>", "</div>"}, 1, "  {# <p>Hello</p> #}"},
 		{[]string{"{% verbatim %}", "  <p>literal</p>", "{% endverbatim %}"}, 1, "  <!-- <p>literal</p> -->"},
+		{[]string{"{% verbatim %}", "  <p>endverbatim</p>", "{% endverbatim %}"}, 1, "  <!-- <p>endverbatim</p> -->"},
 	} {
 		e := commentEditorWithoutHighlighter(t, "a.twig", "twig", slices.Clone(tc.lines), tc.line, 4)
 		e.ToggleLineComment()

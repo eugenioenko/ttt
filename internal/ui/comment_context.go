@@ -161,12 +161,18 @@ func scanMarkupLine(line string, st *markupScanState, svelte, twig bool) (textCo
 		return textContextStyle, true
 	}
 	if st.verbatim {
-		if twig && twigTagAtLineStart(trimmed) == "endverbatim" {
+		if twigTagAtLineStart(trimmed) == "endverbatim" {
 			st.verbatim = false
 			return textContextMarkup, true
 		}
-		if strings.Contains(line, "endverbatim") {
-			return textContextVerbatim, false
+		if next, ok := closeVerbatimOnSameLine(line, 0); ok {
+			st.verbatim = false
+			// Keep scanning past the tag so a <script> or <style> that follows it
+			// on the same line still opens its block.
+			if !scanMarkupText(line, next, st, svelte, twig) {
+				return textContextVerbatim, false
+			}
+			return textContextVerbatim, true
 		}
 		return textContextVerbatim, true
 	}
@@ -174,16 +180,15 @@ func scanMarkupLine(line string, st *markupScanState, svelte, twig bool) (textCo
 	if st.expr > 0 {
 		kind = textContextExpression
 	}
-	if !scanMarkupText(line, st, svelte, twig) {
+	if !scanMarkupText(line, 0, st, svelte, twig) {
 		return kind, false
 	}
 	return kind, true
 }
 
-// scanMarkupText updates st while walking one line of markup. It reports false
-// when a construct leaves the scan in a state that cannot be trusted.
-func scanMarkupText(line string, st *markupScanState, svelte, twig bool) bool {
-	i := 0
+// scanMarkupText updates st while walking one line of markup from i. It reports
+// false when a construct leaves the scan in a state that cannot be trusted.
+func scanMarkupText(line string, i int, st *markupScanState, svelte, twig bool) bool {
 	for i < len(line) {
 		if st.block != blockNone {
 			name := "script"
@@ -401,16 +406,24 @@ func closeBlockOnSameLine(line string, from int, name string) (int, bool) {
 	return from + idx + gt + 1, true
 }
 
+// closeVerbatimOnSameLine returns the index just past a complete
+// {% endverbatim %} tag at or after from. Literal text that merely contains the
+// word, and a tag that does not close on the line, leave verbatim open.
 func closeVerbatimOnSameLine(line string, from int) (int, bool) {
-	idx := strings.Index(line[from:], "endverbatim")
-	if idx < 0 {
-		return from, false
+	for i := from; i < len(line); i++ {
+		if !strings.HasPrefix(line[i:], "{%") {
+			continue
+		}
+		body, next, ok := scanTwigTag(line, i)
+		if !ok {
+			return 0, false
+		}
+		if twigTagCommand(body) == "endverbatim" {
+			return next, true
+		}
+		i = next - 1
 	}
-	gt := strings.Index(line[from+idx:], "%}")
-	if gt < 0 {
-		return from, false
-	}
-	return from + idx + gt + 2, true
+	return 0, false
 }
 
 func startsWithClosingTag(trimmed, name string) bool {
@@ -429,8 +442,12 @@ func twigTagAtLineStart(trimmed string) string {
 	if !ok {
 		return ""
 	}
+	return twigTagCommand(body)
+}
+
+func twigTagCommand(body string) string {
 	if idx := strings.IndexAny(body, " \t"); idx >= 0 {
-		body = body[:idx]
+		return body[:idx]
 	}
 	return body
 }

@@ -133,6 +133,39 @@ func TestClassifyTextContextsJSXMultilineTag(t *testing.T) {
 	assertTextContexts(t, "tsx", lines, want)
 }
 
+// Only a complete {% endverbatim %} tag ends a verbatim block; prose holding
+// the word stays verbatim, so the lines after it keep their context.
+func TestClassifyTextContextsTwigVerbatimLiteralWord(t *testing.T) {
+	assertTextContexts(t, "twig",
+		[]string{
+			"{% verbatim %}",
+			"  endverbatim",
+			"  <p>say endverbatim here</p>",
+			"  {% if endverbatim %}",
+			"{% endverbatim %}",
+			"<div>x</div>",
+		},
+		[]textContext{
+			textContextMarkup, textContextVerbatim, textContextVerbatim,
+			textContextVerbatim, textContextMarkup, textContextMarkup,
+		})
+}
+
+func TestClassifyTextContextsTwigVerbatimSameLineEnd(t *testing.T) {
+	assertTextContexts(t, "twig",
+		[]string{
+			"{% verbatim %}endverbatim {% notatag %} more",
+			"  literal",
+			"{% verbatim %}done {% endverbatim %}<script>",
+			"  let x = 1;",
+			"</script>",
+		},
+		[]textContext{
+			textContextMarkup, textContextVerbatim, textContextVerbatim,
+			textContextScript, textContextMarkup,
+		})
+}
+
 // A construct the text scan cannot follow leaves the rest of the lines
 // unclassified rather than guessing a comment form.
 func TestClassifyTextContextsUnclassifiable(t *testing.T) {
