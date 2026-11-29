@@ -64,16 +64,49 @@ func TestSharedDocumentIndependentViewsAndUndo(t *testing.T) {
 func TestSharedDocumentRefreshesSourceLanguageBeforeSync(t *testing.T) {
 	left, right := sharedTestGroups(t)
 	source, peer := left.activeTab(), right.activeTab()
-	source.FilePath = filepath.Join(filepath.Dir(source.FilePath), "renamed.wat")
+	prevSource, prevPeer := source.Highlighter, peer.Highlighter
+	source.FilePath = filepath.Join(filepath.Dir(source.FilePath), "renamed.py")
 	source.LanguageID = ""
 
 	left.SyncDocumentViews()
 
-	if source.LanguageID != "wasm" {
-		t.Fatalf("source language = %q, want wasm", source.LanguageID)
+	if source.LanguageID != "python" {
+		t.Fatalf("source language = %q, want python", source.LanguageID)
 	}
-	if peer.LanguageID != "wasm" {
-		t.Fatalf("peer language = %q, want wasm", peer.LanguageID)
+	if peer.LanguageID != "python" {
+		t.Fatalf("peer language = %q, want python", peer.LanguageID)
+	}
+	if source.Highlighter == nil || source.Highlighter == prevSource {
+		t.Fatal("source highlighter was not rebuilt for the new language")
+	}
+	if left.Editor.Highlighter != source.Highlighter {
+		t.Fatal("the active editor kept the stale highlighter")
+	}
+	if peer.Highlighter == nil || peer.Highlighter == prevPeer || right.Editor.Highlighter != peer.Highlighter {
+		t.Fatal("the peer highlighter was not rebuilt")
+	}
+}
+
+// Saving can change the detected language, so the source tab and its active
+// editor must pick up the rebuilt highlighter, not just the peer views.
+func TestSaveRebuildsSourceHighlighter(t *testing.T) {
+	left, right := sharedTestGroups(t)
+	source := left.activeTab()
+	prev := source.Highlighter
+	source.FilePath = filepath.Join(filepath.Dir(source.FilePath), "renamed.py")
+	source.LanguageID = ""
+
+	if !left.finishSave(source, nil) {
+		t.Fatal("save failed")
+	}
+	if source.LanguageID != "python" || source.Highlighter == nil || source.Highlighter == prev {
+		t.Fatalf("source language = %q, highlighter rebuilt = %v", source.LanguageID, source.Highlighter != prev)
+	}
+	if left.Editor.Highlighter != source.Highlighter || left.Editor.languageID != "python" {
+		t.Fatal("the active editor kept the stale language or highlighter")
+	}
+	if peer := right.activeTab(); peer.LanguageID != "python" || right.Editor.Highlighter != peer.Highlighter {
+		t.Fatal("the peer view did not follow the save")
 	}
 }
 

@@ -91,8 +91,10 @@ func (g *EditorGroupWidget) finishSave(t *editorTab, err error) bool {
 	if t.Undo != nil {
 		t.Undo.MarkSaved()
 	}
-	g.syncTabs()
+	// The views refresh the detected language and may rebuild t's highlighter,
+	// which syncTabs then hands to the editor.
 	g.SyncDocumentViews()
+	g.syncTabs()
 	return true
 }
 

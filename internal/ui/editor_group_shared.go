@@ -186,7 +186,14 @@ func (g *EditorGroupWidget) syncDocumentViews(source *editorTab) {
 	}
 	// Refresh before sharing it: a peer that rebuilds on an identity change can
 	// otherwise be overwritten by a stale detected language.
-	source.LanguageID = highlight.DetectLanguageID(source.FilePath, source.Buf.Lines)
+	rebuiltSource := false
+	if detected := highlight.DetectLanguageID(source.FilePath, source.Buf.Lines); detected != source.LanguageID {
+		source.LanguageID = detected
+		// The source view keeps its own highlighter, so a new language has to
+		// rebuild it as well; the peers below rebuild theirs from the refresh.
+		g.rebuildHighlighter(source)
+		rebuiltSource = true
+	}
 	source.rememberView()
 	for _, peer := range g.relatedGroups() {
 		if peer == g {
@@ -217,6 +224,10 @@ func (g *EditorGroupWidget) syncDocumentViews(source *editorTab) {
 			peer.syncSharedTab(t)
 		}
 		peer.syncTabs()
+	}
+	if rebuiltSource && g.activeTab() == source {
+		// The editor still points at the tab's old highlighter and language.
+		g.syncTabs()
 	}
 }
 
