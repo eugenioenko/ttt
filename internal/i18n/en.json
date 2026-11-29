@@ -897,6 +897,8 @@
   "debug.stepOver": "Debug: Step Over",
   "debug.stepOverButton": "Step Over",
   "debug.stopButton": "Stop",
+  "debug.registers": "Registers",
+  "debug.flags": "Flags",
   "debug.variables": "Variables",
   "debug.startOrContinue": "Debug: Start or Continue",
   "debug.start": "Start Debugging",
