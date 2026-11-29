@@ -38,7 +38,7 @@ func TestDebugLaunchConfigurationAndThread(t *testing.T) {
 		simulateConfiguringAdapter(mode)
 		os.Exit(0)
 	}
-	for _, mode := range []string{"filters-only", "configuration-done", "superseded", "individual", "continue-response", "continue-partial", "continue-event", "continue-new-stop", "continue-partial-new-stop", "continue-write-stop"} {
+	for _, mode := range []string{"exception", "filters-only", "configuration-done", "superseded", "individual", "continue-response", "continue-partial", "continue-event", "continue-new-stop", "continue-partial-new-stop", "continue-write-stop"} {
 		t.Run(mode, func(t *testing.T) {
 			cmd := exec.Command(os.Args[0], "-test.run=^TestDebugLaunchConfigurationAndThread$")
 			cmd.Env = append(os.Environ(), "TTT_TEST_DAP_CONFIGURE="+mode, "GORACE=atexit_sleep_ms=0")
@@ -114,6 +114,13 @@ func TestDebugLaunchConfigurationAndThread(t *testing.T) {
 						return
 					}
 				}
+				if mode == "exception" {
+					run.thread = &id
+					run.threads = threads
+					if e := run.currentException(); e == nil || e.text != "ValueError" || e.description != "Raised exception" {
+						t.Fatalf("missing exception for thread %d: %+v", id, e)
+					}
+				}
 				if mode == "individual" && (id != 2 || len(threads) != 2) {
 					return
 				}
@@ -178,6 +185,9 @@ func simulateConfiguringAdapter(mode string) {
 	}
 	reply(launch, nil)
 	body := map[string]any{"allThreadsStopped": true}
+	if mode == "exception" {
+		body["reason"], body["text"], body["description"] = "exception", "ValueError", "Raised exception"
+	}
 	if mode != "filters-only" {
 		body["threadId"] = 0
 	}

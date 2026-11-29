@@ -17,11 +17,13 @@ import (
 )
 
 type debugThread struct {
-	ID   int
-	Name string
+	ID        int
+	Name      string
+	exception *debugException
 }
 
 type debugCapabilities struct {
+	SupportsExceptionInfoRequest                                                                                      bool
 	SupportsConfigurationDoneRequest, SupportsTerminateRequest, SupportsEvaluateForHovers, SupportsDisassembleRequest bool
 	ExceptionBreakpointFilters                                                                                        []struct {
 		Filter  string
@@ -49,6 +51,7 @@ type debugRun struct {
 	attached          bool
 	evaluateForHovers bool
 	disassembles      bool
+	exceptionInfo     bool
 	viewInitialized   bool
 
 	file      string
@@ -72,6 +75,7 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 		all        bool
 		threadID   *int
 		generation uint64
+		exception  *debugException
 	}
 	var eventMu sync.Mutex
 	var generation uint64
@@ -80,14 +84,15 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 	stops := make(chan stopEvent, 1)
 	var pausedIDs []int
 	stopGeneration := make(map[int]uint64)
+	exceptions := make(map[int]*debugException)
 	uncertain := make(map[int]bool)
 	var lastContinuation, lastAllStop uint64
-	queueStop := func(all bool, id *int, gen uint64) {
+	queueStop := func(all bool, id *int, gen uint64, exception *debugException) {
 		select {
 		case <-stops:
 		default:
 		}
-		stops <- stopEvent{all, id, gen}
+		stops <- stopEvent{all, id, gen, exception}
 	}
 
 	applyContinuation := func(tid *int, all *bool, through uint64) {
@@ -99,6 +104,7 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 			remove := stopGeneration[id] <= through && (tid == nil || all == nil || *all || id == *tid)
 			if remove {
 				delete(stopGeneration, id)
+				delete(exceptions, id)
 				delete(uncertain, id)
 			}
 			return remove
@@ -115,7 +121,7 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 				id = *pausedThread
 			}
 			pausedThread = &id
-			queueStop(false, &id, generation)
+			queueStop(false, &id, generation, exceptions[id])
 		} else {
 			paused = false
 		}
@@ -167,24 +173,30 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 			eventMu.Unlock()
 		case "stopped":
 			var body struct {
-				ThreadID          *int
-				AllThreadsStopped bool
+				ThreadID                  *int
+				AllThreadsStopped         bool
+				Reason, Description, Text string
 			}
 			if json.Unmarshal(e.Body, &body) == nil {
 				eventMu.Lock()
 				generation++
+				var exception *debugException
+				if body.Reason == "exception" {
+					exception = &debugException{description: body.Description, text: body.Text}
+				}
 				if body.AllThreadsStopped || body.ThreadID == nil {
 					lastAllStop = generation
 				}
 				if body.ThreadID != nil {
 					delete(uncertain, *body.ThreadID)
 					stopGeneration[*body.ThreadID] = generation
+					exceptions[*body.ThreadID] = exception
 				}
 				paused, pausedThread = true, body.ThreadID
 				if body.ThreadID != nil && !slices.Contains(pausedIDs, *body.ThreadID) {
 					pausedIDs = append(pausedIDs, *body.ThreadID)
 				}
-				queueStop(body.AllThreadsStopped, body.ThreadID, generation)
+				queueStop(body.AllThreadsStopped, body.ThreadID, generation, exception)
 				eventMu.Unlock()
 			}
 		}
@@ -317,6 +329,7 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 					if errors.Is(probeErr, dap.ErrNotStopped) {
 						pausedIDs = slices.DeleteFunc(pausedIDs, func(n int) bool { return n == id })
 						delete(stopGeneration, id)
+						delete(exceptions, id)
 					}
 				}
 				eventMu.Unlock()
@@ -336,6 +349,7 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 				if event.threadID != nil && !slices.Contains(pausedIDs, *event.threadID) {
 					id := pausedIDs[0]
 					event.threadID = &id
+					event.exception = exceptions[id]
 					pausedThread = &id
 				}
 				eventMu.Unlock()
@@ -386,11 +400,15 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 						pausedIDs = append(pausedIDs, t.ID)
 					}
 				}
+				exceptions[*tid] = event.exception
 				threads := slices.Clone(listed.Threads)
 				for _, id := range pausedIDs {
 					if !slices.ContainsFunc(threads, func(t debugThread) bool { return t.ID == id }) {
 						threads = append(threads, debugThread{ID: id, Name: fmt.Sprint(id)})
 					}
+				}
+				for i := range threads {
+					threads[i].exception = exceptions[threads[i].ID]
 				}
 				stopped(*tid, frames, threads)
 			}

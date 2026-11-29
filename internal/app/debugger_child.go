@@ -122,6 +122,7 @@ func (a *App) runDebugPeer(root, peer *debugRun, target dap.Target, args map[str
 			peer.session = s
 			peer.evaluateForHovers = caps.SupportsEvaluateForHovers
 			peer.disassembles = caps.SupportsDisassembleRequest
+			peer.exceptionInfo = caps.SupportsExceptionInfoRequest
 			if parent := a.activeDebugPeer(); peer != root && parent.thread == nil {
 				a.debugger.selected = peer
 			}
