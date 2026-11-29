@@ -28,17 +28,18 @@ type debugRun struct {
 	bindings        map[string]map[int]debugBinding
 	onBindings      func(string, []int, []debugBinding)
 
-	output         map[string]string
-	terminalIDs    []string
-	stopChildren   func()
-	frames         []debugFrame
-	ctx            context.Context
-	session        *dap.Session
-	thread         *int
-	lastThread     *int
-	generation     uint64
-	busy, stepping bool
-	attached       bool
+	output            map[string]string
+	terminalIDs       []string
+	stopChildren      func()
+	frames            []debugFrame
+	ctx               context.Context
+	session           *dap.Session
+	thread            *int
+	lastThread        *int
+	generation        uint64
+	busy, stepping    bool
+	attached          bool
+	evaluateForHovers bool
 
 	file      string
 	folder    string
@@ -48,7 +49,7 @@ type debugRun struct {
 	cancel    context.CancelFunc
 }
 
-func (r *debugRun) runSession(ctx context.Context, open func(context.Context, func(dap.Event)) (*dap.Session, error), target dap.Target, args map[string]any, ready func(*dap.Session), stopped func(int, []debugFrame, []debugThread), resumed func(bool)) error {
+func (r *debugRun) runSession(ctx context.Context, open func(context.Context, func(dap.Event)) (*dap.Session, error), target dap.Target, args map[string]any, ready func(*dap.Session, bool), stopped func(int, []debugFrame, []debugThread), resumed func(bool)) error {
 	var initial map[string][]int
 	select {
 	case initial = <-r.points:
@@ -182,8 +183,8 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 		return err
 	}
 	var caps struct {
-		SupportsConfigurationDoneRequest, SupportsTerminateRequest bool
-		ExceptionBreakpointFilters                                 []struct {
+		SupportsConfigurationDoneRequest, SupportsTerminateRequest, SupportsEvaluateForHovers bool
+		ExceptionBreakpointFilters                                                            []struct {
 			Filter  string
 			Default bool
 		}
@@ -276,7 +277,7 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 		}
 	}
 	cancel()
-	ready(session)
+	ready(session, caps.SupportsEvaluateForHovers)
 	for {
 		select {
 		case <-ctx.Done():
@@ -481,6 +482,7 @@ func (a *App) debugControl(cmd string) {
 		r.stepping = true
 	}
 	r.busy = true
+	a.dismissDebugHover()
 	a.refreshDebugControls()
 	generation := r.generation
 	tid := r.thread

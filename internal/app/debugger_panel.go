@@ -256,6 +256,7 @@ func (a *App) refreshDebugPanel() {
 
 func (a *App) beginDebugInspection() {
 	p := &a.debugger.panel
+	a.dismissDebugHover()
 	p.epoch++
 	p.stale = true
 }
