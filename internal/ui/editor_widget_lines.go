@@ -1520,32 +1520,49 @@ func (e *EditorPaneWidget) toggleRSTComment(startLine, endLine int, before *undo
 	}
 
 	// Handle masked markup lines first, since they need special treatment
-	// regardless of the block/perLine structure.
+	// regardless of the block/perLine structure. Splitting one line into two
+	// shifts every later line, so process bottom-up and move cursor and anchor
+	// positions that fall after the new payload line.
 	if len(masked) > 0 {
-		for _, l := range nonBlank {
-			if masked[l] {
-				t := strings.TrimLeft(e.Buf.Lines[l], " \t")
-				payload := strings.TrimSpace(t[3:])
-				base := indent(l)
-				remove(l, base, markerLen(l))
-				newContent := "..\n   " + payload
-				cmd := &undo.ReplaceLinesCommand{
-					Start: l, OldLines: []string{e.Buf.Lines[l]}, NewLines: []string{newContent},
+		for i := len(nonBlank) - 1; i >= 0; i-- {
+			l := nonBlank[i]
+			if !masked[l] {
+				continue
+			}
+			t := strings.TrimLeft(e.Buf.Lines[l], " \t")
+			payload := strings.TrimSpace(t[3:])
+			base := indent(l)
+			marker := markerLen(l)
+			cursorHere, cursorCol := e.Cursor.Line == l, e.Cursor.Col
+			anchorHere, anchorCol := false, 0
+			if selected {
+				anchorHere, anchorCol = e.Selection.Anchor.Line == l, e.Selection.Anchor.Col
+			}
+			remove(l, base, marker)
+			cmd := &undo.ReplaceLinesCommand{
+				Start: l, OldLines: []string{e.Buf.Lines[l]},
+				NewLines: []string{"..", "   " + payload},
+			}
+			cmd.Apply(e.Buf)
+			cmds = append(cmds, cmd)
+			remapLine := func(line, col *int, here bool, orig int) {
+				switch {
+				case here && orig >= base+marker:
+					// The payload now lives on the second entry, three columns in.
+					*line, *col = l+1, 3+(orig-base-marker)
+				case here:
+					if orig <= base {
+						*col = min(orig, 2)
+					} else {
+						*col = min(orig-base, 2)
+					}
+				case *line > l:
+					*line++
 				}
-				cmd.Apply(e.Buf)
-				cmds = append(cmds, cmd)
-				oldLen := len([]rune(e.Buf.Lines[l]))
-				newLen := len([]rune(newContent))
-				delta := newLen - oldLen
-				mapColumns(l, func(c int, isStart bool) int {
-					if c > base && c <= base+2 {
-						return base + 2
-					}
-					if c > base+2 {
-						return c + delta
-					}
-					return c
-				})
+			}
+			remapLine(&e.Cursor.Line, &e.Cursor.Col, cursorHere, cursorCol)
+			if selected {
+				remapLine(&e.Selection.Anchor.Line, &e.Selection.Anchor.Col, anchorHere, anchorCol)
 			}
 		}
 		return

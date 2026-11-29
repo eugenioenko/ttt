@@ -640,23 +640,43 @@ func TestToggleLineCommentRSTExplicitMarkupBecomesBlockComment(t *testing.T) {
 	tests := []struct {
 		name   string
 		input  string
-		output string
+		output []string
 	}{
-		{"directive", ".. directive:: name", "..\n   directive:: name"},
-		{"substitution", ".. |sub| replacement", "..\n   |sub| replacement"},
-		{"footnote", ".. [1] This is a footnote", "..\n   [1] This is a footnote"},
-		{"citation", ".. [Cit2002] This is a citation", "..\n   [Cit2002] This is a citation"},
-		{"target", ".. _target:", "..\n   _target:"},
+		{"directive", ".. directive:: name", []string{"..", "   directive:: name"}},
+		{"substitution", ".. |sub| replacement", []string{"..", "   |sub| replacement"}},
+		{"footnote", ".. [1] This is a footnote", []string{"..", "   [1] This is a footnote"}},
+		{"citation", ".. [Cit2002] This is a citation", []string{"..", "   [Cit2002] This is a citation"}},
+		{"target", ".. _target:", []string{"..", "   _target:"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			e := newCommentEditor(t, "a.rst", []string{tt.input}, 0, 0)
 
 			e.ToggleLineComment()
-			if got, want := e.Buf.Lines[0], tt.output; got != want {
-				t.Fatalf("uncommented line = %q, want %q", got, want)
+			if !slices.Equal(e.Buf.Lines, tt.output) {
+				t.Fatalf("uncommented lines = %q, want %q", e.Buf.Lines, tt.output)
 			}
 		})
+	}
+}
+
+// Several masked lines split at once, and positions after each inserted line
+// shift with the buffer.
+func TestToggleLineCommentRSTMaskedLinesShiftPositions(t *testing.T) {
+	e := newCommentEditor(t, "a.rst", []string{".. directive:: a", "plain", ".. _target:"}, 2, 11)
+	e.Selection = &selection.Selection{}
+	e.Selection.Start(0, 0)
+
+	e.ToggleLineComment()
+	want := []string{"..", "   directive:: a", "plain", "..", "   _target:"}
+	if !slices.Equal(e.Buf.Lines, want) {
+		t.Fatalf("uncommented lines = %q, want %q", e.Buf.Lines, want)
+	}
+	if e.Cursor.Line != 4 {
+		t.Fatalf("cursor line = %d, want 4", e.Cursor.Line)
+	}
+	if e.Selection.Anchor.Line != 0 {
+		t.Fatalf("anchor line = %d, want 0", e.Selection.Anchor.Line)
 	}
 }
 
