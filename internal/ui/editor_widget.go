@@ -46,6 +46,7 @@ type EditorPaneWidget struct {
 	IndentGuides            bool
 	FullLineSelection       bool
 	GutterStyle             string
+	markerGutterPadding     int
 	LegacyScrollbarGlyphs   bool
 	ScrollbarGitMarks       bool
 	FoldChevronCollapsed    rune
@@ -173,7 +174,7 @@ func (e *EditorPaneWidget) GutterWidth() int {
 	}
 	if !e.LineNumbers {
 		if e.GutterStyle != "minimal" {
-			return 1
+			return 1 + e.markerGutterPadding
 		}
 		return 0
 	}

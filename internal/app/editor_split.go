@@ -12,6 +12,9 @@ import (
 
 func (a *App) editorGroups() []*ui.EditorGroupWidget {
 	if a.EditorSplit == nil {
+		if a.EditorGroup == nil {
+			return nil
+		}
 		return []*ui.EditorGroupWidget{a.EditorGroup}
 	}
 	return a.EditorSplit.Groups()

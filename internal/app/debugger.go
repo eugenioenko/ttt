@@ -23,6 +23,7 @@ import (
 )
 
 type debuggerState struct {
+	assemblyFraction       float64
 	toolbarCorner          ui.ToolbarCorner
 	lastFolder, lastTarget string
 	picker                 *asynctask.Task[[]dap.Process]
@@ -40,6 +41,8 @@ type debuggerState struct {
 }
 
 func registerDebuggerCommands(a *App) {
+	a.registerDebugViews()
+	a.Reg.Register(command.Command{ID: "debug.toggleToolbarView", Title: i18n.Text("debug.view"), PaletteHidden: true, Handler: a.toggleDebugToolbarView})
 	for _, pos := range toolbarPositions() {
 		a.Reg.Register(command.Command{ID: "debug." + pos.dock, Title: pos.label, PaletteHidden: true, Handler: func() {
 			a.debugger.toolbarCorner = pos.corner
@@ -345,6 +348,10 @@ func (a *App) prepareDebugTarget(t dap.Target) {
 		canceled := ctx.Err() != nil
 		cancel()
 		deliver(func() {
+			for _, g := range a.editorGroups() {
+				a.closeGroupDisassembly(g)
+			}
+			a.debugger.assemblyFraction = 0
 			a.closeDebugTerminals(r)
 			a.Root.DebugToolbar = nil
 			a.debugger.edited = nil
