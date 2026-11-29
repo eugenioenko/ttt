@@ -226,10 +226,10 @@ func TestJumpBookmarkWithoutBookmarksReportsNothing(t *testing.T) {
 }
 
 func TestBookmarksFollowInactiveTabRename(t *testing.T) {
-	g, a, _ := openBookmarkFiles(t)
-	renamed := filepath.Join(filepath.Dir(a), "renamed.txt")
+	g, _, b := openBookmarkFiles(t)
+	renamed := filepath.Join(filepath.Dir(b), "renamed.txt")
 
-	g.RenamePath(a, renamed)
+	g.RenamePath(b, renamed)
 	requireNoError(t, g.OpenFile(renamed))
 
 	if _, ok := g.Editor.GetBookmark(1); !ok || g.ActiveFilePath() != renamed {
@@ -240,6 +240,7 @@ func TestBookmarksFollowInactiveTabRename(t *testing.T) {
 func TestBookmarksFollowActiveTabRename(t *testing.T) {
 	g, a, b := openBookmarkFiles(t)
 	requireNoError(t, g.OpenFile(a))
+	g.Editor.SetBookmark(1, '*', term.StyleDefault)
 	renamed := filepath.Join(filepath.Dir(a), "renamed.txt")
 
 	g.RenamePath(a, renamed)
@@ -254,6 +255,7 @@ func TestBookmarksFollowActiveTabRename(t *testing.T) {
 func TestBookmarksFollowSaveAs(t *testing.T) {
 	g, a, b := openBookmarkFiles(t)
 	requireNoError(t, g.OpenFile(a))
+	g.Editor.SetBookmark(1, '*', term.StyleDefault)
 	saved := filepath.Join(filepath.Dir(a), "saved.txt")
 
 	if !g.SaveAs(saved) {
