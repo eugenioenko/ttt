@@ -776,6 +776,7 @@
   "menu.selectionStyle": "Selection Style",
   "menu.selection": "Selection",
   "menu.split": "Split",
+  "changes.stageMarkers": "{path} contains conflict markers. Stage the selected changes anyway?",
   "menu.stage": "Stage",
   "menu.stageFolder": "Stage Folder",
   "menu.sync": "Sync",

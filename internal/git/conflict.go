@@ -1,6 +1,7 @@
 package git
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os/exec"
@@ -88,4 +89,88 @@ func (r repository) conflictMarkerSize(ctx context.Context, path string) (int, e
 		width = 7
 	}
 	return width, nil
+}
+
+func FirstMarkedConflict(ctx context.Context, dir string, paths []string) (string, error) {
+	if len(paths) == 0 {
+		return "", nil
+	}
+	args := append([]string{"-C", dir, "--literal-pathspecs", "check-attr", "-z", "conflict-marker-size", "--"}, paths...)
+	out, err := gitCommandContext(ctx, args...).Output()
+	if err != nil {
+		return "", err
+	}
+	attrs := strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00")
+	if len(attrs) != 3*len(paths) {
+		return "", errors.ErrUnsupported
+	}
+
+	for i := 0; i < len(attrs); i += 3 {
+		width, err := strconv.Atoi(attrs[i+2])
+		if err != nil || width <= 0 {
+			width = 7
+		}
+		scan := markerScan{width: width}
+		_, err = visitWorkingTreeFile(ctx, dir, attrs[i], scan.consume)
+		var pathErr *workingTreePathError
+		if errors.As(err, &pathErr) && pathErr.Kind == workingTreePathDirectory {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		if scan.found || scan.consume([]byte{'\n'}) {
+			return attrs[i], nil
+		}
+	}
+	return "", nil
+}
+
+// Only the marker run and its delimiter matter. Keep those across read
+// boundaries, skipping the remainder of each ordinary line without buffering it.
+type markerScan struct {
+	width, run      int
+	marker          byte
+	skip, cr, found bool
+}
+
+func (s *markerScan) consume(chunk []byte) bool {
+	for len(chunk) > 0 {
+		if s.skip {
+			i := bytes.IndexByte(chunk, '\n')
+			if i < 0 {
+				return false
+			}
+			chunk = chunk[i+1:]
+			s.skip, s.cr, s.run = false, false, 0
+			continue
+		}
+		b := chunk[0]
+		chunk = chunk[1:]
+		if b == '\n' {
+			if s.run == s.width {
+				s.found = true
+				return true
+			}
+			s.run, s.cr = 0, false
+			continue
+		}
+		if s.run == 0 {
+			s.marker = b
+		}
+		switch {
+		case s.cr:
+			s.skip = true
+		case s.run < s.width && b == s.marker && (b == '<' || b == '>' || b == '|' || b == '='):
+			s.run++
+		case s.run == s.width && b == '\r':
+			s.cr = true
+		case s.run == s.width && b == ' ' && s.marker != '=':
+			s.found = true
+			return true
+		default:
+			s.skip = true
+		}
+	}
+	return false
 }

@@ -88,6 +88,7 @@ type ChangesPanel struct {
 	OnGroupMenu        func(dir string, screenX, screenY int)
 	OnPRGroupMenu      func(group *ui.ChangesGroup, screenX, screenY int)
 	OnRefreshPR        func(url string)
+	OnConfirmStage     func(string, func())
 	OnConfirmDiscard   func(message string, onConfirm func())
 	OnError            func(message string)
 	OnRefreshed        func()
@@ -798,6 +799,9 @@ func (cp *ChangesPanel) buildTree() {
 			if !cp.supportsStaging(g.Dir) {
 				changesNode.Actions = changesNode.Actions[:1]
 			}
+			if cp.supportsStaging(g.Dir) && len(cp.discardable(g.Dir, workingFiles)) == 0 {
+				changesNode.Actions = changesNode.Actions[1:]
+			}
 			changesNode.Children = cp.fileNodes(g.Dir, workingFiles, false, gi, false)
 			sectionNodes = append(sectionNodes, changesNode)
 		}
@@ -960,7 +964,7 @@ func (cp *ChangesPanel) handleCommand(cmd string, node *widgets.TreeNode) {
 		cp.Tree.SetItems(cp.Tree.Config.Items)
 	case "stage":
 		if ok && !staged {
-			cp.applied(cp.stagePaths(dir, false, status.Path))
+			cp.stageChanges(dir, []scm.Change{status})
 		}
 	case "unstage":
 		if ok && staged {
@@ -1187,7 +1191,7 @@ func (cp *ChangesPanel) stageFolder(node *widgets.TreeNode) {
 		return
 	}
 	if files := cp.folderFiles(node); len(files) > 0 {
-		cp.applied(cp.stagePaths(ref.Dir, false, filePaths(files)...))
+		cp.stageChanges(ref.Dir, files)
 	}
 }
 
@@ -1206,7 +1210,7 @@ func (cp *ChangesPanel) confirmDiscardFolder(node *widgets.TreeNode) {
 	if !ok || ref.Staged || cp.OnConfirmDiscard == nil {
 		return
 	}
-	files := cp.folderFiles(node)
+	files := cp.discardable(ref.Dir, cp.folderFiles(node))
 	if len(files) == 0 {
 		return
 	}
@@ -1234,16 +1238,14 @@ func (cp *ChangesPanel) SelectedFolder() (dir, path string, staged, ok bool) {
 }
 
 func (cp *ChangesPanel) stageAll() {
-	var err error
+	var batches []changesGroup
 	for _, g := range cp.groups {
-		if !cp.supportsStaging(g.Dir) {
-			continue
-		}
-		if e := cp.stagePaths(g.Dir, false, filePaths(g.filesIn(scm.WorkingTree))...); e != nil && err == nil {
-			err = e
+		if cp.supportsStaging(g.Dir) {
+			batches = append(batches, changesGroup{Dir: g.Dir, Changes: g.filesIn(scm.WorkingTree)})
 		}
 	}
-	cp.applied(err)
+	cp.stageBatches(batches)
+
 }
 
 func (cp *ChangesPanel) unstageAll() {
@@ -1264,7 +1266,7 @@ func (cp *ChangesPanel) stageAllInGroup(gi int) {
 		return
 	}
 	g := cp.groups[gi]
-	cp.applied(cp.stagePaths(g.Dir, false, filePaths(g.filesIn(scm.WorkingTree))...))
+	cp.stageChanges(g.Dir, g.filesIn(scm.WorkingTree))
 }
 
 func (cp *ChangesPanel) unstageAllInGroup(gi int) {
@@ -1275,8 +1277,21 @@ func (cp *ChangesPanel) unstageAllInGroup(gi int) {
 	cp.applied(cp.stagePaths(g.Dir, true, unstagePaths(g.filesIn(scm.Staged)...)...))
 }
 
+func (cp *ChangesPanel) discardable(dir string, files []scm.Change) []scm.Change {
+	if cp.isJujutsu(dir) {
+		return files
+	}
+	var result []scm.Change
+	for _, f := range files {
+		if f.Kind != scm.Conflicted {
+			result = append(result, f)
+		}
+	}
+	return result
+}
+
 func (cp *ChangesPanel) confirmDiscard(dir string, f scm.Change) {
-	if cp.OnConfirmDiscard == nil {
+	if cp.OnConfirmDiscard == nil || (f.Kind == scm.Conflicted && !cp.isJujutsu(dir)) {
 		return
 	}
 	var msg string
@@ -1298,7 +1313,10 @@ func (cp *ChangesPanel) confirmDiscardAll(gi int) {
 		return
 	}
 	g := cp.groups[gi]
-	files := g.filesIn(scm.WorkingTree)
+	files := cp.discardable(g.Dir, g.filesIn(scm.WorkingTree))
+	if len(files) == 0 {
+		return
+	}
 	var msg string
 	if cp.isJujutsu(g.Dir) {
 		msg = i18n.Format("changes.jjDiscardAll", i18n.Args{"unstagedCount": len(files)})
@@ -1452,7 +1470,7 @@ func (cp *ChangesPanel) ToggleStageSelected() {
 	if staged {
 		cp.applied(cp.stagePaths(dir, true, unstagePaths(status)...))
 	} else {
-		cp.applied(cp.stagePaths(dir, false, status.Path))
+		cp.stageChanges(dir, []scm.Change{status})
 	}
 }
 
