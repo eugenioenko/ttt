@@ -22,8 +22,11 @@ func conflictAt(lines []string, header int) (mergeConflict, bool) {
 	if header < 0 || header >= len(lines) || !conflictHeader(lines[header]) {
 		return mergeConflict{}, false
 	}
+	if c, ok := gitConflictAt(lines, header, gitMarkerWidth(lines[header])); ok {
+		return c, true
+	}
 	if !strings.HasPrefix(strings.TrimSpace(lines[header]), "<<<<<<<") {
-		return gitConflictAt(lines, header, gitMarkerWidth(lines[header]))
+		return mergeConflict{}, false
 	}
 	c := mergeConflict{start: header, separator: -1, end: -1, base: -1}
 	for i := header + 1; i < len(lines); i++ {
@@ -187,10 +190,7 @@ func (e *EditorPaneWidget) resolveConflict(line, choice int) bool {
 	if !ok || choice < 0 || choice > 2 {
 		return false
 	}
-	currentEnd := c.separator
-	if c.base >= 0 {
-		currentEnd = c.base
-	}
+	currentEnd := c.currentEnd()
 	var replacement []string
 	switch choice {
 	case 0:

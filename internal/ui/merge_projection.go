@@ -39,11 +39,7 @@ func (m *MergeEditorWidget) project() {
 		start := len(lines)
 		part := s.buf.Lines[b.start : b.start+b.count]
 		if c, ok := gitConflictAt(part, 0, s.markerSize); ok && c.end == len(part)-1 {
-			end := c.separator
-			if c.base >= 0 {
-				end = c.base
-			}
-			part = part[1:end]
+			part = c.resultLines(part)
 		}
 		lines = append(lines, part...)
 		ranges[i] = projectedBlock{start, len(lines)}
@@ -182,13 +178,7 @@ func (m *MergeEditorWidget) flushProjection() {
 		text = append(text, replacement...)
 		text = append(text, old[hi:z]...)
 		c, _ := gitConflictAt(b.original, 0, s.markerSize)
-		tail := c.separator
-		if c.base >= 0 {
-			tail = c.base
-		}
-		marked := []string{b.original[0]}
-		marked = append(marked, text...)
-		marked = append(marked, b.original[tail:]...)
+		marked := c.withDraft(b.original, b.sides[1], b.sides[0], text, s.markerSize)
 		after := mergeRange{start: b.start, count: len(marked), custom: true}
 		edits = append(edits, &mergeEdit{session: s, block: block, before: b.mergeRange, after: after, oldLines: slices.Clone(s.buf.Lines[b.start : b.start+b.count]), newLines: marked})
 		m.active = block

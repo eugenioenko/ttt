@@ -410,7 +410,7 @@ func TestMergeManualEditsShareFileHistory(t *testing.T) {
 		t.Fatal("manual edit did not reopen block")
 	}
 	data, err := os.ReadFile(path)
-	if err != nil || !strings.Contains(string(data), "<<<<<<< HEAD\nright!\n=======\nright\n>>>>>>> topic") {
+	if err != nil || !strings.Contains(string(data), "<<<<<<< HEAD\nleft\n||||||| ttt:edited-result\nright!\n=======\nright\n>>>>>>> topic") {
 		t.Fatalf("saved custom result: %q, %v", data, err)
 	}
 	warned := false
@@ -479,7 +479,7 @@ func TestMergeEmptyResultTakesTyping(t *testing.T) {
 	g.SwitchMergeView(config.MergeTwo)
 	g.PasteText("custom")
 	m.flushProjection()
-	if !slices.Equal(g.Editor.Buf.Lines, []string{"<<<<<<< HEAD", "custom", "=======", "incoming", ">>>>>>> topic"}) {
+	if !slices.Equal(g.Editor.Buf.Lines, []string{"<<<<<<< HEAD", "||||||| ttt:edited-result", "custom", "=======", "incoming", ">>>>>>> topic"}) {
 		t.Fatal(g.Editor.Buf.Lines)
 	}
 }
@@ -495,7 +495,8 @@ func TestMergeReplaceAllKeepsBlockOwnership(t *testing.T) {
 		t.Fatal(m.preview.Buf.Lines)
 	}
 	for _, b := range m.session.blocks {
-		if !b.custom || g.Editor.Buf.Lines[b.start+1] != "replacement" {
+		c, ok := gitConflictAt(g.Editor.Buf.Lines, b.start, m.session.markerSize)
+		if !ok || !b.custom || !slices.Equal(c.resultLines(g.Editor.Buf.Lines), []string{"replacement"}) {
 			t.Fatal(b, g.Editor.Buf.Lines)
 		}
 	}
@@ -684,11 +685,47 @@ func TestMergeLayoutKeepsActiveConflict(t *testing.T) {
 	if !g.OpenMerge(inputs, config.MergeTwo, nil, nil) {
 		t.Fatal("open")
 	}
-	m = g.MergeEditor()
 	for _, view := range []string{config.MergeThree, config.MergeText, config.MergeTwo} {
 		g.SwitchMergeView(view)
 		if g.mergePositionLabel() != "2/2" {
 			t.Fatalf("%s: %s", view, g.mergePositionLabel())
+		}
+	}
+}
+
+func TestPartialMergeSaveReopensDraftWithOriginalSides(t *testing.T) {
+	for _, base := range []string{"", "||||||| ancestor\nbase\nbase two\n"} {
+		original := "<<<<<<< HEAD\nours\n" + base + "=======\ntheirs\n>>>>>>> topic"
+		raw := "pre\n" + original + "\npost"
+		g, m, path := openTestMergeFiles(t, raw, "pre\nours\npost", "pre\ntheirs\npost")
+		m.ApplyAction("incoming")
+		m.preview.Cursor.Line, m.preview.Cursor.Col = 1, 6
+		g.PasteText(" draft")
+		if !g.Save() {
+			t.Fatal("save")
+		}
+		disk, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		group, reopened, _ := openTestMergeFiles(t, string(disk), "pre\nours\npost", "pre\ntheirs\npost")
+		if !reopened.session.blocks[0].custom || reopened.preview.Buf.Lines[1] != "theirs draft" || strings.Join(reopened.session.blocks[0].original, "\n") != original {
+			t.Fatal("reopen lost draft or original", reopened.preview.Buf.Lines, reopened.session.blocks[0])
+		}
+		reopened.confirm = func(_ string, f func()) { f() }
+		reopened.ApplyAction("current")
+		if reopened.preview.Buf.Lines[1] != "ours" {
+			t.Fatal(reopened.preview.Buf.Lines)
+		}
+		group.Undo()
+		group.SwitchMergeView(config.MergeText)
+		group.EndMerge()
+		if !group.Editor.resolveConflict(1, 0) || group.Editor.Buf.Lines[1] != "ours" {
+			t.Fatal("text accepted draft as current")
+		}
+		group.Undo()
+		if !group.Editor.resolveConflict(1, 1) || group.Editor.Buf.Lines[1] != "theirs" {
+			t.Fatal("text lost incoming")
 		}
 	}
 }

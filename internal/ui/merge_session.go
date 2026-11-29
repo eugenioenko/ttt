@@ -62,12 +62,9 @@ func newMergeSession(buf *buffer.Buffer, inputs scm.ConflictInputs) (*mergeSessi
 	at := 0
 	for _, c := range conflicts {
 		i := c.start
-		end := c.separator
-		if c.base >= 0 {
-			end = c.base
-		}
-		b := mergeBlock{mergeRange: mergeRange{start: i, count: c.end - i + 1}, original: slices.Clone(buf.Lines[i : c.end+1])}
-		b.sides = [2][]string{slices.Clone(buf.Lines[c.separator+1 : c.end]), slices.Clone(buf.Lines[i+1 : end])}
+		original, custom := c.originalLines(buf.Lines)
+		b := mergeBlock{mergeRange: mergeRange{start: i, count: c.end - i + 1, custom: custom}, original: original}
+		b.sides = [2][]string{slices.Clone(buf.Lines[c.separator+1 : c.end]), slices.Clone(buf.Lines[i+1 : c.currentEnd()])}
 		for side := range panes {
 			panes[side] = append(panes[side], buf.Lines[at:i]...)
 			b.anchors[side] = len(panes[side])
@@ -144,11 +141,7 @@ func (m *mergeSession) replacement(i int, choice mergeChoice) []string {
 	case mergeManual:
 		lines := m.buf.Lines[b.start : b.start+b.count]
 		if c, ok := gitConflictAt(lines, 0, m.markerSize); ok && c.end == len(lines)-1 {
-			end := c.separator
-			if c.base >= 0 {
-				end = c.base
-			}
-			return slices.Clone(lines[1:end])
+			return slices.Clone(c.resultLines(lines))
 		}
 		return slices.Clone(lines)
 	}
