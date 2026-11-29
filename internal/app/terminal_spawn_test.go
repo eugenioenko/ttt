@@ -18,6 +18,7 @@ import (
 	"github.com/eugenioenko/ttt/internal/terminal"
 	"github.com/eugenioenko/ttt/internal/ui"
 	"github.com/eugenioenko/xterm-go"
+	"github.com/gdamore/tcell/v3"
 )
 
 func spawnTestApp(t *testing.T) *App {
@@ -389,39 +390,56 @@ func TestInactiveTerminalOutputRearmsUpdatesAndScrollbarSizing(t *testing.T) {
 }
 
 func TestContinuousTerminalOutputQueuesOneWakeupPerFrame(t *testing.T) {
-	a := spawnTestApp(t)
-	a.Renderer = &render.Renderer{}
-	a.Root.SetSize(120, 40)
-	a.ContentSplit.ShowBottom = true
-	dev, err := terminal.New("/bin/sh", 80, 24, 1000, nil, "", "-c", "yes")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(dev.Close)
-	wakeups := make(chan struct{}, 1024)
-	dev.OnUpdate = func() {
-		select {
-		case wakeups <- struct{}{}:
-		default:
-		}
-	}
-	widget := ui.NewTerminalWidget(dev, a.Palette)
-	a.Terminals = append(a.Terminals, TerminalTab{Term: dev, Widget: widget})
-	a.TerminalPanel.AddTerminal(widget)
-	dev.Run()
+	for _, panelShown := range []bool{true, false} {
+		t.Run(fmt.Sprintf("panelShown=%v", panelShown), func(t *testing.T) {
+			a := buildTestApp(t, config.DefaultSettings())
+			sim := term.NewSimScreen()
+			if err := sim.Init(); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(sim.Fini)
+			a.Screen = term.NewTcellScreenFrom(sim)
+			a.Renderer = &render.Renderer{}
+			a.Root.SetSize(120, 40)
+			for range 2 {
+				id, err := a.SpawnTerminalSpec(TerminalSpec{Shell: "/bin/sh", Args: []string{"-c", "yes"}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { a.CloseTerminal(id) })
+			}
+			a.ContentSplit.ShowBottom = panelShown
 
-	for frame := range 20 {
-		select {
-		case <-wakeups:
-		case <-time.After(3 * time.Second):
-			t.Fatalf("frame %d: no terminal wakeup", frame)
-		}
-		a.ackTerminalUpdates()
-		a.Root.Render(a.Renderer.NextFrame(120, 40))
-		resizeTerminals(a)
-		if n := len(wakeups); n > 1 {
-			t.Fatalf("frame %d left %d queued wakeups, want at most 1", frame, n)
-		}
+			queued := 0
+			drain := func() {
+				for {
+					select {
+					case ev := <-sim.EventQ():
+						if in, ok := ev.(*tcell.EventInterrupt); ok && in.Data() == nil {
+							queued++
+						}
+					default:
+						return
+					}
+				}
+			}
+			for frame := range 20 {
+				deadline := time.Now().Add(3 * time.Second)
+				for drain(); queued == 0; drain() {
+					if time.Now().After(deadline) {
+						t.Fatalf("frame %d: no terminal wakeup", frame)
+					}
+					time.Sleep(time.Millisecond)
+				}
+				queued--
+				a.ackTerminalUpdates()
+				a.Root.Render(a.Renderer.NextFrame(120, 40))
+				resizeTerminals(a)
+				if drain(); queued > 1 {
+					t.Fatalf("frame %d left %d queued wakeups, want at most 1", frame, queued)
+				}
+			}
+		})
 	}
 }
 

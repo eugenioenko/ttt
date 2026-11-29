@@ -122,9 +122,7 @@ func (a *App) SpawnTerminalSpec(spec TerminalSpec) (string, error) {
 		a.Root.SetFocus(a.TerminalPanel)
 	}
 
-	t.OnUpdate = func() {
-		_ = a.Screen.PostEvent(tcell.NewEventInterrupt(nil))
-	}
+	t.OnUpdate = a.postTerminalWake
 	t.OnExit = func() {
 		if spec.KeepOpen {
 			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(nil))
@@ -295,9 +293,17 @@ func (a *App) focusedTerminalWidget() *ui.TerminalWidget {
 	return nil
 }
 
-// ackTerminalUpdates must run once per frame, before Render: a second ack lets
-// continuous output queue two wakeups per frame, and the backlog starves input.
+func (a *App) postTerminalWake() {
+	if a.terminalWake.CompareAndSwap(false, true) {
+		_ = a.Screen.PostEvent(tcell.NewEventInterrupt(nil))
+	}
+}
+
+// ackTerminalUpdates must run once per frame, before Render. Terminals share
+// one pending wakeup: more than one per frame outpaces the event loop, and
+// the backlog starves input.
 func (a *App) ackTerminalUpdates() {
+	a.terminalWake.Store(false)
 	for _, tt := range a.Terminals {
 		tt.Term.AckUpdate()
 	}
