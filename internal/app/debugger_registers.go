@@ -1,13 +1,13 @@
 package app
 
 import (
-	"github.com/eugenioenko/ttt/internal/textwidth"
-
 	"strings"
 
 	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/internal/textwidth"
 	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/gdamore/tcell/v3"
 )
 
 func (a *App) initDebugInspectionTabs() {
@@ -66,7 +66,7 @@ func (a *App) refreshDebugInspectionTabs() {
 			}
 		case "flags":
 			body = p.flagsScroll
-			p.flagsLayout.Children = p.flagCells(flags)
+			p.flagsLayout.Children = a.flagCells(flags)
 		}
 	}
 	if p.variablesSection.Children[0] != header || p.variablesSection.Children[2] != body {
@@ -198,12 +198,25 @@ func (p *debugInspection) addSummaryFlags(register *widgets.TreeNode, raw string
 
 type debugFlagCell struct {
 	*widgets.VStackWidget
-	width int
+	width  int
+	onMenu func(int, int)
 }
 
 func (c *debugFlagCell) Width() int { return c.width }
 
-func (p *debugInspection) flagCells(flags []*widgets.TreeNode) []widgets.Widget {
+func (c *debugFlagCell) HandleEvent(ev tcell.Event) widgets.EventResult {
+	if mouse, ok := ev.(*tcell.EventMouse); ok && mouse.Buttons()&tcell.Button2 != 0 {
+		x, y := mouse.Position()
+		if c.GetRect().Contains(x, y) {
+			c.onMenu(x, y)
+			return widgets.EventConsumed
+		}
+	}
+	return c.VStackWidget.HandleEvent(ev)
+}
+
+func (a *App) flagCells(flags []*widgets.TreeNode) []widgets.Widget {
+	p := &a.debugger.panel
 	cells := make([]widgets.Widget, 0, len(flags))
 	for _, n := range flags {
 		v := p.values[n]
@@ -218,7 +231,7 @@ func (p *debugInspection) flagCells(flags []*widgets.TreeNode) []widgets.Widget 
 		name := widgets.NewLabelWidget(widgets.LabelConfig{Text: v.Name})
 		value := widgets.NewLabelWidget(widgets.LabelConfig{Text: v.Value, Style: style})
 		value.Box.PaddingLeft = (width - textwidth.String(v.Value)) / 2
-		cells = append(cells, &debugFlagCell{widgets.NewVStackWidget(name, value), width})
+		cells = append(cells, &debugFlagCell{widgets.NewVStackWidget(name, value), width, func(x, y int) { a.showDebugVariableMenu(nil, n, x, y) }})
 	}
 	return cells
 }

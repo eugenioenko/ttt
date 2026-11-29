@@ -34,9 +34,9 @@ type debugInspection struct {
 	registers, flagScopes []*widgets.TreeNode
 	registerBaseline      map[string]string
 	registerContext       struct {
-		peer        *debugRun
-		thread      int
-		frame, file string
+		peer          *debugRun
+		thread, depth int
+		frame, file   string
 	}
 	summaryFlags map[*widgets.TreeNode][]*widgets.TreeNode
 	loading      map[*widgets.TreeNode]bool
@@ -314,6 +314,12 @@ func (a *App) loadDebugFrame(r *debugRun, next *debugInspection, f debugFrame) {
 	next.frameID = f.ID
 	previous := &a.debugger.panel.debugInspection
 	next.registerContext.peer = r
+	for i, frame := range next.frames {
+		if frame.ID == f.ID {
+			next.registerContext.depth = len(next.frames) - i
+			break
+		}
+	}
 	next.registerContext.frame = f.Name
 	next.registerContext.file = f.Source.Path
 	if r.thread != nil {
@@ -462,7 +468,7 @@ func (a *App) revealDebugLocation(path string, line int) {
 func (a *App) showDebugVariableMenu(_ []widgets.MenuEntry, n *widgets.TreeNode, x, y int) {
 	p := &a.debugger.panel
 	v, ok := p.values[n]
-	if !ok || slices.Contains(p.scopes, n) {
+	if !ok || slices.Contains(p.scopes, n) || slices.Contains(p.registers, n) || slices.Contains(p.flagScopes, n) {
 		return
 	}
 	a.showWidgetMenu([]widgets.MenuEntry{

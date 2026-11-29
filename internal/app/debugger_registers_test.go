@@ -37,8 +37,12 @@ func TestRegisterTabsAcrossStops(t *testing.T) {
 			t.Fatal(r.ctx.Err())
 		}
 	}
-	for i, value := range []string{"0", "1"} {
-		a.showDebugStop(r, 1, []debugFrame{{ID: i + 1, Name: "main"}})
+	for i, value := range []string{"0", "1", "0"} {
+		frames := []debugFrame{{ID: i + 1, Name: "main"}}
+		if i == 2 {
+			frames = append(frames, debugFrame{ID: 10, Name: "main"})
+		}
+		a.showDebugStop(r, 1, frames)
 		reply("scopes", `{"scopes":[{"name":"Locals","variablesReference":11},{"name":"CPU","presentationHint":"registers","expensive":true,"variablesReference":22}]}`)
 		reply("variables", `{"variables":[{"name":"count","value":"1"}]}`)
 		if p.stale || p.frameID != i+1 || p.scopes[0].Children[0].Label != "count = 1" {

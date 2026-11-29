@@ -94,20 +94,27 @@ func (t *TabsWidget) ActiveID() string {
 }
 
 func (t *TabsWidget) tabStyle(index int, item TabItem) term.Style {
-	if t.Config.ForegroundOnly {
-		if t.focused && index == t.selected && !item.Active {
-			return term.StylePanelTabFocus
-		}
-		if item.Active {
+	if item.Active {
+		if t.Config.ForegroundOnly {
 			return term.StylePanelTabActive
+		}
+		if t.focused && index == t.selected {
+			return term.StyleSelectedTab
+		}
+		return term.StyleActiveTab
+	}
+	return t.inactiveStyle(t.focused && index == t.selected)
+}
+
+func (t *TabsWidget) inactiveStyle(focused bool) term.Style {
+	if t.Config.ForegroundOnly {
+		if focused {
+			return term.StylePanelTabFocus
 		}
 		return term.StylePanelTabInactive
 	}
-	if t.focused && index == t.selected {
+	if focused {
 		return term.StyleSelectedTab
-	}
-	if item.Active {
-		return term.StyleActiveTab
 	}
 	return term.StyleInactiveTab
 }
@@ -238,10 +245,7 @@ func (t *TabsWidget) Render(surface Surface) {
 	if hasOverflow {
 		ox := tabAreaW
 		t.overSpan = [2]int{ox, ox + overflowW}
-		style := term.StyleInactiveTab
-		if t.focused && t.isHidden(t.selected) {
-			style = term.StyleSelectedTab
-		}
+		style := t.inactiveStyle(t.focused && t.isHidden(t.selected))
 		mark := term.Cell{Ch: ' ', Style: style}
 		for _, h := range t.hiddenTabs {
 			if h < len(t.Config.Items) && t.Config.Items[h].Flagged {
@@ -256,12 +260,13 @@ func (t *TabsWidget) Render(surface Surface) {
 
 	t.actionSpans = t.actionSpans[:0]
 	ax := w - actionsW
+	actionStyle := t.inactiveStyle(false)
 	for _, action := range t.Config.Actions {
 		startX := ax
-		inner.SetCell(ax, 0, term.Cell{Ch: ' ', Style: term.StyleInactiveTab})
+		inner.SetCell(ax, 0, term.Cell{Ch: ' ', Style: actionStyle})
 		ax++
-		ax = inner.DrawText(ax, 0, action.Icon, w, term.StyleInactiveTab)
-		inner.SetCell(ax, 0, term.Cell{Ch: ' ', Style: term.StyleInactiveTab})
+		ax = inner.DrawText(ax, 0, action.Icon, w, actionStyle)
+		inner.SetCell(ax, 0, term.Cell{Ch: ' ', Style: actionStyle})
 		ax++
 		t.actionSpans = append(t.actionSpans, [2]int{startX, ax})
 	}
