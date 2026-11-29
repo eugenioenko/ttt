@@ -337,7 +337,7 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 			}
 			var syntaxSpans []highlight.Span
 			diffFg, diffFgOverride, diffFgFull := e.diffLineFg(lineIdx)
-			if !diffFgOverride {
+			if !diffFgOverride && e.SyntaxHighlight {
 				if whole, ok := e.DiffOverlay.syntaxAt(lineIdx, e.Buf.Lines[lineIdx]); ok {
 					syntaxSpans = whole
 				} else if e.Highlighter != nil {

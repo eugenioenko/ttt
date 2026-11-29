@@ -613,6 +613,7 @@ func (g *EditorGroupWidget) syncTabs() {
 		g.Editor.Selection = t.Sel
 		g.Editor.Multi = t.Multi
 		g.Editor.Highlighter = t.Highlighter
+		g.Editor.SyntaxHighlight = g.SyntaxHighlight
 		g.Editor.languageID = t.commentLanguageID()
 		g.Editor.languageFile = t.FilePath
 		g.Editor.Diagnostics = t.Diagnostics

@@ -36,8 +36,19 @@ func (g *EditorGroupWidget) SetActiveLanguage(selection string) {
 }
 
 func (g *EditorGroupWidget) tabHighlighter(t *editorTab) *highlight.Highlighter {
+	// With highlighting off, a selected language still needs its highlighter
+	// for comment syntax. Render skips its spans, so no coloring appears.
 	if !g.SyntaxHighlight {
-		return nil
+		switch t.LanguageSelection {
+		case "", highlight.PlainText:
+			return nil
+		default:
+			h := highlight.NewForLanguage(t.LanguageSelection)
+			if h != nil {
+				h.SetFilename(t.FilePath)
+			}
+			return h
+		}
 	}
 	switch t.LanguageSelection {
 	case "":

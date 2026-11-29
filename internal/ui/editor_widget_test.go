@@ -404,6 +404,23 @@ func TestEditorSyntaxSearchAndSelectionLayering(t *testing.T) {
 	}
 }
 
+func TestEditorSkipsSyntaxSpansWhenHighlightDisabled(t *testing.T) {
+	e := NewEditorPaneWidget(
+		&buffer.Buffer{Lines: []string{"func main() {}"}},
+		&cursor.Cursor{Line: 0, Col: 0},
+		&view.Viewport{TopLine: 0, LeftCol: 0, Width: 20, Height: 10},
+	)
+	e.Highlighter = highlight.New("main.go")
+	e.SyntaxHighlight = false
+	e.SetRect(Rect{X: 0, Y: 0, W: 20, H: 4})
+
+	grid := makeGrid(20, 4)
+	e.Render(NewRenderSurface(grid, Rect{X: 0, Y: 0, W: 20, H: 4}))
+	if cell := grid[0][e.GutterWidth()]; cell.Style == term.StyleSyntaxKeyword {
+		t.Fatalf("cell = %+v, syntax spans were drawn with highlighting off", cell)
+	}
+}
+
 func TestEditorLineNumbers(t *testing.T) {
 	e := newTestEditor()
 	e.LineNumbers = true

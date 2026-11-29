@@ -83,7 +83,10 @@ func TestEditorGroupCommentsWithSyntaxHighlightingDisabled(t *testing.T) {
 		g.SyntaxHighlight = false
 		g.OpenBufferReadOnly("untitled", "", []string{"(module)"})
 		g.SetActiveLanguage("source.wat")
-		if g.Editor.Highlighter != nil {
+		if g.Editor.Highlighter == nil {
+			t.Fatal("selected language highlighter was dropped")
+		}
+		if g.Editor.SyntaxHighlight {
 			t.Fatal("syntax coloring was enabled")
 		}
 		g.Editor.ToggleLineComment()

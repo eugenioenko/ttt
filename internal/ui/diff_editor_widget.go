@@ -217,6 +217,7 @@ func (d *DiffEditorWidget) attachHighlighters() {
 	for _, p := range d.panes() {
 		p.Highlighter.Close()
 		p.Highlighter = nil
+		p.SyntaxHighlight = d.syntax
 	}
 	path := ""
 	if d.syntax {

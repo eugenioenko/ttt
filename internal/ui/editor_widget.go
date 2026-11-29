@@ -135,6 +135,9 @@ type EditorPaneWidget struct {
 	// revealGapRow asks a diff to open a gap row the cursor jumped onto,
 	// where moving onto one normally leaves it collapsed.
 	revealGapRow bool
+	// SyntaxHighlight gates syntax-span drawing. A highlighter can exist for
+	// comment handling while coloring stays off.
+	SyntaxHighlight bool
 	// languageID and languageFile are resolved by the editor group even when
 	// syntax highlighting is off, so comment toggling keeps its language
 	// without a highlighter.
@@ -152,6 +155,7 @@ func NewEditorPaneWidget(buf *buffer.Buffer, cur *cursor.Cursor, vp *view.Viewpo
 		AutoClosing:       config.DefaultAutoClosingSettings(),
 		ScrollbarGitMarks: true,
 		bracketColorDirty: true,
+		SyntaxHighlight:   true,
 	}
 }
 

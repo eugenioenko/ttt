@@ -651,10 +651,12 @@ func (e *EditorPaneWidget) renderPhantomRow(surface Surface, y, gutterW, editorW
 		}
 	}
 	var spans []highlight.Span
-	if whole, ok := e.DiffOverlay.deletedSyntax(old); ok {
-		spans = whole
-	} else if e.Highlighter != nil && old.Text != "" {
-		spans = e.Highlighter.HighlightLine(old.Text)
+	if e.SyntaxHighlight {
+		if whole, ok := e.DiffOverlay.deletedSyntax(old); ok {
+			spans = whole
+		} else if e.Highlighter != nil && old.Text != "" {
+			spans = e.Highlighter.HighlightLine(old.Text)
+		}
 	}
 	tabW := e.resolveTabSize()
 	startCol, leftCol := 0, e.Viewport.LeftCol
