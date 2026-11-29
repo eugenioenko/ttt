@@ -793,6 +793,55 @@ func TestToggleLineCommentRSTNestedDirectiveInsideCommentUnchanged(t *testing.T)
 	}
 }
 
+// A selection that starts inside a comment's payload cannot reach the marker
+// above it: the payload lines stay comment text while a paragraph at the
+// comment's indentation is commented on its own.
+func TestToggleLineCommentRSTSelectionStartsInPayload(t *testing.T) {
+	original := []string{".. Existing comment.", "   Continuation text.", "Paragraph."}
+	e := newCommentEditor(t, "a.rst", slices.Clone(original), 2, len([]rune(original[2])))
+	e.Selection = &selection.Selection{}
+	e.Selection.Start(1, 0)
+
+	e.ToggleLineComment()
+	want := []string{".. Existing comment.", "   Continuation text.", ".. Paragraph."}
+	if !slices.Equal(e.Buf.Lines, want) {
+		t.Fatalf("toggled lines = %q, want %q", e.Buf.Lines, want)
+	}
+}
+
+// A directive-shaped line indented under a comment whose marker is outside the
+// selection is that comment's payload, not a directive to split.
+func TestToggleLineCommentRSTDirectiveShapedPayloadStaysLiteral(t *testing.T) {
+	original := []string{".. Existing comment.", "   .. note:: literal text", "Paragraph."}
+	e := newCommentEditor(t, "a.rst", slices.Clone(original), 2, len([]rune(original[2])))
+	e.Selection = &selection.Selection{}
+	e.Selection.Start(1, 0)
+
+	e.ToggleLineComment()
+	want := []string{".. Existing comment.", "   .. note:: literal text", ".. Paragraph."}
+	if !slices.Equal(e.Buf.Lines, want) {
+		t.Fatalf("toggled lines = %q, want %q", e.Buf.Lines, want)
+	}
+}
+
+// Selecting only payload leaves the document alone: the marker that comments
+// those lines sits above the selection and must not be edited.
+func TestToggleLineCommentRSTPayloadOnlySelectionUnchanged(t *testing.T) {
+	original := []string{".. Existing comment.", "   One.", "   Two.", "Paragraph."}
+	e := newCommentEditor(t, "a.rst", slices.Clone(original), 2, len([]rune(original[2])))
+	e.Selection = &selection.Selection{}
+	e.Selection.Start(1, 0)
+
+	e.ToggleLineComment()
+	if !slices.Equal(e.Buf.Lines, original) {
+		t.Fatalf("toggled lines = %q, want unchanged %q", e.Buf.Lines, original)
+	}
+	e.ToggleLineComment()
+	if !slices.Equal(e.Buf.Lines, original) {
+		t.Fatalf("second toggle lines = %q, want unchanged %q", e.Buf.Lines, original)
+	}
+}
+
 // Splitting a masked directive rewrites its header in place, so a fold collapsed
 // on that header survives the toggle.
 func TestToggleLineCommentRSTMaskedSplitKeepsHeaderFold(t *testing.T) {

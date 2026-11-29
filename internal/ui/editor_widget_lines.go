@@ -1427,7 +1427,9 @@ func isRSTExplicitMarkup(text string) bool {
 // comment: each marker line plus the continuation lines indented more than it. A
 // bare ".." followed by a blank physical line is an empty comment whose span is
 // the marker alone, so indented text after the blank line stays a block quote.
-func rstCommentSpans(lines []string, candidates []int) map[int]bool {
+// It also returns the marker that owns the first candidate, which may sit above
+// the selection, or -1 when that line starts an independent construct.
+func rstCommentSpans(lines []string, candidates []int) (map[int]bool, int) {
 	spans := make(map[int]bool, len(candidates))
 	indentOf := func(l int) int {
 		return len([]rune(lines[l])) - len([]rune(strings.TrimLeft(lines[l], " \t")))
@@ -1448,7 +1450,69 @@ func rstCommentSpans(lines []string, candidates []int) map[int]bool {
 			spans[candidates[i]] = true
 		}
 	}
-	return spans
+	// A selection can start inside a comment whose marker is above it. Those
+	// lines are payload even though their marker is not selected, so mark them
+	// too; the owning comment's span ends at the first line at its indentation.
+	owner := -1
+	if len(candidates) > 0 {
+		if marker := rstOwningComment(lines, candidates[0]); marker >= 0 {
+			owner = marker
+			spans[marker] = true
+			base := indentOf(marker)
+			for _, l := range candidates {
+				if indentOf(l) <= base {
+					break
+				}
+				spans[l] = true
+			}
+		}
+	}
+	return spans, owner
+}
+
+// rstOwningComment returns the comment marker whose span reaches the first
+// non-blank line at or after startLine, or -1 when that line starts an
+// independent construct. It scans upward because a selection can begin in a
+// comment's payload, below the marker that owns it.
+func rstOwningComment(lines []string, startLine int) int {
+	indentOf := func(l int) int {
+		return len([]rune(lines[l])) - len([]rune(strings.TrimLeft(lines[l], " \t")))
+	}
+	first := startLine
+	for first < len(lines) && strings.TrimSpace(lines[first]) == "" {
+		first++
+	}
+	if first >= len(lines) {
+		return -1
+	}
+	base := indentOf(first)
+	for l := first - 1; l >= 0; l-- {
+		if strings.TrimSpace(lines[l]) == "" {
+			continue
+		}
+		trimmed := strings.TrimLeft(lines[l], " \t")
+		if !isRSTCommentMarker(trimmed) {
+			continue
+		}
+		if strings.TrimSpace(trimmed[2:]) == "" && l+1 < len(lines) && strings.TrimSpace(lines[l+1]) == "" {
+			continue
+		}
+		markerBase := indentOf(l)
+		if markerBase >= base {
+			continue
+		}
+		reaches := true
+		for m := l + 1; m < first; m++ {
+			if strings.TrimSpace(lines[m]) != "" && indentOf(m) <= markerBase {
+				reaches = false
+				break
+			}
+		}
+		if reaches {
+			return l
+		}
+	}
+	return -1
 }
 
 // toggleRSTComment toggles an explicit markup comment block. The marker goes
@@ -1595,10 +1659,24 @@ func (e *EditorPaneWidget) toggleRSTComment(startLine, endLine int, before *undo
 	// Resolve each existing comment's full span up front. Lines inside a span are
 	// the comment's payload, not free-standing markup or paragraphs, so a nested
 	// ".. note::" there stays literal comment text.
-	spans := rstCommentSpans(e.Buf.Lines, nonBlank)
+	spans, owner := rstCommentSpans(e.Buf.Lines, nonBlank)
 	for l := range masked {
 		if spans[l] {
 			delete(masked, l)
+		}
+	}
+	// A selection that starts in a comment's payload cannot remove the marker
+	// above it, so its payload lines stay as they are; the owner's indentation
+	// is what marks them, and what leaves siblings at that indentation free to
+	// be commented on their own.
+	payload := make(map[int]bool)
+	if owner >= 0 {
+		outerBase = indent(owner)
+		for _, l := range nonBlank {
+			if indent(l) <= outerBase {
+				break
+			}
+			payload[l] = true
 		}
 	}
 
@@ -1755,13 +1833,24 @@ func (e *EditorPaneWidget) toggleRSTComment(startLine, endLine int, before *undo
 				}
 			}
 		default:
-			// Lines are not comments; add markers using block form.
-			base := indent(first)
+			// Lines are not comments; add markers using block form. Payload of a
+			// comment whose marker is above the selection is already comment
+			// text, so only the remaining lines are commented.
+			targets := make([]int, 0, len(nonBlank))
 			for _, l := range nonBlank {
+				if !payload[l] {
+					targets = append(targets, l)
+				}
+			}
+			if len(targets) == 0 {
+				break
+			}
+			base := indent(targets[0])
+			for _, l := range targets[1:] {
 				base = min(base, indent(l))
 			}
-			insert(first, base, ".. ")
-			for _, l := range nonBlank[1:] {
+			insert(targets[0], base, ".. ")
+			for _, l := range targets[1:] {
 				insert(l, base, "   ")
 			}
 		}
