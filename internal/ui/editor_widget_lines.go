@@ -1450,7 +1450,10 @@ func (e *EditorPaneWidget) toggleRSTComment(startLine, endLine int, before *undo
 	// as per-line comments. The outer comment + its continuations form a
 	// block; the siblings are independent.
 	if block {
-		for _, l := range nonBlank[outerEnd+1:] {
+		for _, l := range nonBlank {
+			if l <= outerEnd {
+				continue
+			}
 			if isRSTCommentMarker(trimmed(l)) && indent(l) == outerBase {
 				perLine = true
 				break
@@ -1583,7 +1586,10 @@ func (e *EditorPaneWidget) toggleRSTComment(startLine, endLine int, before *undo
 			remove(l, base, n)
 		}
 		// Handle sibling markers after the outer comment's continuations.
-		for _, l := range nonBlank[outerEnd+1:] {
+		for _, l := range nonBlank {
+			if l <= outerEnd {
+				continue
+			}
 			if isRSTCommentMarker(trimmed(l)) && indent(l) == outerBase {
 				remove(l, indent(l), markerLen(l))
 			}

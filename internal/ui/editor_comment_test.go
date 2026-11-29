@@ -575,6 +575,21 @@ func TestToggleLineCommentRSTUncommentsBlock(t *testing.T) {
 	}
 }
 
+// A block below the top of the buffer is found by buffer line, not by its
+// position in the non-blank list, which previously sliced past the end.
+func TestToggleLineCommentRSTBlockBelowBufferStart(t *testing.T) {
+	original := []string{"Intro.", "", ".. Comment.", "   More comment."}
+	e := newCommentEditor(t, "a.rst", slices.Clone(original), 3, len([]rune(original[3])))
+	e.Selection = &selection.Selection{}
+	e.Selection.Start(2, 0)
+
+	e.ToggleLineComment()
+	want := []string{"Intro.", "", "Comment.", "More comment."}
+	if !slices.Equal(e.Buf.Lines, want) {
+		t.Fatalf("uncommented lines = %q, want %q", e.Buf.Lines, want)
+	}
+}
+
 // Lines individually commented with ".. " each carry their own marker.
 func TestToggleLineCommentRSTPerLineComments(t *testing.T) {
 	e := newCommentEditor(t, "a.rst", []string{".. one", ".. two"}, 1, 6)
