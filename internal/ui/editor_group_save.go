@@ -27,19 +27,29 @@ func (g *EditorGroupWidget) applySaveCleanups(t *editorTab) {
 		return
 	}
 
-	// Keep a newline-only cleanup outside conflict ranges in the edit journal.
+	// A whole-buffer replacement would invalidate every merge range even
+	// when only the surrounding context changed.
 	lines := t.Buf.Lines
-	switch {
-	case len(cleaned)+1 == len(lines) && slices.Equal(cleaned, lines[:len(cleaned)]):
-		g.Editor.ExecCommand(&undo.DeleteLineCommand{Idx: len(cleaned)})
-	case len(lines)+1 == len(cleaned) && slices.Equal(lines, cleaned[:len(lines)]):
-		g.Editor.ExecCommand(&undo.InsertLineCommand{Idx: len(lines), Text: cleaned[len(lines)]})
-	default:
-		g.Editor.ExecCommand(&undo.ReplaceLinesCommand{
-			OldLines: slices.Clone(lines),
-			NewLines: cleaned,
-		})
+	var edits []undo.EditCommand
+	common := min(len(lines), len(cleaned))
+	for i := 0; i < common; {
+		if lines[i] == cleaned[i] {
+			i++
+			continue
+		}
+		start := i
+		for i < common && lines[i] != cleaned[i] {
+			i++
+		}
+		edits = append(edits, &undo.ReplaceLinesCommand{Start: start, OldLines: slices.Clone(lines[start:i]), NewLines: cleaned[start:i]})
 	}
+	switch {
+	case len(cleaned) < len(lines):
+		edits = append(edits, &undo.DeleteLineCommand{Idx: common})
+	case len(cleaned) > len(lines):
+		edits = append(edits, &undo.InsertLineCommand{Idx: common, Text: cleaned[common]})
+	}
+	g.Editor.ExecCommand(&undo.BatchCommand{Commands: edits})
 
 	// Trimming can shorten the line the cursor sits on.
 	g.Editor.clampCursor()

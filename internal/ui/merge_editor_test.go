@@ -729,3 +729,16 @@ func TestPartialMergeSaveReopensDraftWithOriginalSides(t *testing.T) {
 		}
 	}
 }
+
+func TestSaveCleanupAroundMergeBlocks(t *testing.T) {
+	raw := strings.ReplaceAll(mergeFixture, "pre\n", "pre  \n") + "  "
+	g, m, _ := openTestMergeFiles(t, raw, "pre\nleft\nmiddle\npost", "pre\nright\nmiddle\nnew\npost")
+	g.ActiveBuffer().TrimTrailingWhitespace = true
+	if !g.Save() || !m.CanComplete() {
+		t.Fatal("context cleanup invalidated conflict choices")
+	}
+	m.ApplyAction("incoming")
+	if m.preview.Buf.Lines[1] != "right" || m.preview.Buf.Lines[0] != "pre" || m.preview.Buf.Lines[len(m.preview.Buf.Lines)-1] != "post" {
+		t.Fatal(m.preview.Buf.Lines)
+	}
+}
