@@ -11,21 +11,23 @@ import (
 
 type ReplaceBarWidget struct {
 	BaseWidget
-	SearchInput  *widgets.InputWidget
-	ReplaceInput *widgets.InputWidget
-	Matches      []FindMatch
-	Current      int
-	Options      SearchOptions
-	Borders      *term.BorderSet
-	AnchorRect   func() Rect
-	OnSearch     func(query string, opts SearchOptions) []FindMatch
-	OnNavigate   func(match FindMatch)
-	OnReplace    func(match FindMatch, replacement string)
-	OnReplaceAll func(query, replacement string, opts SearchOptions)
-	OnDismiss    func()
-	focused      bool
-	focusRow     int
-	OnToggleFind func()
+	SearchInput         *widgets.InputWidget
+	ReplaceInput        *widgets.InputWidget
+	Matches             []FindMatch
+	Current             int
+	Options             SearchOptions
+	Borders             *term.BorderSet
+	AnchorRect          func() Rect
+	OnSearch            func(query string, opts SearchOptions) []FindMatch
+	SearchTargetChanged func() bool
+	OnNavigate          func(match FindMatch)
+	CanReplace          func() bool
+	OnReplace           func(match FindMatch, replacement string)
+	OnReplaceAll        func(query, replacement string, opts SearchOptions)
+	OnDismiss           func()
+	focused             bool
+	focusRow            int
+	OnToggleFind        func()
 	findBarLayout
 }
 
@@ -58,12 +60,7 @@ func NewReplaceBarWidget() *ReplaceBarWidget {
 	r.ReplaceInput.Config.Placeholder = i18n.Text("general.replace")
 	r.ReplaceInput.Actions = []widgets.InputAction{
 		{Label: string(icons.Rune(icons.Replace)), OnClick: r.replaceCurrent},
-		{Label: i18n.Text("search.all"), OnClick: func() {
-			if r.OnReplaceAll != nil {
-				r.OnReplaceAll(r.SearchInput.Text(), r.ReplaceInput.Text(), r.Options)
-				r.search()
-			}
-		}},
+		{Label: i18n.Text("search.all"), OnClick: r.replaceAll},
 	}
 
 	return r
@@ -138,6 +135,9 @@ func (r *ReplaceBarWidget) Query() string { return r.SearchInput.Text() }
 func (r *ReplaceBarWidget) CurrentMatch() int { return r.Current }
 
 func (r *ReplaceBarWidget) NavigateMatch(delta int) {
+	if r.SearchTargetChanged != nil && r.SearchTargetChanged() {
+		r.Refresh()
+	}
 	if len(r.Matches) == 0 {
 		return
 	}
@@ -145,7 +145,17 @@ func (r *ReplaceBarWidget) NavigateMatch(delta int) {
 	r.navigate()
 }
 
+func (r *ReplaceBarWidget) replaceAll() {
+	if r.OnReplaceAll != nil && (r.CanReplace == nil || r.CanReplace()) {
+		r.OnReplaceAll(r.SearchInput.Text(), r.ReplaceInput.Text(), r.Options)
+		r.search()
+	}
+}
+
 func (r *ReplaceBarWidget) replaceCurrent() {
+	if r.CanReplace != nil && !r.CanReplace() {
+		return
+	}
 	r.Refresh()
 	if len(r.Matches) == 0 || r.OnReplace == nil {
 		return
@@ -270,10 +280,7 @@ func (r *ReplaceBarWidget) handleKey(kev *tcell.EventKey) EventResult {
 	if kev.Modifiers()&tcell.ModAlt != 0 && kev.Key() == tcell.KeyRune {
 		switch term.KeyRune(kev) {
 		case 'r':
-			if r.OnReplaceAll != nil {
-				r.OnReplaceAll(r.SearchInput.Text(), r.ReplaceInput.Text(), r.Options)
-				r.search()
-			}
+			r.replaceAll()
 			return EventConsumed
 		case 'c':
 			r.Options.CaseSensitive = !r.Options.CaseSensitive

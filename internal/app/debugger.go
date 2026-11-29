@@ -40,8 +40,8 @@ type debuggerState struct {
 }
 
 func registerDebuggerCommands(a *App) {
-	for _, pos := range debugToolbarPositions() {
-		a.Reg.Register(command.Command{ID: pos.command, Title: pos.label, PaletteHidden: true, Handler: func() {
+	for _, pos := range toolbarPositions() {
+		a.Reg.Register(command.Command{ID: "debug." + pos.dock, Title: pos.label, PaletteHidden: true, Handler: func() {
 			a.debugger.toolbarCorner = pos.corner
 			if bar := a.Root.DebugToolbar; bar != nil {
 				bar.Corner = pos.corner

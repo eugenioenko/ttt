@@ -485,17 +485,17 @@ func (a *App) toggleDebugToolbar() {
 	}
 }
 
-type debugToolbarPosition struct {
-	corner         ui.ToolbarCorner
-	command, label string
+type toolbarPosition struct {
+	corner               ui.ToolbarCorner
+	dock, setting, label string
 }
 
-func debugToolbarPositions() []debugToolbarPosition {
-	return []debugToolbarPosition{
-		{ui.ToolbarTopLeft, "debug.dockTopLeft", i18n.Text("debug.dockTopLeft")},
-		{ui.ToolbarTopRight, "debug.dockTopRight", i18n.Text("debug.dockTopRight")},
-		{ui.ToolbarBottomLeft, "debug.dockBottomLeft", i18n.Text("debug.dockBottomLeft")},
-		{ui.ToolbarBottomRight, "debug.dockBottomRight", i18n.Text("debug.dockBottomRight")},
+func toolbarPositions() []toolbarPosition {
+	return []toolbarPosition{
+		{ui.ToolbarTopLeft, "dockTopLeft", "top-left", i18n.Text("debug.dockTopLeft")},
+		{ui.ToolbarTopRight, "dockTopRight", "top-right", i18n.Text("debug.dockTopRight")},
+		{ui.ToolbarBottomLeft, "dockBottomLeft", "bottom-left", i18n.Text("debug.dockBottomLeft")},
+		{ui.ToolbarBottomRight, "dockBottomRight", "bottom-right", i18n.Text("debug.dockBottomRight")},
 	}
 }
 
@@ -512,8 +512,8 @@ func (a *App) debugToolbarMenu() []ui.ContextMenuItem {
 
 func (a *App) debugToolbarPositionItems() []ui.ContextMenuItem {
 	var positions []ui.ContextMenuItem
-	for _, pos := range debugToolbarPositions() {
-		positions = append(positions, ui.ContextMenuItem{Label: pos.label, Command: pos.command, Checked: menuChecked(pos.corner == a.debugger.toolbarCorner)})
+	for _, pos := range toolbarPositions() {
+		positions = append(positions, ui.ContextMenuItem{Label: pos.label, Command: "debug." + pos.dock, Checked: menuChecked(pos.corner == a.debugger.toolbarCorner)})
 	}
 	return positions
 }

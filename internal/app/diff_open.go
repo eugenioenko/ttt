@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/core/diff"
 	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/scm"
@@ -46,7 +47,7 @@ func (a *App) OpenChangeDiff(dir string, change scm.Change, extended bool) {
 		}
 	}
 	source := a.Repository.repositorySource(dir)
-	a.startDiffOpen(func(ctx context.Context) *diffOpenResult {
+	a.startDiffOpen(fullPath, func(ctx context.Context) *diffOpenResult {
 		return readChangeDiff(ctx, source, change, extended)
 	})
 }
@@ -91,6 +92,13 @@ func (a *App) openConflictedFile(fullPath, relPath string) {
 	if err := a.EditorGroup.OpenFile(fullPath); err != nil {
 		return
 	}
+	a.EditorGroup.SetFileConflicted(fullPath, true, 0)
+	if a.Settings.Editor.MergeConflictView != config.MergeText && a.EditorGroup.ActiveBuffer() != nil {
+		a.OpenMergeEditor()
+		a.FocusEditorIfEnabled()
+		return
+	}
+	a.detectTextConflict()
 	a.StatusNotify(i18n.Format("status.hasMergeConflictsOpenedWithoutADiff", i18n.Args{"relPath": relPath}))
 	a.FocusEditorIfEnabled()
 }
@@ -105,7 +113,7 @@ func diffSideLines(content string) []string {
 
 func (a *App) OpenCommitDiff(dir, ref, short string, status scm.Change, extended bool) {
 	source := a.Repository.repositorySource(dir)
-	a.startDiffOpen(func(ctx context.Context) *diffOpenResult {
+	a.startDiffOpen("", func(ctx context.Context) *diffOpenResult {
 		return readCommitDiff(ctx, source, ref, short, status, extended)
 	})
 }

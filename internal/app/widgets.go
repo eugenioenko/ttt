@@ -394,6 +394,7 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 		LspNotified:         make(map[string]bool),
 		pluginDetailWidgets: make(map[string]*pluginDetailState),
 	}
+	root.MergeToolbar = &ui.MergeToolbar{Group: func() *ui.EditorGroupWidget { return app.EditorGroup }, Position: app.mergeToolbarCorner, OnAction: app.mergeToolbarAction}
 	root.OnMouseMove = app.updateAutoHiddenTabs
 	app.wireEditorTabAutoHide(editorGroup)
 	app.setExplorerSearchDebounce(cfg.Settings.Search.Debounce)

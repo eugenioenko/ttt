@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/eugenioenko/ttt/internal/asynctask"
@@ -23,8 +24,10 @@ type gitGutterResult struct {
 	Version uint64
 	Lines   []string
 	// Conflicted fallback content is safe for markers, not editable diffs.
-	Conflict bool
-	RelPath  string
+	Conflict           bool
+	MarkerSize         int
+	ConflictReadFailed bool
+	RelPath            string
 }
 
 func (a *App) RequestGitGutter(filePath string, bufferLines []string) {
@@ -67,11 +70,21 @@ func (a *App) RequestGitGutter(filePath string, bufferLines []string) {
 	if a.gitGutterTask == nil {
 		a.gitGutterTask = NewTask[*gitGutterResult](a, asynctask.TaskOptions{})
 	}
+	knownConflict := a.gutterConflict
 	a.gitGutterTask.Schedule(func(ctx context.Context) (*gitGutterResult, error) {
 		base, err := source.readBaseline(ctx, relPath)
 		result := &gitGutterResult{Path: filePath, DiffOn: diffOn, Version: version, Lines: linesCopy, Conflict: base.Conflicted, RelPath: relPath}
 		if err != nil {
 			return result, err
+		}
+		if base.Conflicted {
+			if knownConflict.path == filePath {
+				result.MarkerSize = knownConflict.markerSize
+			} else if inputs, err := source.readConflict(ctx, filePath); err == nil {
+				result.MarkerSize = inputs.MarkerSize
+			} else {
+				result.ConflictReadFailed = !errors.Is(err, errors.ErrUnsupported)
+			}
 		}
 		if gutterOn && !base.Ignored {
 			if !base.Exists {
@@ -106,8 +119,15 @@ func (a *App) RequestGitGutter(filePath string, bufferLines []string) {
 }
 
 func (a *App) applyGitGutterResult(v *gitGutterResult) {
+	a.gutterConflict.path = ""
+	if v.Conflict && !v.ConflictReadFailed {
+		a.gutterConflict.path, a.gutterConflict.markerSize = v.Path, v.MarkerSize
+	}
 	for _, group := range a.editorGroups() {
 		group.SetLineChanges(v.Path, v.Changes)
+		if !v.ConflictReadFailed {
+			group.SetFileConflicted(v.Path, v.Conflict, v.MarkerSize)
+		}
 	}
 	switch {
 	case v.DiffOn && v.Conflict:
@@ -133,6 +153,8 @@ func (a *App) closeConflictedInlineDiff(v *gitGutterResult) {
 }
 
 func (a *App) RequestGitGutterForActiveFile() {
+	// An explicit refresh may follow an index change. Typing only reschedules the gutter.
+	a.gutterConflict.path = ""
 	a.ScheduleGitGutter()
 	if a.gitGutterDebounce != nil {
 		a.gitGutterDebounce.Flush()

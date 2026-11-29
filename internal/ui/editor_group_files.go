@@ -33,7 +33,7 @@ func contentFileError(path string, content Widget) error {
 }
 
 func (g *EditorGroupWidget) OpenFile(path string) error {
-	if g.OpenFileElsewhere != nil && g.OpenFileElsewhere(path) {
+	if g.OpenFileElsewhere != nil && g.workingFileTabIndex(path) < 0 && g.OpenFileElsewhere(path) {
 		return nil
 	}
 	if isSpecialFile(path) {
@@ -42,7 +42,7 @@ func (g *EditorGroupWidget) OpenFile(path string) error {
 		return err
 	}
 	for i := range g.tabs {
-		if g.tabs[i].FilePath == path {
+		if g.tabs[i].FilePath == path && (!g.tabs[i].ReadOnly || g.tabs[i].Content != nil) {
 			if g.tabs[i].Content != nil {
 				g.tabs[i].Preview = false
 				g.applyImagePrefs(g.tabs[i].Content)
@@ -433,29 +433,33 @@ func (g *EditorGroupWidget) OpenBufferReadOnly(title, filePath string, lines []s
 }
 
 func (g *EditorGroupWidget) ReloadFile(path string) bool {
-	for i := range g.tabs {
-		if g.tabs[i].FilePath == path && g.tabs[i].Buf != nil {
-			if err := g.tabs[i].Buf.LoadFile(path); err != nil {
-				g.reportError(i18n.Format("editorGroup.failedToReload", i18n.Args{"path": path, "error": err}))
-				return false
-			}
-			g.tabs[i].Buf.Dirty = false
-			g.tabs[i].Undo = g.newUndoStack()
-			if g.tabs[i].Folds != nil {
-				g.tabs[i].Folds.SetRanges(fold.ComputeIndentRanges(g.tabs[i].Buf.Lines))
-			}
-			g.clampCursor(&g.tabs[i])
-			if g.tabs[i].Highlighter != nil {
-				g.tabs[i].Highlighter.SyncBuffer(g.tabs[i].Buf)
-			}
-			g.syncDocumentViews(&g.tabs[i])
-			if i == g.active {
-				g.syncTabs()
-			}
-			return true
-		}
+	i := g.workingFileTabIndex(path)
+	if i < 0 {
+		return false
 	}
-	return false
+	t := &g.tabs[i]
+	if err := t.Buf.LoadFile(path); err != nil {
+		g.reportError(i18n.Format("editorGroup.failedToReload", i18n.Args{"path": path, "error": err}))
+		return false
+	}
+	if m := t.Merge; m != nil {
+		m.close()
+		t.Merge = nil
+	}
+	t.Buf.Dirty = false
+	t.Undo = g.newUndoStack()
+	if t.Folds != nil {
+		t.Folds.SetRanges(fold.ComputeIndentRanges(t.Buf.Lines))
+	}
+	g.clampCursor(t)
+	if t.Highlighter != nil {
+		t.Highlighter.SyncBuffer(t.Buf)
+	}
+	g.syncDocumentViews(t)
+	if i == g.active {
+		g.syncTabs()
+	}
+	return true
 }
 
 // clampCursor keeps a tab's cursor within the bounds of its buffer, which may
@@ -534,12 +538,10 @@ func (g *EditorGroupWidget) OpenFiles() []OpenDocument {
 	return docs
 }
 
-// BufferForPath returns the buffer of the tab with the given path, or nil.
+// BufferForPath returns the working buffer. Read-only snapshots can share its path.
 func (g *EditorGroupWidget) BufferForPath(path string) *buffer.Buffer {
-	for i := range g.tabs {
-		if g.tabs[i].FilePath == path {
-			return g.tabs[i].Buf
-		}
+	if i := g.workingFileTabIndex(path); i >= 0 {
+		return g.tabs[i].Buf
 	}
 	return nil
 }
@@ -587,6 +589,9 @@ func (g *EditorGroupWidget) IsActiveVirtual() bool {
 }
 
 func (g *EditorGroupWidget) IsActiveReadOnly() bool {
+	if m := g.visualMerge(); m != nil {
+		return m.pane(m.focus).ReadOnly
+	}
 	if t := g.activeTab(); t != nil {
 		return t.ReadOnly
 	}

@@ -72,7 +72,7 @@ func renderFindBar(surface Surface, borders *term.BorderSet, anchor Rect, query 
 	}
 	nav := ""
 	if matches > 0 || expanded {
-		nav = " ▲ ▼"
+		nav = " " + icons.TriangleUp + " " + icons.TriangleDown
 	}
 	available := max(r.X+w-1-l.inputX, 0)
 	suffixBudget := available - min(4, available)
@@ -89,16 +89,16 @@ func renderFindBar(surface Surface, borders *term.BorderSet, anchor Rect, query 
 	l.inputW = available - textwidth.String(info+nav+closeLabel)
 	x := surface.DrawText(l.inputX+l.inputW, row, info, r.X+w-1, term.StyleMuted)
 	if nav != "" {
-		x, l.btnPrev = drawFindBarButton(surface, x, row, "▲", r.X+w-1)
-		x, l.btnNext = drawFindBarButton(surface, x, row, "▼", r.X+w-1)
+		x, l.btnPrev = drawFloatingBarButton(surface, x, row, icons.TriangleUp, r.X+w-1)
+		x, l.btnNext = drawFloatingBarButton(surface, x, row, icons.TriangleDown, r.X+w-1)
 	}
 	if closeLabel != "" {
-		_, l.btnClose = drawFindBarButton(surface, x, row, "✕", r.X+w-1)
+		_, l.btnClose = drawFloatingBarButton(surface, x, row, "✕", r.X+w-1)
 	}
 	return l
 }
 
-func drawFindBarButton(surface Surface, x, y int, label string, limit int) (int, HitRegion) {
+func drawFloatingBarButton(surface Surface, x, y int, label string, limit int) (int, HitRegion) {
 	x = surface.DrawText(x, y, " ", limit, term.StyleMuted)
 	start := x
 	x = surface.DrawText(x, y, label, limit, term.StyleMuted)

@@ -322,6 +322,7 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 				if e.BookmarkOverlay != nil {
 					if overlay, exists := e.BookmarkOverlay(lineIdx); exists {
 						b, ok = overlay, true
+						e.rowMap[y].bookmarkAction = e.OnGutterClick != nil
 					}
 				}
 				if ok {

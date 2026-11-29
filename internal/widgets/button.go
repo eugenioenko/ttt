@@ -163,13 +163,17 @@ func (b *ButtonWidget) IsFocused() bool   { return b.focused }
 
 func (b *ButtonWidget) Render(surface Surface) {
 	style := b.style()
+	var bg term.Style
+	if b.Disabled && b.Config.Variant == ButtonFilled {
+		bg = term.StyleButtonFilled
+	}
 
 	padded := b.BorderedInterior(surface)
 	pw, _ := padded.Size()
 	fillH := 1 + b.Box.PaddingTop + b.Box.PaddingBottom
 	for y := 0; y < fillH; y++ {
 		for x := 0; x < pw; x++ {
-			padded.SetCell(x, y, term.Cell{Ch: ' ', Style: style})
+			padded.SetCell(x, y, term.Cell{Ch: ' ', Style: style, BgStyle: bg})
 		}
 	}
 
@@ -180,7 +184,7 @@ func (b *ButtonWidget) Render(surface Surface) {
 	}
 
 	if b.HasSpans() {
-		b.renderSpans(inner, w)
+		b.renderSpans(inner, w, bg)
 		return
 	}
 
@@ -198,10 +202,10 @@ func (b *ButtonWidget) Render(surface Surface) {
 			// A fullwidth rune that would cross the last column becomes a
 			// space: the terminal paints it across two columns regardless of
 			// clipping, so it would bleed past the button.
-			inner.SetCell(x, 0, term.Cell{Ch: ' ', Style: style})
+			inner.SetCell(x, 0, term.Cell{Ch: ' ', Style: style, BgStyle: bg})
 			break
 		}
-		cell := term.Cell{Ch: ch, Style: style}
+		cell := term.Cell{Ch: ch, Style: style, BgStyle: bg}
 		if i == accel {
 			cell.Underline = true
 		}
@@ -213,7 +217,7 @@ func (b *ButtonWidget) Render(surface Surface) {
 
 // renderSpans draws the styled runs. Focused and disabled buttons keep their
 // own background: span styles apply only to an unfocused, enabled button.
-func (b *ButtonWidget) renderSpans(inner Surface, w int) {
+func (b *ButtonWidget) renderSpans(inner Surface, w int, bg term.Style) {
 	base := b.style()
 	spanStyle := func(s term.Style) term.Style {
 		if b.Disabled || b.focused || s == 0 {
@@ -236,14 +240,14 @@ func (b *ButtonWidget) renderSpans(inner Surface, w int) {
 			rw := textwidth.Rune(ch)
 			if x+rw > w-reserve {
 				if x < w-reserve {
-					inner.SetCell(x, 0, term.Cell{Ch: ' ', Style: base})
+					inner.SetCell(x, 0, term.Cell{Ch: ' ', Style: base, BgStyle: bg})
 				}
 				if reserve == 1 && w > 0 {
 					inner.SetCell(w-1, 0, term.Cell{Ch: ']', Style: base})
 				}
 				return
 			}
-			inner.SetCell(x, 0, term.Cell{Ch: ch, Style: st})
+			inner.SetCell(x, 0, term.Cell{Ch: ch, Style: st, BgStyle: bg})
 			x += rw
 		}
 	}

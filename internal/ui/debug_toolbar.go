@@ -6,15 +6,6 @@ import (
 	"github.com/eugenioenko/ttt/internal/textwidth"
 )
 
-type ToolbarCorner int
-
-const (
-	ToolbarTopRight ToolbarCorner = iota
-	ToolbarTopLeft
-	ToolbarBottomRight
-	ToolbarBottomLeft
-)
-
 type DebugToolbar struct {
 	Corner       ToolbarCorner
 	EditorBounds func() Rect
@@ -26,6 +17,8 @@ type DebugToolbar struct {
 	rect         Rect
 	hits         [5]HitRegion
 }
+
+func (b *DebugToolbar) Contains(x, y int) bool { return b != nil && b.rect.Contains(x, y) }
 
 func (b *DebugToolbar) buttons() [5]icons.Name {
 	stop := icons.DebugStop
@@ -41,19 +34,10 @@ func (b *DebugToolbar) render(surface Surface) {
 	for _, name := range buttons {
 		width += textwidth.Rune(icons.Rune(name)) + 2
 	}
-	bounds := b.EditorBounds()
-	if bounds.W < width+2 || bounds.H < 3 {
-		b.rect = Rect{}
+	b.rect = toolbarRect(b.EditorBounds(), width, b.Corner)
+	if b.rect.W == 0 {
 		return
 	}
-	xPos, yPos := bounds.X+bounds.W-width-1, bounds.Y
-	if b.Corner == ToolbarTopLeft || b.Corner == ToolbarBottomLeft {
-		xPos = bounds.X + 1
-	}
-	if b.Corner == ToolbarBottomLeft || b.Corner == ToolbarBottomRight {
-		yPos = bounds.Y + max(0, bounds.H-4)
-	}
-	b.rect = Rect{X: xPos, Y: yPos, W: width, H: 3}
 	drawFloatingBar(surface, b.Borders, b.rect)
 	x, y := b.rect.X+1, b.rect.Y+1
 	ox, oy := surface.Origin()

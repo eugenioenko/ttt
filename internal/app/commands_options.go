@@ -616,6 +616,7 @@ func (a *App) buildGitFileOptions(expandCommand, collapseCommand string) []ui.Co
 }
 
 func registerOptionsCommands(app *App) {
+	app.registerMergeCommands()
 	reg := app.Reg
 	reg.Register(command.Command{
 		ID: "options.toggleExplorerShowHiddenFiles", Title: i18n.Text("command.toggleExplorerShowHiddenFiles"),

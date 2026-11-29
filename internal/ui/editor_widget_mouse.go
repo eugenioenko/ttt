@@ -11,6 +11,16 @@ func (e *EditorPaneWidget) OwnsPointerCapture() bool {
 	return e.mouseDown || e.conflictPress || e.scrollbar.IsDragging() || e.hscrollbar.IsDragging()
 }
 
+func (e *EditorPaneWidget) CancelPointerCapture() bool {
+	if !e.OwnsPointerCapture() {
+		return false
+	}
+	e.mouseDown, e.conflictPress = false, false
+	e.scrollbar.dragging, e.hscrollbar.dragging = false, false
+	e.cancelDragAutoScroll()
+	return true
+}
+
 func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 	e.observeLinkInput(mev)
 	if e.handleLinkMouse(mev) {
@@ -67,10 +77,11 @@ func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 	gutterW := e.GutterWidth()
 	inGutter := gutterW > 0 && mx >= r.X && mx < r.X+gutterW
 
-	bookmarkSide := false
-	if inGutter && btn == tcell.ButtonNone {
+	bookmarkSide, bookmarkAction := false, false
+	if inGutter {
 		row := e.rowAt(my - r.Y)
 		bookmarkSide = mx-r.X < row.bookmarkWidth
+		bookmarkAction = bookmarkSide && row.bookmarkAction
 	}
 
 	if btn == tcell.ButtonNone && !e.mouseDown {
@@ -165,7 +176,9 @@ func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 			e.extendDragSelection(mx, my)
 			return EventCaptured
 		}
-		e.scrollViewport()
+		if !bookmarkAction {
+			e.scrollViewport()
+		}
 		return EventCaptured
 	}
 	if btn == tcell.ButtonNone && e.mouseDown {
