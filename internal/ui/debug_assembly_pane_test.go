@@ -2,12 +2,16 @@ package ui
 
 import (
 	"testing"
+	"time"
 
+	"github.com/eugenioenko/ttt/internal/highlight"
 	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/gdamore/tcell/v3"
 )
 
 func TestDisassemblyRendersAssemblyTokensAndResizesWithinTab(t *testing.T) {
+	highlight.SetTimeLimit(10 * time.Second)
+	t.Cleanup(func() { highlight.SetTimeLimit(0) })
 	g := NewEditorGroupWidget(nil, 4, true, "compact")
 	pane := NewDisassemblyPane(0, true)
 	defer pane.Close()
