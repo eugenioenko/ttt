@@ -107,11 +107,12 @@ const (
 )
 
 type markupScanState struct {
-	block    markupBlock
-	tagName  string
-	inTag    bool
-	verbatim bool
-	expr     int
+	block     markupBlock
+	tagName   string
+	inTag     bool
+	inComment bool
+	verbatim  bool
+	expr      int
 }
 
 // scanMarkupContexts tracks the <script>, <style>, template expression, and
@@ -210,6 +211,16 @@ func scanMarkupText(line string, i int, st *markupScanState, svelte, twig bool) 
 			}
 			return true
 		}
+		if st.inComment {
+			// Inside an HTML comment everything up to --> is text, so tags there
+			// must not open a block. The rest of the line is scanned normally.
+			if end := strings.Index(line[i:], "-->"); end >= 0 {
+				st.inComment = false
+				i += end + 3
+				continue
+			}
+			return true
+		}
 		if st.expr > 0 {
 			next, ok := scanBraces(line, i, &st.expr)
 			if !ok {
@@ -235,6 +246,7 @@ func scanMarkupText(line string, i int, st *markupScanState, svelte, twig bool) 
 				i += 4 + end + 3
 				continue
 			}
+			st.inComment = true
 			return true
 		case line[i] == '<':
 			next, ok := scanMarkupTag(line, i, st)

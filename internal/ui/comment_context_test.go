@@ -133,6 +133,26 @@ func TestClassifyTextContextsJSXMultilineTag(t *testing.T) {
 	assertTextContexts(t, "tsx", lines, want)
 }
 
+// An HTML comment spanning lines is markup all the way to -->, so a tag inside
+// it opens no block, while a tag after --> on the closing line still counts.
+func TestClassifyTextContextsMultilineHTMLComment(t *testing.T) {
+	assertTextContexts(t, "vue",
+		[]string{
+			"<template>",
+			"  <!--",
+			"    <style>",
+			"    .a { color: red; }",
+			"  --><script>",
+			"    const x = 1;",
+			"  </script>",
+			"</template>",
+		},
+		[]textContext{
+			textContextMarkup, textContextMarkup, textContextMarkup, textContextMarkup,
+			textContextMarkup, textContextScript, textContextMarkup, textContextMarkup,
+		})
+}
+
 // Only a complete {% endverbatim %} tag ends a verbatim block; prose holding
 // the word stays verbatim, so the lines after it keep their context.
 func TestClassifyTextContextsTwigVerbatimLiteralWord(t *testing.T) {
