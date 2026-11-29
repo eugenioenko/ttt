@@ -16,7 +16,7 @@ type SearchOptions struct {
 	UseRegex      bool
 }
 
-const findPreviewLimit = 1_000_000
+const findPreviewLimit = 999_999
 
 type FindResults struct {
 	Truncated bool
