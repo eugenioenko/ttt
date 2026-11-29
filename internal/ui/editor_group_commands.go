@@ -57,6 +57,7 @@ func (g *EditorGroupWidget) Undo() {
 	}
 	if t.Undo != nil {
 		version := t.Buf.Version()
+		defer t.Buf.PinChanges(version).Release()
 		pos, sel := t.Undo.UndoWithSelection(t.Buf)
 		g.Editor.applyUndoCursor(pos, sel)
 		if t.Undo.AtSavePoint() && !t.Buf.LineEndingChanged() {
@@ -79,6 +80,7 @@ func (g *EditorGroupWidget) Redo() {
 	}
 	if t.Undo != nil {
 		version := t.Buf.Version()
+		defer t.Buf.PinChanges(version).Release()
 		pos, sel := t.Undo.RedoWithSelection(t.Buf)
 		g.Editor.applyUndoCursor(pos, sel)
 		if t.Undo.AtSavePoint() && !t.Buf.LineEndingChanged() {
