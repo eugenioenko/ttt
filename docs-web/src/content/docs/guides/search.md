@@ -30,4 +30,6 @@ Use **Ctrl+K R** to open the sidebar search and replace panel. This lets you fin
 - **Alt+R** / **Alt+X** toggles regex matching
 - Replace-one and replace-all support
 
-In text files, Find and Replace highlight and navigate the first 10,000 matches. A count such as `1/10000+` means more matches exist. Refine the query to search the whole file again. **Replace All** applies to every match in the file.
+In text files, Find and Replace scan in the background. Matches appear in batches and you can navigate them as soon as they appear. A count such as `1/50+` means 50 matches have been found and more may exist in the unsearched part of the file. After 350 ms, a stop button appears just before **Aa**. Click it to stop at the current count and keep those matches. Editing the query starts a new scan, and closing the bar stops the current one.
+
+When the scan finishes, the counter shows the total number of matches in the file. **Replace All** applies to every match in the file.

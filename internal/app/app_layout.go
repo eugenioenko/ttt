@@ -46,7 +46,7 @@ func (a *App) applySearchHighlights() {
 		matches, _ := ui.FindInLines(a.EditorGroup.Editor.Buf.Lines, a.Search.Input.Text(), a.Search.Options)
 		a.EditorGroup.SetSearch(a.Search.Input.Text(), a.Search.Options, matches)
 	} else {
-		a.EditorGroup.Editor.RefreshSearch()
+		a.EditorGroup.RefreshSearch()
 	}
 }
 

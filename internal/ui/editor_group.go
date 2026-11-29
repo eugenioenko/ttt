@@ -156,6 +156,7 @@ type EditorGroupWidget struct {
 	OnNotify      func(msg string)
 	pendingNotify []string
 	focused       bool
+	OnRescanFind  func(string, SearchOptions, func([]FindMatch))
 	find          findSession
 	searchedPane  *EditorPaneWidget
 	// diagSources holds diagnostics keyed by source ("lsp:<server>", "plugin:<name>")

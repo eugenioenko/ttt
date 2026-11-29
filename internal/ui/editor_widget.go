@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -90,7 +89,6 @@ type EditorPaneWidget struct {
 	autoScrollTimer         *time.Timer
 	autoScrollGeneration    uint64
 	maxWidthSeen            int
-	findPreview             bool
 	searchByLine            map[int][]int
 	diagByLine              map[int][]int
 	LineChanges             []diff.LineChangeKind
@@ -283,17 +281,38 @@ func (e *EditorPaneWidget) RefreshSearch() {
 	if e.SearchQuery == "" || e.Buf == nil {
 		return
 	}
-	limit := math.MaxInt
-	if e.findPreview {
-		limit = findPreviewLimit
-	}
-	matches, err := findInLines(e.Buf.Lines, e.SearchQuery, e.SearchOptions, limit)
+	matches, err := FindInLines(e.Buf.Lines, e.SearchQuery, e.SearchOptions)
 	if err != nil {
 		return
 	}
 	e.SearchMatches = matches
 	e.SearchActive = min(e.SearchActive, max(len(matches)-1, 0))
 	e.buildSearchIndex()
+}
+
+func (e *EditorPaneWidget) searchMatchAt(line, col int) int {
+	if e.searchByLine == nil {
+		// In-file previews arrive in position order. Looking up visible cells
+		// directly avoids rebuilding a whole-file index after each batch.
+		i := sort.Search(len(e.SearchMatches), func(i int) bool {
+			m := e.SearchMatches[i]
+			return m.Line > line || (m.Line == line && m.Col+m.Len > col)
+		})
+		if i < len(e.SearchMatches) {
+			m := e.SearchMatches[i]
+			if m.Line == line && m.Col <= col {
+				return i
+			}
+		}
+		return -1
+	}
+	for _, i := range e.searchByLine[line] {
+		m := e.SearchMatches[i]
+		if m.Col <= col && col < m.Col+m.Len {
+			return i
+		}
+	}
+	return -1
 }
 
 func (e *EditorPaneWidget) buildSearchIndex() {

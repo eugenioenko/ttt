@@ -194,3 +194,25 @@ func TestFindBarAnchorsToRect(t *testing.T) {
 		})
 	}
 }
+
+func TestFindBarCountMarksIncompleteScans(t *testing.T) {
+	f := NewFindBarWidget()
+	seedInputText(f.Input, "find")
+	f.Matches = []FindMatch{{}, {}}
+	for _, tc := range []struct {
+		phase findPhase
+		want  string
+	}{
+		{findPending, "1/2+"},
+		{findSlow, "1/2+"},
+		{findCancelled, "1/2+"},
+		{findReady, "1/2 "},
+	} {
+		f.phase = tc.phase
+		grid := makeGrid(80, 16)
+		f.Render(NewRenderSurface(grid, Rect{W: 80, H: 16}))
+		if _, _, ok := detailFind(grid, tc.want); !ok {
+			t.Fatalf("phase %d: wanted %q in %s", tc.phase, tc.want, gridText(grid))
+		}
+	}
+}

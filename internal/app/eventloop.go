@@ -53,17 +53,21 @@ func RunEventLoop(
 	lastCursorCol := -1
 	lastCursorFile := ""
 
+	cursorPosition := func() (int, int) {
+		if app.EditorGroup.IsEditorActive() {
+			cur := app.EditorGroup.SearchPane().Cursor
+			return cur.Line, cur.Col
+		}
+		return app.EditorGroup.ActiveCursor()
+	}
+
 	syncStatus := func() {
 		app.syncRepositoryObservation()
 		line, col := app.EditorGroup.ActiveCursor()
 		filePath := app.EditorGroup.ActiveFilePath()
 		cursorCount := app.EditorGroup.MultiCursorCount()
 
-		positionLine, positionCol := line, col
-		if app.EditorGroup.IsEditorActive() {
-			cur := app.EditorGroup.SearchPane().Cursor
-			positionLine, positionCol = cur.Line, cur.Col
-		}
+		positionLine, positionCol := cursorPosition()
 		posText := i18n.Format("status.lnCol", i18n.Args{"line": positionLine + 1, "column": positionCol + 1})
 		if cursorCount > 1 {
 			posText += i18n.Format("status.cursors", i18n.Args{"cursorCount": cursorCount})
@@ -297,7 +301,11 @@ func RunEventLoop(
 				*running = false
 				return
 			case *taskDelivery:
+				line, col := cursorPosition()
 				v.run()
+				if l, c := cursorPosition(); l != line || c != col {
+					syncStatus()
+				}
 			case *highlightStep:
 				// Short steps keep input responsive while a large file catches up;
 				// the frame is redrawn once the deferred lines are ready.

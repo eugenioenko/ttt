@@ -45,7 +45,7 @@ func findBarRect(surface Surface, anchor Rect, expanded bool) Rect {
 	return Rect{X: sw - w - 1, Y: 4, W: w, H: h}
 }
 
-func renderFindBar(surface Surface, borders *term.BorderSet, anchor Rect, query string, current int, results FindResults, expanded, toggle bool) findBarLayout {
+func renderFindBar(surface Surface, borders *term.BorderSet, anchor Rect, results *FindBarSearch, expanded, toggle bool) findBarLayout {
 	l := findBarLayout{barRect: findBarRect(surface, anchor, expanded)}
 	r := l.barRect
 	w := r.W
@@ -63,18 +63,15 @@ func renderFindBar(surface Surface, borders *term.BorderSet, anchor Rect, query 
 		l.btnToggle = HitRegion{X: ox + r.X + 1, Y: oy + row, W: end - (r.X + 1)}
 	}
 	info := ""
-	if query != "" {
-		display := 0
-		if len(results.Matches) > 0 {
-			display = current + 1
-		}
-		info = fmt.Sprintf(" %d/%d", display, len(results.Matches))
-		if results.Truncated {
+	count := len(results.Matches)
+	if results.Query() != "" && (count > 0 || results.phase == findReady || results.phase == findCancelled) {
+		info = fmt.Sprintf(" %d/%d", min(results.Current+1, count), count)
+		if results.phase != findReady {
 			info += "+"
 		}
 	}
 	nav := ""
-	if len(results.Matches) > 0 || expanded {
+	if len(results.Matches) > 0 || (expanded && results.phase == findReady) {
 		nav = " " + icons.TriangleUp + " " + icons.TriangleDown
 	}
 	available := max(r.X+w-1-l.inputX, 0)
@@ -109,10 +106,13 @@ func drawFloatingBarButton(surface Surface, x, y int, label string, limit int) (
 	return x, HitRegion{X: ox + start, Y: oy + y, W: x - start}
 }
 
-func renderFindBarInput(surface Surface, input *widgets.InputWidget, x, y, width int) {
+func renderFindBarInput(surface Surface, input *widgets.InputWidget, x, y, width int, showStop bool) {
 	actions := input.Actions
 	if width < input.ActionsWidth()+4 {
 		input.Actions = nil
+		if showStop {
+			input.Actions = actions[:1]
+		}
 	}
 	renderPanelInput(surface, input, x, y, width)
 	input.Actions = actions

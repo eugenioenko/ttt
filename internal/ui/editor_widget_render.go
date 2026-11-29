@@ -408,17 +408,10 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 				}
 
 				if hasSearch {
-					if indices, ok := e.searchByLine[lineIdx]; ok {
-						for _, mi := range indices {
-							m := e.SearchMatches[mi]
-							if colIdx >= m.Col && colIdx < m.Col+m.Len {
-								if mi == e.SearchActive {
-									style = term.StyleSearchActive
-								} else {
-									style = term.StyleSearchMatch
-								}
-								break
-							}
+					if mi := e.searchMatchAt(lineIdx, colIdx); mi >= 0 {
+						style = term.StyleSearchMatch
+						if mi == e.SearchActive {
+							style = term.StyleSearchActive
 						}
 					}
 				}

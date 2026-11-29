@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"strings"
 	"testing"
 )
@@ -106,21 +107,30 @@ func TestFindInLinesNoMatch(t *testing.T) {
 	}
 }
 
-func TestFindPreviewTruncation(t *testing.T) {
+func TestFindPreviewIncludesEveryMatchOnLongLine(t *testing.T) {
+	const count = 10001
 	for _, opts := range []SearchOptions{{}, {UseRegex: true}} {
-		lines := []string{"界éＤ", strings.Repeat("界éＤ", findPreviewLimit-1)}
-		for _, more := range []bool{false, true} {
-			if more {
-				lines[1] += "é"
-			}
-			result, err := FindPreview(lines, "É", opts)
-			if err != nil || result.Truncated != more || len(result.Matches) != findPreviewLimit {
-				t.Fatalf("opts=%+v: got %d matches, truncated=%v, err=%v", opts, len(result.Matches), result.Truncated, err)
-			}
-			want := FindMatch{Line: 1, Col: 3*(findPreviewLimit-2) + 1, Len: 1}
-			if got := result.Matches[findPreviewLimit-1]; got != want {
-				t.Fatalf("last match = %+v, want %+v", got, want)
-			}
+		lines := []string{strings.Repeat("界éＤ", count)}
+		result, err := ScanFindBatch(context.Background(), lines, 5, "É", opts)
+		if err != nil || len(result.Matches) != count {
+			t.Fatalf("opts=%+v: got %d matches, err=%v", opts, len(result.Matches), err)
+		}
+		want := FindMatch{Line: 5, Col: 3*(count-1) + 1, Len: 1}
+		if got := result.Matches[count-1]; got != want {
+			t.Fatalf("last match = %+v, want %+v", got, want)
+		}
+	}
+}
+
+func TestFindPreviewHighlightLookup(t *testing.T) {
+	pane := EditorPaneWidget{SearchMatches: []FindMatch{
+		{Line: 1, Col: 4, Len: 2}, {Line: 1, Col: 6, Len: 1}, {Line: 3, Col: 0, Len: 0},
+	}}
+	for _, tc := range []struct{ line, col, want int }{
+		{0, 4, -1}, {1, 3, -1}, {1, 4, 0}, {1, 5, 0}, {1, 6, 1}, {1, 7, -1}, {2, 0, -1}, {3, 0, -1},
+	} {
+		if got := pane.searchMatchAt(tc.line, tc.col); got != tc.want {
+			t.Errorf("match at %d:%d = %d, want %d", tc.line, tc.col, got, tc.want)
 		}
 	}
 }

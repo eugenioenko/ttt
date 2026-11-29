@@ -15,54 +15,25 @@ type FindMatch struct {
 type FindBarWidget struct {
 	BaseWidget
 	Input *widgets.InputWidget
-	FindResults
-	Current             int
-	Options             SearchOptions
-	Borders             *term.BorderSet
-	AnchorRect          func() Rect
-	OnSearch            func(query string, opts SearchOptions) FindResults
-	SearchTargetChanged func() bool
-	OnNavigate          func(match FindMatch)
-	OnEditorTabChange   func()
-	OnDismiss           func()
-	Debounce            Debouncer
-	focused             bool
-	CanReplace          func() bool
-	OnToggleReplace     func()
+	FindBarSearch
+	Borders           *term.BorderSet
+	AnchorRect        func() Rect
+	OnEditorTabChange func()
+	OnDismiss         func()
+	focused           bool
+	CanReplace        func() bool
+	OnToggleReplace   func()
 	findBarLayout
 }
 
 func NewFindBarWidget() *FindBarWidget {
 	f := &FindBarWidget{focused: true}
 	f.Input = newPanelInput()
+	f.initInput(f.Input)
 	f.Input.Config.Prefix = ""
 	f.Input.Config.Placeholder = i18n.Text("search.search")
-	f.Input.Config.OnChange = func(string) {
-		f.Current = 0
-		f.search()
-	}
-	f.Input.Actions = []widgets.InputAction{
-		{Label: "Aa", OnClick: func() {
-			f.Options.CaseSensitive = !f.Options.CaseSensitive
-			f.syncActions()
-			f.Current = 0
-			f.search()
-		}},
-		{Label: ".*", OnClick: func() {
-			f.Options.UseRegex = !f.Options.UseRegex
-			f.syncActions()
-			f.Current = 0
-			f.search()
-		}},
-	}
-	return f
-}
 
-func (f *FindBarWidget) syncActions() {
-	if len(f.Input.Actions) >= 2 {
-		f.Input.Actions[0].Active = f.Options.CaseSensitive
-		f.Input.Actions[1].Active = f.Options.UseRegex
-	}
+	return f
 }
 
 func (f *FindBarWidget) Focusable() bool { return true }
@@ -90,58 +61,9 @@ func (f *FindBarWidget) canToggleReplace() bool {
 }
 
 func (f *FindBarWidget) Render(surface Surface) {
-	f.syncActions()
-	f.findBarLayout = renderFindBar(surface, f.Borders, findBarAnchor(f.AnchorRect), f.Input.Text(), f.Current, f.FindResults, false, f.canToggleReplace())
-	renderFindBarInput(surface, f.Input, f.inputX, f.barRect.Y+1, f.inputW)
-}
-
-func (f *FindBarWidget) search() {
-	f.Debounce.Schedule(func() {
-		f.doSearch()
-	})
-}
-
-func (f *FindBarWidget) doSearch() {
-	if f.OnSearch != nil {
-		f.FindResults = f.OnSearch(f.Input.Text(), f.Options)
-		if len(f.Matches) > 0 {
-			if f.Current >= len(f.Matches) {
-				f.Current = 0
-			}
-			f.navigate()
-		}
-	}
-}
-
-// Refresh re-runs the query against content that changed under the bar,
-// keeping the current match index where it still exists, without navigating.
-func (f *FindBarWidget) Refresh() {
-	if f.OnSearch == nil || f.Input.Text() == "" {
-		return
-	}
-	f.FindResults = f.OnSearch(f.Input.Text(), f.Options)
-	f.Current = max(min(f.Current, len(f.Matches)-1), 0)
-}
-
-func (f *FindBarWidget) Query() string { return f.Input.Text() }
-
-func (f *FindBarWidget) CurrentMatch() int { return f.Current }
-
-func (f *FindBarWidget) NavigateMatch(delta int) {
-	if f.SearchTargetChanged != nil && f.SearchTargetChanged() {
-		f.Refresh()
-	}
-	if len(f.Matches) == 0 {
-		return
-	}
-	f.Current = (f.Current + delta + len(f.Matches)) % len(f.Matches)
-	f.navigate()
-}
-
-func (f *FindBarWidget) navigate() {
-	if f.OnNavigate != nil && len(f.Matches) > 0 {
-		f.OnNavigate(f.Matches[f.Current])
-	}
+	f.syncActions(f.Input)
+	f.findBarLayout = renderFindBar(surface, f.Borders, findBarAnchor(f.AnchorRect), &f.FindBarSearch, false, f.canToggleReplace())
+	renderFindBarInput(surface, f.Input, f.inputX, f.barRect.Y+1, f.inputW, f.phase == findSlow)
 }
 
 func (f *FindBarWidget) HandleEvent(ev tcell.Event) EventResult {
@@ -221,13 +143,13 @@ func (f *FindBarWidget) handleKey(kev *tcell.EventKey) EventResult {
 		switch term.KeyRune(kev) {
 		case 'c':
 			f.Options.CaseSensitive = !f.Options.CaseSensitive
-			f.syncActions()
+			f.syncActions(f.Input)
 			f.Current = 0
 			f.search()
 			return EventConsumed
 		case 'r':
 			f.Options.UseRegex = !f.Options.UseRegex
-			f.syncActions()
+			f.syncActions(f.Input)
 			f.Current = 0
 			f.search()
 			return EventConsumed

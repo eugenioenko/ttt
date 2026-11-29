@@ -173,7 +173,7 @@ func (g *EditorGroupWidget) syncSharedTab(t *editorTab) {
 	t.rememberView()
 	if g.activeTab() == t {
 		g.Editor.InvalidateBracketColors()
-		g.Editor.RefreshSearch()
+		g.RefreshSearch()
 	}
 }
 
