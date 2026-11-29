@@ -298,9 +298,15 @@ func TestBookmarksFollowFolderRename(t *testing.T) {
 	moved := dir + "-moved"
 
 	g.RenamePath(dir, moved)
-	requireNoError(t, g.OpenFile(filepath.Join(moved, filepath.Base(b))))
+	// The bookmark lives on b (opened second), which is renamed to moved/Base(b).
+	// Open b last so the active tab is the renamed b file, the path that holds the bookmark.
 	requireNoError(t, g.OpenFile(filepath.Join(moved, filepath.Base(a))))
+	requireNoError(t, g.OpenFile(filepath.Join(moved, filepath.Base(b))))
 
+	want := filepath.Join(moved, filepath.Base(b))
+	if got := g.ActiveFilePath(); got != want {
+		t.Fatalf("active tab = %q, want %q", got, want)
+	}
 	if _, ok := g.Editor.GetBookmark(1); !ok {
 		t.Fatal("bookmark lost after renaming the parent folder")
 	}
