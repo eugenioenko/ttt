@@ -245,15 +245,43 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 			eventMu.Lock()
 			through := generation
 			eventMu.Unlock()
-			return session.CallWithResponse(request, "restart", struct{}{}, nil, func(json.RawMessage) {
+			var written, probe uint64
+			var thread *int
+			err := session.CallWithResponse(request, "restart", struct{}{}, func() {
 				eventMu.Lock()
-				applyContinuation(nil, nil, through)
+				written = generation
 				eventMu.Unlock()
+			}, func(json.RawMessage) {
+				eventMu.Lock()
+				defer eventMu.Unlock()
+				if paused && generation > through && generation <= written {
+					// A stop received during the write can belong to either instance.
+					probe, thread = generation, pausedThread
+					return
+				}
+				applyContinuation(nil, nil, through)
 			})
+			if err != nil || probe == 0 {
+				return err
+			}
+			id, _, traceErr := stoppedFrames(request, session, thread)
+			eventMu.Lock()
+			defer eventMu.Unlock()
+			if generation == probe {
+				if traceErr != nil || id == nil {
+					through = probe
+				}
+				applyContinuation(nil, nil, through)
+			}
+			return request.Err()
 		}
 	}
 	configure := func(request context.Context, points map[string][]int) error {
-		if err := syncDebugPoints(request, session, nil, points, r.onBindings); err != nil {
+		previous := maps.Clone(sent)
+		for path := range points {
+			delete(previous, path)
+		}
+		if err := syncDebugPoints(request, session, previous, points, r.onBindings); err != nil {
 			return err
 		}
 		sent = points
@@ -321,8 +349,13 @@ func (r *debugRun) runSession(ctx context.Context, open func(context.Context, fu
 				return io.EOF
 			}
 		case <-initSignal:
+			points := sent
+			select {
+			case points = <-r.points:
+			default:
+			}
 			request, finish := context.WithTimeout(ctx, 10*time.Second)
-			err := configure(request, sent)
+			err := configure(request, points)
 			finish()
 			if err != nil {
 				return err

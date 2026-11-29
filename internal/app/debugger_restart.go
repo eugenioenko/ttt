@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/eugenioenko/ttt/internal/dap"
@@ -56,6 +57,11 @@ func (a *App) restartDebugging() {
 		err := r.restart(ctx)
 		_ = post(func() {
 			if a.debugger.run != r || r.ctx.Err() != nil {
+				return
+			}
+			if errors.Is(err, context.DeadlineExceeded) {
+				r.cancel()
+				a.StatusError(i18n.Text("debug.restartTimedOut"))
 				return
 			}
 			r.restarting = false

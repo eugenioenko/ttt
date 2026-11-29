@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -194,5 +195,115 @@ func TestRestartPreservesDelveAddressAttach(t *testing.T) {
 	a.restartDebugging()
 	if r.relaunch || ctx.Err() != nil {
 		t.Fatal("restart disconnected the active attach target")
+	}
+}
+
+type restartWriteBarrier struct {
+	net.Conn
+	stopReceived chan struct{}
+	ctx          context.Context
+}
+
+func (c restartWriteBarrier) Write(p []byte) (int, error) {
+	n, err := c.Conn.Write(p)
+	if err == nil && bytes.Contains(p, []byte(`"command":"restart"`)) {
+		select {
+		case <-c.stopReceived:
+		case <-c.ctx.Done():
+		}
+	}
+	return n, err
+}
+
+func TestRestartRechecksStopReceivedDuringWrite(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	defer cancel()
+	client, adapter := net.Pipe()
+	defer func() { _ = adapter.Close() }()
+	barrier := restartWriteBarrier{client, make(chan struct{}), ctx}
+	r := &debugRun{points: make(chan map[string][]int, 1)}
+	r.points <- nil
+	paused, resumed := make(chan struct{}, 1), make(chan struct{}, 1)
+	finished := make(chan error, 1)
+	go func() {
+		finished <- r.runSession(ctx, func(_ context.Context, event func(dap.Event)) (*dap.Session, error) {
+			return dap.NewSession(barrier, func(e dap.Event) {
+				event(e)
+				if e.Name == "stopped" {
+					close(barrier.stopReceived)
+				}
+			}), nil
+		}, dap.Target{Request: "launch"}, nil, func(*dap.Session, debugCapabilities) { go func() { _ = r.restart(ctx) }() }, func(int, []debugFrame, []debugThread) { paused <- struct{}{} }, func(bool) { resumed <- struct{}{} })
+	}()
+	deadline, _ := ctx.Deadline()
+	if err := adapter.SetDeadline(deadline); err != nil {
+		t.Fatal(err)
+	}
+	codec := jsonrpc.NewCodec(adapter, adapter)
+	read := func(cmd string) int {
+		t.Helper()
+		var req struct {
+			Seq     int
+			Command string
+		}
+		if err := codec.ReceiveInto(&req); err != nil {
+			t.Fatal(err)
+		}
+		if req.Command != cmd {
+			t.Fatalf("wanted %s, got %s", cmd, req.Command)
+		}
+		return req.Seq
+	}
+	send := func(packet any) {
+		t.Helper()
+		if err := codec.Send(packet); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reply := func(seq int, body any) {
+		send(map[string]any{"type": "response", "request_seq": seq, "success": true, "body": body})
+	}
+	reply(read("initialize"), map[string]bool{"supportsRestartRequest": true})
+	reply(read("launch"), nil)
+	send(map[string]string{"type": "event", "event": "initialized"})
+	restart := read("restart")
+	send(map[string]any{"type": "event", "event": "stopped", "body": map[string]any{"threadId": 7, "allThreadsStopped": true}})
+	reply(read("stackTrace"), nil)
+	reply(read("threads"), nil)
+	select {
+	case <-paused:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	reply(restart, nil)
+	send(map[string]any{"type": "response", "request_seq": read("stackTrace"), "success": false, "message": "notStopped"})
+	select {
+	case <-resumed:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	send(map[string]string{"type": "event", "event": "terminated"})
+	reply(read("disconnect"), nil)
+	if err := <-finished; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRestartTimeoutEndsSession(t *testing.T) {
+	a := buildTestApp(t, config.DefaultSettings())
+	_, r, _, queue := inspectionTestPeer(t)
+	r.ctx, r.cancel = context.WithCancel(r.ctx)
+	r.restart = func(context.Context) error { return context.DeadlineExceeded }
+	a.debugger.run = r
+	a.tasks.post = func(f func()) error { queue <- f; return nil }
+	a.restartDebugging()
+	select {
+	case apply := <-queue:
+		apply()
+	case <-r.ctx.Done():
+		t.Fatal(r.ctx.Err())
+	}
+	if r.ctx.Err() != context.Canceled || !r.restarting {
+		t.Fatal("timed-out session allowed new controls")
 	}
 }
