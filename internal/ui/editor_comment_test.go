@@ -1931,7 +1931,9 @@ func TestToggleLineCommentTSXWithoutHighlighter(t *testing.T) {
 	e.Selection.Start(0, 0)
 
 	e.ToggleLineComment()
-	want := []string{"// const x = 1;", "{/* <div> */}", "{/*   hello */}", "{/* </div> */}"}
+	// The root <div> begins a JS expression, where {/* */} is not a comment, so
+	// it stays unchanged while its children still wrap.
+	want := []string{"// const x = 1;", "<div>", "{/*   hello */}", "{/* </div> */}"}
 	if !slices.Equal(e.Buf.Lines, want) {
 		t.Fatalf("commented lines = %q, want %q", e.Buf.Lines, want)
 	}

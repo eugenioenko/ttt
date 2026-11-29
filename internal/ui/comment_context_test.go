@@ -107,7 +107,7 @@ func TestClassifyTextContextsJSX(t *testing.T) {
 		"}",
 	}
 	want := []textContext{
-		textContextCode, textContextCode, textContextJSXMarkup, textContextJSXMarkup,
+		textContextCode, textContextCode, textContextJSXRoot, textContextJSXMarkup,
 		textContextJSXMarkup, textContextCode, textContextJSXMarkup, textContextCode,
 		textContextJSXMarkup, textContextJSXMarkup, textContextJSXMarkup,
 		textContextCode, textContextCode,
@@ -127,7 +127,7 @@ func TestClassifyTextContextsJSXMultilineTag(t *testing.T) {
 		");",
 	}
 	want := []textContext{
-		textContextCode, textContextJSXMarkup, textContextJSXMarkup, textContextJSXMarkup,
+		textContextCode, textContextJSXRoot, textContextJSXMarkup, textContextJSXMarkup,
 		textContextJSXMarkup, textContextJSXMarkup, textContextJSXMarkup, textContextCode,
 	}
 	assertTextContexts(t, "tsx", lines, want)
@@ -221,7 +221,7 @@ func TestClassifyTextContextsUppercaseClosingTag(t *testing.T) {
 func TestClassifyTextContextsUnclassifiable(t *testing.T) {
 	assertTextContexts(t, "tsx",
 		[]string{"<div>", "  }", "</div>"},
-		[]textContext{textContextJSXMarkup, textContextUnknown, textContextUnknown})
+		[]textContext{textContextJSXRoot, textContextUnknown, textContextUnknown})
 	assertTextContexts(t, "vue",
 		[]string{"</script>", "<div>x</div>"},
 		[]textContext{textContextUnknown, textContextUnknown})

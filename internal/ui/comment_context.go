@@ -16,6 +16,7 @@ const (
 	textContextVerbatim
 	textContextCode
 	textContextJSXMarkup
+	textContextJSXRoot
 )
 
 // isContextCommentLanguage reports whether a language needs a different comment
@@ -93,6 +94,10 @@ func textContextDelimiters(lang string, ctx textContext, line string) lineCommen
 			return lineCommentDelims{prefix: "//", col: -1}
 		case textContextJSXMarkup:
 			return lineCommentDelims{prefix: "{/*", postfix: "*/}", col: -1}
+		case textContextJSXRoot:
+			// A root expression has no JSX child comment form, and a line
+			// comment on it would orphan the children below.
+			return skip
 		}
 	}
 	return skip
@@ -597,10 +602,10 @@ func jsxLineContext(state *jsxScanState, line string) textContext {
 		}
 		return textContextCode
 	}
-	// A line that opens with an element is markup even when the previous line
-	// was code, matching the tokenizer's reading of the leading token.
+	// At code level an element begins a root expression rather than sitting in
+	// a child position, so it has no {/* */} form to apply.
 	if startsJSXTag(trimmed) {
-		return textContextJSXMarkup
+		return textContextJSXRoot
 	}
 	return textContextCode
 }
