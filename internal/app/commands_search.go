@@ -56,7 +56,9 @@ func (a *App) OpenFind() {
 		return
 	}
 	findBar := a.newFindBar()
-	a.linkFindReplaceBars(findBar, a.newReplaceBar())
+	if !a.readOnlyMergeSource() {
+		a.linkFindReplaceBars(findBar, a.newReplaceBar())
+	}
 	a.prefillFindBar(findBar)
 	a.ShowFindBar(findBar)
 }
@@ -239,7 +241,15 @@ func (a *App) prefillReplaceInput(input *widgets.InputWidget) {
 	a.prefillSearchInput(input)
 }
 
+func (a *App) readOnlyMergeSource() bool {
+	return a.EditorGroup.MergeEditor() != nil && a.EditorGroup.SearchPane().ReadOnly
+}
+
 func (a *App) OpenFindReplace() {
+	if a.readOnlyMergeSource() {
+		a.OpenFind()
+		return
+	}
 	if a.Root.HasOverlay() {
 		if bar, ok := a.Root.TopOverlayWidget().(*ui.ReplaceBarWidget); ok {
 			a.prefillReplaceInput(bar.SearchInput)
@@ -257,6 +267,7 @@ func (a *App) OpenFindReplace() {
 
 func (a *App) newReplaceBar() *ui.ReplaceBarWidget {
 	bar := ui.NewReplaceBarWidget()
+	bar.CanReplace = func() bool { return !a.readOnlyMergeSource() }
 	bar.SearchInput.ControlModifiers = &a.Root.ControlModifiers
 	bar.ReplaceInput.ControlModifiers = &a.Root.ControlModifiers
 	bar.Borders = a.Borders
@@ -296,6 +307,10 @@ func (a *App) newReplaceBar() *ui.ReplaceBarWidget {
 
 func (a *App) linkFindReplaceBars(find *ui.FindBarWidget, replace *ui.ReplaceBarWidget) {
 	find.OnToggleReplace = func() {
+		if a.readOnlyMergeSource() {
+			return
+		}
+
 		find.Debounce.Stop()
 		replace.SearchInput.CopyTextState(find.Input)
 		replace.Options, replace.Current = find.Options, find.Current

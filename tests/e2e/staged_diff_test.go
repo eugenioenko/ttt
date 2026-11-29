@@ -561,3 +561,29 @@ func TestCompleteDirectTextMergeWithGitGutterDisabled(t *testing.T) {
 	}
 	h.assertNotContains("Finish")
 }
+
+func TestMergeSourceReplaceOpensFindOnly(t *testing.T) {
+	h := newTestHarness(t, 120, 30)
+	defer h.stop()
+	createMergeConflict(t, h)
+	h.app.OpenChangeDiff(h.dir, git.ToChange(git.FileStatus{Path: "conflict.txt", Status: "U"}), false)
+	g := h.app.EditorGroup
+	g.MergeEditor().ApplyAction("focusNext")
+	h.exec("search.replace")
+	find, ok := h.app.Root.TopOverlayWidget().(*ui.FindBarWidget)
+	if !ok || find.OnToggleReplace != nil {
+		t.Fatal("read-only source exposed Replace")
+	}
+	find.Input.SetText("other")
+	find.Refresh()
+	if len(find.Matches) != 1 {
+		t.Fatal("source Find missed incoming text")
+	}
+	h.pressKey(tcell.KeyEscape, 0)
+	g.MergeEditor().ApplyAction("focusNext")
+	g.MergeEditor().ApplyAction("focusNext")
+	h.exec("search.replace")
+	if _, ok := h.app.Root.TopOverlayWidget().(*ui.ReplaceBarWidget); !ok {
+		t.Fatal("Results lost Replace")
+	}
+}
