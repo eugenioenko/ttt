@@ -47,6 +47,7 @@ func TestCreateLaunchFileWritesAdapterTemplates(t *testing.T) {
 		Configurations: []map[string]any{
 			{"name": "Launch package", "request": "launch", "program": "${workspaceFolder}"},
 			{"type": "other", "request": "attach", "processId": "${command:pickProcess}"},
+			nil,
 		},
 	}
 	if _, err := CreateLaunchFile(root, filepath.Join(root, "main.go"), "go", a); err != nil {
@@ -60,7 +61,7 @@ func TestCreateLaunchFileWritesAdapterTemplates(t *testing.T) {
 	for i, target := range targets {
 		got[i] = [3]string{target.Name, target.Type, target.Request}
 	}
-	want := [][3]string{{"Launch package", "go", "launch"}, {"go", "go", "attach"}}
+	want := [][3]string{{"Launch package", "go", "launch"}, {"go", "go", "attach"}, {"go", "go", "launch"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("targets = %v, want %v", got, want)
 	}

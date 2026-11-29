@@ -135,7 +135,8 @@ func CreateLaunchFile(folder, source, adapter string, settings Adapter) (string,
 	path := filepath.Join(folder, ".ttt", "launch.json")
 	configs := []map[string]any{}
 	for _, template := range settings.Configurations {
-		config := maps.Clone(template)
+		config := make(map[string]any, len(template))
+		maps.Copy(config, template)
 		config["type"] = adapter
 		if name, _ := config["name"].(string); name == "" {
 			config["name"] = adapter
