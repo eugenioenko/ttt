@@ -38,12 +38,13 @@ func (b mergeBlock) includesSide(side int) bool {
 }
 
 type mergeSession struct {
-	buf        *buffer.Buffer
-	version    uint64
-	markerSize int
-	blocks     []mergeBlock
-	valid      bool
-	labels     [2]string
+	buf             *buffer.Buffer
+	version         uint64
+	markerSize      int
+	omitTrailingRow bool
+	blocks          []mergeBlock
+	valid           bool
+	labels          [2]string
 }
 
 // Input excerpts come from the materialized conflict. Other lines in the
@@ -59,6 +60,10 @@ func newMergeSession(buf *buffer.Buffer, inputs scm.ConflictInputs) (*mergeSessi
 	if !ok || !inputs.Current.Exists || !inputs.Incoming.Exists {
 		return nil, panes
 	}
+	// SetText can expose a trailing editor row even for unterminated files.
+	m.omitTrailingRow = buf.ShowTrailingNewline && !buf.InsertFinalNewline &&
+		!strings.HasSuffix(inputs.Base.Content, "\n") && !strings.HasSuffix(inputs.Current.Content, "\n") &&
+		!strings.HasSuffix(inputs.Incoming.Content, "\n")
 	at := 0
 	for _, c := range conflicts {
 		i := c.start

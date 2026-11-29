@@ -14,9 +14,10 @@ import (
 // buffer, so a normal save, a second editor group, and Text see the same file.
 type projectedBlock struct{ start, end int }
 type mergeProjection struct {
-	lines            []string
-	blocks           []projectedBlock
-	fileVer, paneVer uint64
+	lines              []string
+	blocks             []projectedBlock
+	fileVer, paneVer   uint64
+	omittedTrailingRow bool
 }
 
 func (m *MergeEditorWidget) project() {
@@ -45,7 +46,12 @@ func (m *MergeEditorWidget) project() {
 		ranges[i] = projectedBlock{start, len(lines)}
 		at = b.start + b.count
 	}
-	lines = append(lines, s.buf.Lines[at:]...)
+	end := len(s.buf.Lines)
+	omit := s.omitTrailingRow && end > at && end > 1 && s.buf.Lines[end-1] == ""
+	if omit {
+		end--
+	}
+	lines = append(lines, s.buf.Lines[at:end]...)
 	if len(lines) == 0 {
 		lines = []string{""}
 		if len(ranges) > 0 {
@@ -69,7 +75,7 @@ func (m *MergeEditorWidget) project() {
 	p.SetDiffOverlay(o)
 	p.bufferDirty = true
 	p.FlushOnChange()
-	m.projection = mergeProjection{lines: lines, blocks: ranges, fileVer: s.buf.Version(), paneVer: p.Buf.Version()}
+	m.projection = mergeProjection{lines: lines, blocks: ranges, fileVer: s.buf.Version(), paneVer: p.Buf.Version(), omittedTrailingRow: omit}
 }
 
 func (g *EditorGroupWidget) SaveMergeResult() bool {
@@ -89,6 +95,9 @@ func (g *EditorGroupWidget) SaveMergeResult() bool {
 
 	// Keep partial resolutions undoable, including when staging subsequently fails.
 	var edits []undo.EditCommand
+	if m.projection.omittedTrailingRow {
+		edits = append(edits, &mergePlainEdit{start: len(s.buf.Lines) - 1, old: []string{""}})
+	}
 	for i := len(s.blocks) - 1; i >= 0; i-- {
 		b, r := s.blocks[i], m.projection.blocks[i]
 		lines := m.projection.lines[r.start:r.end]

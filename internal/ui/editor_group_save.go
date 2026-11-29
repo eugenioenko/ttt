@@ -27,11 +27,19 @@ func (g *EditorGroupWidget) applySaveCleanups(t *editorTab) {
 		return
 	}
 
-	g.Editor.ExecCommand(&undo.ReplaceLinesCommand{
-		Start:    0,
-		OldLines: append([]string(nil), t.Buf.Lines...),
-		NewLines: cleaned,
-	})
+	// Keep a newline-only cleanup outside conflict ranges in the edit journal.
+	lines := t.Buf.Lines
+	switch {
+	case len(cleaned)+1 == len(lines) && slices.Equal(cleaned, lines[:len(cleaned)]):
+		g.Editor.ExecCommand(&undo.DeleteLineCommand{Idx: len(cleaned)})
+	case len(lines)+1 == len(cleaned) && slices.Equal(lines, cleaned[:len(lines)]):
+		g.Editor.ExecCommand(&undo.InsertLineCommand{Idx: len(lines), Text: cleaned[len(lines)]})
+	default:
+		g.Editor.ExecCommand(&undo.ReplaceLinesCommand{
+			OldLines: slices.Clone(lines),
+			NewLines: cleaned,
+		})
+	}
 
 	// Trimming can shorten the line the cursor sits on.
 	g.Editor.clampCursor()
@@ -52,7 +60,7 @@ func (g *EditorGroupWidget) Save() bool {
 		m.flushProjection()
 	}
 	g.applySaveCleanups(t)
-	return g.finishSave(t, t.Buf.SaveFile(t.FilePath))
+	return g.finishSave(t, t.Buf.SaveLines(t.FilePath, t.Buf.Lines))
 }
 
 func (g *EditorGroupWidget) finishSave(t *editorTab, err error) bool {
@@ -111,7 +119,7 @@ func (g *EditorGroupWidget) SaveAs(path string) bool {
 	}
 	g.applySaveSettings(t.Buf, path)
 	g.applySaveCleanups(t)
-	if err := t.Buf.SaveFile(path); err != nil {
+	if err := t.Buf.SaveLines(path, t.Buf.Lines); err != nil {
 		g.reportError(i18n.Format("editorGroup.savePathFailed", i18n.Args{"path": path, "error": saveErrorText(err)}))
 		return false
 	}

@@ -587,3 +587,31 @@ func TestMergeSourceReplaceOpensFindOnly(t *testing.T) {
 		t.Fatal("Results lost Replace")
 	}
 }
+
+func TestMergeNoFinalNewline(t *testing.T) {
+	for _, action := range []string{"Save", "Finish"} {
+		t.Run(action, func(t *testing.T) {
+			h := newTestHarness(t, 120, 30)
+			defer h.stop()
+			path := createMergeConflictWithContents(t, h, "base", "mine", "other")
+			g := h.app.EditorGroup
+			g.InsertFinalNewline = false
+			g.ShowTrailingNewline = true
+			h.app.OpenChangeDiff(h.dir, git.ToChange(git.FileStatus{Path: "conflict.txt", Status: "U"}), false)
+			g.MergeEditor().ApplyAction("incoming")
+			h.redraw()
+			if action == "Save" {
+				if !g.Save() || !g.MergeEditor().CanComplete() {
+					t.Fatal("saving invalidated the merge")
+				}
+			} else {
+				h.click(textAt(t, h, "Finish"))
+			}
+			data, err := os.ReadFile(path)
+			requireNoError(t, err)
+			if string(data) != "other" {
+				t.Fatalf("%s wrote %q", action, data)
+			}
+		})
+	}
+}
