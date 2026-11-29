@@ -153,6 +153,30 @@ func TestClassifyTextContextsMultilineHTMLComment(t *testing.T) {
 		})
 }
 
+// The closing tag is matched in place, so an uppercase name and non-ASCII text
+// before it still report the offset of the '>' that ends the tag.
+func TestCloseBlockOnSameLine(t *testing.T) {
+	for _, tc := range []struct {
+		line  string
+		from  int
+		name  string
+		want  int
+		found bool
+	}{
+		{"</script>", 0, "script", 9, true},
+		{"</SCRIPT>", 0, "script", 9, true},
+		{"İ --></SCRIPT>", 0, "script", 15, true},
+		{"<div>x</div>", 5, "div", 12, true},
+		{"</script", 0, "script", 0, false},
+		{"<div>x</div>", 0, "script", 0, false},
+	} {
+		got, found := closeBlockOnSameLine(tc.line, tc.from, tc.name)
+		if got != tc.want || found != tc.found {
+			t.Errorf("closeBlockOnSameLine(%q, %d, %q) = %d, %v, want %d, %v", tc.line, tc.from, tc.name, got, found, tc.want, tc.found)
+		}
+	}
+}
+
 // Only a complete {% endverbatim %} tag ends a verbatim block; prose holding
 // the word stays verbatim, so the lines after it keep their context.
 func TestClassifyTextContextsTwigVerbatimLiteralWord(t *testing.T) {
@@ -184,6 +208,12 @@ func TestClassifyTextContextsTwigVerbatimSameLineEnd(t *testing.T) {
 			textContextMarkup, textContextVerbatim, textContextVerbatim,
 			textContextScript, textContextMarkup,
 		})
+}
+
+func TestClassifyTextContextsUppercaseClosingTag(t *testing.T) {
+	assertTextContexts(t, "vue",
+		[]string{"<SCRIPT>", "  let x = 1;", "</SCRIPT>", "<div>x</div>"},
+		[]textContext{textContextMarkup, textContextScript, textContextMarkup, textContextMarkup})
 }
 
 // A construct the text scan cannot follow leaves the rest of the lines

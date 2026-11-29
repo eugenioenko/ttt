@@ -406,8 +406,7 @@ func skipTagExpression(line string, i int) (int, bool) {
 }
 
 func closeBlockOnSameLine(line string, from int, name string) (int, bool) {
-	closer := "</" + name
-	idx := strings.Index(strings.ToLower(line[from:]), closer)
+	idx := indexASCIIFold(line[from:], "</"+name)
 	if idx < 0 {
 		return from, false
 	}
@@ -416,6 +415,34 @@ func closeBlockOnSameLine(line string, from int, name string) (int, bool) {
 		return from, false
 	}
 	return from + idx + gt + 1, true
+}
+
+// indexASCIIFold returns the byte offset of the ASCII string sub in s, ignoring
+// ASCII letter case, or -1 when it is absent. Lowercasing a copy would shift
+// offsets when s holds characters whose lowercase form has another byte length.
+func indexASCIIFold(s, sub string) int {
+	for i := 0; i+len(sub) <= len(s); i++ {
+		if asciiEqualFold(s[i:i+len(sub)], sub) {
+			return i
+		}
+	}
+	return -1
+}
+
+func asciiEqualFold(a, b string) bool {
+	for i := 0; i < len(a); i++ {
+		x, y := a[i], b[i]
+		if x >= 'A' && x <= 'Z' {
+			x += 'a' - 'A'
+		}
+		if y >= 'A' && y <= 'Z' {
+			y += 'a' - 'A'
+		}
+		if x != y {
+			return false
+		}
+	}
+	return true
 }
 
 // closeVerbatimOnSameLine returns the index just past a complete
