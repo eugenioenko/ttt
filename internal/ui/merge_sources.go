@@ -57,5 +57,40 @@ func (s *mergeSession) sourceLines(side int, projection []string, content string
 		}
 		at = hi
 	}
-	return append(out, src[at:]...)
+	out = append(out, src[at:]...)
+	if len(out) == 0 {
+		return []string{""}
+	}
+	return out
+}
+
+// Align context independently between conflict anchors so a repeated line in a
+// different conflict cannot pull the checkbox rows apart.
+func (s *mergeSession) sourceFillers(lines [2][]string) [2]map[int]int {
+	fillers := [2]map[int]int{{}, {}}
+	var at [2]int
+	context := func(end [2]int) {
+		for _, row := range diff.FullDiffLines(lines[0][at[0]:end[0]], lines[1][at[1]:end[1]]) {
+			for side, n := range [2]int{row.Left.Num, row.Right.Num} {
+				if n == 0 {
+					fillers[side][at[side]]++
+				} else {
+					at[side]++
+				}
+			}
+		}
+	}
+	for _, b := range s.blocks {
+		context(b.anchors)
+		height := max(1, len(b.sides[0]), len(b.sides[1]))
+		for side := range at {
+			n := max(1, len(b.sides[side]))
+			at[side] += n
+			if n < height {
+				fillers[side][at[side]] += height - n
+			}
+		}
+	}
+	context([2]int{len(lines[0]), len(lines[1])})
+	return fillers
 }

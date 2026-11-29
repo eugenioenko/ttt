@@ -126,6 +126,7 @@ func (g *EditorGroupWidget) OpenMerge(inputs scm.ConflictInputs, view string, co
 		m.preview.Highlighter = highlight.New(t.FilePath)
 	}
 	m.project()
+	fillers := session.sourceFillers(lines)
 	for side := range m.sources {
 		m.acceptAll[side] = widgets.NewButtonWidget(widgets.ButtonConfig{
 			Icon:    icons.MergeUnchecked,
@@ -138,6 +139,7 @@ func (g *EditorGroupWidget) OpenMerge(inputs scm.ConflictInputs, view string, co
 			p.Highlighter = highlight.NewForLines(t.FilePath, p.Buf.Lines)
 		}
 		o := NewAnnotationOverlay()
+		o.Fillers = fillers[side]
 		for _, b := range session.blocks {
 			for line := b.anchors[side]; line < b.anchors[side]+max(1, len(b.sides[side])); line++ {
 				o.LineBg[line] = term.StyleDiffAdded
@@ -168,7 +170,7 @@ func (g *EditorGroupWidget) OpenMerge(inputs scm.ConflictInputs, view string, co
 	}
 	t.Merge = m
 	t.Preview = false
-	m.selectBlock(0, true)
+	m.selectTextBlock()
 	return true
 }
 
@@ -183,11 +185,28 @@ func (g *EditorGroupWidget) SwitchMergeView(view string) bool {
 		return false
 	}
 	m.CancelPointerCapture()
+	previous := m.View
 	m.View = view
 	if view != config.MergeText {
 		m.project()
+		if previous == config.MergeText {
+			m.selectTextBlock()
+		}
+	} else if previous != view && m.session.valid && m.active < len(m.session.blocks) {
+		g.GoToLine(m.session.blocks[m.active].start + 1)
 	}
 	return true
+}
+
+func (m *MergeEditorWidget) selectTextBlock() {
+	i := 0
+	for j, b := range m.session.blocks {
+		if b.start > m.result.Cursor.Line {
+			break
+		}
+		i = j
+	}
+	m.selectBlock(i, true)
 }
 
 func (m *MergeEditorWidget) close() {
@@ -232,7 +251,9 @@ func (m *MergeEditorWidget) selectBlock(i int, reveal bool) {
 		}
 		p.Cursor.Line, p.Cursor.Col = min(line, len(p.Buf.Lines)-1), 0
 		if reveal {
-			p.Viewport.TopLine = max(0, p.Cursor.Line-2)
+			l := p.layout()
+			row, _ := l.rowOf(p.Cursor.Line, 0)
+			p.setTopRow(l, row-2)
 		}
 	}
 }
@@ -466,40 +487,69 @@ func (m *MergeEditorWidget) anchor(pane, block int) int {
 }
 func (m *MergeEditorWidget) route(pane int, ev tcell.Event) EventResult {
 	p := m.pane(pane)
-	top, line := p.Viewport.TopLine, p.Cursor.Line
+	top, line := p.topRow(p.layout()), p.Cursor.Line
 	out := p.HandleEvent(ev)
 	if p.Cursor.Line != line && m.focus == pane {
-		for i := range m.session.blocks {
-			start, count := m.anchor(pane, i), 0
-			if pane == 2 {
-				count = m.projection.blocks[i].end - start
-			} else {
-				count = len(m.session.blocks[i].sides[pane])
-			}
-			if p.Cursor.Line >= start && p.Cursor.Line < start+max(1, count) {
-				m.active = i
-				break
-			}
-		}
+		m.trackCursor(pane)
 	}
-	if top != p.Viewport.TopLine {
-		for k := range 3 {
-			if k == pane {
-				continue
-			}
-			offset := 0
-			for i := range m.session.blocks {
-				a := m.anchor(pane, i)
-				if a > p.Viewport.TopLine {
-					break
-				}
-				offset = m.anchor(k, i) - a
-			}
-			other := m.pane(k)
-			other.Viewport.TopLine = other.Buf.ClampLine(p.Viewport.TopLine + offset)
-		}
+	if top != p.topRow(p.layout()) {
+		m.syncScroll(pane)
 	}
 	return out
+}
+
+func (m *MergeEditorWidget) trackCursor(pane int) {
+	line := m.pane(pane).Cursor.Line
+	for i, b := range m.session.blocks {
+		start := m.anchor(pane, i)
+		end := m.projection.blocks[i].end
+		if pane < 2 {
+			end = start + len(b.sides[pane])
+		}
+		if line >= start && line < max(start+1, end) {
+			m.active = i
+			return
+		}
+	}
+}
+
+func (m *MergeEditorWidget) syncScroll(pane int) {
+	p := m.pane(pane)
+	layout := p.layout()
+	top := p.topRow(layout)
+	for k := range 3 {
+		if k == pane {
+			continue
+		}
+		other := m.pane(k)
+		l := other.layout()
+		offset := 0
+		if pane == 2 || k == 2 {
+			for i, b := range m.session.blocks {
+				from, to := m.anchor(pane, i), m.anchor(k, i)
+				row, _ := layout.rowOf(from, 0)
+				if row > top {
+					break
+				}
+				target, _ := l.rowOf(to, 0)
+				offset = target - row
+				// Re-anchor the unchanged context after unequal blocks.
+				sourceEnd := m.projection.blocks[i].end
+				targetEnd := sourceEnd
+				if pane < 2 {
+					sourceEnd = from + max(1, len(b.sides[pane]))
+				} else {
+					targetEnd = to + max(1, len(b.sides[k]))
+				}
+				end, _ := layout.rowOf(sourceEnd, 0)
+				if end <= top {
+					target, _ = l.rowOf(targetEnd, 0)
+					offset = target - end
+				}
+			}
+		}
+		other.setTopRow(l, top+offset)
+	}
 }
 func (m *MergeEditorWidget) HandleEvent(ev tcell.Event) EventResult {
 	defer m.flushProjection()
@@ -510,7 +560,7 @@ func (m *MergeEditorWidget) HandleEvent(ev tcell.Event) EventResult {
 		}
 		if m.captured != nil {
 			p := m.captured
-			out := p.HandleEvent(ev)
+			out := m.route(m.focus, ev)
 			if !p.OwnsPointerCapture() {
 				m.captured = nil
 			}

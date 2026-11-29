@@ -637,3 +637,58 @@ func TestTextConflictDetectionOnlyAppliesLatestRead(t *testing.T) {
 		t.Fatal("late check reinstated a staged conflict")
 	}
 }
+
+func TestMergeSourceAlignmentAndNavigation(t *testing.T) {
+	context := strings.Repeat("middle\n", 75) + "end"
+	raw := "before\n<<<<<<< HEAD\nc\n=======\ni1\ni2\ni3\n>>>>>>> topic\n" + context
+	g, m, _ := openTestMergeFiles(t, raw, "before\nc\n"+context, "before\ni1\ni2\ni3\n"+context)
+	for _, view := range []string{config.MergeTwo, config.MergeThree} {
+		g.SwitchMergeView(view)
+		m.SetRect(Rect{W: 100, H: 24})
+		m.Render(NewRenderSurface(makeGrid(100, 24), m.GetRect()))
+		for side, line := range []int{4, 2} {
+			p := m.sources[side]
+			row, _ := p.layout().rowOf(line, 0)
+			if row != 4 || p.Buf.Lines[line] != "middle" {
+				t.Fatalf("%s side %d: context at row %d", view, side, row)
+			}
+		}
+		for _, focus := range []int{0, 1, 2} {
+			m.focus = focus
+			g.GoToLineCol(60, 3)
+			p := m.pane(focus)
+			if p.Cursor.Line != 59 || p.Cursor.Col != 2 || p.Viewport.TopLine < 40 {
+				t.Fatalf("%s pane %d: goto missed visible cursor", view, focus)
+			}
+			l, r := m.sources[0], m.sources[1]
+			if l.topRow(l.layout()) != r.topRow(r.layout()) {
+				t.Fatal("source scroll drifted")
+			}
+			g.MoveToFileEdge(false, false)
+			for i := range 3 {
+				if m.pane(i).Viewport.TopLine != 0 {
+					t.Fatal("Ctrl+Home left a pane behind", i)
+				}
+			}
+		}
+	}
+}
+
+func TestMergeLayoutKeepsActiveConflict(t *testing.T) {
+	g, m, _ := openTestMerge(t)
+	g.SwitchMergeView(config.MergeText)
+	inputs := scm.ConflictInputs{Current: scm.FileContent{Exists: true, Content: "pre\nleft\nmiddle\npost"}, Incoming: scm.FileContent{Exists: true, Content: "pre\nright\nmiddle\nnew\npost"}}
+	start := m.session.blocks[1].start
+	g.EndMerge()
+	g.GoToLine(start + 2)
+	if !g.OpenMerge(inputs, config.MergeTwo, nil, nil) {
+		t.Fatal("open")
+	}
+	m = g.MergeEditor()
+	for _, view := range []string{config.MergeThree, config.MergeText, config.MergeTwo} {
+		g.SwitchMergeView(view)
+		if g.mergePositionLabel() != "2/2" {
+			t.Fatalf("%s: %s", view, g.mergePositionLabel())
+		}
+	}
+}
