@@ -195,6 +195,26 @@ func TestClassifyTextContextsTwigVerbatimLiteralWord(t *testing.T) {
 		})
 }
 
+// A line that begins with the closing tag is markup, but markup after the tag
+// still opens its block for the lines below.
+func TestClassifyTextContextsTwigVerbatimLeadingEndTag(t *testing.T) {
+	assertTextContexts(t, "twig",
+		[]string{
+			"{% verbatim %}",
+			"  literal",
+			"  {% endverbatim %}<script>",
+			"    let x = 1;",
+			"  </script>",
+			"{% endverbatim %}<div>",
+			"  <p>x</p>",
+		},
+		[]textContext{
+			textContextMarkup, textContextVerbatim, textContextMarkup,
+			textContextScript, textContextMarkup,
+			textContextMarkup, textContextMarkup,
+		})
+}
+
 func TestClassifyTextContextsTwigVerbatimSameLineEnd(t *testing.T) {
 	assertTextContexts(t, "twig",
 		[]string{

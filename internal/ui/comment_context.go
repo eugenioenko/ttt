@@ -167,8 +167,13 @@ func scanMarkupLine(line string, st *markupScanState, svelte, twig bool) (textCo
 		return textContextStyle, true
 	}
 	if st.verbatim {
-		if twigTagAtLineStart(trimmed) == "endverbatim" {
+		if body, next, ok := scanTwigTag(trimmed, 0); ok && twigTagCommand(body) == "endverbatim" {
 			st.verbatim = false
+			// The closing tag line is markup, but a <script> or <style> that
+			// follows the tag still opens its block for the lines below.
+			if !scanMarkupText(line, len(line)-len(trimmed)+next, st, svelte, twig) {
+				return textContextMarkup, false
+			}
 			return textContextMarkup, true
 		}
 		if next, ok := closeVerbatimOnSameLine(line, 0); ok {
@@ -476,17 +481,6 @@ func startsWithClosingTag(trimmed, name string) bool {
 
 func containsClosingTag(line, name string) bool {
 	return strings.Contains(strings.ToLower(line), "</"+name)
-}
-
-func twigTagAtLineStart(trimmed string) string {
-	if !strings.HasPrefix(trimmed, "{%") {
-		return ""
-	}
-	body, _, ok := scanTwigTag(trimmed, 0)
-	if !ok {
-		return ""
-	}
-	return twigTagCommand(body)
 }
 
 func twigTagCommand(body string) string {
