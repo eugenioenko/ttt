@@ -126,6 +126,7 @@ func buildThemeStyles(theme config.ThemeConfig, opts ...StyleMapOption) (term.St
 	applyStyleDef(&m, term.StyleMenuBarActive, theme.Menu.Active)
 	applyStyleDef(&m, term.StyleBorder, theme.Border)
 	applyStyleDef(&m, term.StyleBorderActive, theme.BorderActive)
+	applyStyleDef(&m, term.StyleBorderHover, theme.BorderHover)
 	if o.pluginSelectionStyle == config.SelectionStyleBackground {
 		if theme.Editor.Selection.Bg != "" {
 			m[term.StylePluginSelection] = base
@@ -247,6 +248,17 @@ func buildThemeStyles(theme config.ThemeConfig, opts ...StyleMapOption) (term.St
 		}
 	}
 
+	panel := m[term.StyleDefault]
+	panelTab := func(tab tcell.Style) tcell.Style {
+		fg := tab.GetForeground()
+		if fg.Hex() == panel.GetBackground().Hex() {
+			return panel
+		}
+		return panel.Foreground(fg)
+	}
+	m[term.StylePanelTabActive] = panelTab(m[term.StyleActiveTab]).Bold(m[term.StyleActiveTab].HasBold())
+	m[term.StylePanelTabInactive] = panelTab(m[term.StyleInactiveTab])
+	m[term.StylePanelTabFocus] = m[term.StylePanelTabActive].Underline(true)
 	return m, tokens
 }
 

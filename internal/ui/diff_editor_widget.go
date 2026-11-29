@@ -162,9 +162,9 @@ func NewDiffEditorWidget(filePath string, fd diff.FileDiff, oldLines, newLines [
 		syntax:          true,
 		signsColor:      true,
 		gutterHighlight: true,
-		unified:         newDiffPane(),
-		left:            newDiffPane(),
-		right:           newDiffPane(),
+		unified:         newReadOnlyPane(),
+		left:            newReadOnlyPane(),
+		right:           newReadOnlyPane(),
 		unifiedGen:      -1,
 		splitGen:        -1,
 	}
@@ -177,7 +177,7 @@ func NewDiffEditorWidget(filePath string, fd diff.FileDiff, oldLines, newLines [
 	return d
 }
 
-func newDiffPane() *EditorPaneWidget {
+func newReadOnlyPane() *EditorPaneWidget {
 	p := NewEditorPaneWidget(&buffer.Buffer{Lines: []string{""}}, &cursor.Cursor{}, &view.Viewport{})
 	p.Undo = &undo.UndoStack{}
 	p.Selection = &selection.Selection{}
@@ -939,11 +939,7 @@ func (d *DiffEditorWidget) Render(surface Surface) {
 				surface.SetCell(x, y, term.Cell{Ch: ' '})
 			}
 		}
-		for i, ch := range i18n.Text("general.loadingDots") {
-			if i < w {
-				surface.SetCell(i, 0, term.Cell{Ch: ch, Style: term.StyleDefault})
-			}
-		}
+		surface.DrawText(0, 0, i18n.Text("general.loadingDots"), w, term.StyleDefault)
 		return
 	}
 	wrap := d.IsWrapped()

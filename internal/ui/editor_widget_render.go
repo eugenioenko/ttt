@@ -234,6 +234,10 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 		segStartCol := row.startCol
 		isWrapContinuation := segStartCol > 0
 
+		if row.conflict {
+			e.renderConflictRow(surface, y, gutterW, editorW, row.bufLine)
+			continue
+		}
 		if row.isPhantom() {
 			e.renderPhantomRow(surface, y, gutterW, editorW, row, layout)
 			continue
@@ -318,6 +322,7 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 				if e.BookmarkOverlay != nil {
 					if overlay, exists := e.BookmarkOverlay(lineIdx); exists {
 						b, ok = overlay, true
+						e.rowMap[y].bookmarkAction = e.OnGutterClick != nil
 					}
 				}
 				if ok {

@@ -80,6 +80,7 @@ Lua plugin key hooks receive enabled Super/Cmd shortcuts as Ctrl shortcuts in `"
 | `appearance.scrollbarGlyphs` | string | `"blocks"` | Glyphs that draw git change marks on the editor scrollbar: `"blocks"` uses the half and eighth blocks every font has, which place a mark exactly near the top or bottom of a cell and stretch one in the middle to the nearer edge; `"legacy"` adds the Symbols for Legacy Computing thin bars, which place every mark to the exact eighth of a cell. Kitty, Ghostty, WezTerm and foot draw those themselves; elsewhere the font needs them or the marks show as boxes. |
 | `appearance.pointerShapes` | bool | `true` | Change the mouse pointer shape (I-beam, hand, resize divider, dragging hand) via terminal OSC 22 sequences. Set to `false` for compatibility with terminals or multiplexers that do not support OSC 22 or if you prefer a static pointer. Mouse clicks, selection, scrolling, drag gestures, and mouse reporting remain enabled when false. |
 | `appearance.highlightActiveGroupBorder` | bool | `true` | Highlight the active editor group’s border when editors are split. Changes apply immediately. Also in **Settings > Appearance > Window**. |
+| `appearance.highlightDividers` | bool | `true` | Highlight a resizable divider (sidebar, bottom or side panel, editor splits) once the pointer has stayed over it for 300 ms, and immediately while it is being dragged. Uses the theme's `borderHover` color. Changes apply immediately. Also in **Settings > Appearance > Window**. |
 
 ## Icon overrides
 
@@ -160,6 +161,8 @@ All editor settings are nested under the `editor` key.
 | `editor.languageOverrides` | object | `{"markdown":{"wordWrap":true}}` | Per-language `autoSurround`, `wordWrap`, `wordWrapColumn`, and `wordWrapBreak` overrides keyed by language ID, such as `typescript`, `markdown`, or `go`. Each omitted field inherits its global value; explicit `false` and `0` override it. Does not require LSP |
 | `editor.largeFiles.wordWrapMaxMB` | int | `32` | Files larger than this many megabytes open without word wrap, even when `editor.wordWrap` is on. `0` removes the limit |
 | `editor.largeFiles.autoReloadMaxMB` | int | `64` | Files larger than this many megabytes show a Reload action instead of automatically reloading after disk changes. `0` removes the limit. One megabyte is 1,048,576 bytes; negative values also remove the limit |
+| `editor.mergeConflictView` | string | `"two-column"` | Default Git conflict view: `"two-column"` (Result below), `"three-column"` (Result between), or `"text"` (inline markers) |
+| `editor.mergeToolbarPosition` | string | `"top-right"` | Corner of the editor for the merge toolbar. Accepts `"top-left"`, `"top-right"`, `"bottom-left"`, or `"bottom-right"` |
 | `editor.diffMode` | string | `"split"` | Default diff layout: `"split"` or `"unified"` |
 | `editor.diffContext` | string | `"changes"` | Default diff context: `"changes"` or `"full"` |
 | `editor.diffWordWrap` | bool | `false` | Wrap long lines in diff views |
@@ -553,7 +556,8 @@ When `editor.formatOnSave` is `true`, external formatters take priority over LSP
     "icons": "none",
     "scrollbarGlyphs": "blocks",
     "pointerShapes": true,
-    "highlightActiveGroupBorder": true
+    "highlightActiveGroupBorder": true,
+    "highlightDividers": true
   },
   "editor": {
     "tabSize": 4,

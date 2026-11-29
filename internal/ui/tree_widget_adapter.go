@@ -53,6 +53,12 @@ func (a *WidgetAdapter) collectPopups() {
 
 func (a *WidgetAdapter) wireTabbedCallbacks(w widgets.Widget) {
 	switch v := w.(type) {
+	case *widgets.AccordionSectionWidget:
+		v.OnChildrenChanged = func() {
+			a.wireTabbedCallbacks(v.VStackWidget)
+			a.RebuildFocus()
+		}
+		a.wireTabbedCallbacks(v.VStackWidget)
 	case *widgets.TabbedWidget:
 		v.OnChange = func(int) { a.RebuildFocus() }
 		for _, child := range v.Children {

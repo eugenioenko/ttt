@@ -117,6 +117,10 @@ const (
 	StyleIndentGuide
 	StyleDebugBreakpoint
 	StyleDebugExecution
+	StyleBorderHover
+	StylePanelTabActive
+	StylePanelTabInactive
+	StylePanelTabFocus
 	// styleTokenBase starts a block of MaxTokenStyles slots that a theme's
 	// tokenColors fill; see TokenStyle.
 	styleTokenBase

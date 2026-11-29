@@ -99,14 +99,20 @@ type App struct {
 	Repository                *RepositoryState
 	runningRepoOp             string // Progress label, empty when idle.
 	pendingCurrentChangesOpen bool
+	mergeCompletion           *asynctask.Task[mergeStageTarget]
+	diffOpenWorktreePath      string
 	diffOpenTask              *asynctask.Task[*diffOpenResult]
 	inlineDiffRepos           map[string]inlineDiffRepo
 	blame                     statusBlameState
 	gitGutterDebounce         *asynctask.Task[struct{}]
 	gitGutterTask             *asynctask.Task[*gitGutterResult]
-	commitDetailMu            sync.Mutex
-	commitDetailNext          uint64
-	commitDetailRequests      map[string]commitDetailRequest
+	gutterConflict            struct {
+		path       string
+		markerSize int
+	}
+	commitDetailMu       sync.Mutex
+	commitDetailNext     uint64
+	commitDetailRequests map[string]commitDetailRequest
 
 	Palette         *ui.TerminalColorPalette
 	TerminalPalette interface {
@@ -128,6 +134,7 @@ type App struct {
 	PluginManager          *plugin.Manager
 	PluginsPanel           *PluginsPanel
 	PendingPluginApprovals []*plugin.Plugin
+	pluginUpdateApprovals  map[*plugin.Plugin]bool
 	approvalDialog         ui.Widget
 	pluginDetailWidgets    map[string]*pluginDetailState
 	pluginDrawer           ui.Widget
@@ -222,6 +229,7 @@ func (a *App) FocusEditorIfEnabled() {
 }
 
 func (a *App) refreshWorkspaceWidgets() {
+	a.restoreDebuggerWorkspace()
 	a.refreshDebugConfiguration()
 	a.updateEditorSessionWorkspace()
 	paths := a.Workspace.Paths()
@@ -320,6 +328,7 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 		}
 	}
 	a.EditorGroup.OnFileClose = func(path, lang string) {
+		a.rememberClosedDebugSource(path)
 		a.NotifyLSPClose(path, lang)
 		if a.PluginManager != nil {
 			a.PluginManager.DispatchEvent("file.close", path)
@@ -339,6 +348,10 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 	a.References.OnNavigate = a.navigateToLocation
 	a.EditorGroup.Editor.OnChange = func() {
 		path, lang := a.editorPathLang()
+		if a.debugger.run != nil {
+			a.debugger.edited[path] = true
+		}
+		a.updateDebugSource(path, a.EditorGroup.ActiveBuffer())
 		changeDone := a.NotifyLSPChange(path, lang, a.EditorGroup.Editor.Buf.Lines)
 		a.cancelBackgroundPull(path, lang)
 		a.ScheduleDiagnosticPull(false)

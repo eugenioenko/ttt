@@ -260,6 +260,9 @@ func settingsCategories() []settingsCategory {
 			{Label: i18n.Text("settings.highlightActiveGroupBorder"), Kind: settingBool,
 				GetBool: func(s *config.Settings) bool { return s.Appearance.HighlightActiveGroupBorder },
 				SetBool: func(s *config.Settings, v bool) { s.Appearance.HighlightActiveGroupBorder = v }},
+			{Label: i18n.Text("settings.highlightDividers"), Kind: settingBool,
+				GetBool: func(s *config.Settings) bool { return s.Appearance.HighlightDividers },
+				SetBool: func(s *config.Settings, v bool) { s.Appearance.HighlightDividers = v }},
 			section(i18n.Text("settings.code")),
 			{Label: i18n.Text("settings.syntaxHighlight"), Kind: settingBool, Restart: true,
 				GetBool: func(s *config.Settings) bool { return s.Editor.IsSyntaxHighlightEnabled() },
@@ -369,6 +372,7 @@ func settingsCategories() []settingsCategory {
 				SetString: func(s *config.Settings, v string) { s.Terminal.SelectionStyle = v }},
 		}},
 		{Title: i18n.Text("settings.diff"), Fields: []settingField{
+			{Label: i18n.Text("merge.setting"), Kind: settingEnum, Options: fixedOptions(mergeViewItems), GetString: func(s *config.Settings) string { return s.Editor.MergeConflictView }, SetString: func(s *config.Settings, v string) { s.Editor.MergeConflictView = v }},
 			{Label: i18n.Text("settings.diffMode"), Kind: settingEnum, Options: fixedOptions(diffModeItems),
 				GetString: func(s *config.Settings) string { return s.Editor.DiffMode },
 				SetString: func(s *config.Settings, v string) { s.Editor.DiffMode = v }},

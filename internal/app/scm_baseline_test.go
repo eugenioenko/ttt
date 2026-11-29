@@ -46,6 +46,43 @@ func newBaselineTestApp(t *testing.T, repo scm.Repository) (*App, *testSCMProvid
 	return a, provider
 }
 
+type gutterConflictRepository struct {
+	baselineRepository
+	readErr error
+	reads   int
+}
+
+func (r *gutterConflictRepository) ReadConflict(context.Context, string) (scm.ConflictInputs, error) {
+	r.reads++
+	return scm.ConflictInputs{MarkerSize: 7}, r.readErr
+}
+
+func (r *gutterConflictRepository) ConflictIdentity(context.Context, string) (string, error) {
+	return "conflict", nil
+}
+
+func TestGutterRetriesFailedConflictRead(t *testing.T) {
+	repo := &gutterConflictRepository{baselineRepository: baselineRepository{testSCMRepository: testSCMRepository{root: t.TempDir()}, baseline: scm.Baseline{Conflicted: true}}}
+	a, _ := newBaselineTestApp(t, repo)
+	a.RequestGitGutterForActiveFile()
+	if !a.EditorGroup.CanSwitchMergeView() {
+		t.Fatal("initial read did not verify the conflict")
+	}
+	repo.readErr = errors.New("temporary conflict read error")
+	a.RequestGitGutterForActiveFile()
+	if !a.EditorGroup.CanSwitchMergeView() {
+		t.Fatal("failed refresh erased the verified conflict")
+	}
+	reads := repo.reads
+	repo.readErr = nil
+	for range 2 {
+		a.RequestGitGutter(a.EditorGroup.ActiveFilePath(), a.EditorGroup.ActiveBuffer().Lines)
+	}
+	if repo.reads != reads+1 {
+		t.Fatalf("expected one retry followed by a cache hit, got %d reads", repo.reads-reads)
+	}
+}
+
 func TestProviderBaselineDrivesGutterAndEditableDiff(t *testing.T) {
 	repo := &baselineRepository{testSCMRepository: testSCMRepository{root: t.TempDir()}, baseline: scm.Baseline{Content: "one\nprovider\n", Exists: true}}
 	a, provider := newBaselineTestApp(t, repo)

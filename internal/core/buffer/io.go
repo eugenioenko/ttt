@@ -114,8 +114,11 @@ func (b *Buffer) DiskSize() int64 { return b.diskSize }
 // link is kept intact. When the owner or group can't be given to a new file,
 // the target is overwritten in place instead (see writeInPlace).
 func (b *Buffer) SaveFile(filename string) error {
-	lines := b.CleanedLines()
+	return b.SaveLines(filename, b.CleanedLines())
+}
 
+// SaveLines writes the supplied lines verbatim without save cleanups and records a successful write as the buffer's new disk state.
+func (b *Buffer) SaveLines(filename string, lines []string) error {
 	// Resolve symlinks so we write through to the real file rather than
 	// replacing the link itself with a regular file on rename.
 	target := filename

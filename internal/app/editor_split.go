@@ -12,6 +12,9 @@ import (
 
 func (a *App) editorGroups() []*ui.EditorGroupWidget {
 	if a.EditorSplit == nil {
+		if a.EditorGroup == nil {
+			return nil
+		}
 		return []*ui.EditorGroupWidget{a.EditorGroup}
 	}
 	return a.EditorSplit.Groups()
@@ -40,9 +43,6 @@ func (a *App) wireEditorGroupActivation(g *ui.EditorGroupWidget) {
 	a.wireEditorTabDrag(g)
 	g.RelatedGroups = a.editorGroups
 	g.OpenFileElsewhere = func(path string) bool {
-		if g.BufferForPath(path) != nil {
-			return false
-		}
 		for _, other := range a.editorGroups() {
 			if other != g && g.OpenSharedFileFrom(other, path) {
 				return true
@@ -263,4 +263,18 @@ func (a *App) isInlineDiffPath(path string) bool {
 		}
 	}
 	return false
+}
+
+func (app *App) editorTabChanged() {
+	app.detectTextConflict()
+	app.updateDebugSource(app.EditorGroup.ActiveFilePath(), app.EditorGroup.ActiveBuffer())
+	app.refreshDebugControls()
+	app.Root.ClearEditorLinkHover()
+	if findBar, ok := app.Root.TopOverlayWidget().(*ui.FindBarWidget); ok && findBar.OnEditorTabChange != nil {
+		findBar.OnEditorTabChange()
+	}
+	if bar := app.findBar(); bar != nil && bar.Query() != "" {
+		return
+	}
+	app.applySearchHighlights()
 }

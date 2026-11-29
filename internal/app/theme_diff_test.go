@@ -104,3 +104,16 @@ func TestBuildStyleMapIncludesIndentGuideStyle(t *testing.T) {
 		t.Fatalf("indent guide foreground = %v, want theme indentGuide foreground", got)
 	}
 }
+
+func TestPanelTabsReadableOnPanelBackground(t *testing.T) {
+	theme := config.DefaultTheme()
+	theme.Default = config.StyleDef{Fg: "#eeeeee", Bg: "#111111"}
+	theme.Tabs.Active = config.StyleDef{Fg: "#111111", Bg: "#eeeeee", Bold: true}
+	theme.Tabs.Inactive = theme.Tabs.Active
+	styles := BuildStyleMap(theme)
+	for _, id := range []term.Style{term.StylePanelTabActive, term.StylePanelTabInactive, term.StylePanelTabFocus} {
+		if styles[id].GetForeground() != styles[term.StyleDefault].GetForeground() || styles[id].GetBackground() != styles[term.StyleDefault].GetBackground() {
+			t.Fatalf("panel tab %v did not fall back to panel colors", id)
+		}
+	}
+}

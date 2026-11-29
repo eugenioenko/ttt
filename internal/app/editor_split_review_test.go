@@ -48,6 +48,43 @@ func TestCodeActionSnapshotUsesSelectedBufferAcrossGroups(t *testing.T) {
 	}
 }
 
+func TestWorkingBufferLookupWithEarlierSnapshot(t *testing.T) {
+	for _, layout := range []string{"same group", "split groups"} {
+		t.Run(layout, func(t *testing.T) {
+			a, path := splitReviewApp(t)
+			snapshots := a.EditorGroup
+			snapshots.OpenBufferReadOnly("Snapshot", path, []string{"historical"})
+			snapshot := snapshots.ActiveBuffer()
+			if got := a.lspLines(path); !slices.Equal(got, []string{"working document", ""}) {
+				t.Fatalf("LSP text with only a snapshot open = %q", got)
+			}
+			if layout == "split groups" {
+				a.SplitEditor()
+			}
+			working := a.EditorGroup
+			if err := working.OpenFile(path); err != nil {
+				t.Fatal(err)
+			}
+			buf := working.ActiveBuffer()
+			working.PasteText("unsaved ")
+			a.Root.SetFocus(snapshots)
+			if a.editorBufferForPath(path) != buf || !working.IsDirtyPath(path) {
+				t.Fatal("working-file lookup missed the modified buffer")
+			}
+			if got := a.lspLines(path); !slices.Equal(got, []string{"unsaved working document", ""}) {
+				t.Fatalf("LSP text with working file open = %q", got)
+			}
+			if !working.SwitchToTabByPath(path) || working.ActiveBuffer() != buf {
+				t.Fatal("working-file navigation selected the snapshot")
+			}
+			a.reloadFile(path)
+			if buf.Dirty || buf.Lines[0] != "working document" || snapshot.Lines[0] != "historical" {
+				t.Fatal("reload did not restore the working buffer and preserve the snapshot")
+			}
+		})
+	}
+}
+
 func TestOpenWorkingFileDoesNotShareReadOnlyPeer(t *testing.T) {
 	for _, memory := range []bool{false, true} {
 		t.Run(map[bool]string{false: "file", true: "memory"}[memory], func(t *testing.T) {

@@ -63,7 +63,14 @@ func (a *App) cycleFocusGroup(direction int) {
 	}
 	for i, group := range groups {
 		if group == a.Root.Focused || (a.focusedRegion() == "sidebar" && group == a.Sidebar.ActiveWidget()) || (a.focusedRegion() == "bottom" && group == a.BottomPanel.ActiveWidget()) {
-			a.Root.SetFocus(groups[(i+direction+len(groups))%len(groups)])
+			if editor, ok := group.(*ui.EditorGroupWidget); ok && editor.StepMergeFocus(direction, false) {
+				return
+			}
+			next := groups[(i+direction+len(groups))%len(groups)]
+			if editor, ok := next.(*ui.EditorGroupWidget); ok {
+				editor.StepMergeFocus(direction, true)
+			}
+			a.Root.SetFocus(next)
 			return
 		}
 	}

@@ -11,7 +11,8 @@
     "icons": "none",
     "scrollbarGlyphs": "blocks",
     "pointerShapes": true,
-    "highlightActiveGroupBorder": true
+    "highlightActiveGroupBorder": true,
+    "highlightDividers": true
   },
   "editor": {
     "autoClosing": {
@@ -37,6 +38,8 @@
         "wordWrap": true
       }
     },
+    "mergeConflictView": "two-column",
+    "mergeToolbarPosition": "top-right",
     "diffMode": "split",
     "diffContext": "changes",
     "diffWordWrap": false,

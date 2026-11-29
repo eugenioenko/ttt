@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -300,5 +301,20 @@ func TestInactiveInlineDiffRequestsRefreshWithGutterDisabled(t *testing.T) {
 				t.Fatalf("queued refresh work = %d, want 1 for the inactive inline diff", len(h.work))
 			}
 		})
+	}
+}
+
+func TestCompletingMergeDiscardsQueuedGutterConflict(t *testing.T) {
+	h := newGitGutterTestHarness(t)
+	a := h.a
+	path := a.EditorGroup.ActiveFilePath()
+	a.gitGutterTask.Schedule(func(context.Context) (*gitGutterResult, error) {
+		return &gitGutterResult{Path: path, Conflict: true}, nil
+	}, func(result *gitGutterResult, err error) { a.applyGitGutterResult(result) })
+	queued := h.run(t)
+	a.finishFileMerge(path, "test")
+	queued()
+	if a.EditorGroup.HasTextMerge() {
+		t.Fatal("pre-stage gutter read restored merge toolbar")
 	}
 }

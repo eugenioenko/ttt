@@ -287,11 +287,9 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	changes.SetIcons(cfg.Settings.Appearance.Icons)
 	state, stateErr := config.ReadState()
 	if h := state.CommitHistoryHeight; h > 0 {
-		changes.Split.BottomH = h
-		changes.Split.BottomRatio = 0
+		changes.SetHistoryHeight(h)
 	} else if h := cfg.Settings.Sidebar.CommitHistoryHeight; h > 0 {
-		changes.Split.BottomH = h
-		changes.Split.BottomRatio = 0
+		changes.SetHistoryHeight(h)
 	}
 	symbols := NewSymbolsPanel()
 	symbols.SetIcons(cfg.Settings.Appearance.Icons)
@@ -355,6 +353,7 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	root := ui.NewRoot(rootBox)
 	root.SetControlModifiers(controlModifiers(cfg.Settings.Keyboard.ModifierKey))
 	root.SetForwardShortcuts(cfg.Settings.Terminal.ForwardShortcuts)
+	root.HighlightDividers = cfg.Settings.Appearance.HighlightDividers
 	editorGroup.ControlModifiers = &root.ControlModifiers
 	output.ControlModifiers = &root.ControlModifiers
 	for _, input := range []*widgets.InputWidget{search.Input, search.Include, search.Exclude, search.ReplaceInput, changes.Input} {
@@ -395,6 +394,7 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 		LspNotified:         make(map[string]bool),
 		pluginDetailWidgets: make(map[string]*pluginDetailState),
 	}
+	root.MergeToolbar = &ui.MergeToolbar{Group: func() *ui.EditorGroupWidget { return app.EditorGroup }, Position: app.mergeToolbarCorner, OnAction: app.mergeToolbarAction}
 	root.OnMouseMove = app.updateAutoHiddenTabs
 	app.wireEditorTabAutoHide(editorGroup)
 	app.setExplorerSearchDebounce(cfg.Settings.Search.Debounce)
@@ -425,6 +425,7 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	}
 	editorGroup.FoldTask = NewTask[[]fold.Range](app, asynctask.TaskOptions{})
 	editorGroup.FoldDelay = NewTask[struct{}](app, asynctask.TaskOptions{Delay: ui.FoldRecomputeDelay})
+	root.DividerHoverTask = NewTask[struct{}](app, asynctask.TaskOptions{Delay: ui.DividerHighlightDelay})
 	app.appliedSettings.Terminal.ForwardShortcuts = cfg.Settings.Terminal.ForwardShortcuts
 	if stateErr != nil {
 		app.StatusWarn(i18n.Format("state.loadFailed", i18n.Args{"error": stateErr.Error()}))

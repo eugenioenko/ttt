@@ -29,6 +29,8 @@ bin/ttt --workspace project.ttt
 bin/ttt ~/projectA ~/projectB file.go
 ```
 
+`make lint` downloads and caches the official golangci-lint binary pinned in `.golangci-version`; both CI lint passes read the same file. The first local run needs `curl` and network access. Use `GOOS=windows make lint` to check Windows-only code from another host.
+
 ## Architecture
 
 [`ARCHITECTURE.md`](ARCHITECTURE.md) is the source of truth for package ownership and known boundary violations. The codebase uses dependency zones rather than a strict linear layer chain: domain, shared foundations, services, presentation kernel, product presentation, application, plugin host, and platform.
@@ -136,7 +138,7 @@ Keybindings are defined in `internal/config/keybindings.go` (`DefaultKeybindings
 
 ### LSP Integration
 
-Language server support lives in `internal/lsp/`: a client over stdio built on `internal/jsonrpc`, with no external dependencies, one client per language, lazy-started on first use. Servers are configured under `lsp.servers` in settings (`LSPSettings` in `internal/config/settings.go`); `internal/app/app_lsp.go` wires the client into the editor.
+Language server support lives in `internal/lsp/`: a client over stdio built on `internal/jsonrpc`, with no external dependencies, one client per language, lazy-started on first use. Servers are configured under `lsp.servers` in settings (`LSPSettings` in `internal/config/settings.go`); application integration is grouped by feature in `internal/app/lsp_*.go`, with shared helpers and diagnostic application in `app_lsp.go` and outline handling in `symbols.go`.
 
 Async LSP results (completions, signature help, hover, and so on) wake the event loop with the same `PostEvent(EventInterrupt)` pattern as git blame. Document sync is full-document, not incremental.
 

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/eugenioenko/ttt/internal/asynctask"
+	"github.com/eugenioenko/ttt/internal/core/buffer"
 	"github.com/eugenioenko/ttt/internal/core/diff"
 	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/icons"
@@ -668,19 +669,26 @@ func (a *App) ApplyCommitDetail(result *CommitDetailResult) {
 }
 
 type diffOpenResult struct {
-	Canceled bool
-	Conflict string
-	Warn     string
-	TabName  string
-	Title    string
-	Path     string
-	Diff     diff.FileDiff
-	OldLines []string
-	NewLines []string
-	Extended bool
+	MergeGroup    *ui.EditorGroupWidget
+	MergeTarget   *buffer.Buffer
+	MergeVersion  uint64
+	MergeComplete bool
+	Merge         *scm.ConflictInputs
+	MergeView     string
+	Canceled      bool
+	Conflict      string
+	Warn          string
+	TabName       string
+	Title         string
+	Path          string
+	Diff          diff.FileDiff
+	OldLines      []string
+	NewLines      []string
+	Extended      bool
 }
 
 func (a *App) cancelPendingDiff() {
+	a.diffOpenWorktreePath = ""
 	if a.diffOpenTask != nil {
 		a.diffOpenTask.Stop()
 	}
@@ -689,8 +697,9 @@ func (a *App) cancelPendingDiff() {
 	}
 }
 
-func (a *App) startDiffOpen(read func(context.Context) *diffOpenResult) {
+func (a *App) startDiffOpen(worktreePath string, read func(context.Context) *diffOpenResult) {
 	a.cancelPendingDiff()
+	a.diffOpenWorktreePath = worktreePath
 	if a.diffOpenTask == nil {
 		a.diffOpenTask = NewTask[*diffOpenResult](a, asynctask.TaskOptions{})
 	}
@@ -701,6 +710,7 @@ func (a *App) startDiffOpen(read func(context.Context) *diffOpenResult) {
 		defer cancel()
 		return read(ctx), nil
 	}, func(result *diffOpenResult, err error) {
+		a.diffOpenWorktreePath = ""
 		a.setDiffOpenSegment("")
 		if err != nil {
 			a.StatusWarn(i18n.Format("status.couldNotOpenDiff", i18n.Args{"error": err.Error()}))
@@ -723,6 +733,10 @@ func (a *App) applyDiffOpen(origin string, result *diffOpenResult) {
 	}
 	if result.Warn != "" {
 		a.StatusWarn(result.Warn)
+		return
+	}
+	if result.Merge != nil {
+		a.showMerge(result)
 		return
 	}
 	if result.Conflict != "" {

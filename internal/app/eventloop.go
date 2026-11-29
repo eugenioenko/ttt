@@ -59,7 +59,12 @@ func RunEventLoop(
 		filePath := app.EditorGroup.ActiveFilePath()
 		cursorCount := app.EditorGroup.MultiCursorCount()
 
-		posText := i18n.Format("status.lnCol", i18n.Args{"line": line + 1, "column": col + 1})
+		positionLine, positionCol := line, col
+		if app.EditorGroup.IsEditorActive() {
+			cur := app.EditorGroup.SearchPane().Cursor
+			positionLine, positionCol = cur.Line, cur.Col
+		}
+		posText := i18n.Format("status.lnCol", i18n.Args{"line": positionLine + 1, "column": positionCol + 1})
 		if cursorCount > 1 {
 			posText += i18n.Format("status.cursors", i18n.Args{"cursorCount": cursorCount})
 		}
@@ -191,6 +196,9 @@ func RunEventLoop(
 	app.ShowPendingPluginApprovals()
 
 	handleKey := func(tev *tcell.EventKey) {
+		if app.hover.button != nil || app.hover.mergeHint.W != 0 {
+			app.DismissHover()
+		}
 		app.stopHoverTask()
 		switch tev.Key() {
 		case tcell.KeyUp, tcell.KeyDown, tcell.KeyLeft, tcell.KeyRight,
