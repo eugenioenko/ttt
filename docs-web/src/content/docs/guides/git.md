@@ -47,7 +47,7 @@ Which entry you select decides what the diff compares:
 
 ## Resolve merge conflicts
 
-Open a conflicted Git text file from Changes to compare **Incoming** and **Current** above an editable **Results**. Opening the file directly shows its inline conflict markers. When the column layouts are available, use the floating **View** dropdown to choose **Two Column** or **Three Column**. If Undo restores markers after Finish, you can still use **Accept Current** or **Accept Incoming** inline.
+Open a conflicted Git text file from Changes to compare **Incoming** and **Current** above an editable **Results**. Opening the file directly shows its inline conflict markers. In Text view, the colors of **Accept Current** and **Accept Incoming** match the text each action keeps. Themes can customize the button foreground and block background with the `fg` and `bg` fields of `merge.current` and `merge.incoming`. When the column layouts are available, use the floating **View** dropdown to choose **Two Column** or **Three Column**. If Undo restores markers after Finish, you can still use **Accept Current** or **Accept Incoming** inline.
 
 The Results header shows how many conflicts you have explicitly reviewed (for example, `2/12 reviewed`). The counter beside ▲ and ▼ shows which conflict you are viewing. Use the arrows to move to the previous or next conflict.
 

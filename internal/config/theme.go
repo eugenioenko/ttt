@@ -300,13 +300,19 @@ type HoverStyles struct {
 	Code   StyleDef `json:"code"`
 }
 
+type MergeStyles struct {
+	Current  StyleDef `json:"current"`
+	Incoming StyleDef `json:"incoming"`
+}
+
 type ThemeConfig struct {
-	Default  StyleDef `json:"default"`
-	Muted    StyleDef `json:"muted"`
-	Success  StyleDef `json:"success"`
-	Danger   StyleDef `json:"danger"`
-	Warning  StyleDef `json:"warning"`
-	Conflict StyleDef `json:"conflict"`
+	Merge    MergeStyles `json:"merge"`
+	Default  StyleDef    `json:"default"`
+	Muted    StyleDef    `json:"muted"`
+	Success  StyleDef    `json:"success"`
+	Danger   StyleDef    `json:"danger"`
+	Warning  StyleDef    `json:"warning"`
+	Conflict StyleDef    `json:"conflict"`
 	// Derived by ResolveColors, not theme-file settings.
 	SuccessStaged  StyleDef      `json:"-"`
 	DangerStaged   StyleDef      `json:"-"`
@@ -427,6 +433,16 @@ func (t *ThemeConfig) ResolveColors() {
 	fillFg(&t.Button.Inverse, t.Default.Bg)
 	fillFg(&t.BorderActive, t.Default.Fg)
 	fillFg(&t.BorderHover, t.BorderActive.Fg)
+	for _, side := range []struct {
+		style  *StyleDef
+		accent string
+	}{
+		{&t.Merge.Current, "#40c8ae"}, {&t.Merge.Incoming, "#40a6ff"},
+	} {
+		fillFg(side.style, side.accent)
+		fillBg(side.style, mixThemeColor(t.Default.Bg, side.style.Fg, 0.2, t.Default.Bg))
+		side.style.Fg = contrastSafeForeground(side.style.Fg, side.style.Bg, t.Default.Fg)
+	}
 	fillBg(&t.Diff.Added, "#1e2e1e")
 	fillBg(&t.Diff.Deleted, "#2e1e1e")
 	fillBg(&t.Diff.Modified, "#2e2e1e")

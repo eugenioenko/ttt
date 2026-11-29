@@ -361,6 +361,11 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 				startCol, leftCol = segStartCol, 0
 			}
 			diffBg := e.diffLineBg(lineIdx)
+			if len(layout.conflicts) > 0 {
+				if tint := e.conflictLineStyle(lineIdx); tint != term.StyleDefault {
+					diffBg = tint
+				}
+			}
 			var lineSpans []ColSpan
 			if e.DiffOverlay != nil {
 				lineSpans = e.DiffOverlay.Spans[lineIdx]
