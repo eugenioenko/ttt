@@ -153,6 +153,7 @@ TTT supports editing with multiple cursors simultaneously. Place cursors at mult
 
 ### Behavior
 
+- **Shift+Left/Right** and **Alt+Shift+Left/Right** extend or shrink the selection by one character at each cursor. Typing replaces all selected ranges.
 - Typing, backspace, delete, and enter work at all cursor positions simultaneously
 - Undo/redo groups multi-cursor edits into a single action
 - The status bar shows the cursor count (e.g., "3 cursors") when multiple cursors are active

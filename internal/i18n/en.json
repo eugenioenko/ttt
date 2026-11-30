@@ -335,6 +335,8 @@
   "command.selectToEndOfLine": "Select to End of Line",
   "command.selectToStartOfFile": "Select to Start of File",
   "command.selectToStartOfLine": "Select to Start of Line",
+  "command.selectCharLeft": "Select Character Left",
+  "command.selectCharRight": "Select Character Right",
   "command.selectWordLeft": "Select Word Left",
   "command.selectWordRight": "Select Word Right",
   "command.settingsApplyChanges": "Settings: Apply Changes",

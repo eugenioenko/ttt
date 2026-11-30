@@ -76,8 +76,39 @@ func (e *EditorPaneWidget) MoveToFileEdge(end, shift bool) {
 	e.scrollViewport()
 }
 
-// With multiple cursors shift is ignored and their selections are cleared,
-// matching the arrow keys.
+func (e *EditorPaneWidget) moveHorizontal(right, extend bool) {
+	if e.Buf == nil || len(e.Buf.Lines) == 0 {
+		return
+	}
+	e.ResetCursorGoal()
+	step := func(line, col int) (int, int) {
+		if right {
+			if col < len([]rune(e.Buf.Lines[line])) {
+				return line, col + 1
+			}
+			if line+1 < len(e.Buf.Lines) {
+				return line + 1, 0
+			}
+		} else if col > 0 {
+			return line, col - 1
+		} else if line > 0 {
+			return line - 1, len([]rune(e.Buf.Lines[line-1]))
+		}
+		return line, col
+	}
+	if e.isMultiActive() {
+		e.multiMoveAll(extend, func(c *multicursor.CursorState) {
+			c.Line, c.Col = step(c.Line, c.Col)
+		})
+	} else {
+		e.clampCursor()
+		e.startOrExtendSelection(extend)
+		e.Cursor.Line, e.Cursor.Col = step(e.Cursor.Line, e.Cursor.Col)
+	}
+	e.scrollViewport()
+}
+
+// With multiple cursors Home and End clear the selections.
 func (e *EditorPaneWidget) MoveToLineEdge(end, shift bool) {
 	if e.Buf == nil || len(e.Buf.Lines) == 0 {
 		return
@@ -85,7 +116,7 @@ func (e *EditorPaneWidget) MoveToLineEdge(end, shift bool) {
 	e.ResetCursorGoal()
 	e.Cursor.Line = e.Buf.ClampLine(e.Cursor.Line)
 	if e.isMultiActive() {
-		e.multiMoveAll(func(cs *multicursor.CursorState) {
+		e.multiMoveAll(false, func(cs *multicursor.CursorState) {
 			runes := []rune(e.Buf.Lines[cs.Line])
 			if end {
 				cs.Col = len(runes)
@@ -116,7 +147,7 @@ func (e *EditorPaneWidget) MoveToLineEdge(end, shift bool) {
 func (e *EditorPaneWidget) MoveWordLeft(shift bool) {
 	e.ResetCursorGoal()
 	if e.isMultiActive() && !shift {
-		e.multiMoveAll(func(cs *multicursor.CursorState) {
+		e.multiMoveAll(false, func(cs *multicursor.CursorState) {
 			if cs.Col == 0 {
 				if cs.Line > 0 {
 					cs.Line--
@@ -148,7 +179,7 @@ func (e *EditorPaneWidget) MoveWordLeft(shift bool) {
 func (e *EditorPaneWidget) MoveWordRight(shift bool) {
 	e.ResetCursorGoal()
 	if e.isMultiActive() && !shift {
-		e.multiMoveAll(func(cs *multicursor.CursorState) {
+		e.multiMoveAll(false, func(cs *multicursor.CursorState) {
 			runes := []rune(e.Buf.Lines[cs.Line])
 			if cs.Col >= len(runes) {
 				if cs.Line < len(e.Buf.Lines)-1 {
