@@ -369,7 +369,7 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 			ghost := e.ghostTextAt(row)
 			screenCells, contentEnd := e.renderLineSegmentToScreen(segment, syntaxSpans, suffix, startCol, tabW, leftCol, editorW, ghost)
 			ghostStart, ghostEnd := 0, 0
-			if e.IndentGuides && ghost.text != "" {
+			if (e.IndentGuides || multiActive) && ghost.text != "" {
 				ghostStart, ghostEnd = ghost.screenRange(segment, startCol, tabW, leftCol)
 			}
 			newlineX := -1
@@ -478,6 +478,13 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 					cursorCol := colIdx
 					if x == newlineX && suffix == "" {
 						cursorCol = startCol + utf8.RuneCountInString(segment)
+					}
+					if ghost.text != "" {
+						if x == ghostStart {
+							cursorCol = ghost.col
+						} else if cursorCol == ghost.col {
+							cursorCol = -1
+						}
 					}
 					for _, mc := range allCursors {
 						if mc.Line == lineIdx && mc.Col == cursorCol {

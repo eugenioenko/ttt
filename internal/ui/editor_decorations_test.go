@@ -424,6 +424,32 @@ func TestGhostTextMovesWithItsLineAndExpiresOnEdit(t *testing.T) {
 	}
 }
 
+func TestSplitSelectionCursorsStayAtGhostTextAnchor(t *testing.T) {
+	g, dir := newDecoratedGroup(t, map[string]string{"x.txt": "a\nbb\nccc"})
+	path := filepath.Join(dir, "x.txt")
+	openCommitted(t, g, path)
+	e := g.Editor
+	e.SetRect(Rect{W: 24, H: 6})
+	g.SetDecorations("plugin:test", path, []Decoration{
+		{StartLine: 0, EndLine: 0, GhostText: "hint"},
+		{StartLine: 1, EndLine: 1, GhostText: "a preview wider than the pane"},
+		{StartLine: 2, EndLine: 2, StartCol: 1, GhostAtCol: true, GhostText: "hint"},
+	})
+	selectRange(e, 0, 0, 2, 1)
+	e.SplitSelectionToLines()
+	grid := renderGrid(e)
+	for y, want := range []int{1, 2, 1} {
+		for x := range e.Viewport.Width {
+			if (grid[y][e.GutterWidth()+x].Style == term.StyleReverse) != (x == want) {
+				t.Fatalf("row %d col %d: expected one cursor at col %d", y, x, want)
+			}
+		}
+	}
+	if e.CursorX != e.GutterWidth()+1 {
+		t.Fatalf("primary caret x = %d, want %d", e.CursorX, e.GutterWidth()+1)
+	}
+}
+
 func TestGhostTextClipsWideRuneAtPaneEdge(t *testing.T) {
 	e := newRowsEditor([]string{"a"}, 2, 1)
 	cells, _ := e.renderLineSegmentToScreen("a", nil, "", 0, 4, 0, 2, ghostText{col: 1, text: "界"})
