@@ -37,6 +37,7 @@ class PublishReportsTest(unittest.TestCase):
         if path.endswith("/actions/runs/42"):
             return {"run_attempt": self.attempt}
         if "/pulls?" in path:
+            self.assertNotIn("base=", path)
             self.assertIn(f"head={self.run['head_repository']['owner']['login']}%3Afeature", path)
             return [[self.pr]]
         if path.endswith("/pulls/7"):
@@ -79,6 +80,10 @@ class PublishReportsTest(unittest.TestCase):
         self.run["head_repository"] = {"full_name": "eugenioenko/ttt", "owner": {"login": "eugenioenko"}}
         self.pr["head"]["repo"]["full_name"] = "eugenioenko/ttt"
         self.run["conclusion"] = "success"
+        self.assertEqual(len(self.publish()), 2)
+
+    def test_release_branch_pr_publishes(self):
+        self.pr["base"]["ref"] = "release/v1.14.1"
         self.assertEqual(len(self.publish()), 2)
 
     def test_stale_closed_or_wrong_repository_pr_is_ignored(self):

@@ -1,9 +1,9 @@
 name: Debug adapter compatibility
 on:
   pull_request:
-    branches: [main]
+    branches: [main, "release/**"]
   push:
-    branches: [main]
+    branches: [main, "release/**"]
 permissions:
   contents: read
 jobs:
