@@ -3,6 +3,7 @@ package ui
 import (
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/eugenioenko/ttt/internal/core/diff"
@@ -13,18 +14,37 @@ type SearchOptions struct {
 	UseRegex      bool
 }
 
+// MaxFindMatches caps the matches the find and replace bars collect, so searching a large file
+// for a frequent character cannot exhaust memory.
+const MaxFindMatches = 9999
+
+const maxFindMatchesLabel = "9.999+"
+
 func FindInLines(lines []string, query string, opts SearchOptions) ([]FindMatch, error) {
+	return FindInLinesLimit(lines, query, opts, 0)
+}
+
+// FindInLinesLimit returns the first limit matches in document order. A limit of 0 or less
+// returns every match.
+func FindInLinesLimit(lines []string, query string, opts SearchOptions, limit int) ([]FindMatch, error) {
 	if query == "" {
 		return nil, nil
 	}
 
 	if opts.UseRegex {
-		return findRegex(lines, query, opts)
+		return findRegex(lines, query, opts, limit)
 	}
-	return findPlain(lines, query, opts), nil
+	return findPlain(lines, query, opts, limit), nil
 }
 
-func findPlain(lines []string, query string, opts SearchOptions) []FindMatch {
+func formatMatchCount(n int) string {
+	if n >= MaxFindMatches {
+		return maxFindMatchesLabel
+	}
+	return strconv.Itoa(n)
+}
+
+func findPlain(lines []string, query string, opts SearchOptions, limit int) []FindMatch {
 	searchQuery := query
 	if !opts.CaseSensitive {
 		searchQuery = strings.ToLower(query)
@@ -46,13 +66,16 @@ func findPlain(lines []string, query string, opts SearchOptions) []FindMatch {
 			bytePos := offset + idx
 			col := len([]rune(searchLine[:bytePos]))
 			matches = append(matches, FindMatch{Line: lineIdx, Col: col, Len: queryLen})
+			if len(matches) == limit {
+				return matches
+			}
 			offset = bytePos + len(searchQuery)
 		}
 	}
 	return matches
 }
 
-func findRegex(lines []string, query string, opts SearchOptions) ([]FindMatch, error) {
+func findRegex(lines []string, query string, opts SearchOptions, limit int) ([]FindMatch, error) {
 	pattern := query
 	if !opts.CaseSensitive {
 		pattern = "(?i)" + pattern
@@ -64,11 +87,18 @@ func findRegex(lines []string, query string, opts SearchOptions) ([]FindMatch, e
 
 	var matches []FindMatch
 	for lineIdx, line := range lines {
-		locs := re.FindAllStringIndex(line, -1)
+		n := -1
+		if limit > 0 {
+			n = limit - len(matches)
+		}
+		locs := re.FindAllStringIndex(line, n)
 		for _, loc := range locs {
 			col := len([]rune(line[:loc[0]]))
 			matchLen := len([]rune(line[loc[0]:loc[1]]))
 			matches = append(matches, FindMatch{Line: lineIdx, Col: col, Len: matchLen})
+		}
+		if limit > 0 && len(matches) == limit {
+			break
 		}
 	}
 	return matches, nil

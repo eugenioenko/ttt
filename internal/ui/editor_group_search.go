@@ -81,7 +81,7 @@ func (g *EditorGroupWidget) refreshFindSearch() bool {
 			g.find.matchesVersion == g.Editor.Buf.Version()) {
 		return false
 	}
-	matches, err := FindInLines(g.Editor.Buf.Lines, g.find.query, g.find.options)
+	matches, err := FindInLinesLimit(g.Editor.Buf.Lines, g.find.query, g.find.options, MaxFindMatches)
 	if err != nil {
 		return false
 	}

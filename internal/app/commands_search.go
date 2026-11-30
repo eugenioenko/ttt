@@ -78,7 +78,7 @@ func (a *App) newFindBar() *ui.FindBarWidget {
 			a.EditorGroup.SetFindSearch(query, nil, opts)
 			return nil
 		}
-		matches, err := ui.FindInLines(a.EditorGroup.Editor.Buf.Lines, query, opts)
+		matches, err := ui.FindInLinesLimit(a.EditorGroup.Editor.Buf.Lines, query, opts, ui.MaxFindMatches)
 		if err != nil {
 			a.EditorGroup.ClearSearch()
 			a.StatusWarn(i18n.Format("status.invalidRegex", i18n.Args{"error": err.Error()}))
@@ -261,7 +261,7 @@ func (a *App) newReplaceBar() *ui.ReplaceBarWidget {
 	bar.Borders = a.Borders
 	bar.AnchorRect = a.activeEditorContentRect
 	bar.OnSearch = func(query string, opts ui.SearchOptions) []ui.FindMatch {
-		matches, err := ui.FindInLines(a.EditorGroup.Editor.Buf.Lines, query, opts)
+		matches, err := ui.FindInLinesLimit(a.EditorGroup.Editor.Buf.Lines, query, opts, ui.MaxFindMatches)
 		if err != nil {
 			a.EditorGroup.ClearSearch()
 			a.StatusWarn(i18n.Format("status.invalidRegex", i18n.Args{"error": err.Error()}))

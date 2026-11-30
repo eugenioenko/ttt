@@ -73,7 +73,7 @@ func renderFindBar(surface Surface, borders *term.BorderSet, anchor Rect, query 
 		if matches > 0 {
 			display = current + 1
 		}
-		info = fmt.Sprintf(" %d/%d", display, matches)
+		info = fmt.Sprintf(" %d/%s", display, formatMatchCount(matches))
 	}
 	nav := ""
 	if matches > 0 || expanded {
