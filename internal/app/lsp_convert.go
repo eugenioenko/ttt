@@ -74,6 +74,17 @@ type CodeActionCommandResult struct {
 	Notify bool
 }
 
+// CodeActionResolvedResult carries an action that Roslyn returned from
+// codeAction/resolve or codeAction/resolveFixAll back to the UI goroutine.
+type CodeActionResolvedResult struct {
+	Server      string
+	Path        string
+	OpenBuffers map[string]codeActionBufferSnapshot
+	Action      lsp.CodeAction
+	Err         error
+	Notify      bool
+}
+
 type LSPApplyEditRequest struct {
 	Edit      lsp.WorkspaceEdit
 	Result    chan lsp.ApplyWorkspaceEditResult

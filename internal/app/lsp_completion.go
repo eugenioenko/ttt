@@ -129,7 +129,7 @@ func (a *App) resolveAndInsert(item ui.CompletionItem) {
 			if client := a.LspManager.ReadyClient(serverKey, a.lspWorkDirFor(path, lang)); client != nil {
 				resolved, err := client.ResolveCompletion(*lspItem)
 				if err == nil && resolved != nil {
-					if resolved.TextEdit != nil {
+					if resolved.TextEdit != nil || resolved.Command != nil {
 						lspItem = resolved
 					}
 					for _, edit := range runeTextEdits(a.completion.lines, resolved.AdditionalTextEdits) {
@@ -146,11 +146,58 @@ func (a *App) resolveAndInsert(item ui.CompletionItem) {
 		}
 	}
 
+	if lspItem != nil && a.applyCompletionCommand(item, lspItem.Command) {
+		return
+	}
+
 	var textEdit *lsp.TextEdit
 	if lspItem != nil && lspItem.TextEdit != nil {
 		textEdit = lspItem.TextEdit.ToTextEdit()
 	}
 	a.insertCompletion(item, textEdit)
+}
+
+// applyCompletionCommand runs a completion item's command that only the client
+// can execute. Roslyn returns the real edit for complex completions such as an
+// override this way, with no text edit on the item itself.
+func (a *App) applyCompletionCommand(item ui.CompletionItem, command *lsp.Command) bool {
+	if command == nil || command.Command != lsp.RoslynCommandCompletionComplexEdit {
+		return false
+	}
+	edit, snippet, newOffset, ok := lsp.ParseRoslynCompletionComplexEdit(*command)
+	if !ok {
+		return false
+	}
+	if snippet {
+		item.InsertTextFormat = lsp.InsertTextFormatSnippet
+	}
+	a.insertCompletion(item, &edit)
+	if newOffset >= 0 {
+		a.setCursorFromUTF16Offset(newOffset)
+	}
+	return true
+}
+
+// setCursorFromUTF16Offset places the cursor at an absolute UTF-16 offset in
+// the current document, as the completionComplexEdit command specifies.
+func (a *App) setCursorFromUTF16Offset(offset int) {
+	if !a.EditorGroup.IsEditorActive() {
+		return
+	}
+	editor := a.EditorGroup.Editor
+	for line, text := range editor.Buf.Lines {
+		length := lsp.RuneToUTF16(text, len([]rune(text)))
+		if offset <= length {
+			editor.Cursor.Line = line
+			editor.Cursor.Col = lsp.UTF16ToRune(text, offset)
+			if editor.Selection != nil {
+				editor.Selection.Clear()
+			}
+			a.EditorGroup.ScrollToCursor()
+			return
+		}
+		offset -= length + 1
+	}
 }
 
 func (a *App) insertCompletion(item ui.CompletionItem, textEdit *lsp.TextEdit) {

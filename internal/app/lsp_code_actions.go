@@ -319,6 +319,8 @@ func (a *App) HandleCodeActionsResult(result *CodeActionsResult) {
 
 type codeActionCommandClient interface {
 	ExecuteCommand(string, []json.RawMessage) error
+	ResolveCodeAction(lsp.CodeAction) (*lsp.CodeAction, error)
+	ResolveFixAllCodeAction(string, json.RawMessage, string) (*lsp.CodeAction, error)
 }
 
 func (a *App) codeActionClient(server, workDir string) (codeActionCommandClient, error) {
@@ -329,6 +331,14 @@ func (a *App) codeActionClient(server, workDir string) (codeActionCommandClient,
 }
 
 func (a *App) executeCodeActionCommand(server, path string, command lsp.Command, notify bool) {
+	switch command.Command {
+	case lsp.RoslynCommandFixAllCodeAction:
+		a.handleRoslynFixAllCodeAction(server, path, command, notify)
+		return
+	case lsp.RoslynCommandNestedCodeAction:
+		a.handleRoslynNestedCodeAction(server, path, command, notify)
+		return
+	}
 	workDir := a.lspWorkDirForServer(path, server)
 	go func() {
 		client, err := a.codeActionClient(server, workDir)

@@ -403,6 +403,7 @@ type CompletionItem struct {
 	TextEdit            *CompletionTextEdit `json:"textEdit,omitempty"`
 	AdditionalTextEdits []TextEdit          `json:"additionalTextEdits,omitempty"`
 	Data                json.RawMessage     `json:"data,omitempty"`
+	Command             *Command            `json:"command,omitempty"`
 }
 
 // CompletionTextEdit handles both TextEdit and InsertReplaceEdit from LSP.

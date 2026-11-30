@@ -611,6 +611,14 @@ func (c *recordingCodeActionClient) ExecuteCommand(command string, arguments []j
 	return nil
 }
 
+func (c *recordingCodeActionClient) ResolveCodeAction(action lsp.CodeAction) (*lsp.CodeAction, error) {
+	return &action, nil
+}
+
+func (c *recordingCodeActionClient) ResolveFixAllCodeAction(string, json.RawMessage, string) (*lsp.CodeAction, error) {
+	return nil, nil
+}
+
 func TestCodeActionsResultRunsCommandWithEmptyEdit(t *testing.T) {
 	a, dir := workspaceEditTestApp(t, map[string]string{
 		"main.go": "call()\n",

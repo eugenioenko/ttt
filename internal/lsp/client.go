@@ -521,6 +521,44 @@ func (c *Client) ExecuteCommand(command string, arguments []json.RawMessage) err
 	return err
 }
 
+// ResolveCodeAction asks the server to fill in a code action's edit. Roslyn
+// returns most actions unresolved, with only their resolve data populated.
+func (c *Client) ResolveCodeAction(action CodeAction) (*CodeAction, error) {
+	result, err := c.call("codeAction/resolve", action)
+	if err != nil {
+		return nil, err
+	}
+	if isNullResult(result) {
+		return nil, nil
+	}
+	var resolved CodeAction
+	if err := json.Unmarshal(result, &resolved); err != nil {
+		return nil, fmt.Errorf("parse codeAction resolve result: %w", err)
+	}
+	return &resolved, nil
+}
+
+// ResolveFixAllCodeAction asks Roslyn for the fix-all action at one scope. The
+// server replies with the same action carrying the edit it computed.
+func (c *Client) ResolveFixAllCodeAction(title string, data json.RawMessage, scope string) (*CodeAction, error) {
+	result, err := c.call("codeAction/resolveFixAll", struct {
+		Title string          `json:"title"`
+		Data  json.RawMessage `json:"data"`
+		Scope string          `json:"scope"`
+	}{Title: title, Data: data, Scope: scope})
+	if err != nil {
+		return nil, err
+	}
+	if isNullResult(result) {
+		return nil, nil
+	}
+	var resolved CodeAction
+	if err := json.Unmarshal(result, &resolved); err != nil {
+		return nil, fmt.Errorf("parse codeAction resolveFixAll result: %w", err)
+	}
+	return &resolved, nil
+}
+
 func (c *Client) Rename(uri string, line, col int, newName string) (*WorkspaceEdit, error) {
 	result, err := c.call("textDocument/rename", RenameParams{
 		TextDocument: TextDocumentIdentifier{URI: uri},

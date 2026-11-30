@@ -547,6 +547,80 @@ func TestExecuteCommandRequest(t *testing.T) {
 	}
 }
 
+func TestResolveCodeActionRequest(t *testing.T) {
+	c, server := pipeClient(t)
+	done := make(chan *CodeAction, 1)
+	go func() {
+		resolved, err := c.ResolveCodeAction(CodeAction{Title: "Add using", Data: json.RawMessage(`{"UniqueIdentifier":"Add using"}`)})
+		if err != nil {
+			t.Error(err)
+		}
+		done <- resolved
+	}()
+	req := receiveWithin(t, server)
+	if req.Method != "codeAction/resolve" {
+		t.Fatalf("method = %q, want codeAction/resolve", req.Method)
+	}
+	var action CodeAction
+	if err := json.Unmarshal(req.Params, &action); err != nil {
+		t.Fatal(err)
+	}
+	if action.Title != "Add using" || len(action.Data) == 0 {
+		t.Fatalf("action = %+v, want the unresolved action round-tripped", action)
+	}
+	if err := server.Send(jsonrpc.Reply{JSONRPC: "2.0", ID: req.ID,
+		Result: json.RawMessage(`{"title":"Add using","edit":{"changes":{"file:///a.cs":[]}}}`)}); err != nil {
+		t.Error(err)
+	}
+	select {
+	case resolved := <-done:
+		if resolved == nil || resolved.Edit == nil {
+			t.Fatalf("resolved action = %+v, want the server's edit", resolved)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("ResolveCodeAction did not return")
+	}
+}
+
+func TestResolveFixAllCodeActionRequest(t *testing.T) {
+	c, server := pipeClient(t)
+	done := make(chan *CodeAction, 1)
+	go func() {
+		resolved, err := c.ResolveFixAllCodeAction("Fix All: Add using", json.RawMessage(`{"FixAllFlavors":["Document"]}`), "Document")
+		if err != nil {
+			t.Error(err)
+		}
+		done <- resolved
+	}()
+	req := receiveWithin(t, server)
+	if req.Method != "codeAction/resolveFixAll" {
+		t.Fatalf("method = %q, want codeAction/resolveFixAll", req.Method)
+	}
+	var params struct {
+		Title string          `json:"title"`
+		Data  json.RawMessage `json:"data"`
+		Scope string          `json:"scope"`
+	}
+	if err := json.Unmarshal(req.Params, &params); err != nil {
+		t.Fatal(err)
+	}
+	if params.Title != "Fix All: Add using" || params.Scope != "Document" || string(params.Data) != `{"FixAllFlavors":["Document"]}` {
+		t.Fatalf("params = %+v, want the title, data and selected scope", params)
+	}
+	if err := server.Send(jsonrpc.Reply{JSONRPC: "2.0", ID: req.ID,
+		Result: json.RawMessage(`{"title":"Fix All: Add using","edit":{"changes":{"file:///a.cs":[]}}}`)}); err != nil {
+		t.Error(err)
+	}
+	select {
+	case resolved := <-done:
+		if resolved == nil || resolved.Edit == nil {
+			t.Fatalf("resolved action = %+v, want the server's edit", resolved)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("ResolveFixAllCodeAction did not return")
+	}
+}
+
 func TestWorkspaceApplyEditUsesHandler(t *testing.T) {
 	c, _ := pipeClient(t)
 	c.OnApplyEdit = func(edit WorkspaceEdit) ApplyWorkspaceEditResult {
