@@ -50,6 +50,7 @@
   { "key": "ctrl+k u", "command": "multicursor.undoCursor" },
   { "key": "alt+shift+up", "command": "multicursor.addCursorAbove" },
   { "key": "alt+shift+down", "command": "multicursor.addCursorBelow" },
+  { "key": "alt+shift+i", "command": "editor.splitSelectionToLines" },
   { "key": "alt+up", "command": "editor.moveLineUp" },
   { "key": "alt+down", "command": "editor.moveLineDown" },
   { "key": "alt+shift+left", "command": "sidebar.narrower" },

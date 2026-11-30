@@ -238,18 +238,29 @@ func matchKey(kev *tcell.EventKey, gk GlobalKeyBinding) bool {
 	if gk.Key != tcell.KeyRune {
 		return normalizeKey(kev.Key()) == normalizeKey(gk.Key) && kev.Modifiers() == gk.Mod
 	}
-	return kev.Key() == tcell.KeyRune && term.KeyRune(kev) == gk.Rune && kev.Modifiers() == gk.Mod
+	if kev.Key() != tcell.KeyRune {
+		return false
+	}
+	ch, mod := term.KeyRune(kev), kev.Modifiers()
+	if gk.Mod == tcell.ModAlt|tcell.ModShift && unicode.IsLetter(gk.Rune) {
+		// Legacy terminals send Escape plus the uppercase letter without a Shift bit.
+		if mod == tcell.ModAlt && unicode.IsUpper(ch) {
+			mod |= tcell.ModShift
+		}
+		ch = unicode.ToLower(ch)
+	}
+	return ch == gk.Rune && mod == gk.Mod
 }
 
 // matchKeyChord is like matchKey but compares rune keys case-insensitively.
 // This handles caps lock being on: e.g. chord "ctrl+k j" still matches when
 // caps lock sends uppercase "J" as the second key.
 func matchKeyChord(kev *tcell.EventKey, gk GlobalKeyBinding) bool {
-	if folded, ok := foldCtrlEvent(kev); ok {
-		return folded == normalizeKey(gk.Key) && gk.Key != tcell.KeyRune && kev.Modifiers() == gk.Mod
+	if gk.Key != tcell.KeyRune || gk.Mod == tcell.ModAlt|tcell.ModShift {
+		return matchKey(kev, gk)
 	}
-	if gk.Key != tcell.KeyRune {
-		return normalizeKey(kev.Key()) == normalizeKey(gk.Key) && kev.Modifiers() == gk.Mod
+	if _, ok := foldCtrlEvent(kev); ok {
+		return false
 	}
 	return kev.Key() == tcell.KeyRune &&
 		unicode.ToLower(term.KeyRune(kev)) == unicode.ToLower(gk.Rune) &&

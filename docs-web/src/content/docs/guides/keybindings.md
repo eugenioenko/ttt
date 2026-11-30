@@ -83,6 +83,7 @@ TTT can accept Cmd in place of Ctrl, or accept either modifier. Your terminal mu
 | Ctrl+K L | Select all occurrences |
 | Alt+Shift+Up | Add cursor above |
 | Alt+Shift+Down | Add cursor below |
+| Alt+Shift+I | Split a multiline selection into line-end cursors |
 | Alt+Click | Add cursor at click position |
 | Ctrl+K U | Undo last cursor addition |
 | Escape | Collapse to single cursor |

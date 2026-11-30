@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/gdamore/tcell/v3"
 )
 
 func TestSplitSelectionToLines(t *testing.T) {
@@ -26,8 +28,12 @@ func TestSplitSelectionToLines(t *testing.T) {
 	editor.Selection.Start(0, 0)
 	h.redraw()
 
-	// Execute the split selection command
-	h.exec("editor.splitSelectionToLines")
+	h.app.FocusEditor()
+	h.app.Root.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "i", tcell.ModAlt))
+	if h.app.EditorGroup.IsMultiCursorActive() {
+		t.Fatal("Alt+I triggered the shifted shortcut")
+	}
+	h.app.Root.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "I", tcell.ModAlt))
 
 	// Should have created multi-cursors (one per line)
 	if editor.Multi == nil {
@@ -102,7 +108,8 @@ func TestSplitSelectionToLines_TypeAtAllCursors(t *testing.T) {
 	editor.Selection.Start(0, 0)
 	h.redraw()
 
-	h.exec("editor.splitSelectionToLines")
+	h.app.FocusEditor()
+	h.app.Root.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "i", tcell.ModAlt|tcell.ModShift))
 
 	// Verify 3 cursors at end of each line
 	if editor.Multi == nil {

@@ -86,6 +86,7 @@ In-app shortcut labels use `Ctrl` in Control mode, `Mod` (Ctrl or Super) in Both
 | Ctrl+K U | `multicursor.undoCursor` | Undo last cursor addition |
 | Alt+Shift+Up | `multicursor.addCursorAbove` | Add a cursor on the screen row above |
 | Alt+Shift+Down | `multicursor.addCursorBelow` | Add a cursor on the screen row below |
+| Alt+Shift+I | `editor.splitSelectionToLines` | Place a cursor at the end of the selected text on each line |
 | Alt+Click | *(mouse)* | Add cursor at click position |
 | Escape | *(built-in)* | Collapse to single cursor (when multiple cursors exist) |
 

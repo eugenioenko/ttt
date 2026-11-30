@@ -31,6 +31,24 @@ func TestMultiCursorSecondaryCursorsRenderAsBlock(t *testing.T) {
 	}
 }
 
+func TestSplitSelectionRendersOneCursorPerSelectedLine(t *testing.T) {
+	e := newRowsEditor([]string{"abcde界", "", "\t界", "partial", "outside"}, 32, 8)
+	e.WordWrap, e.WordWrapColumn, e.TabSize = true, 5, 2
+	selectRange(e, 0, 0, 3, 2)
+	e.SplitSelectionToLines()
+	grid := renderGrid(e)
+	want := []int{-1, 2, 0, 4, 2, -1, -1, -1}
+	for y, row := range grid {
+		for x := range e.Viewport.Width {
+			cell := row[e.GutterWidth()+x]
+			block := cell.Style == term.StyleReverse && cell.BgStyle == 0
+			if block != (x == want[y]) {
+				t.Errorf("row %d col %d: cursor visible = %v, want cursor at %d", y, x, block, want[y])
+			}
+		}
+	}
+}
+
 // Tab in multi-cursor mode inserts one indent unit at every cursor, not just the
 // primary one.
 func TestMultiCursorTabInsertsAtEachCursor(t *testing.T) {
