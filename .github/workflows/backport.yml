@@ -68,7 +68,7 @@ jobs:
           sha="$(jq -r .mergeCommit.oid <<< "$pr")"
           count="$(jq '.commits | length' <<< "$pr")"
 
-          branch="backport/$PR_NUMBER-${target//\//-}"
+          branch="backport/$PR_NUMBER-$target"
           if git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
             existing="$(gh pr list --head "$branch" --base "$target" --state open --json url --jq '.[0].url // ""')"
             if [[ -n "$existing" ]]; then
@@ -115,7 +115,8 @@ jobs:
               echo "git fetch origin"
               echo "git switch --no-track -c $branch origin/$target"
               echo "git cherry-pick ${args[*]} ${picks[*]}"
-              echo "# resolve the conflicts and git add the files"
+              echo "# if git says a cherry-pick is empty, run: git cherry-pick --skip"
+              echo "# otherwise resolve the conflicts and git add the files, then:"
               echo "git cherry-pick --continue"
               echo "git push -u origin $branch"
               echo "gh pr create --base $target"
