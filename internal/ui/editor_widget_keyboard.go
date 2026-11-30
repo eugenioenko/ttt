@@ -30,7 +30,7 @@ func (e *EditorPaneWidget) handleKey(kev *tcell.EventKey) EventResult {
 	switch kev.Key() {
 	case tcell.KeyUp:
 		if multi {
-			e.multiMoveAll(func(cs *multicursor.CursorState) {
+			e.multiMoveAll(false, func(cs *multicursor.CursorState) {
 				x := e.goalColumn(cs.Line, cs.Col, &cs.Goal)
 				if e.WordWrap {
 					cs.Line, cs.Col, x = e.wrappedRowMove(cs.Line, cs.Col, -1, x)
@@ -55,7 +55,7 @@ func (e *EditorPaneWidget) handleKey(kev *tcell.EventKey) EventResult {
 		}
 	case tcell.KeyDown:
 		if multi {
-			e.multiMoveAll(func(cs *multicursor.CursorState) {
+			e.multiMoveAll(false, func(cs *multicursor.CursorState) {
 				x := e.goalColumn(cs.Line, cs.Col, &cs.Goal)
 				if e.WordWrap {
 					cs.Line, cs.Col, x = e.wrappedRowMove(cs.Line, cs.Col, 1, x)
@@ -78,48 +78,9 @@ func (e *EditorPaneWidget) handleKey(kev *tcell.EventKey) EventResult {
 				e.moveCursorUnwrapped(1)
 			}
 		}
-	case tcell.KeyLeft:
-		e.ResetCursorGoal()
-		if multi {
-			e.multiMoveAll(func(cs *multicursor.CursorState) {
-				if cs.Col > 0 {
-					cs.Col--
-				} else if cs.Line > 0 {
-					cs.Line--
-					cs.Col = len([]rune(e.Buf.Lines[cs.Line]))
-				}
-			})
-		} else {
-			e.startOrExtendSelection(shift)
-			if e.Cursor.Col > 0 {
-				e.Cursor.Col--
-			} else if e.Cursor.Line > 0 {
-				e.Cursor.Line--
-				e.Cursor.Col = len([]rune(e.Buf.Lines[e.Cursor.Line]))
-			}
-		}
-	case tcell.KeyRight:
-		e.ResetCursorGoal()
-		if multi {
-			e.multiMoveAll(func(cs *multicursor.CursorState) {
-				lineLen := len([]rune(e.Buf.Lines[cs.Line]))
-				if cs.Col < lineLen {
-					cs.Col++
-				} else if cs.Line < len(e.Buf.Lines)-1 {
-					cs.Line++
-					cs.Col = 0
-				}
-			})
-		} else {
-			e.startOrExtendSelection(shift)
-			lineLen := len([]rune(e.Buf.Lines[e.Cursor.Line]))
-			if e.Cursor.Col < lineLen {
-				e.Cursor.Col++
-			} else if e.Cursor.Line < len(e.Buf.Lines)-1 {
-				e.Cursor.Line++
-				e.Cursor.Col = 0
-			}
-		}
+	case tcell.KeyLeft, tcell.KeyRight:
+		e.moveHorizontal(kev.Key() == tcell.KeyRight, shift)
+		return EventConsumed
 	case tcell.KeyHome:
 		e.MoveToLineEdge(false, shift)
 	case tcell.KeyEnd:

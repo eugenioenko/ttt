@@ -270,6 +270,21 @@ func (g *EditorGroupWidget) MoveToLineEdge(end, shift bool) {
 	}
 }
 
+func (g *EditorGroupWidget) SelectCharacter(right bool) {
+	e := g.keyEditor()
+	if e == nil {
+		if d := g.ActiveDiffWidget(); d != nil {
+			e = d.KeyPane()
+		}
+	}
+	if e != nil {
+		if e.Undo != nil {
+			e.Undo.BreakGroup()
+		}
+		e.moveHorizontal(right, true)
+	}
+}
+
 func (g *EditorGroupWidget) MoveWordLeft(shift bool) {
 	if e := g.keyEditor(); e != nil {
 		e.MoveWordLeft(shift)

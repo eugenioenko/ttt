@@ -354,15 +354,24 @@ func (e *EditorPaneWidget) shiftLaterLines(editedIdx, fromLine, delta int) {
 	}
 }
 
-func (e *EditorPaneWidget) multiMoveAll(moveFn func(cs *multicursor.CursorState)) {
+func (e *EditorPaneWidget) multiMoveAll(extend bool, moveFn func(cs *multicursor.CursorState)) {
 	e.syncToMulti()
 	for i := range e.Multi.Cursors {
-		e.Multi.Cursors[i].Sel.Clear()
-		e.Multi.Cursors[i].Line = e.Buf.ClampLine(e.Multi.Cursors[i].Line)
-		moveFn(&e.Multi.Cursors[i])
-		e.Multi.Cursors[i].Line = e.Buf.ClampLine(e.Multi.Cursors[i].Line)
+		c := &e.Multi.Cursors[i]
+		c.Line = e.Buf.ClampLine(c.Line)
+		if !extend {
+			c.Sel.Clear()
+		} else if !c.Sel.Active {
+			c.Sel.Start(c.Line, c.Col)
+		}
+		moveFn(c)
+		c.Line = e.Buf.ClampLine(c.Line)
 	}
-	e.Multi.Deduplicate()
+	if extend {
+		e.Multi.MergeSelections()
+	} else {
+		e.Multi.Deduplicate()
+	}
 	e.syncFromMulti()
 }
 

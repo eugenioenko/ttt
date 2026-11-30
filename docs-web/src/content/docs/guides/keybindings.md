@@ -83,6 +83,8 @@ TTT can accept Cmd in place of Ctrl, or accept either modifier. Your terminal mu
 | Ctrl+K L | Select all occurrences |
 | Alt+Shift+Up | Add cursor above |
 | Alt+Shift+Down | Add cursor below |
+| Alt+Shift+Left | Select one character left at each cursor |
+| Alt+Shift+Right | Select one character right at each cursor |
 | Alt+Shift+I | Split a multiline selection into line-end cursors |
 | Alt+Click | Add cursor at click position |
 | Ctrl+K U | Undo last cursor addition |
@@ -109,8 +111,6 @@ TTT can accept Cmd in place of Ctrl, or accept either modifier. Your terminal mu
 | Ctrl+K C | Show changes |
 | Ctrl+0 | Focus sidebar |
 | Ctrl+K Y | Open keyboard shortcuts |
-| Alt+Shift+Left | Sidebar narrower |
-| Alt+Shift+Right | Sidebar wider |
 
 Panel taller and Panel shorter remain available in the command palette and can be assigned custom shortcuts.
 

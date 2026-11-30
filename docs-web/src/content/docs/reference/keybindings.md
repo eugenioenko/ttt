@@ -86,6 +86,8 @@ In-app shortcut labels use `Ctrl` in Control mode, `Mod` (Ctrl or Super) in Both
 | Ctrl+K U | `multicursor.undoCursor` | Undo last cursor addition |
 | Alt+Shift+Up | `multicursor.addCursorAbove` | Add a cursor on the screen row above |
 | Alt+Shift+Down | `multicursor.addCursorBelow` | Add a cursor on the screen row below |
+| Alt+Shift+Left | `editor.selectCharLeft` | Select one character left at each cursor |
+| Alt+Shift+Right | `editor.selectCharRight` | Select one character right at each cursor |
 | Alt+Shift+I | `editor.splitSelectionToLines` | Place a cursor at the end of the selected text on each line |
 | Alt+Click | *(mouse)* | Add cursor at click position |
 | Escape | *(built-in)* | Collapse to single cursor (when multiple cursors exist) |
@@ -127,8 +129,6 @@ In find/replace dialogs, use Alt+C to toggle case sensitivity and Alt+R (or Alt+
 | Ctrl+K Y | `view.keybindings` | Open keybindings |
 | Ctrl+K , | `settings.openUI` | Open the settings editor |
 | Ctrl+0 | `sidebar.focus` | Focus sidebar |
-| Alt+Shift+Left | `sidebar.narrower` | Decrease sidebar width |
-| Alt+Shift+Right | `sidebar.wider` | Increase sidebar width |
 
 `panel.taller` and `panel.shorter` remain available in the command palette and can be assigned custom shortcuts.
 

@@ -132,3 +132,44 @@ func TestToggleCursorAltClick(t *testing.T) {
 		t.Fatalf("cursor position = (%d, %d), want (0, 0)", e.Cursor.Line, e.Cursor.Col)
 	}
 }
+
+func TestHorizontalSelectionAtEveryCursor(t *testing.T) {
+	h := newTestHarness(t, 80, 24)
+	defer h.stop()
+	openFileEdgeFixture(t, h, "select.txt", "ab界\nxyß\n")
+	h.pressKey(tcell.KeyCtrlA, tcell.ModCtrl)
+	h.exec("editor.splitSelectionToLines")
+	e := h.app.EditorGroup.Editor
+	width := h.app.SplitPanel.DividerPos
+	const altShift = tcell.ModAlt | tcell.ModShift
+
+	check := func(key tcell.Key, modifiers tcell.ModMask, want ...string) {
+		t.Helper()
+		h.pressKey(key, modifiers)
+		if got := h.app.SplitPanel.DividerPos; got != width {
+			t.Fatalf("sidebar width changed from %d to %d", width, got)
+		}
+		if e.Multi == nil || len(e.Multi.Cursors) != len(want) {
+			t.Fatalf("expected %d cursors", len(want))
+		}
+		for i, c := range e.Multi.Cursors {
+			if got := c.Sel.Text(e.Buf.Lines, c.Line, c.Col); got != want[i] {
+				t.Errorf("cursor %d selected %q, want %q", i, got, want[i])
+			}
+		}
+	}
+
+	check(tcell.KeyLeft, altShift, "界", "ß")
+	check(tcell.KeyLeft, tcell.ModShift, "b界", "yß")
+	check(tcell.KeyRight, altShift, "界", "ß")
+	check(tcell.KeyRight, tcell.ModShift, "", "")
+	check(tcell.KeyLeft, altShift, "界", "ß")
+	h.pressRune('X')
+	if e.Buf.Lines[0] != "abX" || e.Buf.Lines[1] != "xyX" {
+		t.Fatalf("replacing selections produced %q", e.Buf.Lines)
+	}
+	h.exec("editor.undo")
+	if e.Buf.Lines[0] != "ab界" || e.Buf.Lines[1] != "xyß" {
+		t.Fatalf("undo after replacing selections produced %q", e.Buf.Lines)
+	}
+}
