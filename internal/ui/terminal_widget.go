@@ -262,6 +262,13 @@ func (tw *TerminalWidget) ScrollbarVisible() bool {
 	return tw.Term != nil && tw.Term.ScrollbackLen() > 0
 }
 
+// ScrollbarReserved reports whether the PTY width leaves out the scrollbar
+// column. It must not follow the scrollback: a program that clears it when
+// resized (ESC[3J) would toggle the scrollbar and resize the PTY in a loop.
+func (tw *TerminalWidget) ScrollbarReserved() bool {
+	return tw.Term == nil || !tw.Term.IsAltBufferActive()
+}
+
 func (tw *TerminalWidget) Render(surface Surface) {
 	if tw.Term == nil {
 		return

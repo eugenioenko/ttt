@@ -67,7 +67,7 @@ func (a *App) SpawnTerminalSpec(spec TerminalSpec) (string, error) {
 		content = tab.ContentRect()
 	} else {
 		r := a.ContentSplit.BottomRect()
-		content = a.TerminalPanel.ContentRectFor(tw, ui.Rect{W: r.W, H: r.H - 2}, false)
+		content = a.TerminalPanel.ContentRectFor(tw, ui.Rect{W: r.W, H: r.H - 2}, tw.ScrollbarReserved())
 	}
 	cols, rows := content.W, content.H
 	if cols <= 0 {
@@ -303,7 +303,7 @@ func resizeTerminals(app *App) {
 	r := app.ContentSplit.BottomRect()
 	for _, tt := range app.Terminals {
 		tt.Term.AckUpdate()
-		content := app.TerminalPanel.ContentRectFor(tt.Widget, ui.Rect{W: r.W, H: r.H - 2}, tt.Widget.ScrollbarVisible())
+		content := app.TerminalPanel.ContentRectFor(tt.Widget, ui.Rect{W: r.W, H: r.H - 2}, tt.Widget.ScrollbarReserved())
 		if content.W > 0 && content.H > 0 {
 			tt.Term.Resize(content.W, content.H)
 		}
