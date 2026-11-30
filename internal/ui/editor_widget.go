@@ -274,7 +274,7 @@ func (e *EditorPaneWidget) RefreshSearch() {
 	if e.SearchQuery == "" || e.Buf == nil {
 		return
 	}
-	matches, err := FindInLines(e.Buf.Lines, e.SearchQuery, e.SearchOptions)
+	matches, err := FindInLinesLimit(e.Buf.Lines, e.SearchQuery, e.SearchOptions, MaxFindMatches)
 	if err != nil {
 		return
 	}
