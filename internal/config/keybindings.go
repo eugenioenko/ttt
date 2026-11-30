@@ -333,6 +333,7 @@ func DefaultKeybindings() []KeyBinding {
 		{Key: "ctrl+k u", Command: "multicursor.undoCursor"},
 		{Key: "alt+shift+up", Command: "multicursor.addCursorAbove"},
 		{Key: "alt+shift+down", Command: "multicursor.addCursorBelow"},
+		{Key: "alt+shift+i", Command: "editor.splitSelectionToLines"},
 		{Key: "alt+up", Command: "editor.moveLineUp"},
 		{Key: "alt+down", Command: "editor.moveLineDown"},
 		{Key: "alt+shift+left", Command: "sidebar.narrower"},

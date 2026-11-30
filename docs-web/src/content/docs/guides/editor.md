@@ -144,6 +144,7 @@ TTT supports editing with multiple cursors simultaneously. Place cursors at mult
 - **Ctrl+D** selects the current word (or extends the current selection) and adds a cursor at the next occurrence
 - **Ctrl+K L** selects all occurrences of the current word/selection at once
 - **Alt+Click** adds a cursor at the clicked position
+- **Alt+Shift+I** (**Split Selection into Lines**) places a cursor at the end of the selected text on each line of a multiline selection
 
 ### Removing Cursors
 

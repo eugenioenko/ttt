@@ -475,8 +475,12 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 					bgStyle = term.StyleBracketMatch
 				}
 				if multiActive {
+					cursorCol := colIdx
+					if x == newlineX && suffix == "" {
+						cursorCol = startCol + utf8.RuneCountInString(segment)
+					}
 					for _, mc := range allCursors {
-						if mc.Line == lineIdx && mc.Col == colIdx {
+						if mc.Line == lineIdx && mc.Col == cursorCol {
 							style = term.StyleReverse
 							bgStyle = 0
 							break
