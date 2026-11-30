@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "release/**"]
   pull_request:
-    branches: [main]
+    branches: [main, "release/**"]
     types: [opened, synchronize, reopened, labeled, unlabeled]
 
 permissions:
@@ -54,7 +54,7 @@ jobs:
             runtime=true
             docs_web=true
             native_trash=true
-            reason="pushes to main run the full contract"
+            reason="pushes to main and release branches run the full contract"
           else
             git diff --no-renames --name-only -z --diff-filter=ACMRD "$BASE_SHA...$HEAD_SHA" > "$changed_files"
 
