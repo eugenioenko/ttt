@@ -389,8 +389,6 @@ func RunEventLoop(
 				} else if v.Notify {
 					app.StatusNotify(i18n.Text("status.codeActionCompleted"))
 				}
-			case *CodeActionResolvedResult:
-				app.HandleCodeActionResolvedResult(v)
 			case *LSPApplyEditRequest:
 				if !v.Lifecycle.claim() {
 					break

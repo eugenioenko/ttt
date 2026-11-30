@@ -171,7 +171,9 @@ func (a *App) applyCompletionCommand(item ui.CompletionItem, command *lsp.Comman
 	if snippet {
 		item.InsertTextFormat = lsp.InsertTextFormatSnippet
 	}
-	a.insertCompletion(item, &edit)
+	if !a.applyCompletionEdit(item, &edit, true) {
+		return false
+	}
 	if newOffset >= 0 {
 		a.setCursorFromUTF16Offset(newOffset)
 	}
@@ -201,8 +203,15 @@ func (a *App) setCursorFromUTF16Offset(offset int) {
 }
 
 func (a *App) insertCompletion(item ui.CompletionItem, textEdit *lsp.TextEdit) {
+	a.applyCompletionEdit(item, textEdit, false)
+}
+
+// applyCompletionEdit applies a completion's edit. exactRange uses the edit's
+// replacement range as given, for a client command that supplies the
+// authoritative range instead of the range inferred for an ordinary item.
+func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit, exactRange bool) bool {
 	if !a.EditorGroup.IsEditorActive() {
-		return
+		return false
 	}
 	editor := a.EditorGroup.Editor
 
@@ -222,26 +231,28 @@ func (a *App) insertCompletion(item ui.CompletionItem, textEdit *lsp.TextEdit) {
 		startCol = textEdit.Range.Start.Character
 		endLine = textEdit.Range.End.Line
 		endCol = textEdit.Range.End.Character
-		// LSP requires a single-line range, but TypeScript sends a multi-line
-		// one for an unterminated JSX attribute string, which would delete the
-		// following lines. VS Code clamps too.
-		if endLine > startLine && startLine < len(lines) {
-			endLine = startLine
-			endCol = len([]rune(lines[startLine]))
-		}
-		if cursorLine, _, _ := a.identStart(); startLine != cursorLine {
-			return
-		}
-		if startLine == endLine && startCol == endCol {
-			_, identCol, cursorCol := a.identStart()
-			if identCol < endCol || endCol <= cursorCol {
-				startCol = identCol
+		if !exactRange {
+			// LSP requires a single-line range, but TypeScript sends a
+			// multi-line one for an unterminated JSX attribute string, which
+			// would delete the following lines. VS Code clamps too.
+			if endLine > startLine && startLine < len(lines) {
+				endLine = startLine
+				endCol = len([]rune(lines[startLine]))
+			}
+			if cursorLine, _, _ := a.identStart(); startLine != cursorLine {
+				return false
+			}
+			if startLine == endLine && startCol == endCol {
+				_, identCol, cursorCol := a.identStart()
+				if identCol < endCol || endCol <= cursorCol {
+					startCol = identCol
+					endCol = cursorCol
+				}
+			} else if cursorLine, identCol, cursorCol := a.identStart(); startLine == endLine && endLine == cursorLine && identCol <= endCol && endCol < cursorCol {
+				// The range covers the word as it was when completion was
+				// requested; characters typed since then belong to it too.
 				endCol = cursorCol
 			}
-		} else if cursorLine, identCol, cursorCol := a.identStart(); startLine == endLine && endLine == cursorLine && identCol <= endCol && endCol < cursorCol {
-			// The range covers the word as it was when completion was
-			// requested; characters typed since then belong to it too.
-			endCol = cursorCol
 		}
 	} else {
 		text = item.InsertText
@@ -253,7 +264,13 @@ func (a *App) insertCompletion(item ui.CompletionItem, textEdit *lsp.TextEdit) {
 	}
 
 	if startLine < 0 || endLine < startLine || endLine >= len(editor.Buf.Lines) {
-		return
+		return false
+	}
+	if exactRange && (startCol < 0 || endCol < 0 ||
+		(startLine == endLine && startCol > endCol) ||
+		startCol > len([]rune(editor.Buf.Lines[startLine])) ||
+		endCol > len([]rune(editor.Buf.Lines[endLine]))) {
+		return false
 	}
 
 	var snippet lsp.SnippetExpansion
@@ -319,6 +336,7 @@ func (a *App) insertCompletion(item ui.CompletionItem, textEdit *lsp.TextEdit) {
 		cursor.Line, cursor.Character = snippetPosition(text, cursor.Line, cursor.Character, len([]rune(text)))
 	}
 	a.applyRuneTextEdits(append(edits, additional...), &cursor)
+	return true
 }
 
 // snippetPosition converts a rune offset in a snippet expansion to an absolute

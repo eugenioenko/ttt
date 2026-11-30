@@ -1,14 +1,14 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"strconv"
 
+	"github.com/eugenioenko/ttt/internal/asynctask"
 	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/lsp"
 	"github.com/eugenioenko/ttt/internal/widgets"
-
-	"github.com/gdamore/tcell/v3"
 )
 
 // handleRoslynFixAllCodeAction asks which scope the fix-all action should run
@@ -41,14 +41,18 @@ func (a *App) resolveRoslynFixAll(server, path string, command lsp.Command, scop
 	data := command.Arguments[0]
 	workDir := a.lspWorkDirForServer(path, server)
 	openBuffers := a.snapshotCodeActionBuffers()
-	go func() {
-		client, err := a.codeActionClient(server, workDir)
-		var resolved *lsp.CodeAction
-		if err == nil {
-			resolved, err = client.ResolveFixAllCodeAction(command.Title, data, scope)
+	a.roslynResolveTask().Schedule(func(ctx context.Context) (*lsp.CodeAction, error) {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
 		}
-		a.postCodeActionResolved(server, path, openBuffers, resolved, err, notify)
-	}()
+		client, err := a.codeActionClient(server, workDir)
+		if err != nil {
+			return nil, err
+		}
+		return client.ResolveFixAllCodeAction(command.Title, data, scope)
+	}, func(action *lsp.CodeAction, err error) {
+		a.handleCodeActionResolved(server, path, openBuffers, action, err, notify)
+	})
 }
 
 // handleRoslynNestedCodeAction presents the nested actions Roslyn put on a
@@ -93,35 +97,37 @@ func (a *App) resolveRoslynCodeAction(server, path string, action lsp.CodeAction
 	}
 	workDir := a.lspWorkDirForServer(path, server)
 	openBuffers := a.snapshotCodeActionBuffers()
-	go func() {
-		client, err := a.codeActionClient(server, workDir)
-		var resolved *lsp.CodeAction
-		if err == nil {
-			resolved, err = client.ResolveCodeAction(action)
+	a.roslynResolveTask().Schedule(func(ctx context.Context) (*lsp.CodeAction, error) {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
 		}
-		a.postCodeActionResolved(server, path, openBuffers, resolved, err, notify)
-	}()
+		client, err := a.codeActionClient(server, workDir)
+		if err != nil {
+			return nil, err
+		}
+		return client.ResolveCodeAction(action)
+	}, func(action *lsp.CodeAction, err error) {
+		a.handleCodeActionResolved(server, path, openBuffers, action, err, notify)
+	})
 }
 
-func (a *App) postCodeActionResolved(server, path string, openBuffers map[string]codeActionBufferSnapshot, action *lsp.CodeAction, err error, notify bool) {
-	result := &CodeActionResolvedResult{
-		Server: server, Path: path, OpenBuffers: openBuffers, Err: err, Notify: notify,
+func (a *App) roslynResolveTask() *asynctask.Task[*lsp.CodeAction] {
+	if a.roslynResolve == nil {
+		a.roslynResolve = NewTask[*lsp.CodeAction](a, asynctask.TaskOptions{})
 	}
+	return a.roslynResolve
+}
+
+func (a *App) handleCodeActionResolved(server, path string, openBuffers map[string]codeActionBufferSnapshot, action *lsp.CodeAction, err error, notify bool) {
+	if err != nil {
+		a.StatusWarn(err.Error())
+		return
+	}
+	var resolved lsp.CodeAction
 	if action != nil {
-		result.Action = *action
+		resolved = *action
 	}
-	_ = a.Screen.PostEvent(tcell.NewEventInterrupt(result))
-}
-
-func (a *App) HandleCodeActionResolvedResult(result *CodeActionResolvedResult) {
-	if result == nil {
-		return
-	}
-	if result.Err != nil {
-		a.StatusWarn(result.Err.Error())
-		return
-	}
-	a.applyResolvedCodeAction(result.Server, result.Path, result.Action, result.OpenBuffers, result.Notify)
+	a.applyResolvedCodeAction(server, path, resolved, openBuffers, notify)
 }
 
 func (a *App) applyResolvedCodeAction(server, path string, action lsp.CodeAction, openBuffers map[string]codeActionBufferSnapshot, notify bool) {
@@ -141,6 +147,11 @@ func (a *App) applyResolvedCodeAction(server, path string, action lsp.CodeAction
 		}
 	}
 	if action.Command != nil {
+		// A result that outlived its request must not run against another
+		// file's editor, so drop it like a stale edit.
+		if a.EditorGroup.ActiveFilePath() != path {
+			return
+		}
 		a.executeCodeActionCommand(server, path, *action.Command, notify && !applied)
 	}
 }

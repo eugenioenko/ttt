@@ -5,14 +5,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"testing/synctest"
 
+	"github.com/eugenioenko/ttt/internal/asynctask"
 	"github.com/eugenioenko/ttt/internal/lsp"
-	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/eugenioenko/ttt/internal/ui"
 	"github.com/eugenioenko/ttt/internal/widgets"
-
-	"github.com/gdamore/tcell/v3"
 )
 
 func roslynArgument(t *testing.T, value any) json.RawMessage {
@@ -22,17 +19,6 @@ func roslynArgument(t *testing.T, value any) json.RawMessage {
 		t.Fatal(err)
 	}
 	return data
-}
-
-func roslynTestScreen(t *testing.T, a *App) *term.SimScreen {
-	t.Helper()
-	sim := term.NewSimScreen()
-	if err := sim.Init(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(sim.Fini)
-	a.Screen = term.NewTcellScreenFrom(sim)
-	return sim
 }
 
 func roslynSelectWidget(t *testing.T, a *App) *widgets.SelectWidget {
@@ -50,25 +36,6 @@ func roslynSelectWidget(t *testing.T, a *App) *widgets.SelectWidget {
 		t.Fatalf("dialog content = %T, want select widget", dialog.Content)
 	}
 	return selectWidget
-}
-
-func nextCodeActionResolvedResult(t *testing.T, sim *term.SimScreen) *CodeActionResolvedResult {
-	t.Helper()
-	select {
-	case ev := <-sim.EventQ():
-		interrupt, ok := ev.(*tcell.EventInterrupt)
-		if !ok {
-			t.Fatalf("event = %T, want interrupt", ev)
-		}
-		result, ok := interrupt.Data().(*CodeActionResolvedResult)
-		if !ok {
-			t.Fatalf("event data = %T, want CodeActionResolvedResult", interrupt.Data())
-		}
-		return result
-	default:
-		t.Fatal("resolve did not post a result")
-		return nil
-	}
 }
 
 type roslynCodeActionClient struct {
@@ -122,9 +89,58 @@ func TestCompletionComplexEditAppliesCommandEditAndCaret(t *testing.T) {
 	}
 }
 
+func TestCompletionComplexEditUsesExactRange(t *testing.T) {
+	a := completionTestApp(t, "a.cs", "one\ntwo\nthree\n")
+	moveCursor(a, 1, 0)
+	a.completion.lines = append([]string(nil), a.EditorGroup.ActiveBuffer().Lines...)
+
+	command := lsp.Command{
+		Command: lsp.RoslynCommandCompletionComplexEdit,
+		Arguments: []json.RawMessage{
+			roslynArgument(t, lsp.TextDocumentIdentifier{URI: FileURI(a.EditorGroup.ActiveFilePath())}),
+			roslynArgument(t, lsp.TextEdit{
+				Range:   lsp.Range{Start: lsp.Position{Line: 0, Character: 1}, End: lsp.Position{Line: 2, Character: 3}},
+				NewText: "X",
+			}),
+			roslynArgument(t, false),
+			roslynArgument(t, -1),
+		},
+	}
+	if !a.applyCompletionCommand(ui.CompletionItem{Label: "Speak()"}, &command) {
+		t.Fatal("completionComplexEdit command was not handled")
+	}
+	if got := strings.Join(a.EditorGroup.ActiveBuffer().Lines, "\n"); got != "oXee\n" {
+		t.Fatalf("buffer = %q, want the command's multi-line range replaced", got)
+	}
+}
+
+func TestCompletionComplexEditFailsWhenRangeDoesNotFit(t *testing.T) {
+	a := completionTestApp(t, "a.cs", "publi\n")
+	moveCursor(a, 0, 5)
+	a.completion.lines = append([]string(nil), a.EditorGroup.ActiveBuffer().Lines...)
+
+	command := lsp.Command{
+		Command: lsp.RoslynCommandCompletionComplexEdit,
+		Arguments: []json.RawMessage{
+			roslynArgument(t, lsp.TextDocumentIdentifier{URI: FileURI(a.EditorGroup.ActiveFilePath())}),
+			roslynArgument(t, lsp.TextEdit{
+				Range:   lsp.Range{Start: lsp.Position{}, End: lsp.Position{Line: 3, Character: 0}},
+				NewText: "public void Speak() {}",
+			}),
+			roslynArgument(t, false),
+			roslynArgument(t, -1),
+		},
+	}
+	if a.applyCompletionCommand(ui.CompletionItem{Label: "Speak()"}, &command) {
+		t.Fatal("completionComplexEdit reported success for an out-of-bounds range")
+	}
+	if got := a.EditorGroup.ActiveBuffer().Lines[0]; got != "publi" {
+		t.Fatalf("line = %q, want the buffer unchanged", got)
+	}
+}
+
 func TestRoslynFixAllCodeActionResolvesSelectedScope(t *testing.T) {
 	a, dir := workspaceEditTestApp(t, map[string]string{"main.cs": "call();\n"})
-	sim := roslynTestScreen(t, a)
 	mainPath := filepath.Join(dir, "main.cs")
 	requireNoError(t, a.EditorGroup.OpenFile(mainPath))
 	buf := a.EditorGroup.ActiveBuffer()
@@ -154,11 +170,7 @@ func TestRoslynFixAllCodeActionResolvesSelectedScope(t *testing.T) {
 		t.Fatalf("scope items = %+v, want the server's flavors", selectWidget.Config.Items)
 	}
 
-	synctest.Test(t, func(t *testing.T) {
-		selectWidget.Config.OnSelect("Project")
-		synctest.Wait()
-		a.HandleCodeActionResolvedResult(nextCodeActionResolvedResult(t, sim))
-	})
+	selectWidget.Config.OnSelect("Project")
 
 	if client.fixAllScope != "Project" || client.fixAllTitle != command.Title {
 		t.Fatalf("resolve request = (%q, %q), want the selected scope and action title", client.fixAllTitle, client.fixAllScope)
@@ -176,7 +188,6 @@ func TestRoslynFixAllCodeActionResolvesSelectedScope(t *testing.T) {
 
 func TestRoslynNestedCodeActionResolvesSelectedAction(t *testing.T) {
 	a, dir := workspaceEditTestApp(t, map[string]string{"main.cs": "call();\n"})
-	sim := roslynTestScreen(t, a)
 	mainPath := filepath.Join(dir, "main.cs")
 	requireNoError(t, a.EditorGroup.OpenFile(mainPath))
 	buf := a.EditorGroup.ActiveBuffer()
@@ -208,17 +219,80 @@ func TestRoslynNestedCodeActionResolvesSelectedAction(t *testing.T) {
 		t.Fatalf("nested items = %+v, want both nested actions", selectWidget.Config.Items)
 	}
 
-	synctest.Test(t, func(t *testing.T) {
-		selectWidget.Config.OnSelect("1")
-		synctest.Wait()
-		a.HandleCodeActionResolvedResult(nextCodeActionResolvedResult(t, sim))
-	})
+	selectWidget.Config.OnSelect("1")
 
 	if len(client.resolved) != 1 || client.resolved[0].Title != "Second" {
 		t.Fatalf("resolved actions = %+v, want the selected nested action", client.resolved)
 	}
 	if got := strings.Join(buf.Lines, "\n"); got != "run();\n" {
 		t.Fatalf("main.cs = %q, want the resolved nested edit applied", got)
+	}
+}
+
+func TestRoslynResolvedCommandDroppedForInactivePath(t *testing.T) {
+	a, dir := workspaceEditTestApp(t, map[string]string{"first.cs": "call();\n", "second.cs": "call();\n"})
+	first := filepath.Join(dir, "first.cs")
+	second := filepath.Join(dir, "second.cs")
+	requireNoError(t, a.EditorGroup.OpenFile(first))
+	requireNoError(t, a.EditorGroup.OpenFile(second))
+	client := &roslynCodeActionClient{}
+	a.lookupCodeActionClient = func(string, string) (codeActionCommandClient, error) {
+		return client, nil
+	}
+	openBuffers := a.snapshotCodeActionBuffers()
+
+	command := lsp.Command{
+		Title:   "Refactor call",
+		Command: lsp.RoslynCommandNestedCodeAction,
+		Arguments: []json.RawMessage{roslynArgument(t, lsp.RoslynCodeActionResolveData{
+			UniqueIdentifier:  "Refactor call",
+			NestedCodeActions: []lsp.CodeAction{{Title: "First"}, {Title: "Second"}},
+		})},
+	}
+	a.applyResolvedCodeAction("test-server", first, lsp.CodeAction{Command: &command}, openBuffers, true)
+
+	if a.Root.HasModalOverlay() {
+		t.Fatal("a resolved command for a file that is no longer active opened its UI")
+	}
+	if got := a.EditorGroup.ActiveFilePath(); got != second {
+		t.Fatalf("active file = %q, want the current file untouched", got)
+	}
+}
+
+func TestRoslynResolveCancelsDeliveryAfterShutdown(t *testing.T) {
+	a, dir := workspaceEditTestApp(t, map[string]string{"main.cs": "call();\n"})
+	mainPath := filepath.Join(dir, "main.cs")
+	requireNoError(t, a.EditorGroup.OpenFile(mainPath))
+	buf := a.EditorGroup.ActiveBuffer()
+
+	var work, delivery func()
+	a.tasks.post = func(fn func()) error {
+		delivery = fn
+		return nil
+	}
+	a.roslynResolve = NewTask[*lsp.CodeAction](a, asynctask.TaskOptions{Run: func(fn func()) { work = fn }})
+	client := &roslynCodeActionClient{resolveReply: &lsp.CodeAction{
+		Title: "Second",
+		Edit: &lsp.WorkspaceEdit{Changes: map[string][]lsp.TextEdit{
+			FileURI(mainPath): {utf16Edit(0, 0, 4, "run")},
+		}},
+	}}
+	a.lookupCodeActionClient = func(string, string) (codeActionCommandClient, error) {
+		return client, nil
+	}
+
+	a.resolveRoslynCodeAction("test-server", mainPath, lsp.CodeAction{Title: "Second", Data: json.RawMessage(`{"UniqueIdentifier":"Second"}`)}, true)
+	if work == nil {
+		t.Fatal("resolve did not schedule work through the app's task owner")
+	}
+	work()
+	if delivery == nil {
+		t.Fatal("resolve did not deliver through the app's task owner")
+	}
+	a.CloseTasks()
+	delivery()
+	if got := strings.Join(buf.Lines, "\n"); got != "call();\n" {
+		t.Fatalf("main.cs = %q, want the result dropped after shutdown", got)
 	}
 }
 
