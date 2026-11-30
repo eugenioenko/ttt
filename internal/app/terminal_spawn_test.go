@@ -203,8 +203,8 @@ func TestTerminalPaddingAppliesToSpawnResizeAndSettings(t *testing.T) {
 				resizeTerminals(a)
 				r := a.TerminalPanel.ActiveWidget().GetRect()
 				panel := a.TerminalPanel.GetRect()
-				if left, right := r.X-panel.X-ui.VerticalTabBarWidth, panel.X+panel.W-r.X-r.W; left != padding || right != padding {
-					t.Fatalf("margins = (%d,%d), want (%d,%d)", left, right, padding, padding)
+				if left, right := r.X-panel.X-ui.VerticalTabBarWidth, panel.X+panel.W-r.X-r.W; left != padding || right != padding+1 {
+					t.Fatalf("margins = (%d,%d), want (%d,%d) with the scrollbar column", left, right, padding, padding+1)
 				}
 				for _, tab := range a.Terminals {
 					if cols, rows := tab.Term.Size(); cols != r.W || rows != r.H {
@@ -234,7 +234,7 @@ func TestTerminalPaddingAppliesToSpawnResizeAndSettings(t *testing.T) {
 			s := *a.Settings
 			s.Terminal.PaddingX = int(^uint(0) >> 1)
 			a.ApplySettings(s)
-			check(110, 36, (a.TerminalPanel.GetRect().W-ui.VerticalTabBarWidth-2)/2)
+			check(110, 36, (a.TerminalPanel.GetRect().W-ui.VerticalTabBarWidth-3)/2)
 		})
 	}
 }
@@ -289,32 +289,66 @@ func TestTerminalScrollbarSizingTracksEachTab(t *testing.T) {
 				}
 				t.Cleanup(func() { a.CloseTerminal(id) })
 			}
-			wide, rows := a.Terminals[1].Term.Size()
+			narrow, rows := a.Terminals[1].Term.Size()
 			first := a.Terminals[0].Term
 			first.Snapshot(func(xt *xterm.Terminal) { xt.WriteString(strings.Repeat("line\r\n", rows*2)) })
 			a.Terminals[1].Term.Snapshot(func(xt *xterm.Terminal) { xt.WriteString("\x1b[?1049h") })
 			check := func(firstCols int) {
 				t.Helper()
 				resizeTerminals(a)
-				for i, want := range []int{firstCols, wide} {
+				for i, want := range []int{firstCols, narrow + 1} {
 					if cols, _ := a.Terminals[i].Term.Size(); cols != want {
 						t.Fatalf("tab %d width = %d, want %d", i, cols, want)
 					}
 				}
 			}
-			check(wide - 1)
+			check(narrow)
 			first.Snapshot(func(xt *xterm.Terminal) { xt.WriteString("\x1b[?1049h") })
-			check(wide)
+			check(narrow + 1)
 			first.Snapshot(func(xt *xterm.Terminal) { xt.WriteString("\x1b[?1049l") })
-			check(wide - 1)
+			check(narrow)
 			a.TerminalPanel.SetActive(0)
 			id, err := a.SpawnTerminalSpec(TerminalSpec{Shell: "/bin/cat"})
 			if err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { a.CloseTerminal(id) })
-			if cols, _ := a.Terminals[2].Term.Size(); cols != wide {
-				t.Fatalf("new tab width = %d, want %d without a scrollbar", cols, wide)
+			if cols, _ := a.Terminals[2].Term.Size(); cols != narrow {
+				t.Fatalf("new tab width = %d, want %d with the scrollbar column", cols, narrow)
+			}
+		})
+	}
+}
+
+func TestTerminalWidthIgnoresScrollbackChanges(t *testing.T) {
+	for name, inEditor := range map[string]bool{"panel": false, "editor": true} {
+		t.Run(name, func(t *testing.T) {
+			a := spawnTestApp(t)
+			a.Renderer = &render.Renderer{}
+			a.Root.SetSize(120, 40)
+			frame := func() {
+				a.Root.Render(a.Renderer.NextFrame(120, 40))
+				resizeTerminals(a)
+			}
+			frame()
+			id, err := a.SpawnTerminalSpec(TerminalSpec{Shell: "/bin/cat", InEditor: inEditor})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { a.CloseTerminal(id) })
+			dev := a.terminalByID(id).Term
+			frame()
+			cols, rows := dev.Size()
+			for _, step := range []struct{ name, output string }{
+				{"scrollback", strings.Repeat("line\r\n", rows*2)},
+				{"scrollback clear", "\x1b[H\x1b[2J\x1b[3J"},
+				{"scrollback again", strings.Repeat("line\r\n", rows*2)},
+			} {
+				dev.Snapshot(func(xt *xterm.Terminal) { xt.WriteString(step.output) })
+				frame()
+				if got, _ := dev.Size(); got != cols {
+					t.Fatalf("width after %s = %d, want %d", step.name, got, cols)
+				}
 			}
 		})
 	}
@@ -361,8 +395,8 @@ func TestInactiveTerminalOutputRearmsUpdatesAndScrollbarSizing(t *testing.T) {
 	}
 	redraw()
 	dev := a.Terminals[0].Term
-	wide, rows := dev.Size()
-	waitForUpdate := func(text string, scrollback bool) {
+	narrow, _ := dev.Size()
+	waitForUpdate := func(text string, alt bool) {
 		t.Helper()
 		timeout := time.NewTimer(3 * time.Second)
 		defer timeout.Stop()
@@ -371,7 +405,7 @@ func TestInactiveTerminalOutputRearmsUpdatesAndScrollbarSizing(t *testing.T) {
 			case raw := <-updates:
 				redraw()
 				updateHandled <- struct{}{}
-				if strings.Contains(raw, text) && (!scrollback || dev.ScrollbackLen() > 0) {
+				if strings.Contains(raw, text) && (!alt || dev.IsAltBufferActive()) {
 					redraw()
 					return
 				}
@@ -382,10 +416,10 @@ func TestInactiveTerminalOutputRearmsUpdatesAndScrollbarSizing(t *testing.T) {
 	}
 	dev.WriteString("first-wave\n")
 	waitForUpdate("first-wave", false)
-	dev.WriteString(strings.Repeat("second-wave\n", rows*2))
+	dev.WriteString("\x1b[?1049hsecond-wave\n")
 	waitForUpdate("second-wave", true)
-	if cols, _ := dev.Size(); cols != wide-1 {
-		t.Fatalf("inactive terminal width = %d, want %d with scrollbar", cols, wide-1)
+	if cols, _ := dev.Size(); cols != narrow+1 {
+		t.Fatalf("inactive terminal width = %d, want %d in the alternate screen", cols, narrow+1)
 	}
 }
 
@@ -567,8 +601,8 @@ func TestAppPaddingIsPerTerminalAndSurvivesGlobalChanges(t *testing.T) {
 						strip = 0
 					}
 					left, right := content.X-area.X-strip, area.X+area.W-content.X-content.W
-					if left != want[i] || right != want[i] {
-						t.Fatalf("%s padding=(%d,%d),want %d", tt.Label, left, right, want[i])
+					if left != want[i] || right != want[i]+1 {
+						t.Fatalf("%s padding=(%d,%d),want (%d,%d)", tt.Label, left, right, want[i], want[i]+1)
 					}
 					if cols, rows := tt.Term.Size(); cols != content.W || rows != content.H {
 						t.Fatalf("%s PTY=%dx%d,content=%+v", tt.Label, cols, rows, content)
