@@ -224,6 +224,20 @@ func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit
 		if lines == nil {
 			lines = editor.Buf.Lines
 		}
+		// Validate wire columns against the same snapshot the conversion uses, so
+		// an out-of-range endpoint is rejected instead of clamped into a
+		// plausible position.
+		if exactRange {
+			for _, p := range []lsp.Position{converted.Range.Start, converted.Range.End} {
+				lineLen := 0
+				if p.Line >= 0 && p.Line < len(lines) {
+					lineLen = lsp.RuneToUTF16(lines[p.Line], len([]rune(lines[p.Line])))
+				}
+				if p.Character < 0 || p.Character > lineLen {
+					return false
+				}
+			}
+		}
 		converted.Range = lsp.RangeToRunes(lines, converted.Range)
 		textEdit = &converted
 		text = textEdit.NewText
@@ -253,6 +267,12 @@ func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit
 				// requested; characters typed since then belong to it too.
 				endCol = cursorCol
 			}
+		} else if cursorLine, _, cursorCol := a.identStart(); endLine == cursorLine && endCol < cursorCol &&
+			cursorLine < len(lines) && len([]rune(editor.Buf.Lines[cursorLine])) > len([]rune(lines[cursorLine])) {
+			// The command's range is a snapshot from request time. Text typed
+			// since then is still part of the word, and a stale end column
+			// would leave it behind.
+			endCol = cursorCol
 		}
 	} else {
 		text = item.InsertText

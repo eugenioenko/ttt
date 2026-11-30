@@ -114,6 +114,81 @@ func TestCompletionComplexEditUsesExactRange(t *testing.T) {
 	}
 }
 
+func TestCompletionComplexEditExtendsStaleRangeToCursor(t *testing.T) {
+	a := completionTestApp(t, "a.cs", "publi\n")
+	moveCursor(a, 0, 5)
+	a.completion.lines = []string{"publ"}
+
+	command := lsp.Command{
+		Command: lsp.RoslynCommandCompletionComplexEdit,
+		Arguments: []json.RawMessage{
+			roslynArgument(t, lsp.TextDocumentIdentifier{URI: FileURI(a.EditorGroup.ActiveFilePath())}),
+			roslynArgument(t, lsp.TextEdit{
+				Range:   lsp.Range{Start: lsp.Position{}, End: lsp.Position{Line: 0, Character: 4}},
+				NewText: "public",
+			}),
+			roslynArgument(t, false),
+			roslynArgument(t, -1),
+		},
+	}
+	if !a.applyCompletionCommand(ui.CompletionItem{Label: "public"}, &command) {
+		t.Fatal("completionComplexEdit command was not handled")
+	}
+	if got := a.EditorGroup.ActiveBuffer().Lines[0]; got != "public" {
+		t.Fatalf("line = %q, want the command's edit through the text typed after the request", got)
+	}
+}
+
+func TestCompletionComplexEditRejectsEndpointPastUTF16Length(t *testing.T) {
+	a := completionTestApp(t, "a.cs", "😀x\n")
+	moveCursor(a, 0, 2)
+	a.completion.lines = append([]string(nil), a.EditorGroup.ActiveBuffer().Lines...)
+
+	command := lsp.Command{
+		Command: lsp.RoslynCommandCompletionComplexEdit,
+		Arguments: []json.RawMessage{
+			roslynArgument(t, lsp.TextDocumentIdentifier{URI: FileURI(a.EditorGroup.ActiveFilePath())}),
+			roslynArgument(t, lsp.TextEdit{
+				Range:   lsp.Range{Start: lsp.Position{}, End: lsp.Position{Line: 0, Character: 4}},
+				NewText: "done",
+			}),
+			roslynArgument(t, false),
+			roslynArgument(t, -1),
+		},
+	}
+	if a.applyCompletionCommand(ui.CompletionItem{Label: "done"}, &command) {
+		t.Fatal("completionComplexEdit accepted an endpoint past the line's UTF-16 length")
+	}
+	if got := a.EditorGroup.ActiveBuffer().Lines[0]; got != "😀x" {
+		t.Fatalf("line = %q, want the buffer unchanged", got)
+	}
+}
+
+func TestCompletionComplexEditConvertsUTF16Endpoint(t *testing.T) {
+	a := completionTestApp(t, "a.cs", "😀x\n")
+	moveCursor(a, 0, 2)
+	a.completion.lines = append([]string(nil), a.EditorGroup.ActiveBuffer().Lines...)
+
+	command := lsp.Command{
+		Command: lsp.RoslynCommandCompletionComplexEdit,
+		Arguments: []json.RawMessage{
+			roslynArgument(t, lsp.TextDocumentIdentifier{URI: FileURI(a.EditorGroup.ActiveFilePath())}),
+			roslynArgument(t, lsp.TextEdit{
+				Range:   lsp.Range{Start: lsp.Position{}, End: lsp.Position{Line: 0, Character: 3}},
+				NewText: "done",
+			}),
+			roslynArgument(t, false),
+			roslynArgument(t, -1),
+		},
+	}
+	if !a.applyCompletionCommand(ui.CompletionItem{Label: "done"}, &command) {
+		t.Fatal("completionComplexEdit rejected an endpoint at the line's UTF-16 length")
+	}
+	if got := a.EditorGroup.ActiveBuffer().Lines[0]; got != "done" {
+		t.Fatalf("line = %q, want the whole line replaced", got)
+	}
+}
+
 func TestCompletionComplexEditFailsWhenRangeDoesNotFit(t *testing.T) {
 	a := completionTestApp(t, "a.cs", "publi\n")
 	moveCursor(a, 0, 5)
