@@ -265,6 +265,16 @@
     "tags": ["minimap", "overview", "braille", "navigation", "scroll"]
   },
   {
+    "name": "ttt-tmux",
+    "displayName": "tmux",
+    "author": "eugenioenko",
+    "description": "Open, rename, detach and kill tmux sessions from the sidebar. Requires tmux",
+    "repo": "https://github.com/eugenioenko/ttt-plugins",
+    "path": "ttt-tmux",
+    "version": "0.1.0",
+    "tags": ["tmux", "terminal", "sessions", "multiplexer"]
+  },
+  {
     "name": "vim",
     "featured": true,
     "displayName": "Vim Mode",
