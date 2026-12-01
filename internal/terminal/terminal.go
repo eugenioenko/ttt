@@ -413,6 +413,12 @@ func (t *Terminal) ScrollbackLen() int {
 	return t.term.Buffer().YBase
 }
 
+func (t *Terminal) IsAltBufferActive() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.term.IsAltBufferActive()
+}
+
 func (t *Terminal) DecPrivateModes() xterm.DecPrivateModes {
 	t.mu.Lock()
 	defer t.mu.Unlock()

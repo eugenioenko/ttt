@@ -45,7 +45,7 @@ func (t *TerminalTabWidget) Close() {
 
 // ContentRect is the grid the PTY should be sized to, from the last layout.
 func (t *TerminalTabWidget) ContentRect() Rect {
-	return terminalContentRect(t.GetRect(), t.PaddingX, t.Terminal.ScrollbarVisible())
+	return terminalContentRect(t.GetRect(), t.PaddingX, t.Terminal.ScrollbarReserved())
 }
 
 func (t *TerminalTabWidget) CursorPosition() (int, int, bool) {
@@ -103,8 +103,8 @@ func renderTerminalArea(surface Surface, area Rect, tw *TerminalWidget, paddingX
 	if tw.Term != nil {
 		tw.Term.AckUpdate()
 	}
-	showScrollbar := tw.ScrollbarVisible()
-	content := terminalContentRect(area, paddingX, showScrollbar)
+	reserved := tw.ScrollbarReserved()
+	content := terminalContentRect(area, paddingX, reserved)
 
 	blank := term.Cell{Ch: ' ', Style: term.StyleDefault}
 	if tw.Palette != nil {
@@ -114,7 +114,7 @@ func renderTerminalArea(surface Surface, area Rect, tw *TerminalWidget, paddingX
 	}
 	renderPaddedContent(surface, area, content, tw, blank)
 	tw.scrollbar.Height = 0
-	if showScrollbar && content.W > 0 && content.H > 0 {
+	if reserved && tw.ScrollbarVisible() && content.W > 0 && content.H > 0 {
 		tw.renderScrollbar(surface.Sub(Rect{X: area.W - 1, W: 1, H: area.H}))
 	}
 }
