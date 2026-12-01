@@ -32,6 +32,7 @@ type termSelPos struct {
 
 type TerminalWidget struct {
 	BaseWidget
+	ID      string
 	Term    *terminal.Terminal
 	Palette *TerminalColorPalette
 	// Nil inherits the terminal panel's padding.

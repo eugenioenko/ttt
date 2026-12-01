@@ -158,6 +158,7 @@ func RunEventLoop(
 	redraw := func() {
 		// Every event path ends here, including scripted commands.
 		app.SyncFileHandlerTabs()
+		app.syncActiveTerminal()
 		app.SyncEmptyState()
 		app.SyncBlame()
 		app.SyncReloadSegment()

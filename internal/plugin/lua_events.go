@@ -13,9 +13,10 @@ var fileEvents = map[string]bool{
 }
 
 var editorEvents = map[string]bool{
-	"editor.change": true,
-	"cursor.change": true,
-	"tab.change":    true,
+	"editor.change":   true,
+	"cursor.change":   true,
+	"tab.change":      true,
+	"terminal.change": true,
 }
 
 var keyEvents = map[string]bool{

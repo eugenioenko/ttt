@@ -88,3 +88,39 @@ func TestEditorTerminalsResolveToTheirOwnGroup(t *testing.T) {
 		}
 	}
 }
+
+func TestActiveTerminalFollowsTheLastFocusedArea(t *testing.T) {
+	a := spawnTestApp(t)
+	terminal := func(id string) *ui.TerminalWidget {
+		tw := ui.NewTerminalWidget(nil, nil)
+		tw.ID = id
+		return tw
+	}
+	assertActive := func(step, want string) {
+		t.Helper()
+		a.syncActiveTerminal()
+		if a.activeTerminalID != want {
+			t.Fatalf("%s: active terminal = %q, want %q", step, a.activeTerminalID, want)
+		}
+	}
+
+	assertActive("no terminals", "")
+	a.EditorGroup.OpenPluginTab("terminal:editor", "editor", ui.NewTerminalTabWidget(terminal("editor")))
+	a.FocusEditor()
+	assertActive("editor terminal focused", "editor")
+	a.TerminalPanel.AddTerminal(terminal("first"))
+	a.TerminalPanel.AddTerminal(terminal("second"))
+	assertActive("panel terminals added without focus", "editor")
+	a.Root.SetFocus(a.TerminalPanel)
+	assertActive("panel focused", "second")
+	a.TerminalPanel.SetActive(0)
+	assertActive("panel tab switched", "first")
+	a.Root.SetFocus(a.Sidebar)
+	assertActive("sidebar focused after the panel", "first")
+	a.FocusEditor()
+	assertActive("editor focused", "editor")
+	a.Root.SetFocus(a.Sidebar)
+	assertActive("sidebar focused after the editor", "editor")
+	a.EditorGroup.NewFile()
+	assertActive("editor terminal replaced by a file", "")
+}

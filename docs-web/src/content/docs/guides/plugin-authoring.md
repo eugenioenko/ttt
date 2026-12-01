@@ -3131,8 +3131,9 @@ Register an event listener. Multiple listeners can be registered for the same ev
 | `editor.change` | Buffer content changed.     |
 | `cursor.change` | Cursor position changed (line or column). |
 | `tab.change`    | The active editor tab changed, including to a plugin or terminal tab, or a file was opened from the CLI. Switching between two tabs for the same file does not fire it. |
+| `terminal.change` | The active terminal changed. It is the selected terminal in the editor or the terminal panel, whichever had focus last. Focusing anything else, such as the sidebar, does not change that. |
 
-File and editor callbacks receive the file path of the affected file as their single argument. When the active tab is not a file, `tab.change` and `cursor.change` receive its key instead:
+`terminal.change` callbacks receive the terminal's ID, or `""` when no terminal is active. Other file and editor callbacks receive the file path of the affected file as their single argument. When the active tab is not a file, `tab.change` and `cursor.change` receive its key instead:
 
 | Active tab | Value |
 |------------|-------|
@@ -3141,7 +3142,7 @@ File and editor callbacks receive the file path of the affected file as their si
 | Plugin tab opened without an `id` | The tab's title. |
 | Terminal | `terminal:<id>`, where `<id>` is what `term.spawn` returned. |
 
-Other tabs, such as untitled files and Settings, send values that may change, so do not rely on them. Check the value before using it as a file path. Terminals in the bottom panel are not editor tabs and do not fire `tab.change`.
+Other tabs, such as untitled files and Settings, send values that may change, so do not rely on them. Check the value before using it as a file path. Terminals in the bottom panel are not editor tabs and do not fire `tab.change`; use `terminal.change` to follow those too.
 
 ```lua
 local id = term.spawn{ shell = "htop", location = "editor" }
@@ -3447,7 +3448,7 @@ Permissions are declared in the manifest's `permissions` object. Boolean permiss
 | `network.rpc`    | string[] | Open RPC connections to the listed endpoints (`ttt.rpc`). See [RPC endpoint scoping](#rpc-endpoint-scoping). |
 | `network.http`   | boolean \| string[] | Make outbound HTTP requests (`ttt.net`). `true` allows any destination, local services included; an array (`["api.github.com", "127.0.0.1:4250"]`) restricts requests to those hosts or IPs, each with an optional port. See [Network host scoping](#network-host-scoping). |
 | `events.file`    | boolean  | Listen for file events: `file.open`, `file.close`, `file.save`. |
-| `events.editor`  | boolean  | Listen for editor events: `editor.change`, `cursor.change`, `tab.change`. |
+| `events.editor`  | boolean  | Listen for editor events: `editor.change`, `cursor.change`, `tab.change`, `terminal.change`. |
 | `settings`       | boolean  | Read/write editor settings (`ttt.settings`).      |
 | `settings_keys`  | string[] | Allowed settings key patterns. Use `group.*` for prefix match or exact key. |
 | `storage`        | boolean  | Persist private plugin data (`ttt.storage`).      |

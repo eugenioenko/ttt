@@ -108,6 +108,7 @@ func (a *App) SpawnTerminalSpec(spec TerminalSpec) (string, error) {
 
 	panelID := fmt.Sprintf("terminal-%d", a.TerminalSeq)
 	a.TerminalSeq++
+	tw.ID = panelID
 	entry := TerminalTab{ID: panelID, Label: spec.Label, Term: t, Widget: tw, Tab: tab}
 	if tab != nil {
 		a.openEditorTerminal(entry, spec)
@@ -279,13 +280,17 @@ func (a *App) focusedTerminalWidget() *ui.TerminalWidget {
 	if a.Root == nil {
 		return nil
 	}
-	if tp, ok := a.Root.Focused.(*ui.TerminalPanelWidget); ok {
+	return terminalIn(a.Root.Focused)
+}
+
+func terminalIn(w ui.Widget) *ui.TerminalWidget {
+	if tp, ok := w.(*ui.TerminalPanelWidget); ok {
 		if tw, ok := tp.ActiveWidget().(*ui.TerminalWidget); ok {
 			return tw
 		}
-	} else if tw, ok := a.Root.Focused.(*ui.TerminalWidget); ok {
+	} else if tw, ok := w.(*ui.TerminalWidget); ok {
 		return tw
-	} else if g, ok := a.Root.Focused.(*ui.EditorGroupWidget); ok {
+	} else if g, ok := w.(*ui.EditorGroupWidget); ok {
 		if tab := g.ActiveTerminalTab(); tab != nil {
 			return tab.Terminal
 		}
