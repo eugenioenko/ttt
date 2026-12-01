@@ -27,7 +27,7 @@ Drag dividers alongside editor content to resize groups; side-by-side dividers l
 
 ## Markdown preview
 
-For a Markdown file, click **Preview** beside the tab bar’s **⋮** menu (a preview icon in Nerd Font mode) to switch between source and rendered Markdown in the same tab. The plain label shows **✓ Preview** while preview is active; click it again to return to source. Hover over the button for its action label. **Toggle Markdown Preview** in the command palette also works with a hidden tab bar.
+For a Markdown file, click the preview icon beside the tab bar’s **⋮** menu to switch between source and rendered Markdown in the same tab. Hover over the icon for its action label. **Toggle Markdown Preview** in the command palette also works with a hidden tab bar.
 
 The preview includes unsaved edits and supports scrolling, text selection, copying, and collapsible details. Returning to source preserves your cursor, editor scroll position, selection, and undo history. Saving in preview saves the Markdown source. Rendered prose uses `markdown.wrapWidth`; source wrapping keeps its separate editor settings.
 

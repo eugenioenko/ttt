@@ -24,14 +24,14 @@ func TestMarkdownPreviewToggleClickAndCommands(t *testing.T) {
 	h.openFile(path)
 	h.redraw()
 	g := h.app.EditorGroup
-	h.assertContains("  Preview")
+	h.assertContains("▤")
 	h.assertContains("⋮")
 	r := g.TabBar.PreviewButton.GetRect()
 	h.click(r.X+1, r.Y)
 	if g.IsEditorActive() || !strings.Contains(h.screenText(), "preview marker") || strings.Contains(h.screenText(), "**preview marker**") {
 		t.Fatalf("click did not show rendered Markdown: rect=%+v editor=%v\n%s", r, g.IsEditorActive(), h.screenText())
 	}
-	h.assertContains("✓ Preview   ⋮")
+	h.assertContains("#   ⋮")
 	before := g.ActiveBuffer().Version()
 	h.pressRune('x')
 	h.pressCtrl(tcell.KeyCtrlZ)

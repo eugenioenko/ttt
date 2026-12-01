@@ -3,14 +3,12 @@ package ui
 import (
 	"github.com/eugenioenko/ttt/internal/icons"
 	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/textwidth"
 
 	"github.com/gdamore/tcell/v3"
 )
 
 type MoreButtonWidget struct {
 	BaseWidget
-	Label     string
 	Icon      icons.Name
 	Icons     string
 	OnClick   func(screenX, screenY int)
@@ -23,23 +21,14 @@ func NewMoreButtonWidget() *MoreButtonWidget {
 
 func (m *MoreButtonWidget) Focusable() bool { return false }
 
-func (m *MoreButtonWidget) label() string {
-	if m.Label != "" {
-		return m.Label
-	}
+func (m *MoreButtonWidget) Render(surface Surface) {
+	surface.SetCell(0, 0, term.Cell{Ch: ' ', Style: term.StyleInactiveTab})
 	icon := m.Icon
 	if icon == "" {
 		icon = icons.More
 	}
-	return icons.Get(m.Icons, icon)
-}
-
-func (m *MoreButtonWidget) Width() int { return textwidth.String(m.label()) + 2 }
-
-func (m *MoreButtonWidget) Render(surface Surface) {
-	w, _ := surface.Size()
-	surface.Fill(term.Cell{Ch: ' ', Style: term.StyleInactiveTab})
-	surface.DrawText(1, 0, m.label(), w-1, term.StyleInactiveTab)
+	surface.DrawText(1, 0, icons.Get(m.Icons, icon), 2, term.StyleInactiveTab)
+	surface.SetCell(2, 0, term.Cell{Ch: ' ', Style: term.StyleInactiveTab})
 }
 
 func (m *MoreButtonWidget) HandleEvent(ev tcell.Event) EventResult {

@@ -123,63 +123,43 @@ func TestMarkdownPreviewEligibilityAndIndependentSplits(t *testing.T) {
 func TestMarkdownPreviewButtonLayoutAndClick(t *testing.T) {
 	g := newRenameGroup(t, filepath.Join(t.TempDir(), "long-markdown-filename.md"), "**text**")
 	defer g.CloseAllTabs()
-	for _, mode := range []string{"none", "nerd-font"} {
-		g.TabBar.Icons = mode
-		minWidth := 22
-		if icons.IsNerd(mode) {
-			minWidth = 14
-		}
-		for _, style := range []string{"extended", "compact", "hidden", "auto-hide"} {
-			g.TabBar.SetStyle(style)
-			for _, width := range []int{70, 22, 21, 20, 14, 13, 12, 11, 7} {
-				renderMarkdownGroup(g, width, 15)
-				r := g.TabBar.PreviewButton.GetRect()
-				visible := style != "hidden" && style != "auto-hide" && width >= minWidth
-				if (r.W > 0) != visible {
-					t.Fatalf("%s/%d: unexpected button rect %+v", style, width, r)
+	for _, style := range []string{"extended", "compact", "hidden", "auto-hide"} {
+		g.TabBar.SetStyle(style)
+		for _, width := range []int{70, 20, 14, 13, 12, 11, 7} {
+			renderMarkdownGroup(g, width, 15)
+			r := g.TabBar.PreviewButton.GetRect()
+			visible := style != "hidden" && style != "auto-hide" && width >= 14
+			if (r.W > 0) != visible {
+				t.Fatalf("%s/%d: unexpected button rect %+v", style, width, r)
+			}
+			if !visible {
+				if style != "hidden" && style != "auto-hide" && width >= 11 && g.TabBar.MoreButton.GetRect().W == 0 {
+					t.Fatal("narrow header lost More button")
 				}
-				if !visible {
-					if style != "hidden" && style != "auto-hide" && width >= 11 && g.TabBar.MoreButton.GetRect().W == 0 {
-						t.Fatal("narrow header lost More button")
-					}
-					continue
-				}
-				if r.X < g.TabBar.renderInnerRight || r.X+r.W > g.TabBar.MoreButton.GetRect().X {
-					t.Fatal("preview button overlaps tabs or More")
-				}
-				if g.TabBar.PointerShapeAt(r.X+1, r.Y) != "pointer" {
-					t.Fatal("preview button missing hand pointer")
-				}
-				if _, _, _, ok := g.TabBar.PreviewHintAt(r.X+1, r.Y); !ok {
-					t.Fatal("missing preview tooltip")
-				}
-				before := g.activeTab().previewView != nil
-				g.HandleEvent(tcell.NewEventMouse(r.X+1, r.Y, tcell.Button1, 0))
-				renderMarkdownGroup(g, width, 15)
-				g.HandleEvent(tcell.NewEventMouse(r.X+1, r.Y, tcell.ButtonNone, 0))
-				if (g.activeTab().previewView != nil) == before {
-					t.Fatal("button did not toggle view")
-				}
-				renderMarkdownGroup(g, width, 15)
-				if after := g.TabBar.PreviewButton.GetRect(); after != r {
-					t.Fatalf("toggle moved button: %+v -> %+v", r, after)
-				}
-				if mode == "none" {
-					label := "✓ Preview"
-					if before {
-						label = "  Preview"
-					}
-					if g.TabBar.PreviewButton.Label != label {
-						t.Fatalf("plain label = %q, want %q", g.TabBar.PreviewButton.Label, label)
-					}
-				}
-				want := icons.Preview
-				if !before {
-					want = icons.Source
-				}
-				if g.TabBar.PreviewButton.Icon != want {
-					t.Fatal("button icon did not follow view")
-				}
+				continue
+			}
+			if r.X < g.TabBar.renderInnerRight || r.X+r.W > g.TabBar.MoreButton.GetRect().X {
+				t.Fatal("preview button overlaps tabs or More")
+			}
+			if g.TabBar.PointerShapeAt(r.X+1, r.Y) != "pointer" {
+				t.Fatal("preview button missing hand pointer")
+			}
+			if _, _, _, ok := g.TabBar.PreviewHintAt(r.X+1, r.Y); !ok {
+				t.Fatal("missing preview tooltip")
+			}
+			before := g.activeTab().previewView != nil
+			g.HandleEvent(tcell.NewEventMouse(r.X+1, r.Y, tcell.Button1, 0))
+			renderMarkdownGroup(g, width, 15)
+			g.HandleEvent(tcell.NewEventMouse(r.X+1, r.Y, tcell.ButtonNone, 0))
+			if (g.activeTab().previewView != nil) == before {
+				t.Fatal("button did not toggle view")
+			}
+			want := icons.Preview
+			if !before {
+				want = icons.Source
+			}
+			if g.TabBar.PreviewButton.Icon != want {
+				t.Fatal("button icon did not follow view")
 			}
 		}
 	}

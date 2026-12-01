@@ -42,7 +42,6 @@ const (
 	Close          Name = "close"
 	Dirty          Name = "dirty"
 	More           Name = "more"
-	Check          Name = "check"
 	Preview        Name = "markdown-preview"
 	Source         Name = "markdown-source"
 	Add            Name = "add"
@@ -115,8 +114,7 @@ var table = map[Name]glyphs{
 	Close:        {Plain: "✕", Nerd: "✕"},
 	Dirty:        {Plain: "●", Nerd: "●"},
 	More:         {Plain: "⋮", Nerd: "⋮"},
-	Check:        {Plain: "✓", Nerd: "\uf00c"},
-	Preview:      {Plain: "◉", Nerd: "\ueb28"},
+	Preview:      {Plain: "▤", Nerd: "\ueb28"},
 	Source:       {Plain: "#", Nerd: "\uf121"},
 	Add:          {Plain: "+", Nerd: "+"},
 	Remove:       {Plain: "−", Nerd: "−"},
@@ -184,6 +182,9 @@ func Get(mode string, name Name) string {
 		if (name != DebugExecution && name != Breakpoint) || textwidth.String(g.Nerd) == 1 {
 			return g.Nerd
 		}
+	}
+	if name == Preview && textwidth.Rune('▤') > 1 {
+		return "P"
 	}
 	if name == DebugExecution && textwidth.Rune('▶') > 1 {
 		return ">"

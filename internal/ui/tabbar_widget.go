@@ -262,13 +262,12 @@ func (t *TabBarWidget) Render(surface Surface) {
 	}
 	previewW := 0
 	if t.PreviewButton != nil {
-		buttonW := t.PreviewButton.Width()
-		remaining := w - moreW - buttonW
+		remaining := w - moreW - 3
 		if pos > remaining {
 			remaining -= 6
 		}
 		if remaining > 0 {
-			previewW = buttonW
+			previewW = 3
 		}
 	}
 	t.clearPreviewButtonRect()
