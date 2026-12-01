@@ -2,11 +2,11 @@ package terminal
 
 import (
 	"os"
-	"slices"
-	"testing"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"testing"
 )
 
 func TestIntegrateShellAddsBashRcfile(t *testing.T) {
