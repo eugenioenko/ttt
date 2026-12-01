@@ -1346,6 +1346,7 @@ panel:tree({
 | `badge_right` | boolean | `false` | Draw each item's `badge` against the right edge instead of after the label. When the label and badge do not both fit, the label keeps at least half of the row (all of it if shorter) and the badge is truncated to what is left, or hidden when fewer than 3 cells are left. |
 | `active` | string | `nil` | `id` of the item to mark as current, like the Explorer's open file. It stays highlighted when the widget is not focused, unlike the keyboard selection, which only shows while focused. Omit it to mark nothing. |
 | `inset` | number | `0` | Blank cells before each row's content. The selection highlight still spans the full width. |
+| `menu_icon` | string | `⋯`, or `⋮` on rows with children | Icon that opens a row's `node_menu`. |
 
 **Keyboard navigation:** When focused, Up/Down arrows move selection, Enter activates `on_select`, Left/Right collapse/expand nodes. Shift+Enter opens the context menu on the selected node.
 
@@ -1390,6 +1391,7 @@ panel:list({
 | `badge_right` | boolean | `false` | Draw each item's `badge` against the right edge instead of after the label. When the label and badge do not both fit, the label keeps at least half of the row (all of it if shorter) and the badge is truncated to what is left, or hidden when fewer than 3 cells are left. |
 | `active` | string | `nil` | `id` of the item to mark as current, like the Explorer's open file. It stays highlighted when the widget is not focused, unlike the keyboard selection, which only shows while focused. Omit it to mark nothing. |
 | `inset` | number | `0` | Blank cells before each row's content. The selection highlight still spans the full width. |
+| `menu_icon` | string | `⋯`, or `⋮` on rows with children | Icon that opens a row's `node_menu`. |
 
 ### Button
 
