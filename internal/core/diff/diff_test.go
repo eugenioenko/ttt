@@ -292,3 +292,36 @@ func TestParseHunkHeaderWithoutCount(t *testing.T) {
 		t.Fatalf("context line = %+v, want old and new line 5", l)
 	}
 }
+
+func TestParseKeepsChangedLinesThatLookLikeFileHeaders(t *testing.T) {
+	// A deleted "-- note" (a Lua or SQL comment) is written "--- note", an added "++ x" is "+++ x".
+	fd := Parse("diff --git a/f.lua b/f.lua\nindex 1..2 100644\n--- a/f.lua\n+++ b/f.lua\n" +
+		"@@ -1,3 +1,3 @@\n--- old note\n+++ x\n local a = 1\n return a\n" +
+		"@@ -9 +9,2 @@\n end\n+-- new note\n")
+	if len(fd.Hunks) != 2 {
+		t.Fatalf("hunks = %d, want 2", len(fd.Hunks))
+	}
+	lines := fd.Hunks[0].Lines
+	if len(lines) != 3 {
+		t.Fatalf("hunk 1 lines = %d (%v), want the change and two context lines", len(lines), lines)
+	}
+	if l := lines[0]; l.Left.Kind != Deleted || l.Left.Text != "-- old note" || l.Left.Num != 1 ||
+		l.Right.Kind != Added || l.Right.Text != "++ x" || l.Right.Num != 1 {
+		t.Fatalf("first line = %+v, want \"-- old note\" replaced by \"++ x\" at line 1", l)
+	}
+	if l := lines[2]; l.Left.Num != 3 || l.Right.Num != 3 || l.Left.Text != "return a" {
+		t.Fatalf("last line = %+v, want context line 3", l)
+	}
+	if added, deleted := fd.Stats(); added != 2 || deleted != 1 {
+		t.Fatalf("stats = +%d -%d, want +2 -1", added, deleted)
+	}
+}
+
+func TestParseGeneratedDiffKeepsDashCommentLines(t *testing.T) {
+	old := []string{"local a = 1", "-- old note", "return a"}
+	updated := []string{"local a = 1", "++ x", "return a"}
+	fd := Parse(Generate(old, updated, "f.lua"))
+	if added, deleted := fd.Stats(); added != 1 || deleted != 1 {
+		t.Fatalf("stats = +%d -%d, want +1 -1 (diff %v)", added, deleted, fd.Hunks)
+	}
+}

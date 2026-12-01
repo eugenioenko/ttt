@@ -123,6 +123,7 @@ func Parse(unified string) FileDiff {
 	var delBuf []string
 	var addBuf []string
 	oldNum, newNum := 0, 0
+	oldLeft, newLeft := 0, 0
 
 	flush := func() {
 		if curHunk == nil {
@@ -155,7 +156,9 @@ func Parse(unified string) FileDiff {
 	}
 
 	for _, line := range lines {
-		if strings.HasPrefix(line, "--- ") || strings.HasPrefix(line, "+++ ") {
+		// Inside a hunk's counted lines, "--- x" and "+++ x" are a deleted "-- x" and an added "++ x".
+		inBody := curHunk != nil && (oldLeft > 0 || newLeft > 0)
+		if !inBody && (strings.HasPrefix(line, "--- ") || strings.HasPrefix(line, "+++ ")) {
 			continue
 		}
 		if strings.HasPrefix(line, "@@ ") {
@@ -164,7 +167,7 @@ func Parse(unified string) FileDiff {
 				fd.Hunks = append(fd.Hunks, *curHunk)
 			}
 			curHunk = &Hunk{Header: line}
-			oldNum, newNum = parseHunkHeader(line)
+			oldNum, oldLeft, newNum, newLeft = parseHunkHeader(line)
 			continue
 		}
 		if strings.HasPrefix(line, "diff ") || strings.HasPrefix(line, "index ") || strings.HasPrefix(line, "\\ ") {
@@ -175,8 +178,10 @@ func Parse(unified string) FileDiff {
 		}
 		if strings.HasPrefix(line, "-") {
 			delBuf = append(delBuf, line[1:])
+			oldLeft--
 		} else if strings.HasPrefix(line, "+") {
 			addBuf = append(addBuf, line[1:])
+			newLeft--
 		} else {
 			flush()
 			text := line
@@ -189,6 +194,8 @@ func Parse(unified string) FileDiff {
 			})
 			oldNum++
 			newNum++
+			oldLeft--
+			newLeft--
 		}
 	}
 
@@ -339,21 +346,27 @@ func computeLCS(a, b []string) []string {
 	return lcs
 }
 
-func parseHunkHeader(header string) (oldStart, newStart int) {
+func parseHunkHeader(header string) (oldStart, oldCount, newStart, newCount int) {
 	// @@ -oldStart[,oldCount] +newStart[,newCount] @@; git leaves out a count of 1.
 	parts := strings.Fields(header)
 	if len(parts) < 3 {
-		return 0, 0
+		return 0, 0, 0, 0
 	}
-	return hunkRangeStart(parts[1], "-"), hunkRangeStart(parts[2], "+")
+	oldStart, oldCount = hunkRange(parts[1], "-")
+	newStart, newCount = hunkRange(parts[2], "+")
+	return oldStart, oldCount, newStart, newCount
 }
 
-func hunkRangeStart(r, sign string) int {
+func hunkRange(r, sign string) (start, count int) {
 	r, ok := strings.CutPrefix(r, sign)
 	if !ok {
-		return 0
+		return 0, 0
 	}
-	start, _, _ := strings.Cut(r, ",")
-	n, _ := strconv.Atoi(start)
-	return n
+	startText, countText, hasCount := strings.Cut(r, ",")
+	start, _ = strconv.Atoi(startText)
+	if !hasCount {
+		return start, 1
+	}
+	count, _ = strconv.Atoi(countText)
+	return start, count
 }
