@@ -500,7 +500,7 @@ func (n *NavigationPanel) loadEntries(node *widgets.TreeNode) {
 			ID:         de.Path,
 			Label:      de.Name,
 			Expandable: de.IsDir,
-			Muted:      de.GitIgnored || strings.HasPrefix(de.Name, "."),
+			Muted:      de.GitIgnored || de.Name == ".git" || de.Name == ".jj",
 		}
 		child.LabelStyle = n.gitStyleFor(child.ID)
 		if n.Icons == config.IconsNerdFont && !de.IsDir {
