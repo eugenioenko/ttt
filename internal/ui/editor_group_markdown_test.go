@@ -125,14 +125,17 @@ func TestMarkdownPreviewButtonLayoutAndClick(t *testing.T) {
 	defer g.CloseAllTabs()
 	for _, style := range []string{"extended", "compact", "hidden", "auto-hide"} {
 		g.TabBar.SetStyle(style)
-		for _, width := range []int{70, 20, 7} {
+		for _, width := range []int{70, 20, 14, 13, 12, 11, 7} {
 			renderMarkdownGroup(g, width, 15)
 			r := g.TabBar.PreviewButton.GetRect()
-			visible := style != "hidden" && style != "auto-hide" && width >= 11
+			visible := style != "hidden" && style != "auto-hide" && width >= 14
 			if (r.W > 0) != visible {
 				t.Fatalf("%s/%d: unexpected button rect %+v", style, width, r)
 			}
 			if !visible {
+				if style != "hidden" && style != "auto-hide" && width >= 11 && g.TabBar.MoreButton.GetRect().W == 0 {
+					t.Fatal("narrow header lost More button")
+				}
 				continue
 			}
 			if r.X < g.TabBar.renderInnerRight || r.X+r.W > g.TabBar.MoreButton.GetRect().X {
@@ -159,5 +162,31 @@ func TestMarkdownPreviewButtonLayoutAndClick(t *testing.T) {
 				t.Fatal("button icon did not follow view")
 			}
 		}
+	}
+}
+
+func TestMarkdownPreviewTabSwitchEndsSelectionDrag(t *testing.T) {
+	clipboard.DisableSystem()
+	g := newRenameGroup(t, filepath.Join(t.TempDir(), "readme.md"), "**alpha bravo**")
+	defer g.CloseAllTabs()
+	g.PreviewTabs = false
+	g.SetFocused(true)
+	g.ToggleMarkdownPreview()
+	renderMarkdownGroup(g, 60, 15)
+	y := g.ContentRect().Y
+	g.HandleEvent(tcell.NewEventMouse(2, y, tcell.Button1, 0))
+	g.HandleEvent(tcell.NewEventMouse(5, y, tcell.Button1, 0))
+	txt := filepath.Join(t.TempDir(), "other.txt")
+	requireNoError(t, os.WriteFile(txt, []byte("other"), 0644))
+	requireNoError(t, g.OpenFile(txt))
+	renderMarkdownGroup(g, 60, 15)
+	g.HandleEvent(tcell.NewEventMouse(5, y, tcell.ButtonNone, 0))
+	g.SwitchTab(0)
+	renderMarkdownGroup(g, 60, 15)
+	g.HandleEvent(tcell.NewEventMouse(8, y, tcell.Button1, 0))
+	g.HandleEvent(tcell.NewEventMouse(13, y, tcell.Button1, 0))
+	g.HandleEvent(tcell.NewEventMouse(13, y, tcell.ButtonNone, 0))
+	if !g.ActiveTextSelection().CopyTextSelection() || clipboard.Get() != "bravo" {
+		t.Fatalf("new drag extended stale selection: %q", clipboard.Get())
 	}
 }

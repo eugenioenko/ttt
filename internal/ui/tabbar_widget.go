@@ -261,8 +261,14 @@ func (t *TabBarWidget) Render(surface Surface) {
 		moreW = 4
 	}
 	previewW := 0
-	if t.PreviewButton != nil && w-moreW >= 7 {
-		previewW = 3
+	if t.PreviewButton != nil {
+		remaining := w - moreW - 3
+		if pos > remaining {
+			remaining -= 6
+		}
+		if remaining > 0 {
+			previewW = 3
+		}
 	}
 	t.clearPreviewButtonRect()
 	hasOverflow := pos > w-moreW-previewW

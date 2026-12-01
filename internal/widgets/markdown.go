@@ -41,6 +41,9 @@ func (m *MarkdownWidget) Focusable() bool {
 
 func (m *MarkdownWidget) SetFocused(f bool) {
 	m.focused = f
+	if !f {
+		m.dragging = false
+	}
 	if f && m.doc != nil {
 		if !m.isDetailVisible(m.focusedDetailID) {
 			if visible := m.doc.VisibleDetailIDs(); len(visible) > 0 {
