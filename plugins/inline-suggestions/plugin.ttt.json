@@ -1,0 +1,15 @@
+{
+  "name": "inline-suggestions",
+  "description": "Single-line AI inline suggestions from local Ollama",
+  "version": "0.1.0",
+  "author": "samarthyadavv",
+  "entry": "init.lua",
+  "permissions": {
+    "editor.read": true,
+    "editor.write": true,
+    "editor.decorations": true,
+    "events.editor": true,
+    "keybindings": true,
+    "network.http": ["127.0.0.1:11434"]
+  }
+}
