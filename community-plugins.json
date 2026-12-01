@@ -76,7 +76,7 @@
     "name": "inline-suggestions",
     "displayName": "Inline Suggestions",
     "author": "samarthyadavv",
-    "description": "Single-line AI inline suggestions from local Ollama",
+    "description": "Single-line AI inline suggestions from local Ollama (ttt 1.14.0 or later)",
     "repo": "https://github.com/samarthyadavv/ttt-inline-suggestions",
     "version": "0.1.0",
     "tags": ["ai", "autocomplete", "ollama"]
