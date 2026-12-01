@@ -116,6 +116,9 @@ func (t *TabBarWidget) PointerShapeAt(mx, my int) string {
 	if t.drag.Dragging() {
 		return term.PointerGrabbing
 	}
+	if t.PreviewButton != nil && t.PreviewButton.GetRect().Contains(mx, my) {
+		return term.PointerHand
+	}
 	if t.MoreButton != nil && t.MoreButton.GetRect().Contains(mx, my) {
 		return term.PointerHand
 	}
@@ -171,8 +174,8 @@ func (g *EditorGroupWidget) PointerShapeAt(mx, my int) string {
 		return ""
 	case g.visualMerge() != nil:
 		return t.Merge.PointerShapeAt(mx, my)
-	case t.Content != nil:
-		return widgets.PointerShapeAt(t.Content, mx, my)
+	case g.activeContent() != nil:
+		return widgets.PointerShapeAt(g.activeContent(), mx, my)
 	case t.Diff != nil:
 		return t.Diff.PointerShapeAt(mx, my)
 	}

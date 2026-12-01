@@ -25,6 +25,12 @@ Click a group or press **Ctrl+K Left/Right/Up/Down** to focus it. The active gro
 
 Drag dividers alongside editor content to resize groups; side-by-side dividers leave the tab rows clear. **Split: Equalize Sizes** in the command palette balances their sizes again. Closing a group's last tab removes that group; **Close Split** merges its tabs into a neighboring group, keeping one view when both contain the same document.
 
+## Markdown preview
+
+For a Markdown file, click the preview icon beside the tab bar’s **⋮** menu to switch between source and rendered Markdown in the same tab. Hover over the icon for its action label. **Toggle Markdown Preview** in the command palette also works with a hidden tab bar.
+
+The preview includes unsaved edits and supports scrolling, text selection, copying, and collapsible details. Returning to source preserves your cursor, editor scroll position, selection, and undo history. Saving in preview saves the Markdown source. Rendered prose uses `markdown.wrapWidth`; source wrapping keeps its separate editor settings.
+
 ## Tab bar styles
 
 Choose **Tab Bar Style** under **Settings > Appearance > Window** or **Options > Appearance**. The setting applies immediately to every editor group, with or without splits:

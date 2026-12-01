@@ -305,11 +305,7 @@ func (m *MarkdownWidget) mouseToContent(mx, my int) selection.Position {
 func (m *MarkdownWidget) HandleEvent(ev tcell.Event) EventResult {
 	switch e := ev.(type) {
 	case *tcell.EventKey:
-		if term.ControlKeyMatches(e, tcell.KeyCtrlC, m.ControlModifiers) && m.sel.Active {
-			text := m.sel.Text(m.wrappedTextLines(), m.selEnd.Line, m.selEnd.Col)
-			if text != "" {
-				clipboard.Set(text)
-			}
+		if term.ControlKeyMatches(e, tcell.KeyCtrlC, m.ControlModifiers) && m.CopyTextSelection() {
 			return EventConsumed
 		}
 		if m.doc != nil && len(m.doc.Details()) > 0 {
@@ -512,4 +508,23 @@ func (m *MarkdownWidget) clampScrollParent() {
 	contentW, contentH := m.ScrollSize()
 	viewW, viewH := m.scrollParent.viewportSize(w, h, contentW, contentH)
 	m.scrollParent.clamp(contentW, contentH, viewW, viewH)
+}
+
+func (m *MarkdownWidget) SelectAllText() {
+	lines := m.wrappedTextLines()
+	if len(lines) == 0 {
+		return
+	}
+	m.sel.Start(0, 0)
+	m.selEnd = selection.Position{Line: len(lines) - 1, Col: len([]rune(lines[len(lines)-1]))}
+}
+
+func (m *MarkdownWidget) CopyTextSelection() bool {
+	if !m.sel.Active {
+		return false
+	}
+	if text := m.sel.Text(m.wrappedTextLines(), m.selEnd.Line, m.selEnd.Col); text != "" {
+		clipboard.Set(text)
+	}
+	return true
 }

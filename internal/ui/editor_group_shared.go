@@ -73,6 +73,7 @@ func (g *EditorGroupWidget) cloneTabTo(index int, target *EditorGroupWidget) boo
 	clone.ID = ""
 	clone.Cur, clone.Vp, clone.Sel = &cur, &vp, &sel
 	clone.Merge = nil
+	clone.previewView = nil
 	clone.Multi, clone.autoClosing = nil, nil
 	clone.Highlighter, clone.Diff, clone.Annotations = nil, nil, nil
 	clone.Placeholder = false

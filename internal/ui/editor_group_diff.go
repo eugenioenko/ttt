@@ -83,6 +83,9 @@ func (g *EditorGroupWidget) activeInlineDiff() *DiffEditorWidget {
 // keyEditor is the pane editor commands act on: the one that has the keys,
 // which in an editable split diff is the read-only base pane once clicked.
 func (g *EditorGroupWidget) keyEditor() *EditorPaneWidget {
+	if t := g.activeTab(); t != nil && t.previewView != nil {
+		return nil
+	}
 	if p := g.activeAssembly(); p != nil && p.focused {
 		return p.EditorPaneWidget
 	}

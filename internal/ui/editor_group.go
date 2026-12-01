@@ -44,6 +44,7 @@ type editorTab struct {
 	TabSize     int
 	UseTabs     bool
 	Content     Widget
+	previewView *markdownPreviewWidget
 	Preview     bool
 	Virtual     bool
 	Placeholder bool
@@ -265,8 +266,8 @@ func (g *EditorGroupWidget) SetFocused(focused bool) {
 	if focused && g.OnActivate != nil {
 		g.OnActivate()
 	}
-	if t := g.activeTab(); t != nil && t.Content != nil {
-		if setter, ok := t.Content.(interface{ SetFocused(bool) }); ok {
+	if content := g.activeContent(); content != nil {
+		if setter, ok := content.(interface{ SetFocused(bool) }); ok {
 			setter.SetFocused(focused)
 		}
 	}
@@ -300,7 +301,7 @@ func (g *EditorGroupWidget) FlushNotifications() {
 
 func (g *EditorGroupWidget) IsEditorActive() bool {
 	t := g.activeTab()
-	return t != nil && t.Content == nil
+	return t != nil && t.Content == nil && t.previewView == nil
 }
 
 func editorCursorVisible(e *EditorPaneWidget) bool {
@@ -331,8 +332,8 @@ func (g *EditorGroupWidget) CursorPosition() (int, int, bool) {
 		return p.CursorX, p.CursorY, editorCursorVisible(p.EditorPaneWidget)
 	}
 	// Content tabs (settings, plugin panels) own their own cursor.
-	if t := g.activeTab(); t != nil && t.Content != nil {
-		if cp, ok := t.Content.(widgets.CursorPositioner); ok {
+	if content := g.activeContent(); content != nil {
+		if cp, ok := content.(widgets.CursorPositioner); ok {
 			return cp.CursorPosition()
 		}
 	}
@@ -504,9 +505,9 @@ func (g *EditorGroupWidget) Render(surface Surface) {
 		m.borders = g.Borders
 		m.SetRect(contentRect)
 		m.Render(contentSurface)
-	} else if t.Content != nil {
-		t.Content.SetRect(contentRect)
-		t.Content.Render(contentSurface)
+	} else if content := g.activeContent(); content != nil {
+		content.SetRect(contentRect)
+		content.Render(contentSurface)
 	} else if t.Diff != nil {
 		t.Diff.setGutterStyle(g.GutterStyle)
 		t.Diff.SetRect(contentRect)
@@ -558,8 +559,8 @@ func (g *EditorGroupWidget) CancelPointerCapture() bool {
 	if t != nil {
 		if m := g.visualMerge(); m != nil {
 			canceled = m.CancelPointerCapture() || canceled
-		} else if t.Content != nil {
-			canceled = widgets.CancelPointerCapture(t.Content) || canceled
+		} else if content := g.activeContent(); content != nil {
+			canceled = widgets.CancelPointerCapture(content) || canceled
 		} else if t.Diff != nil {
 			canceled = widgets.CancelPointerCapture(t.Diff) || canceled
 		}
@@ -588,8 +589,8 @@ func (g *EditorGroupWidget) contentOwnsPointerCapture() bool {
 		return false
 	case g.visualMerge() != nil:
 		return t.Merge.captured != nil || t.Merge.splits.drag != nil
-	case t.Content != nil:
-		owner, ok := t.Content.(widgets.PointerCaptureOwner)
+	case g.activeContent() != nil:
+		owner, ok := g.activeContent().(widgets.PointerCaptureOwner)
 		return ok && owner.OwnsPointerCapture()
 	case t.Diff != nil:
 		return t.Diff.OwnsPointerCapture()
@@ -657,8 +658,8 @@ func (g *EditorGroupWidget) HandleEvent(ev tcell.Event) EventResult {
 	if t == nil {
 		return EventIgnored
 	}
-	if t.Content != nil {
-		if result := t.Content.HandleEvent(ev); result != EventIgnored {
+	if content := g.activeContent(); content != nil {
+		if result := content.HandleEvent(ev); result != EventIgnored {
 			return result
 		}
 		if _, ok := ev.(*tcell.EventMouse); ok {

@@ -182,8 +182,8 @@ func (g *EditorGroupWidget) SwitchTab(idx int) {
 		if changed && g.TabBar.OwnsPointerCapture() {
 			g.TabBar.CancelPointerCapture()
 		}
-		if t := g.activeTab(); t != nil && t.Content != nil {
-			if setter, ok := t.Content.(interface{ SetFocused(bool) }); ok {
+		if content := g.activeContent(); content != nil {
+			if setter, ok := content.(interface{ SetFocused(bool) }); ok {
 				setter.SetFocused(false)
 			}
 		}
@@ -198,8 +198,8 @@ func (g *EditorGroupWidget) focusActiveContent() {
 	if !g.focused {
 		return
 	}
-	if t := g.activeTab(); t != nil && t.Content != nil {
-		if setter, ok := t.Content.(interface{ SetFocused(bool) }); ok {
+	if content := g.activeContent(); content != nil {
+		if setter, ok := content.(interface{ SetFocused(bool) }); ok {
 			setter.SetFocused(true)
 		}
 	}
@@ -207,6 +207,9 @@ func (g *EditorGroupWidget) focusActiveContent() {
 
 func (g *EditorGroupWidget) activeContent() Widget {
 	if t := g.activeTab(); t != nil {
+		if t.previewView != nil {
+			return t.previewView
+		}
 		return t.Content
 	}
 	return nil
@@ -587,6 +590,7 @@ func (g *EditorGroupWidget) releaseTabResources(tab editorTab) {
 
 func (g *EditorGroupWidget) syncTabs() {
 	g.ensureTabIdentities()
+	g.syncMarkdownPreview()
 	t := g.activeTab()
 	if t == nil {
 		g.TabBar.SetTabs(nil)
