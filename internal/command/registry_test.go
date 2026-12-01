@@ -22,6 +22,26 @@ func TestExecuteUnknown(t *testing.T) {
 	}
 }
 
+func TestExecutionHookReceivesResolvedCommandOnly(t *testing.T) {
+	r := NewRegistry()
+	var got string
+	r.SetExecutionHook(func(id string) { got = id })
+	r.Register(Command{ID: "editor.deleteLine", Handler: func() {}})
+
+	if !r.Execute("editor.deleteLine") {
+		t.Fatal("Execute returned false for registered command")
+	}
+	if got != "editor.deleteLine" {
+		t.Fatalf("execution hook received %q, want resolved command ID", got)
+	}
+	if r.Execute("not.registered") {
+		t.Fatal("Execute returned true for unknown command")
+	}
+	if got != "editor.deleteLine" {
+		t.Fatalf("unknown command changed execution hook value to %q", got)
+	}
+}
+
 func TestGet(t *testing.T) {
 	r := NewRegistry()
 	r.Register(Command{ID: "file.save", Title: "Save File", Handler: func() {}})

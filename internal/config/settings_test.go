@@ -21,6 +21,25 @@ func TestDefaultSettings(t *testing.T) {
 	if s.Editor.IndentGuides {
 		t.Fatal("expected IndentGuides false")
 	}
+	if s.Debug.CommandLog {
+		t.Fatal("command frequency logging should be disabled by default")
+	}
+}
+
+func TestDebugCommandLogSettingRoundTrips(t *testing.T) {
+	settings := DefaultSettings()
+	settings.Debug.CommandLog = true
+	data, err := json.Marshal(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got Settings
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !got.Debug.CommandLog {
+		t.Fatal("debug.commandLog setting did not round-trip")
+	}
 }
 
 func TestKeyboardModifierSettings(t *testing.T) {

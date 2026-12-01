@@ -127,6 +127,9 @@ func settingsCategories() []settingsCategory {
 			{Label: i18n.Text("settings.debugMode"), Kind: settingBool, Restart: true,
 				GetBool: func(s *config.Settings) bool { return s.DebugMode },
 				SetBool: func(s *config.Settings, v bool) { s.DebugMode = v }},
+			{Label: i18n.Text("settings.commandFrequency"), Kind: settingBool,
+				GetBool: func(s *config.Settings) bool { return s.Debug.CommandLog },
+				SetBool: func(s *config.Settings, v bool) { s.Debug.CommandLog = v }},
 		}},
 		{Title: i18n.Text("settings.editor"), Fields: []settingField{
 			section(i18n.Text("settings.indentation")),

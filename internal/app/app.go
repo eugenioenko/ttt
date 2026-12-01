@@ -45,6 +45,8 @@ type App struct {
 	Keybindings          []config.KeyBinding
 	commandLine          *ui.CommandLineWidget
 	commandLinePrevFocus ui.Widget
+	commandFrequency     *commandFrequencyLog
+	commandFrequencyErr  string
 
 	Settings       *config.Settings
 	settingsFile   string

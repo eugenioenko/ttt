@@ -10,6 +10,9 @@ import (
 )
 
 func RegisterCommands(app *App) {
+	if app.Reg != nil {
+		app.Reg.SetExecutionHook(app.recordResolvedCommand)
+	}
 	registerViewCommands(app)
 	registerEditorGroupCommands(app)
 	registerEditorCommands(app)
