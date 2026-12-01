@@ -62,7 +62,8 @@ describe("tab.change plugin event", () => {
       local term = require("ttt.terminal")
       local places = {}
       require("ttt.events").on("terminal.change", function(id)
-        ttt.set_status_item("left", "terminal", "<" .. (places[id] or "none") .. ">", { priority = 10 })
+        local shown = id == "" and "none" or places[id] or "unknown"
+        ttt.set_status_item("left", "terminal", "<" .. shown .. ">", { priority = 10 })
       end)
       local function open(location)
         return function() places[term.spawn({ location = location })] = location end
