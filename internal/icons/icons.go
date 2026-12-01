@@ -114,7 +114,7 @@ var table = map[Name]glyphs{
 	Close:        {Plain: "✕", Nerd: "✕"},
 	Dirty:        {Plain: "●", Nerd: "●"},
 	More:         {Plain: "⋮", Nerd: "⋮"},
-	Preview:      {Plain: "◉", Nerd: "\uf06e"},
+	Preview:      {Plain: "◉", Nerd: "\ueb28"},
 	Source:       {Plain: "#", Nerd: "\uf121"},
 	Add:          {Plain: "+", Nerd: "+"},
 	Remove:       {Plain: "−", Nerd: "−"},
