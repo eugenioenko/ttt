@@ -87,8 +87,14 @@ func BaseArgs(opts Options, capped bool) []string {
 	return append(args, "--", opts.Query)
 }
 
+// globEscapes reports whether a backslash escapes the next glob character.
+// ripgrep treats it as a path separator on Windows and as an escape elsewhere.
+var globEscapes = filepath.Separator != '\\'
+
 // splitGlobs splits a comma-separated filter into globs. Commas inside a
-// {a,b} alternation belong to the glob, which ripgrep expands itself.
+// {a,b} alternation belong to the glob, which ripgrep expands itself. An
+// escaped brace or a brace inside a [...] class is a literal character, so it
+// does not open or close an alternation.
 func splitGlobs(filter string) []string {
 	var globs []string
 	add := func(g string) {
@@ -99,6 +105,12 @@ func splitGlobs(filter string) []string {
 	depth, start := 0, 0
 	for i := 0; i < len(filter); i++ {
 		switch filter[i] {
+		case '\\':
+			if globEscapes {
+				i++
+			}
+		case '[':
+			i = classEnd(filter, i)
 		case '{':
 			depth++
 		case '}':
@@ -112,6 +124,23 @@ func splitGlobs(filter string) []string {
 	}
 	add(filter[start:])
 	return globs
+}
+
+// classEnd returns the index of the ']' that closes the character class
+// opening at filter[open], or open when the class is never closed. A ']' right
+// after the opening '[' (or after its '!' or '^') is a member of the class.
+func classEnd(filter string, open int) int {
+	i := open + 1
+	if i < len(filter) && (filter[i] == '!' || filter[i] == '^') {
+		i++
+	}
+	if i < len(filter) && filter[i] == ']' {
+		i++
+	}
+	if end := strings.IndexByte(filter[i:], ']'); end >= 0 {
+		return i + end
+	}
+	return open
 }
 
 // FindAllMatches runs ripgrep over paths with the result-list caps removed and

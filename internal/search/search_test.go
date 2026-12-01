@@ -348,6 +348,35 @@ func TestBaseArgsSplitsFiltersOutsideBraces(t *testing.T) {
 	}
 }
 
+// Braces that are escaped or inside a [...] class are literal characters, so
+// they must not hide the comma that separates two filters.
+func TestSplitGlobsIgnoresLiteralBraces(t *testing.T) {
+	type splitCase struct {
+		filter string
+		want   []string
+	}
+	tests := []splitCase{
+		{"*.{ts,tsx}, src/**", []string{"*.{ts,tsx}", "src/**"}},
+		{"{a,{b,c}}/*,*.go", []string{"{a,{b,c}}/*", "*.go"}},
+		{"[{]*,*.go", []string{"[{]*", "*.go"}},
+		{"[!{]*,*.go", []string{"[!{]*", "*.go"}},
+		{"[]{]*,*.go", []string{"[]{]*", "*.go"}},
+		{"*.{[,]x,y}", []string{"*.{[,]x,y}"}},
+		{"[a,b", []string{"[a", "b"}},
+	}
+	if globEscapes {
+		tests = append(tests,
+			splitCase{`\{*,*.go`, []string{`\{*`, "*.go"}},
+			splitCase{`\\{a,b}`, []string{`\\{a,b}`}},
+		)
+	}
+	for _, tc := range tests {
+		if got := splitGlobs(tc.filter); !slices.Equal(got, tc.want) {
+			t.Errorf("splitGlobs(%q) = %q, want %q", tc.filter, got, tc.want)
+		}
+	}
+}
+
 // A long result list has to be scanned in batches, because the platform
 // command-line limit is far below the number of paths a large workspace
 // produces.
