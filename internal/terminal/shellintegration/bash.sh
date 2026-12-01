@@ -9,8 +9,8 @@ __ttt_prompt_mark() {
 	*) PS1='\[\e]133;A\a\]'$PS1 ;;
 	esac
 	case ${PS0-} in
-	*'\e]133;C\a'*) ;;
-	*) PS0=${PS0-}'\e]133;C\a' ;;
+	*$'\e]133;C\a'*) ;;
+	*) PS0=${PS0-}$'\e]133;C\a' ;;
 	esac
 }
 
