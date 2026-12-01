@@ -495,7 +495,7 @@ Docs: https://tttedit.dev
 		_ = app.StopExecLoop(editor)
 	})
 	defer stopShutdown()
-	app.RunEventLoop(screen, renderer, editor, &running, editor.CloseTerminal, func() {
+	app.RunEventLoop(screen, renderer, editor, &running, editor.CloseExitedTerminal, func() {
 		if cfg.Settings.ReuseWindow && flags.exec == "" {
 			stopForward = app.StartForward(editor)
 		}

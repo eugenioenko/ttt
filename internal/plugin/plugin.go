@@ -440,8 +440,10 @@ func (p *Plugin) CallRenderWith(renderFunc *lua.LFunction, proxy *PanelProxy) er
 	return err
 }
 
-// tabKey scopes a plugin's tab id so it cannot collide with a file path or
+const pluginTabPrefix = "plugin:"
+
+// tabKey scopes a plugin's tab or terminal id so it cannot collide with a file path or
 // another plugin's tab.
 func (p *Plugin) tabKey(id string) string {
-	return "plugin:" + p.Name + ":" + id
+	return pluginTabPrefix + p.Name + ":" + id
 }

@@ -4,6 +4,7 @@ package app
 
 import (
 	"testing"
+	"time"
 
 	"github.com/eugenioenko/ttt/internal/render"
 	"github.com/eugenioenko/ttt/internal/ui"
@@ -86,5 +87,114 @@ func TestEditorTerminalsResolveToTheirOwnGroup(t *testing.T) {
 		if g.HasPluginTab(editorTerminalKey(shortID)) {
 			t.Fatal("CloseTerminal must close the tab in a group that is not active")
 		}
+	}
+}
+
+func TestActiveTerminalIDFollowsTheActiveGroup(t *testing.T) {
+	a := spawnTestApp(t)
+	spawn := func(spec TerminalSpec) string {
+		t.Helper()
+		spec.Shell = "/bin/cat"
+		id, err := a.SpawnTerminalSpec(spec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { a.CloseTerminal(id) })
+		return id
+	}
+	want := func(id string) {
+		t.Helper()
+		if got := a.ActiveTerminalID(); got != id {
+			t.Fatalf("active terminal = %q, want %q", got, id)
+		}
+	}
+
+	want("")
+	spawn(TerminalSpec{})
+	want("")
+
+	left := a.EditorGroup
+	spawn(TerminalSpec{ID: "plugin:test:left", InEditor: true})
+	want("plugin:test:left")
+	left.SwitchTab(0)
+	want("")
+	left.SwitchTab(1)
+
+	a.SplitEditor()
+	right := a.EditorGroup
+	generated := spawn(TerminalSpec{InEditor: true})
+	want(generated)
+	a.activateEditorGroup(left)
+	want("plugin:test:left")
+	a.activateEditorGroup(right)
+	want(generated)
+
+	a.activateEditorGroup(left)
+	a.CloseTerminal("plugin:test:left")
+	if got := a.ActiveTerminalID(); got == "plugin:test:left" {
+		t.Fatal("a closed terminal is still active")
+	}
+}
+
+func TestChosenTerminalIDIsUniqueUntilClosed(t *testing.T) {
+	a := spawnTestApp(t)
+	const id = "plugin:test:work"
+	for _, inEditor := range []bool{true, false} {
+		spec := TerminalSpec{ID: id, Shell: "/bin/cat", InEditor: inEditor}
+		if got, err := a.SpawnTerminalSpec(spec); err != nil || got != id {
+			t.Fatalf("spawn = %q, %v", got, err)
+		}
+		if _, err := a.SpawnTerminalSpec(spec); err == nil {
+			t.Fatal("a duplicate id was accepted")
+		}
+		if got := len(a.allTerminals()); got != 1 {
+			t.Fatalf("%d terminals open, want 1", got)
+		}
+		a.CloseTerminal(id)
+	}
+}
+
+func TestStaleExitKeepsTerminalThatReusedItsID(t *testing.T) {
+	a := spawnTestApp(t)
+	const id = "plugin:test:work"
+	spawn := func(shell string, args ...string) {
+		t.Helper()
+		if _, err := a.SpawnTerminalSpec(TerminalSpec{ID: id, Shell: shell, Args: args, InEditor: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	spawn("/bin/sh", "-c", "exit 0")
+	old := a.terminalByID(id).Term
+	for deadline := time.Now().Add(5 * time.Second); !old.Exited(); {
+		if time.Now().After(deadline) {
+			t.Fatal("the first terminal did not exit")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	a.CloseTerminal(id)
+	spawn("/bin/cat")
+	t.Cleanup(func() { a.CloseTerminal(id) })
+
+	a.CloseExitedTerminal(id)
+	if tt := a.terminalByID(id); tt == nil || tt.Term.Exited() {
+		t.Fatal("a stale exit event closed the new terminal")
+	}
+}
+
+func TestExitEventClosesExitedTerminal(t *testing.T) {
+	a := spawnTestApp(t)
+	id, err := a.SpawnTerminalSpec(TerminalSpec{Shell: "/bin/sh", Args: []string{"-c", "exit 0"}, InEditor: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(5 * time.Second); !a.terminalByID(id).Term.Exited(); {
+		if time.Now().After(deadline) {
+			t.Fatal("the terminal did not exit")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	a.CloseExitedTerminal(id)
+	if a.terminalByID(id) != nil {
+		t.Fatal("the exited terminal stayed open")
 	}
 }
