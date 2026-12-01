@@ -43,6 +43,18 @@ func (r *Renderer) Render(screen term.Screen) {
 	r.spare, r.prev = r.prev, r.curr
 }
 
+// Frame returns the grid currently on screen.
+func (r *Renderer) Frame() [][]term.Cell {
+	return r.prev
+}
+
+// Patch updates one on-screen cell without rendering a new frame. The caller
+// must call screen.Show.
+func (r *Renderer) Patch(screen term.Screen, x, y int, c term.Cell) {
+	r.prev[y][x] = c
+	screen.SetCell(x, y, c)
+}
+
 // Clear resets the renderer's buffers.
 func (r *Renderer) Clear() {
 	r.prev = nil

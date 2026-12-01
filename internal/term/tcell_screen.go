@@ -121,6 +121,9 @@ func (t *TcellScreen) SetCell(x, y int, c Cell) {
 			s = s.Reverse(true)
 		}
 	}
+	if c.Fg.Set {
+		s = s.Foreground(tcell.NewRGBColor(int32(c.Fg.R), int32(c.Fg.G), int32(c.Fg.B)))
+	}
 	if c.Attrs&CellAttrReverse != 0 {
 		s = s.Reverse(true)
 	}

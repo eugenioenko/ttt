@@ -170,6 +170,9 @@ func RunEventLoop(
 		}
 		app.beginAnimationFrame()
 		app.Root.Render(cells)
+		if app.borderTracer != nil {
+			app.borderTracer.paintFrame(cells)
+		}
 		if cx, cy, visible := app.Root.CursorPosition(); visible {
 			screen.ShowCursor(cx, cy)
 		} else {
@@ -320,6 +323,12 @@ func RunEventLoop(
 				if l, c := cursorPosition(); l != line || c != col {
 					syncStatus()
 				}
+			case *borderTracerTick:
+				if v.tracer == app.borderTracer {
+					v.tracer.tick(renderer, screen)
+					v.tracer.schedule(screen)
+				}
+				skipRedraw = true
 			case *highlightStep:
 				// Short steps keep input responsive while a large file catches up;
 				// the frame is redrawn once the deferred lines are ready.

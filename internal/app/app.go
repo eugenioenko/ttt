@@ -139,6 +139,9 @@ type App struct {
 	appsSearch    *asynctask.Task[[]config.Application]
 	appTerminals  map[appLaunchKey]string // Last terminal launched for each app and path.
 
+	borderTracer        *borderTracer
+	borderTracerOptions borderTracerOptions
+
 	PluginManager          *plugin.Manager
 	PluginsPanel           *PluginsPanel
 	PendingPluginApprovals []*plugin.Plugin

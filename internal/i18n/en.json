@@ -509,6 +509,7 @@
   "general.allowButton": "&Allow",
   "general.apply": "Apply",
   "general.applyButton": "&Apply",
+  "general.borderAnimation": "I need to think",
   "general.cancel": "Cancel",
   "general.cancelButton": "&Cancel",
   "general.clear": "Clear",
@@ -1377,5 +1378,12 @@
   "languageTools.enabled": "Tools enabled: {count}",
   "languageTools.nothingNew": "Nothing new found",
   "languageTools.empty": "No language tools in the catalog",
-  "languageTools.saveFailed": "Could not save detected tools: {error}"
+  "languageTools.saveFailed": "Could not save detected tools: {error}",
+  "borderAnimation.delay": "Delay (ms)",
+  "borderAnimation.invalidNumber": "{field} must be a number from {min} to {max}",
+  "borderAnimation.length": "Length",
+  "borderAnimation.rgb": "Think in color",
+  "borderAnimation.start": "&Think",
+  "borderAnimation.text": "I need to think extra hard",
+  "borderAnimation.turnOff": "&Enough thinking"
 }

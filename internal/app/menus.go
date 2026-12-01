@@ -87,6 +87,7 @@ func initMenuText() {
 			{Label: i18n.Text("menu.newEditorTerminal"), Command: "terminal.newInEditor"},
 			ui.MenuSep(),
 			{Label: i18n.Text("menu.languageTools"), Command: "languageTools.show"},
+			{Label: i18n.Text("general.borderAnimation"), Command: "view.borderAnimation"},
 			{Label: i18n.Text("menu.keybindings"), Command: "view.keybindings"},
 			{Label: i18n.Text("general.settings"), Command: "settings.openUI"},
 		},
