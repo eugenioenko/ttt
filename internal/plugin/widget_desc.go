@@ -110,6 +110,7 @@ type WidgetDesc struct {
 
 	BadgeRight bool
 	ActiveID   string
+	MenuIcon   string
 
 	Label        string
 	Spans        []widgets.ButtonSpan
