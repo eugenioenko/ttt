@@ -444,7 +444,8 @@ func DefaultSidebarSettings() SidebarSettings {
 }
 
 type PanelSettings struct {
-	Position string `json:"position,omitempty"`
+	Position          string `json:"position,omitempty"`
+	RestoreVisibility bool   `json:"restoreVisibility,omitempty"`
 }
 
 type GitSettings struct {

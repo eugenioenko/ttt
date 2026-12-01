@@ -137,7 +137,7 @@ func (a *App) focusTerminal() {
 
 func (a *App) FocusPanel() {
 	if !a.ContentSplit.ShowBottom {
-		a.ContentSplit.ShowBottom = true
+		a.ShowBottomPanel()
 	}
 	if w := a.BottomPanel.ActiveWidget(); w != nil {
 		a.Root.SetFocus(w)
@@ -439,7 +439,7 @@ func registerViewCommands(app *App) {
 				app.ShowBottomPanel()
 			}
 			app.ContentSplit.ResizePanel(1)
-			app.persistPanelSize()
+			app.persistPanelLayout()
 			resizeTerminals(app)
 		},
 	})
@@ -452,7 +452,7 @@ func registerViewCommands(app *App) {
 				return
 			}
 			app.ContentSplit.ResizePanel(-1)
-			app.persistPanelSize()
+			app.persistPanelLayout()
 			resizeTerminals(app)
 		},
 	})

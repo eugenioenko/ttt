@@ -735,3 +735,20 @@ func TestDebugRecipeNumberRoundTrip(t *testing.T) {
 		t.Fatal("lost precision in adapter recipes")
 	}
 }
+
+func TestPanelRestoreVisibilitySurvivesRoundTrip(t *testing.T) {
+	data, err := json.Marshal(Settings{Panel: PanelSettings{RestoreVisibility: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var loaded Settings
+	if err := json.Unmarshal(data, &loaded); err != nil {
+		t.Fatal(err)
+	}
+	if !loaded.Panel.RestoreVisibility {
+		t.Fatalf("panel.restoreVisibility lost in round trip\n%s", data)
+	}
+	if DefaultSettings().Panel.RestoreVisibility {
+		t.Fatal("panel.restoreVisibility should default to false")
+	}
+}

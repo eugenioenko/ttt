@@ -32,7 +32,7 @@ func (a *App) ShowPluginPanel(name, area string, focus bool) (bool, error) {
 			a.ShowSidebar()
 		}
 	} else {
-		a.ContentSplit.ShowBottom = true
+		a.ShowBottomPanel()
 	}
 	if !focus {
 		return true, nil

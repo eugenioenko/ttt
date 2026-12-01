@@ -95,11 +95,11 @@ func TestPanelSizeRestoresAndPersists(t *testing.T) {
 	a := buildTestApp(t, config.DefaultSettings())
 	a.ContentSplit.BottomH = 12
 	a.ContentSplit.RightW = 45
-	a.persistPanelSize()
+	a.persistPanelLayout()
 
 	a.ContentSplit.BottomH = 2
 	a.ContentSplit.RightW = 10
-	a.persistPanelSize()
+	a.persistPanelLayout()
 	if got := config.LoadState(); got.PanelHeight != 12 || got.PanelWidth != 45 {
 		t.Fatalf("persisted panel size = %dx%d, want 12x45", got.PanelHeight, got.PanelWidth)
 	}
@@ -126,5 +126,59 @@ func TestReopeningTinyPanelResetsSize(t *testing.T) {
 	a.ensureUsablePanelSize()
 	if a.ContentSplit.BottomH != 20 || a.ContentSplit.RightW != ui.DefaultPanelWidth {
 		t.Fatalf("panel size = %dx%d, want 20x%d", a.ContentSplit.BottomH, a.ContentSplit.RightW, ui.DefaultPanelWidth)
+	}
+}
+
+func TestPanelVisibilityRestoresOnlyWhenEnabled(t *testing.T) {
+	config.OverrideConfigDir = t.TempDir()
+	t.Cleanup(func() { config.OverrideConfigDir = "" })
+
+	restoring := config.DefaultSettings()
+	restoring.Panel.RestoreVisibility = true
+
+	a := buildTestApp(t, config.DefaultSettings())
+	if a.ContentSplit.ShowBottom {
+		t.Fatal("panel should start closed with no saved state")
+	}
+	a.ToggleBottomPanel()
+	if got := config.LoadState(); !got.PanelVisible {
+		t.Fatal("opening the panel should be saved even while the setting is off")
+	}
+
+	if a = buildTestApp(t, config.DefaultSettings()); a.ContentSplit.ShowBottom {
+		t.Fatal("panel should start closed while panel.restoreVisibility is off")
+	}
+	if a = buildTestApp(t, restoring); !a.ContentSplit.ShowBottom {
+		t.Fatal("panel left open should be restored when panel.restoreVisibility is on")
+	}
+
+	a.ToggleBottomPanel()
+	if got := config.LoadState(); got.PanelVisible {
+		t.Fatal("closing the panel should be saved")
+	}
+	if a = buildTestApp(t, restoring); a.ContentSplit.ShowBottom {
+		t.Fatal("panel left closed should stay closed")
+	}
+
+	if err := config.SaveState(config.State{PanelHeight: 12}); err != nil {
+		t.Fatal(err)
+	}
+	if a = buildTestApp(t, restoring); a.ContentSplit.ShowBottom {
+		t.Fatal("a state.json without panelVisible should start with the panel closed")
+	}
+}
+
+func TestPanelRestoreDoesNotSpawnShellWhileDisabled(t *testing.T) {
+	config.OverrideConfigDir = t.TempDir()
+	t.Cleanup(func() { config.OverrideConfigDir = "" })
+
+	if err := config.SaveState(config.State{PanelVisible: true}); err != nil {
+		t.Fatal(err)
+	}
+	a := buildTestApp(t, config.DefaultSettings())
+	a.Reg = command.NewRegistry()
+	RegisterCommands(a)
+	if a.ContentSplit.ShowBottom || len(a.Terminals) != 0 {
+		t.Fatalf("setting off: ShowBottom=%v terminals=%d, want closed with no shell", a.ContentSplit.ShowBottom, len(a.Terminals))
 	}
 }

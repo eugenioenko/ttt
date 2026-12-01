@@ -103,6 +103,7 @@ func TestSaveAndLoadStateRoundTrip(t *testing.T) {
 		SidebarWidth:        30,
 		SidebarPanelOrder:   []string{"changes", "explorer", "search"},
 		CommitHistoryHeight: 15,
+		PanelVisible:        true,
 		RecentCommands:      []string{"sidebar.toggle", "file.save"},
 	}
 	if err := SaveState(want); err != nil {
@@ -120,6 +121,9 @@ func TestSaveAndLoadStateRoundTrip(t *testing.T) {
 	}
 	if got.CommitHistoryHeight != want.CommitHistoryHeight {
 		t.Errorf("CommitHistoryHeight = %d, want %d", got.CommitHistoryHeight, want.CommitHistoryHeight)
+	}
+	if !got.PanelVisible {
+		t.Error("PanelVisible = false, want true")
 	}
 	if !slices.Equal(got.RecentCommands, want.RecentCommands) {
 		t.Errorf("RecentCommands = %v, want %v", got.RecentCommands, want.RecentCommands)

@@ -91,7 +91,7 @@ func (a *App) ShowReferences(locs []lsp.Location) {
 	a.References.SetItems(items)
 	a.BottomPanel.SetActivePanel("references")
 	if !a.ContentSplit.ShowBottom {
-		a.ContentSplit.ShowBottom = true
+		a.ShowBottomPanel()
 	}
 }
 
