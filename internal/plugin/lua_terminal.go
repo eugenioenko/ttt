@@ -1,8 +1,6 @@
 package plugin
 
 import (
-	"strings"
-
 	lua "github.com/yuin/gopher-lua"
 )
 
@@ -16,7 +14,7 @@ import (
 //	term.close(id)
 //	for _, t in ipairs(term.list()) do … end
 //
-// spawn/send/focus/close/active require `terminal.control`; read/list require
+// spawn/send/focus/close require `terminal.control`; read/list require
 // `terminal.read`. Missing permissions omit the functions entirely (matching the
 // system module), so `if term.spawn then … end` is the capability check.
 // Errors follow the system module's convention: (nil, "message").
@@ -28,7 +26,6 @@ func setupTerminalModule(L *lua.LState, p *Plugin) {
 			L.SetField(mod, "send", L.NewFunction(termSend(p)))
 			L.SetField(mod, "focus", L.NewFunction(termFocus(p)))
 			L.SetField(mod, "close", L.NewFunction(termClose(p)))
-			L.SetField(mod, "active", L.NewFunction(termActive(p)))
 		}
 		if p.Granted.TerminalRead {
 			L.SetField(mod, "read", L.NewFunction(termRead(p)))
@@ -80,25 +77,6 @@ func termErr(L *lua.LState, msg string) int {
 	return 2
 }
 
-// Reserved, like pluginTabPrefix, so a plugin's own id cannot hide one the
-// host generated or another plugin chose.
-const generatedTerminalPrefix = "terminal-"
-
-// hostTerminalID resolves an id from Lua, preferring this plugin's own ids.
-func (p *Plugin) hostTerminalID(id string) string {
-	scoped := p.tabKey(id)
-	for _, t := range p.Terminal.TerminalList() {
-		if t.ID == scoped {
-			return scoped
-		}
-	}
-	return id
-}
-
-func (p *Plugin) luaTerminalID(id string) string {
-	return strings.TrimPrefix(id, p.tabKey(""))
-}
-
 // termField reads a string field from a Lua table ("" when absent).
 func termField(L *lua.LState, tbl *lua.LTable, key string) string {
 	if v, ok := L.GetField(tbl, key).(lua.LString); ok {
@@ -134,18 +112,6 @@ func termSpawn(p *Plugin) lua.LGFunction {
 				env = append(env, v.String())
 			})
 		}
-		id := ""
-		switch v := L.GetField(spec, "id").(type) {
-		case *lua.LNilType:
-		case lua.LString:
-			id = string(v)
-			if id == "" || strings.HasPrefix(id, generatedTerminalPrefix) || strings.HasPrefix(id, pluginTabPrefix) {
-				return termErr(L, `terminal.spawn: id must not be empty or start with "terminal-" or "plugin:"`)
-			}
-			id = p.tabKey(id)
-		default:
-			return termErr(L, "terminal.spawn: id must be a string")
-		}
 		location := termField(L, spec, "location")
 		switch location {
 		case "", TerminalLocationPanel, TerminalLocationEditor:
@@ -153,7 +119,6 @@ func termSpawn(p *Plugin) lua.LGFunction {
 			return termErr(L, `terminal.spawn: location must be "panel" or "editor"`)
 		}
 		id, err := p.Terminal.TerminalSpawn(TerminalSpawnSpec{
-			ID:       id,
 			Shell:    termField(L, spec, "shell"),
 			Args:     args,
 			Env:      env,
@@ -163,22 +128,6 @@ func termSpawn(p *Plugin) lua.LGFunction {
 		})
 		if err != nil {
 			return termErr(L, err.Error())
-		}
-		L.Push(lua.LString(p.luaTerminalID(id)))
-		return 1
-	}
-}
-
-// termActive() -> id | nil
-func termActive(p *Plugin) lua.LGFunction {
-	return func(L *lua.LState) int {
-		if p.Terminal == nil {
-			return termErr(L, "terminal API not available")
-		}
-		id := p.luaTerminalID(p.Terminal.TerminalActive())
-		if id == "" || strings.HasPrefix(id, pluginTabPrefix) {
-			L.Push(lua.LNil)
-			return 1
 		}
 		L.Push(lua.LString(id))
 		return 1
@@ -191,7 +140,7 @@ func termSend(p *Plugin) lua.LGFunction {
 		if p.Terminal == nil {
 			return termErr(L, "terminal API not available")
 		}
-		id := p.hostTerminalID(L.CheckString(1))
+		id := L.CheckString(1)
 		text := L.CheckString(2)
 		if err := p.Terminal.TerminalSend(id, text); err != nil {
 			return termErr(L, err.Error())
@@ -207,7 +156,7 @@ func termRead(p *Plugin) lua.LGFunction {
 		if p.Terminal == nil {
 			return termErr(L, "terminal API not available")
 		}
-		id := p.hostTerminalID(L.CheckString(1))
+		id := L.CheckString(1)
 		n := L.OptInt(2, 0)
 		tail, err := p.Terminal.TerminalTail(id, n)
 		if err != nil {
@@ -224,7 +173,7 @@ func termScreen(p *Plugin) lua.LGFunction {
 		if p.Terminal == nil {
 			return termErr(L, "terminal API not available")
 		}
-		id := p.hostTerminalID(L.CheckString(1))
+		id := L.CheckString(1)
 		text, err := p.Terminal.TerminalScreen(id)
 		if err != nil {
 			return termErr(L, err.Error())
@@ -240,7 +189,7 @@ func termFocus(p *Plugin) lua.LGFunction {
 		if p.Terminal == nil {
 			return termErr(L, "terminal API not available")
 		}
-		id := p.hostTerminalID(L.CheckString(1))
+		id := L.CheckString(1)
 		if err := p.Terminal.TerminalFocus(id); err != nil {
 			return termErr(L, err.Error())
 		}
@@ -255,7 +204,7 @@ func termClose(p *Plugin) lua.LGFunction {
 		if p.Terminal == nil {
 			return termErr(L, "terminal API not available")
 		}
-		id := p.hostTerminalID(L.CheckString(1))
+		id := L.CheckString(1)
 		if err := p.Terminal.TerminalClose(id); err != nil {
 			return termErr(L, err.Error())
 		}
@@ -274,7 +223,7 @@ func termList(p *Plugin) lua.LGFunction {
 		tbl := L.NewTable()
 		for _, t := range infos {
 			entry := L.NewTable()
-			L.SetField(entry, "id", lua.LString(p.luaTerminalID(t.ID)))
+			L.SetField(entry, "id", lua.LString(t.ID))
 			L.SetField(entry, "label", lua.LString(t.Label))
 			L.SetField(entry, "location", lua.LString(t.Location))
 			L.SetField(entry, "cols", lua.LNumber(t.Cols))

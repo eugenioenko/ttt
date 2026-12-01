@@ -683,7 +683,6 @@ func (t *PluginTerminalAPI) RequestTerminalPalette() {
 
 func (t *PluginTerminalAPI) TerminalSpawn(spec plugin.TerminalSpawnSpec) (string, error) {
 	return t.app.SpawnTerminalSpec(TerminalSpec{
-		ID:       spec.ID,
 		Shell:    spec.Shell,
 		Args:     spec.Args,
 		Env:      spec.Env,
@@ -721,10 +720,6 @@ func (t *PluginTerminalAPI) TerminalClose(id string) error {
 
 func (t *PluginTerminalAPI) TerminalList() []plugin.TerminalInfo {
 	return t.app.ListTerminals()
-}
-
-func (t *PluginTerminalAPI) TerminalActive() string {
-	return t.app.ActiveTerminalID()
 }
 
 func NewPluginSystemAPI() *PluginSystemAPI {

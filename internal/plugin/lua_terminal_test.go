@@ -9,8 +9,6 @@ import (
 )
 
 type mockTerminalAPI struct {
-	spawnID  string
-	active   string
 	shell    string
 	args     []string
 	env      []string
@@ -35,10 +33,6 @@ func (m *mockTerminalAPI) TerminalSpawn(spec TerminalSpawnSpec) (string, error) 
 	m.shell, m.args, m.env, m.cwd, m.label, m.location = spec.Shell, spec.Args, spec.Env, spec.Cwd, spec.Label, spec.Location
 	if m.spawnErr != nil {
 		return "", m.spawnErr
-	}
-	m.spawnID = spec.ID
-	if spec.ID != "" {
-		return spec.ID, nil
 	}
 	return "terminal-7", nil
 }
@@ -68,7 +62,6 @@ func (m *mockTerminalAPI) TerminalFocus(id string) error {
 }
 
 func (m *mockTerminalAPI) TerminalList() []TerminalInfo { return m.infos }
-func (m *mockTerminalAPI) TerminalActive() string       { return m.active }
 func (m *mockTerminalAPI) TerminalPalette() (string, map[string]string) {
 	return m.paletteStatus, m.paletteColors
 }
@@ -304,79 +297,5 @@ func TestTerminalPaletteUsesDedicatedPermission(t *testing.T) {
 				t.Fatalf("palette snapshot status=%v color=%v", p.State.GetGlobal("status"), p.State.GetGlobal("color"))
 			}
 		})
-	}
-}
-
-func TestTerminalChosenIDsAreScopedToThePlugin(t *testing.T) {
-	mock := &mockTerminalAPI{}
-	p, cleanup := setupTestPluginWithTerminal(PermissionSet{TerminalControl: true, TerminalRead: true}, mock)
-	defer cleanup()
-	own := p.tabKey("work")
-	mock.infos = []TerminalInfo{{ID: own}, {ID: "plugin:other:work"}, {ID: "terminal-3"}}
-
-	if err := p.State.DoString(`
-		local term = require("ttt.terminal")
-		assert(term.spawn{ id = "work" } == "work")
-		assert(term.send("work", "hi"))
-		assert(term.focus("terminal-3"))
-		assert(term.close("work"))
-		local list = term.list()
-		assert(list[1].id == "work")
-		assert(list[2].id == "plugin:other:work")
-		assert(list[3].id == "terminal-3")
-	`); err != nil {
-		t.Fatal(err)
-	}
-	if mock.spawnID != own || mock.sentID != own || mock.closed != own {
-		t.Fatalf("spawn=%q send=%q close=%q, want %q", mock.spawnID, mock.sentID, mock.closed, own)
-	}
-	if mock.focused != "terminal-3" {
-		t.Fatalf("focused %q, want the generated id unchanged", mock.focused)
-	}
-}
-
-func TestTerminalSpawnRejectsInvalidIDs(t *testing.T) {
-	for _, id := range []string{`""`, `"terminal-3"`, `"plugin:other:work"`, `42`} {
-		mock := &mockTerminalAPI{}
-		p, cleanup := setupTestPluginWithTerminal(PermissionSet{TerminalControl: true}, mock)
-		err := p.State.DoString(`
-			local id, err = require("ttt.terminal").spawn{ shell = "pi", id = ` + id + ` }
-			assert(id == nil and err:find("id must", 1, true))
-		`)
-		cleanup()
-		if err != nil {
-			t.Errorf("id %s: %v", id, err)
-		}
-		if mock.shell != "" {
-			t.Errorf("id %s reached the host", id)
-		}
-	}
-}
-
-func TestTerminalActive(t *testing.T) {
-	mock := &mockTerminalAPI{}
-	p, cleanup := setupTestPluginWithTerminal(PermissionSet{TerminalControl: true}, mock)
-	defer cleanup()
-	for _, tt := range []struct{ host, want string }{
-		{"", "nil"},
-		{"terminal-3", "terminal-3"},
-		{p.tabKey("work"), "work"},
-		{"plugin:other:work", "nil"},
-	} {
-		mock.active = tt.host
-		if err := p.State.DoString(`_G.active = tostring(require("ttt.terminal").active())`); err != nil {
-			t.Fatal(err)
-		}
-		if got := p.State.GetGlobal("active").String(); got != tt.want {
-			t.Errorf("active with host id %q = %q, want %q", tt.host, got, tt.want)
-		}
-	}
-}
-
-func TestTerminalActiveNeedsControlPermission(t *testing.T) {
-	p, cleanup := setupTestPluginWithTerminal(PermissionSet{TerminalRead: true}, &mockTerminalAPI{})
-	defer cleanup()
-	if err := p.State.DoString(`assert(require("ttt.terminal").active == nil)`); err != nil {
-		t.Fatal(err)
 	}
 }

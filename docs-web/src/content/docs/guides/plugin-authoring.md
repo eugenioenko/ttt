@@ -727,7 +727,7 @@ ttt.close_tab("my-tab-id")
 ### `ttt.terminal` Module
 
 Host a program (for example an AI coding agent or build runner) in a terminal tab and drive it
-from the plugin. Requires `terminal.control` (gates `spawn`, `send`, `focus`, `close`, `active`) and/or
+from the plugin. Requires `terminal.control` (gates `spawn`, `send`, `focus`, `close`) and/or
 `terminal.read` (gates `read`, `screen`, `list`). Functions whose permissions are not granted are
 `nil` on the module table, so `if term.spawn then … end` serves as the capability check.
 
@@ -771,21 +771,16 @@ term.focus(id)                              -- reveals the panel or editor tab a
 
 -- 7. Close the terminal tab (requires terminal.control)
 local ok, err = term.close(id)              -- terminates child process and removes tab
-
--- 8. Find the terminal in the active editor tab (requires terminal.control)
-term.spawn{ id = "logs", shell = "htop", location = "editor" }
-if term.active() == "logs" then ttt.log("logs is active") end
 ```
 
 #### Functions and Permissions
 
 | Function | Permission | Description |
 |---|---|---|
-| `term.spawn(spec)` | `terminal.control` | Spawns a new terminal tab running the specified program. `spec` is a table containing `shell` (string), `args` (array of strings), `cwd` (string), `label` (string; the panel's tab strip shows up to 2 characters, an editor tab shows all of it), `env` (map of `KEY = "val"` or array of `"KEY=val"` strings), and `location` (`"panel"`, the default, for a terminal panel tab, or `"editor"` for an editor tab titled `label` or the program name), and `id` (optional string, see [Terminal IDs](#terminal-ids)). Returns `id` (string) on success, or `nil, err`. |
+| `term.spawn(spec)` | `terminal.control` | Spawns a new terminal tab running the specified program. `spec` is a table containing `shell` (string), `args` (array of strings), `cwd` (string), `label` (string; the panel's tab strip shows up to 2 characters, an editor tab shows all of it), `env` (map of `KEY = "val"` or array of `"KEY=val"` strings), and `location` (`"panel"`, the default, for a terminal panel tab, or `"editor"` for an editor tab titled `label` or the program name). Returns `id` (string) on success, or `nil, err`. |
 | `term.send(id, text)` | `terminal.control` | Writes input string to the terminal's PTY. Pass a trailing `\n` or `\r` to submit commands. Returns `true` on success, or `nil, err`. |
 | `term.focus(id)` | `terminal.control` | Selects the terminal's tab and focuses it, revealing the bottom panel first for a panel terminal. Returns `true` on success, or `nil, err`. |
 | `term.close(id)` | `terminal.control` | Terminates the terminal child process, closes the PTY, and removes its tab (from the terminal panel or the editor). Returns `true` on success, or `nil, err`. |
-| `term.active()` | `terminal.control` | Returns the ID of the terminal in the active editor group's current tab, whether or not it has keyboard focus. Returns `nil` when that tab is not a terminal, or when another plugin chose its ID. Terminals in the bottom panel are never reported. Call it from `render` to keep a panel in step with tab switches. |
 | `term.read(id, [max_bytes])` | `terminal.read` | Returns the retained raw PTY stream output (including ANSI escape sequences and command echo) up to `max_bytes` (capped at 64 KB; passing `0` or omitting returns all retained bytes). Returns `string` on success, or `nil, err`. |
 | `term.screen(id)` | `terminal.read` | Returns the current visible screen content as plain text lines separated by `\n` with trailing blanks trimmed. Automatically selects the active buffer (including alternate screen buffer when full-screen TUIs like vim or agents run). Contains no ANSI escape codes, making it ideal for regex pattern matching. Returns `string` on success, or `nil, err`. |
 | `term.list()` | `terminal.read` | Returns an array of tables describing all open terminal tabs: `{ { id = string, label = string, location = "panel" \| "editor", cols = number, rows = number }, … }`. Returns an empty table if none are open. |
@@ -793,12 +788,6 @@ if term.active() == "logs" then ttt.log("logs is active") end
 | `term.palette()` | `terminal.palette` | Reads `{ status = "pending" \| "unavailable" \| "partial" \| "complete", colors = { ["10"] = color, ["11"] = color, ["4;0"] = color, … } }` without starting or restarting capture. No polling or terminal query occurs from reads. Each of the 20 serial queries has a 350 ms timeout, so an unresponsive terminal can take up to about 7 seconds to settle. Missing replies do not erase colors already captured. OSC replies have no request ID, so an unusually late reply may be mistaken for a later query of the same color. Cancellation stops further queries on shutdown, but cannot interrupt an OS-level TTY write already blocked; that goroutine may outlive shutdown until the write returns. This permission grants access only to captured color values, not terminal history or PTY output. |
 
 During palette queries, a lone Escape is held for at most 20 ms before reaching tcell's normal key parser, provided no partial reply is already buffered. Escape following a partial matching reply is ambiguous with the start of its terminator: it can remain buffered through the query timeout and the subsequent 350 ms recovery window, and may combine with the next key. If a reply is truncated, TTT suppresses its remaining bytes for at most another 350 ms after the query timeout, or until a terminator or a new non-terminating Escape sequence arrives. This bounds keyboard suppression when the terminal never finishes a reply. Text typed during that recovery window can be indistinguishable from a reply tail; tails arriving after recovery may instead reach the normal input parser.
-
-#### Terminal IDs
-
-Without an `id`, `spawn` generates one such as `terminal-3`. Pass your own `id` to recognize a terminal without storing what `spawn` returned, including after your plugin reloads. It works with every function that takes or returns a terminal ID.
-
-Chosen IDs are private to each plugin, so two plugins can use the same one. In `term.list()`, another plugin's chosen ID has a `plugin:<name>:` prefix. Spawning with an ID your plugin already has open returns `nil, err`; call `focus` first to reuse it. An `id` cannot be empty or start with `terminal-` or `plugin:`. Older ttt versions ignore `id` and do not have `active`, so use the ID `spawn` returns and check `if term.active then` to support them.
 
 #### Raw Tail vs. Screen Text
 

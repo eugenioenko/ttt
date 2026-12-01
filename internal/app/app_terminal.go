@@ -26,8 +26,6 @@ type TerminalTab struct {
 // TerminalSpec describes the program one terminal tab runs. The zero value
 // inherits the global terminal settings and the workspace directory.
 type TerminalSpec struct {
-	// ID names the terminal; empty generates one. Spawning fails while it is in use.
-	ID    string
 	Shell string
 	Args  []string
 	// Env are extra KEY=VALUE entries for the child (the process environment is
@@ -54,11 +52,6 @@ func (a *App) SpawnTerminal() {
 // Shell inherits both from the global terminal settings. Startup errors are
 // reported in the status bar before being returned.
 func (a *App) SpawnTerminalSpec(spec TerminalSpec) (string, error) {
-	if spec.ID != "" && a.terminalByID(spec.ID) != nil {
-		err := fmt.Errorf("terminal %q is already open", spec.ID)
-		a.StatusError(i18n.Format("status.failedToOpenTerminal", i18n.Args{"error": err.Error()}))
-		return "", err
-	}
 	tw := ui.NewTerminalWidget(nil, a.Palette)
 	paddingX := a.Settings.Terminal.PaddingX
 	if spec.PaddingX != nil {
@@ -113,11 +106,8 @@ func (a *App) SpawnTerminalSpec(spec TerminalSpec) (string, error) {
 	tw.SuperShortcuts = a.Root.ControlModifiers&tcell.ModMeta != 0
 	tw.OnOpenFile = a.openFileLink
 
-	panelID := spec.ID
-	if panelID == "" {
-		panelID = fmt.Sprintf("terminal-%d", a.TerminalSeq)
-		a.TerminalSeq++
-	}
+	panelID := fmt.Sprintf("terminal-%d", a.TerminalSeq)
+	a.TerminalSeq++
 	entry := TerminalTab{ID: panelID, Label: spec.Label, Term: t, Widget: tw, Tab: tab}
 	if tab != nil {
 		a.openEditorTerminal(entry, spec)
@@ -224,29 +214,6 @@ func (a *App) ListTerminals() []plugin.TerminalInfo {
 		out = append(out, plugin.TerminalInfo{ID: tt.ID, Label: tt.Label, Cols: cols, Rows: rows, Location: tt.location()})
 	}
 	return out
-}
-
-// CloseExitedTerminal handles a queued exit event. The id may have been reused
-// since, and a terminal that is still running must not be closed by it.
-func (a *App) CloseExitedTerminal(id string) {
-	if tt := a.terminalByID(id); tt != nil && tt.Term.Exited() {
-		a.CloseTerminal(id)
-	}
-}
-
-// ActiveTerminalID returns the id of the terminal in the active group's current
-// tab, or "".
-func (a *App) ActiveTerminalID() string {
-	tab := a.EditorGroup.ActiveTerminalTab()
-	if tab == nil {
-		return ""
-	}
-	for _, tt := range a.EditorTerminals {
-		if tt.Tab == tab {
-			return tt.ID
-		}
-	}
-	return ""
 }
 
 func (a *App) CloseTerminal(panelID string) {

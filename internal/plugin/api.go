@@ -141,8 +141,6 @@ type TerminalInfo struct {
 // Shell inherits the configured terminal program; a named Shell uses exactly
 // the Args given.
 type TerminalSpawnSpec struct {
-	// ID is the host-wide terminal id; empty lets the host generate one.
-	ID       string
 	Shell    string
 	Args     []string
 	Env      []string
@@ -173,9 +171,6 @@ type TerminalAPI interface {
 	// TerminalClose kills the tab's PTY and removes the tab.
 	TerminalClose(id string) error
 	TerminalList() []TerminalInfo
-	// TerminalActive returns the id of the terminal in the active editor tab,
-	// or "" when that tab is not a terminal.
-	TerminalActive() string
 }
 
 type ExecOptions struct {
