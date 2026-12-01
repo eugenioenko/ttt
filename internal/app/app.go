@@ -128,6 +128,9 @@ type App struct {
 	TerminalSeq     int    // Monotonic to keep plugin terminal handles unique.
 	forwardSocket   string // UI goroutine only, including listener startup and shutdown.
 
+	lastTerminalArea ui.Widget
+	activeTerminalID string
+
 	Apps          *AppsPanel
 	apps          []config.Application
 	appCommandIDs []string

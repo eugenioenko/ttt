@@ -136,6 +136,24 @@ func (a *App) resizeEditorTerminals() {
 	}
 }
 
+func (a *App) syncActiveTerminal() {
+	switch a.Root.Focused.(type) {
+	case *ui.EditorGroupWidget, *ui.TerminalPanelWidget:
+		a.lastTerminalArea = a.Root.Focused
+	}
+	id := ""
+	if tw := terminalIn(a.lastTerminalArea); tw != nil {
+		id = tw.ID
+	}
+	if id == a.activeTerminalID {
+		return
+	}
+	a.activeTerminalID = id
+	if a.PluginManager != nil {
+		a.PluginManager.DispatchEvent("terminal.change", id)
+	}
+}
+
 func (tt TerminalTab) location() string {
 	if tt.Tab != nil {
 		return plugin.TerminalLocationEditor

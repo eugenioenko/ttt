@@ -53,4 +53,36 @@ describe("tab.change plugin event", () => {
 
     expect(snapshots[s]).toContain("<plugin:probe:users>");
   });
+
+  it("reports terminals in both places with terminal.change", () => {
+    dir = createTempDir();
+    const plugin = join(dir, "probe.lua");
+    writeFileSync(plugin, `
+      local ttt = require("ttt")
+      local term = require("ttt.terminal")
+      local places = {}
+      require("ttt.events").on("terminal.change", function(id)
+        ttt.set_status_item("left", "terminal", "<" .. (places[id] or "none") .. ">", { priority = 10 })
+      end)
+      local function open(location)
+        return function() places[term.spawn({ location = location })] = location end
+      end
+      ttt.register({ commands = {
+        { id = "probe.editor", title = "Probe Editor", handler = open("editor") },
+        { id = "probe.panel", title = "Probe Panel", handler = open("panel") },
+      } })
+    `);
+
+    tui.start("--plugin", plugin, createTempFile(dir, "test.txt", "hello\n"));
+    tui.exec("Probe Panel");
+    tui.waitFor("<panel>");
+    tui.exec("Probe Editor");
+    tui.waitFor("<editor>");
+    tui.exec("View: Close All Tabs");
+    tui.waitFor("<none>");
+    const s = tui.snapshot();
+    const { snapshots } = tui.run();
+
+    expect(snapshots[s]).toContain("<none>");
+  });
 });

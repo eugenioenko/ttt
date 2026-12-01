@@ -88,3 +88,39 @@ func TestEditorTerminalsResolveToTheirOwnGroup(t *testing.T) {
 		}
 	}
 }
+
+func TestActiveTerminalFollowsTheLastFocusedArea(t *testing.T) {
+	a := spawnTestApp(t)
+	spawn := func(inEditor bool) string {
+		t.Helper()
+		id, err := a.SpawnTerminalSpec(TerminalSpec{Shell: "/bin/cat", InEditor: inEditor})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { a.CloseTerminal(id) })
+		return id
+	}
+	assertActive := func(step, want string) {
+		t.Helper()
+		a.syncActiveTerminal()
+		if a.activeTerminalID != want {
+			t.Fatalf("%s: active terminal = %q, want %q", step, a.activeTerminalID, want)
+		}
+	}
+
+	assertActive("no terminals", "")
+	editor := spawn(true)
+	assertActive("editor terminal opened", editor)
+	first, second := spawn(false), spawn(false)
+	assertActive("panel terminals opened", second)
+	a.PrevTerminal()
+	assertActive("panel tab switched", first)
+	a.Root.SetFocus(a.Sidebar)
+	assertActive("sidebar focused after the panel", first)
+	a.FocusEditor()
+	assertActive("editor focused", editor)
+	a.Root.SetFocus(a.Sidebar)
+	assertActive("sidebar focused after the editor", editor)
+	a.EditorGroup.NewFile()
+	assertActive("editor terminal replaced by a file", "")
+}
