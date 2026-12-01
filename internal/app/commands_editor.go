@@ -635,8 +635,14 @@ func (a *App) DiffUseFullFileContext() {
 	}
 }
 
+func (a *App) ToggleMarkdownPreview() { a.EditorGroup.ToggleMarkdownPreview() }
+
 func registerEditorCommands(app *App) {
 	reg := app.Reg
+	reg.Register(command.Command{
+		ID: "editor.toggleMarkdownPreview", Title: i18n.Text("command.toggleMarkdownPreview"),
+		Keywords: []string{"markdown", "preview", "source"}, Handler: app.ToggleMarkdownPreview,
+	})
 
 	reg.Register(command.Command{
 		ID: "editor.toggleDiff", Title: i18n.Text("command.gitToggleInlineDiff"),

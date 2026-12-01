@@ -13,11 +13,8 @@ type TextSelectionContent interface {
 }
 
 func (g *EditorGroupWidget) ActiveTextSelection() TextSelectionContent {
-	t := g.activeTab()
-	if t == nil || t.Content == nil {
-		return nil
-	}
-	sel, _ := t.Content.(TextSelectionContent)
+	content := g.activeContent()
+	sel, _ := content.(TextSelectionContent)
 	return sel
 }
 
@@ -38,7 +35,7 @@ func (g *EditorGroupWidget) Copy() {
 		}
 		return
 	}
-	if t.Content != nil {
+	if g.activeContent() != nil {
 		// Non-editor tab (settings UI, plugin panel, ...): no buffer to copy from.
 		return
 	}
@@ -88,7 +85,7 @@ func (g *EditorGroupWidget) SelectedText() string {
 	if detail, ok := t.Content.(*CommitDetailWidget); ok {
 		return detail.SelectedText()
 	}
-	if t.Content != nil {
+	if g.activeContent() != nil {
 		return ""
 	}
 	if t.Diff != nil {

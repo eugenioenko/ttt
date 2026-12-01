@@ -1,4 +1,7 @@
 {
+  "command.toggleMarkdownPreview": "Toggle Markdown Preview",
+  "tabbar.showMarkdownPreview": "Show Markdown preview",
+  "tabbar.showMarkdownSource": "Show Markdown source",
   "command.changeTabBarStyle": "Change Tab Bar Style",
   "markdown.columnHint": "Column limit (1 or greater)",
   "markdown.customWidth": "Custom…",

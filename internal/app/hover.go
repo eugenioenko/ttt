@@ -287,6 +287,10 @@ func (a *App) checkTabHover(mx, my int) bool {
 		return false
 	}
 	index, name, ax, ay, ok := group.TabBar.CutTabAt(mx, my)
+	if !ok {
+		name, ax, ay, ok = group.TabBar.PreviewHintAt(mx, my)
+		index = -1
+	}
 	key := tabHoverKey{Group: group, Index: index, Name: name, AnchorX: ax, AnchorY: ay}
 	if ok && a.hover.tab == key &&
 		(group.Hover != nil || (a.hover.task != nil && a.hover.task.Pending())) {
