@@ -1,0 +1,56 @@
+import { describe, it, expect, afterEach } from "vitest";
+import * as tui from "./tui.js";
+import { createTempDir, createTempFile, cleanupDir } from "./helpers.js";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+let dir;
+
+afterEach(() => {
+  tui.kill();
+  if (dir) cleanupDir(dir);
+});
+
+describe("tab.change plugin event", () => {
+  it("identifies plugin and terminal tabs by their keys", () => {
+    dir = createTempDir();
+    const file = createTempFile(dir, "test.txt", "hello\n");
+    const plugin = join(dir, "probe.lua");
+    writeFileSync(plugin, `
+      local ttt = require("ttt")
+      local term = require("ttt.terminal")
+      local terminal
+      require("ttt.events").on("tab.change", function(value)
+        local shown = value
+        if terminal and value == "terminal:" .. terminal then shown = "spawned terminal" end
+        ttt.set_status_item("left", "tab", "<" .. shown:sub(-24) .. ">", { priority = 10 })
+      end)
+      local function open(config)
+        config.render = function(panel) panel:label("rows") end
+        ttt.open_tab(config)
+      end
+      ttt.register({ commands = {
+        { id = "probe.id", title = "Probe ID Tab", handler = function() open({ id = "users", title = "Users" }) end },
+        { id = "probe.title", title = "Probe Title Tab", handler = function() open({ title = "Orders" }) end },
+        { id = "probe.terminal", title = "Probe Terminal Tab", handler = function()
+            terminal = term.spawn({ location = "editor" })
+          end },
+      } })
+    `);
+
+    tui.start("--plugin", plugin, file);
+    tui.waitFor("test.txt>");
+    tui.exec("Probe ID Tab");
+    tui.waitFor("<plugin:probe:users>");
+    tui.exec("Probe Title Tab");
+    tui.waitFor("<Orders>");
+    tui.exec("Probe Terminal Tab");
+    tui.waitFor("<spawned terminal>");
+    tui.exec("Probe ID Tab");
+    tui.waitFor("<plugin:probe:users>");
+    const s = tui.snapshot();
+    const { snapshots } = tui.run();
+
+    expect(snapshots[s]).toContain("<plugin:probe:users>");
+  });
+});
