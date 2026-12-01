@@ -78,19 +78,40 @@ func BaseArgs(opts Options, capped bool) []string {
 	if !opts.UseRegex {
 		args = append(args, "--fixed-strings")
 	}
-	for _, g := range strings.Split(opts.Include, ",") {
-		g = strings.TrimSpace(g)
-		if g != "" {
-			args = append(args, "--glob", g)
-		}
+	for _, g := range splitGlobs(opts.Include) {
+		args = append(args, "--glob", g)
 	}
-	for _, g := range strings.Split(opts.Exclude, ",") {
-		g = strings.TrimSpace(g)
-		if g != "" {
-			args = append(args, "--glob", "!"+g)
-		}
+	for _, g := range splitGlobs(opts.Exclude) {
+		args = append(args, "--glob", "!"+g)
 	}
 	return append(args, "--", opts.Query)
+}
+
+// splitGlobs splits a comma-separated filter into globs. Commas inside a
+// {a,b} alternation belong to the glob, which ripgrep expands itself.
+func splitGlobs(filter string) []string {
+	var globs []string
+	add := func(g string) {
+		if g = strings.TrimSpace(g); g != "" {
+			globs = append(globs, g)
+		}
+	}
+	depth, start := 0, 0
+	for i := 0; i < len(filter); i++ {
+		switch filter[i] {
+		case '{':
+			depth++
+		case '}':
+			depth = max(depth-1, 0)
+		case ',':
+			if depth == 0 {
+				add(filter[start:i])
+				start = i + 1
+			}
+		}
+	}
+	add(filter[start:])
+	return globs
 }
 
 // FindAllMatches runs ripgrep over paths with the result-list caps removed and
