@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -81,6 +82,43 @@ func TestCommandFrequencyRegistryHookRecordsOnlyResolvedIDs(t *testing.T) {
 	}
 	if strings.Contains(string(data), "typed text") {
 		t.Fatalf("typed text was recorded: %s", data)
+	}
+}
+
+func TestCommandFrequencyFailedSnapshotWritePreservesPreviousFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), commandFrequencyFile)
+	previous := []byte(`{"editor.save":{"count":4,"lastSeen":"2026-12-01T00:00:00Z"}}`)
+	if err := os.WriteFile(path, previous, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	err := writeCommandFrequencySnapshot(path, []byte(`{"editor.save":{"count":5}}`), func(file *os.File) error {
+		if _, writeErr := file.Write([]byte(`{"editor.save":`)); writeErr != nil {
+			return writeErr
+		}
+		return errors.New("simulated disk-full write")
+	})
+	if err == nil {
+		t.Fatal("snapshot write succeeded despite simulated failure")
+	}
+
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(previous) {
+		t.Fatalf("previous snapshot changed after failed write: got %s, want %s", got, previous)
+	}
+	var decoded map[string]commandFrequencyEntry
+	if err := json.Unmarshal(got, &decoded); err != nil {
+		t.Fatalf("previous snapshot is no longer readable: %v", err)
+	}
+	entries, err := os.ReadDir(filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != filepath.Base(path) {
+		t.Fatalf("staging file was not cleaned up: entries = %v", entries)
 	}
 }
 

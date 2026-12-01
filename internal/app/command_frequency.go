@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eugenioenko/ttt/internal/config"
+	"github.com/eugenioenko/ttt/internal/filewrite"
 	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/ui"
 )
@@ -159,19 +160,19 @@ func (l *commandFrequencyLog) save() error {
 	if err != nil {
 		return err
 	}
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	data = append(data, '\n')
+	return writeCommandFrequencySnapshot(path, data, func(file *os.File) error {
+		_, err := file.Write(data)
+		return err
+	})
+}
+
+func writeCommandFrequencySnapshot(path string, data []byte, write func(*os.File) error) error {
+	staged, err := filewrite.Stage(path, 0o600, write)
 	if err != nil {
 		return err
 	}
-	if err := file.Chmod(0o600); err != nil {
-		_ = file.Close()
-		return err
-	}
-	if _, err := file.Write(append(data, '\n')); err != nil {
-		_ = file.Close()
-		return err
-	}
-	return file.Close()
+	return staged.Commit(os.Rename)
 }
 
 func commandFrequencyPath() (string, error) {
