@@ -1,5 +1,6 @@
 {
   "command.toggleMarkdownPreview": "Toggle Markdown Preview",
+  "tabbar.markdownPreview": "{check} Preview",
   "tabbar.showMarkdownPreview": "Show Markdown preview",
   "tabbar.showMarkdownSource": "Show Markdown source",
   "command.changeTabBarStyle": "Change Tab Bar Style",

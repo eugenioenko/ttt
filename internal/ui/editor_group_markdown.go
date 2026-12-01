@@ -71,6 +71,7 @@ func (g *EditorGroupWidget) syncMarkdownPreview() {
 	}
 	button := g.TabBar.PreviewButton
 	button.Icons = g.TabBar.Icons
+	button.Label = ""
 	button.Icon = icons.Preview
 	g.TabBar.PreviewHint = i18n.Text("tabbar.showMarkdownPreview")
 	if p := g.activeTab().previewView; p != nil {
@@ -81,5 +82,12 @@ func (g *EditorGroupWidget) syncMarkdownPreview() {
 			p.markdown.SetContent(strings.Join(t.Buf.Lines, "\n"))
 			p.version = t.Buf.Version()
 		}
+	}
+	if !icons.IsNerd(button.Icons) {
+		check := " "
+		if g.activeTab().previewView != nil {
+			check = icons.Get(button.Icons, icons.Check)
+		}
+		button.Label = i18n.Format("tabbar.markdownPreview", i18n.Args{"check": check})
 	}
 }
