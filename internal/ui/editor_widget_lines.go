@@ -346,35 +346,43 @@ func (e *EditorPaneWidget) InsertLineAbove() {
 // the same line, such as HTML's <!-- ... -->; otherwise the comment runs to the
 // end of the line and postfix is empty.
 func (e *EditorPaneWidget) commentSyntax() (prefix, postfix string) {
-	prefix = "//"
-	if e.Highlighter != nil {
-		switch e.commentLanguage() {
-		case "awk", "cmake", "coffee", "crystal", "desktop", "docker", "dotenv",
-			"elixir", "fish", "gdscript", "gherkin", "graphql", "julia", "make",
-			"mojo", "nix", "nushell", "perl", "powershell", "puppet", "python",
-			"r", "ruby", "shellscript", "systemd", "toml", "yaml":
-			prefix = "#"
-		case "elm", "haskell", "lean", "lua", "plsql", "sql", "vhdl":
-			prefix = "--"
-		case "angular-html", "html", "html-derivative", "xml":
-			return "<!--", "-->"
-		case "css", "less", "scss":
-			return "/*", "*/"
-		case "coq", "ocaml":
-			return "(*", "*)"
-		case "jinja":
-			return "{#", "#}"
-		case "smalltalk":
-			return "\"", "\""
-		case "ahk", "clojure", "common-lisp", "fennel", "hy", "reg", "scheme":
-			prefix = ";"
-		case "bat":
-			prefix = "REM"
-		case "erlang", "tex":
-			prefix = "%"
-		case "vb":
-			prefix = "'"
-		}
+	lang := e.commentLanguage()
+	if lang == "" || lang == highlight.PlainText {
+		return "", ""
+	}
+
+	switch lang {
+	case "awk", "cmake", "coffee", "crystal", "desktop", "docker", "dotenv",
+		"elixir", "fish", "gdscript", "gherkin", "graphql", "julia", "make",
+		"mojo", "nix", "nushell", "perl", "powershell", "puppet", "python",
+		"r", "ruby", "shellscript", "systemd", "toml", "yaml":
+		prefix = "#"
+	case "elm", "haskell", "lean", "lua", "plsql", "sql", "vhdl":
+		prefix = "--"
+	case "angular-html", "html", "html-derivative", "xml":
+		return "<!--", "-->"
+	case "css", "less", "scss":
+		return "/*", "*/"
+	case "coq", "ocaml":
+		return "(*", "*)"
+	case "jinja":
+		return "{#", "#}"
+	case "smalltalk":
+		return "\"", "\""
+	case "ahk", "clojure", "common-lisp", "fennel", "hy", "reg", "scheme":
+		prefix = ";"
+	case "bat":
+		prefix = "REM"
+	case "erlang", "tex":
+		prefix = "%"
+	case "vb":
+		prefix = "'"
+	// For languages without a standard comment line prefix or comment syntax,
+	// treat them as having no prefix at all.
+	case "bibtex", "csv", "diff", "json", "shellsession":
+		prefix = ""
+	default:
+		prefix = "//"
 	}
 	return prefix, ""
 }
