@@ -129,7 +129,7 @@ func (a *App) resolveAndInsert(item ui.CompletionItem) {
 			if client := a.LspManager.ReadyClient(serverKey, a.lspWorkDirFor(path, lang)); client != nil {
 				resolved, err := client.ResolveCompletion(*lspItem)
 				if err == nil && resolved != nil {
-					if resolved.TextEdit != nil {
+					if resolved.TextEdit != nil || resolved.Command != nil {
 						lspItem = resolved
 					}
 					for _, edit := range runeTextEdits(a.completion.lines, resolved.AdditionalTextEdits) {
@@ -146,6 +146,10 @@ func (a *App) resolveAndInsert(item ui.CompletionItem) {
 		}
 	}
 
+	if lspItem != nil && a.applyCompletionCommand(item, lspItem.Command) {
+		return
+	}
+
 	var textEdit *lsp.TextEdit
 	if lspItem != nil && lspItem.TextEdit != nil {
 		textEdit = lspItem.TextEdit.ToTextEdit()
@@ -153,9 +157,61 @@ func (a *App) resolveAndInsert(item ui.CompletionItem) {
 	a.insertCompletion(item, textEdit)
 }
 
-func (a *App) insertCompletion(item ui.CompletionItem, textEdit *lsp.TextEdit) {
+// applyCompletionCommand runs a completion item's command that only the client
+// can execute. Roslyn returns the real edit for complex completions such as an
+// override this way, with no text edit on the item itself.
+func (a *App) applyCompletionCommand(item ui.CompletionItem, command *lsp.Command) bool {
+	if command == nil || command.Command != lsp.RoslynCommandCompletionComplexEdit {
+		return false
+	}
+	edit, snippet, newOffset, ok := lsp.ParseRoslynCompletionComplexEdit(*command)
+	if !ok {
+		return false
+	}
+	if snippet {
+		item.InsertTextFormat = lsp.InsertTextFormatSnippet
+	}
+	if !a.applyCompletionEdit(item, &edit, true) {
+		return false
+	}
+	if newOffset >= 0 {
+		a.setCursorFromUTF16Offset(newOffset)
+	}
+	return true
+}
+
+// setCursorFromUTF16Offset places the cursor at an absolute UTF-16 offset in
+// the current document, as the completionComplexEdit command specifies.
+func (a *App) setCursorFromUTF16Offset(offset int) {
 	if !a.EditorGroup.IsEditorActive() {
 		return
+	}
+	editor := a.EditorGroup.Editor
+	for line, text := range editor.Buf.Lines {
+		length := lsp.RuneToUTF16(text, len([]rune(text)))
+		if offset <= length {
+			editor.Cursor.Line = line
+			editor.Cursor.Col = lsp.UTF16ToRune(text, offset)
+			if editor.Selection != nil {
+				editor.Selection.Clear()
+			}
+			a.EditorGroup.ScrollToCursor()
+			return
+		}
+		offset -= length + 1
+	}
+}
+
+func (a *App) insertCompletion(item ui.CompletionItem, textEdit *lsp.TextEdit) {
+	a.applyCompletionEdit(item, textEdit, false)
+}
+
+// applyCompletionEdit applies a completion's edit. exactRange uses the edit's
+// replacement range as given, for a client command that supplies the
+// authoritative range instead of the range inferred for an ordinary item.
+func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit, exactRange bool) bool {
+	if !a.EditorGroup.IsEditorActive() {
+		return false
 	}
 	editor := a.EditorGroup.Editor
 
@@ -168,6 +224,20 @@ func (a *App) insertCompletion(item ui.CompletionItem, textEdit *lsp.TextEdit) {
 		if lines == nil {
 			lines = editor.Buf.Lines
 		}
+		// Validate wire columns against the same snapshot the conversion uses, so
+		// an out-of-range endpoint is rejected instead of clamped into a
+		// plausible position.
+		if exactRange {
+			for _, p := range []lsp.Position{converted.Range.Start, converted.Range.End} {
+				lineLen := 0
+				if p.Line >= 0 && p.Line < len(lines) {
+					lineLen = lsp.RuneToUTF16(lines[p.Line], len([]rune(lines[p.Line])))
+				}
+				if p.Character < 0 || p.Character > lineLen {
+					return false
+				}
+			}
+		}
 		converted.Range = lsp.RangeToRunes(lines, converted.Range)
 		textEdit = &converted
 		text = textEdit.NewText
@@ -175,25 +245,33 @@ func (a *App) insertCompletion(item ui.CompletionItem, textEdit *lsp.TextEdit) {
 		startCol = textEdit.Range.Start.Character
 		endLine = textEdit.Range.End.Line
 		endCol = textEdit.Range.End.Character
-		// LSP requires a single-line range, but TypeScript sends a multi-line
-		// one for an unterminated JSX attribute string, which would delete the
-		// following lines. VS Code clamps too.
-		if endLine > startLine && startLine < len(lines) {
-			endLine = startLine
-			endCol = len([]rune(lines[startLine]))
-		}
-		if cursorLine, _, _ := a.identStart(); startLine != cursorLine {
-			return
-		}
-		if startLine == endLine && startCol == endCol {
-			_, identCol, cursorCol := a.identStart()
-			if identCol < endCol || endCol <= cursorCol {
-				startCol = identCol
+		if !exactRange {
+			// LSP requires a single-line range, but TypeScript sends a
+			// multi-line one for an unterminated JSX attribute string, which
+			// would delete the following lines. VS Code clamps too.
+			if endLine > startLine && startLine < len(lines) {
+				endLine = startLine
+				endCol = len([]rune(lines[startLine]))
+			}
+			if cursorLine, _, _ := a.identStart(); startLine != cursorLine {
+				return false
+			}
+			if startLine == endLine && startCol == endCol {
+				_, identCol, cursorCol := a.identStart()
+				if identCol < endCol || endCol <= cursorCol {
+					startCol = identCol
+					endCol = cursorCol
+				}
+			} else if cursorLine, identCol, cursorCol := a.identStart(); startLine == endLine && endLine == cursorLine && identCol <= endCol && endCol < cursorCol {
+				// The range covers the word as it was when completion was
+				// requested; characters typed since then belong to it too.
 				endCol = cursorCol
 			}
-		} else if cursorLine, identCol, cursorCol := a.identStart(); startLine == endLine && endLine == cursorLine && identCol <= endCol && endCol < cursorCol {
-			// The range covers the word as it was when completion was
-			// requested; characters typed since then belong to it too.
+		} else if cursorLine, _, cursorCol := a.identStart(); endLine == cursorLine && endCol < cursorCol &&
+			cursorLine < len(lines) && len([]rune(editor.Buf.Lines[cursorLine])) > len([]rune(lines[cursorLine])) {
+			// The command's range is a snapshot from request time. Text typed
+			// since then is still part of the word, and a stale end column
+			// would leave it behind.
 			endCol = cursorCol
 		}
 	} else {
@@ -206,7 +284,13 @@ func (a *App) insertCompletion(item ui.CompletionItem, textEdit *lsp.TextEdit) {
 	}
 
 	if startLine < 0 || endLine < startLine || endLine >= len(editor.Buf.Lines) {
-		return
+		return false
+	}
+	if exactRange && (startCol < 0 || endCol < 0 ||
+		(startLine == endLine && startCol > endCol) ||
+		startCol > len([]rune(editor.Buf.Lines[startLine])) ||
+		endCol > len([]rune(editor.Buf.Lines[endLine]))) {
+		return false
 	}
 
 	var snippet lsp.SnippetExpansion
@@ -272,6 +356,7 @@ func (a *App) insertCompletion(item ui.CompletionItem, textEdit *lsp.TextEdit) {
 		cursor.Line, cursor.Character = snippetPosition(text, cursor.Line, cursor.Character, len([]rune(text)))
 	}
 	a.applyRuneTextEdits(append(edits, additional...), &cursor)
+	return true
 }
 
 // snippetPosition converts a rune offset in a snippet expansion to an absolute

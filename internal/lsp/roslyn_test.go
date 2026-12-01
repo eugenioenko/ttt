@@ -290,6 +290,28 @@ func TestFindProjectFilesStopsWalkingWhenCanceled(t *testing.T) {
 	}
 }
 
+func TestParseRoslynCompletionComplexEdit(t *testing.T) {
+	command := Command{
+		Command: RoslynCommandCompletionComplexEdit,
+		Arguments: []json.RawMessage{
+			json.RawMessage(`{"uri":"file:///a.cs"}`),
+			json.RawMessage(`{"range":{"start":{"line":1,"character":2},"end":{"line":1,"character":5}},"newText":"Speak()"}`),
+			json.RawMessage(`true`),
+			json.RawMessage(`9`),
+		},
+	}
+	edit, snippet, offset, ok := ParseRoslynCompletionComplexEdit(command)
+	if !ok || !snippet || offset != 9 {
+		t.Fatalf("parse = (%+v, %v, %d, %v), want the command's edit, snippet and offset", edit, snippet, offset, ok)
+	}
+	if edit.Range.Start != (Position{Line: 1, Character: 2}) || edit.NewText != "Speak()" {
+		t.Fatalf("edit = %+v, want the server's text edit", edit)
+	}
+	if _, _, _, ok := ParseRoslynCompletionComplexEdit(Command{Command: "other"}); ok {
+		t.Fatal("unrelated command parsed as a completion complex edit")
+	}
+}
+
 func TestFindRoslynWorkspaceStopsWhenCanceled(t *testing.T) {
 	root := t.TempDir()
 	writeMarkerFile(t, filepath.Join(root, "src", "App.csproj"))
