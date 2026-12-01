@@ -168,7 +168,6 @@
   },
   "terminal": {
     "foreground": "#e0d0b8",
-    "background": "#201a14",
     "black": "#28201a",
     "red": "#c06048",
     "green": "#8aaa78",
