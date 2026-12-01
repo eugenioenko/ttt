@@ -80,7 +80,8 @@ func termErr(L *lua.LState, msg string) int {
 	return 2
 }
 
-// Reserved so a plugin's own id cannot hide one the host generated.
+// Reserved, like pluginTabPrefix, so a plugin's own id cannot hide one the
+// host generated or another plugin chose.
 const generatedTerminalPrefix = "terminal-"
 
 // hostTerminalID resolves an id from Lua, preferring this plugin's own ids.
@@ -138,8 +139,8 @@ func termSpawn(p *Plugin) lua.LGFunction {
 		case *lua.LNilType:
 		case lua.LString:
 			id = string(v)
-			if id == "" || strings.HasPrefix(id, generatedTerminalPrefix) {
-				return termErr(L, `terminal.spawn: id must not be empty or start with "terminal-"`)
+			if id == "" || strings.HasPrefix(id, generatedTerminalPrefix) || strings.HasPrefix(id, pluginTabPrefix) {
+				return termErr(L, `terminal.spawn: id must not be empty or start with "terminal-" or "plugin:"`)
 			}
 			id = p.tabKey(id)
 		default:

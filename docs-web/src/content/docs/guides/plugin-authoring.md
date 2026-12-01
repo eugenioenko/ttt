@@ -798,7 +798,7 @@ During palette queries, a lone Escape is held for at most 20 ms before reaching 
 
 Without an `id`, `spawn` generates one such as `terminal-3`. Pass your own `id` to recognize a terminal without storing what `spawn` returned, including after your plugin reloads. It works with every function that takes or returns a terminal ID.
 
-Chosen IDs are private to each plugin, so two plugins can use the same one. In `term.list()`, another plugin's chosen ID has a `plugin:<name>:` prefix. Spawning with an ID your plugin already has open returns `nil, err`; call `focus` first to reuse it. An `id` cannot be empty or start with `terminal-`. Older ttt versions ignore `id` and do not have `active`, so use the ID `spawn` returns and check `if term.active then` to support them.
+Chosen IDs are private to each plugin, so two plugins can use the same one. In `term.list()`, another plugin's chosen ID has a `plugin:<name>:` prefix. Spawning with an ID your plugin already has open returns `nil, err`; call `focus` first to reuse it. An `id` cannot be empty or start with `terminal-` or `plugin:`. Older ttt versions ignore `id` and do not have `active`, so use the ID `spawn` returns and check `if term.active then` to support them.
 
 #### Raw Tail vs. Screen Text
 

@@ -336,7 +336,7 @@ func TestTerminalChosenIDsAreScopedToThePlugin(t *testing.T) {
 }
 
 func TestTerminalSpawnRejectsInvalidIDs(t *testing.T) {
-	for _, id := range []string{`""`, `"terminal-3"`, `42`} {
+	for _, id := range []string{`""`, `"terminal-3"`, `"plugin:other:work"`, `42`} {
 		mock := &mockTerminalAPI{}
 		p, cleanup := setupTestPluginWithTerminal(PermissionSet{TerminalControl: true}, mock)
 		err := p.State.DoString(`
