@@ -3128,9 +3128,28 @@ Register an event listener. Multiple listeners can be registered for the same ev
 |-----------------|-----------------------------|
 | `editor.change` | Buffer content changed.     |
 | `cursor.change` | Cursor position changed (line or column). |
-| `tab.change`    | The active file changed — a tab switch, or a file opened from the CLI. Useful for re-scanning the newly active file. |
+| `tab.change`    | The active editor tab changed, including to a plugin or terminal tab, or a file was opened from the CLI. Switching between two tabs for the same file does not fire it. |
 
-File and editor callbacks receive the file path of the affected file as their single argument.
+File and editor callbacks receive the file path of the affected file as their single argument. When the active tab is not a file, `tab.change` and `cursor.change` receive its key instead:
+
+| Active tab | Value |
+|------------|-------|
+| File | The file path. |
+| Plugin tab opened with an `id` | `plugin:<plugin name>:<id>` |
+| Plugin tab opened without an `id` | The tab's title. |
+| Terminal | `terminal:<id>`, where `<id>` is what `term.spawn` returned. |
+
+Other tabs, such as untitled files and Settings, send values that may change, so do not rely on them. Check the value before using it as a file path. Terminals in the bottom panel are not editor tabs and do not fire `tab.change`.
+
+```lua
+local id = term.spawn{ shell = "htop", location = "editor" }
+
+events.on("tab.change", function(value)
+  if id and value == "terminal:" .. id then
+    ttt.log("htop is active")
+  end
+end)
+```
 
 **Key events** (require `keybindings` permission):
 
