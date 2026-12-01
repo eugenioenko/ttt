@@ -3145,7 +3145,7 @@ Other tabs, such as untitled files and Settings, send values that may change, so
 local id = term.spawn{ shell = "htop", location = "editor" }
 
 events.on("tab.change", function(value)
-  if value == "terminal:" .. id then
+  if id and value == "terminal:" .. id then
     ttt.log("htop is active")
   end
 end)
