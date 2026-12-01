@@ -42,6 +42,7 @@ func RunEventLoop(
 		defer app.Repository.Close()
 	}
 	defer app.CloseTasks()
+	defer app.stopBorderTracer()
 	defer app.persistEditorSession()
 
 	lastGutterFile := ""
@@ -268,6 +269,9 @@ func RunEventLoop(
 							// Else the frame timer counts as pending forever and no
 							// animation gets another frame.
 							app.handleAnimFrame()
+						}
+						if tick, ok := interrupt.Data().(*borderTracerTick); ok && tick.tracer == app.borderTracer {
+							tick.tracer.schedule(screen)
 						}
 					}
 					if pe, ok := pev.(*tcell.EventPaste); ok && !pe.Start() {

@@ -17,6 +17,10 @@ func TestBorderTracerCirclesFrameAndRestoresCells(t *testing.T) {
 			cells[y][x] = term.Cell{Ch: ch, Style: term.StyleBorder}
 		}
 	}
+	original := make([][]term.Cell, len(cells))
+	for y := range cells {
+		original[y] = append([]term.Cell(nil), cells[y]...)
+	}
 	renderer.Render(screen)
 
 	tracer := &borderTracer{borderTracerOptions: borderTracerOptions{length: 1}, dir: 1}
@@ -29,6 +33,8 @@ func TestBorderTracerCirclesFrameAndRestoresCells(t *testing.T) {
 				if cell.Style == term.StyleBorderActive {
 					lit++
 					visited[borderPos{x, y}] = true
+				} else if cell != original[y][x] {
+					t.Fatalf("cell (%d,%d) was not restored: %+v", x, y, cell)
 				}
 			}
 		}

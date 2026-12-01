@@ -50,9 +50,11 @@ type borderTracer struct {
 	hue     float64
 	trail   []borderPos
 	painted []borderPaint
+	timer   *time.Timer
 }
 
 func (a *App) startBorderTracer(opts borderTracerOptions) {
+	a.stopBorderTracer()
 	a.borderTracerOptions = opts
 	a.borderTracer = &borderTracer{borderTracerOptions: opts, dir: 1}
 	if a.Screen != nil {
@@ -61,11 +63,14 @@ func (a *App) startBorderTracer(opts borderTracerOptions) {
 }
 
 func (a *App) stopBorderTracer() {
+	if a.borderTracer != nil && a.borderTracer.timer != nil {
+		a.borderTracer.timer.Stop()
+	}
 	a.borderTracer = nil
 }
 
 func (t *borderTracer) schedule(screen *term.TcellScreen) {
-	time.AfterFunc(time.Duration(t.delayMS)*time.Millisecond, func() {
+	t.timer = time.AfterFunc(time.Duration(t.delayMS)*time.Millisecond, func() {
 		_ = screen.PostEvent(tcell.NewEventInterrupt(&borderTracerTick{tracer: t}))
 	})
 }
