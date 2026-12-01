@@ -625,9 +625,12 @@ func hasCommentPrefix(trimmed, prefix string) bool {
 }
 
 func (e *EditorPaneWidget) ToggleLineComment() {
+	prefix, postfix := e.commentSyntax()
+	if prefix == "" {
+		return
+	}
 	e.collapseMultiForLineOp()
 	before := e.undoSelectionPosition()
-	prefix, postfix := e.commentSyntax()
 	prefixLen := len([]rune(prefix))
 	postfixLen := len([]rune(postfix))
 
