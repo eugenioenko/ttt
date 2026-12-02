@@ -1,6 +1,8 @@
 package app
 
 import (
+	"strings"
+
 	"github.com/eugenioenko/ttt/internal/command"
 	"github.com/eugenioenko/ttt/internal/git"
 	"github.com/eugenioenko/ttt/internal/i18n"
@@ -151,6 +153,9 @@ func registerWidgetCallbacks(app *App) {
 		)
 		if app.EditorGroup.IsEditorActive() {
 			tabContextMenu = append(tabContextMenu, ui.ContextMenuItem{Label: i18n.Text("menu.openToSide"), Command: "editor.openToSide"})
+		}
+		if strings.HasPrefix(app.EditorGroup.PluginTabKey(index), "terminal:") {
+			tabContextMenu = append(tabContextMenu, ui.ContextMenuItem{Label: i18n.Text("menu.renameTerminal"), Command: "terminal.rename"})
 		}
 		tabContextMenu = app.withActiveDiffViewSubmenu(tabContextMenu)
 		openContextMenu(app, tabContextMenu, sx, sy)

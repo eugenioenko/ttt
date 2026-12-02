@@ -520,6 +520,12 @@ func registerViewCommands(app *App) {
 	})
 
 	reg.Register(command.Command{
+		ID: "terminal.rename", Title: i18n.Text("command.terminalRename"),
+		Keywords: []string{"terminal", "rename", "tab", "editor"},
+		Handler:  app.RenameEditorTerminal,
+	})
+
+	reg.Register(command.Command{
 		ID: "terminal.toggle", Title: i18n.Text("command.terminalToggleTerminal"),
 		Keywords: []string{"terminal", "shell", "console", "bash"},
 		Handler:  app.ToggleTerminal,

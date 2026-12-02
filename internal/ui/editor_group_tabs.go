@@ -499,6 +499,35 @@ func (g *EditorGroupWidget) PluginTabKey(index int) string {
 	return g.tabs[index].PluginKey
 }
 
+// PluginTabTitle returns the title of the plugin tab with key, or "".
+func (g *EditorGroupWidget) PluginTabTitle(key string) string {
+	if key == "" {
+		return ""
+	}
+	for _, t := range g.tabs {
+		if t.PluginKey == key {
+			return t.Title
+		}
+	}
+	return ""
+}
+
+// SetPluginTabTitle updates the title of the plugin tab with key without
+// replacing its content widget.
+func (g *EditorGroupWidget) SetPluginTabTitle(key, title string) bool {
+	if key == "" {
+		return false
+	}
+	for i, t := range g.tabs {
+		if t.PluginKey == key {
+			g.tabs[i].Title = title
+			g.syncTabs()
+			return true
+		}
+	}
+	return false
+}
+
 func contentPluginKey(content Widget) string {
 	if k, ok := content.(interface{ PluginTabKey() string }); ok {
 		return k.PluginTabKey()

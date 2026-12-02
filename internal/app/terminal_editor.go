@@ -3,6 +3,7 @@ package app
 import (
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/plugin"
@@ -23,6 +24,46 @@ func editorTerminalTitle(spec TerminalSpec) string {
 
 func (a *App) SpawnEditorTerminal() {
 	_, _ = a.SpawnTerminalSpec(TerminalSpec{InEditor: true})
+}
+
+func (a *App) activeEditorTerminal() (*TerminalTab, *ui.EditorGroupWidget) {
+	if a.EditorGroup == nil {
+		return nil, nil
+	}
+	key := a.EditorGroup.PluginTabKey(a.EditorGroup.ActiveTabIndex())
+	id, ok := strings.CutPrefix(key, "terminal:")
+	if !ok || id == "" {
+		return nil, nil
+	}
+	for i := range a.EditorTerminals {
+		if a.EditorTerminals[i].ID == id {
+			return &a.EditorTerminals[i], a.EditorGroup
+		}
+	}
+	return nil, nil
+}
+
+func renameEditorTerminalEntry(entry *TerminalTab, g *ui.EditorGroupWidget, name string) bool {
+	trimmed := strings.TrimSpace(name)
+	if entry == nil || g == nil || trimmed == "" {
+		return false
+	}
+	entry.Label = trimmed
+	return g.SetPluginTabTitle(editorTerminalKey(entry.ID), trimmed)
+}
+
+func (a *App) RenameEditorTerminal() {
+	entry, g := a.activeEditorTerminal()
+	if entry == nil || g == nil {
+		return
+	}
+	current := entry.Label
+	if current == "" {
+		current = g.PluginTabTitle(editorTerminalKey(entry.ID))
+	}
+	a.ShowInputDialog(i18n.Text("menu.renameTerminal"), i18n.Text("general.newName"), current, func(newName string) {
+		renameEditorTerminalEntry(entry, g, newName)
+	})
 }
 
 func (a *App) SendNextTerminalKey() {
