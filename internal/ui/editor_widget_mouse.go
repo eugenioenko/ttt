@@ -310,7 +310,7 @@ func (e *EditorPaneWidget) mouseToPos(r Rect, mx, my int) (line, col int) {
 // text at that position starts at. A point on an inline preview reports the
 // column the preview is anchored to, since the preview has no buffer column.
 func (e *EditorPaneWidget) textXAt(row editorRow, x int) (int, int, bool) {
-	ghosts := e.ghostTextsAt(row)
+	ghosts := e.ghostTextsAt(row, e.Viewport.Width)
 	if len(ghosts) == 0 {
 		return x, 0, false
 	}

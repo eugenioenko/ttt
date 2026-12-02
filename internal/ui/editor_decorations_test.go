@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/eugenioenko/ttt/internal/core/diff"
@@ -529,6 +530,34 @@ func TestSeveralGhostTextsOnOneLine(t *testing.T) {
 	renderGrid(e)
 	if e.CursorX != gutter+12 {
 		t.Fatalf("cursor x = %d, want %d", e.CursorX, gutter+12)
+	}
+}
+
+func TestWrappedGhostTextFitsOrIsOmitted(t *testing.T) {
+	e := newRowsEditor([]string{"ab"}, 12, 3)
+	e.WordWrap = true
+	o := NewAnnotationOverlay()
+	o.GhostText[0] = []ghostText{{col: 0, text: "<>"}}
+	e.SetDiffOverlay(o)
+	if got := renderRows(e)[0]; got != "<>ab" {
+		t.Fatalf("preview that fits = %q, want %q", got, "<>ab")
+	}
+
+	// A preview wider than the row must not push source characters out of
+	// the wrapped rows that follow.
+	e.Buf.SetLine(0, "ABCDEFGHIJKLMNOP")
+	o = NewAnnotationOverlay()
+	o.GhostText[0] = []ghostText{{col: 0, text: "[a long preview]"}}
+	e.SetDiffOverlay(o)
+	rows := renderRows(e)
+	joined := strings.Join(rows, "")
+	if strings.Contains(joined, "[") {
+		t.Fatalf("overflowing preview was drawn: %q", rows)
+	}
+	for _, ch := range "ABCDEFGHIJKLMNOP" {
+		if !strings.Contains(joined, string(ch)) {
+			t.Fatalf("source character %q vanished across wrapped rows: %q", ch, rows)
+		}
 	}
 }
 

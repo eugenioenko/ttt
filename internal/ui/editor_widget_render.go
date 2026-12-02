@@ -366,7 +366,7 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 				lineSpans = e.DiffOverlay.Spans[lineIdx]
 			}
 			segment := rowText(e.Buf.Lines[lineIdx], segmentByte, row)
-			ghosts := e.ghostTextsAt(row)
+			ghosts := e.ghostTextsAt(row, editorW)
 			screenCells, contentEnd := e.renderLineSegmentToScreen(segment, syntaxSpans, suffix, startCol, tabW, leftCol, editorW, ghosts)
 			var ghostCells []ghostRange
 			if e.IndentGuides || multiActive {
@@ -604,7 +604,7 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 	if !e.WordWrap {
 		curScreenCol = bufColToVisualCol(e.Buf.Lines[e.Cursor.Line], e.Cursor.Col, tabW) - e.Viewport.LeftCol
 	}
-	ghosts := e.ghostTextsAt(layout.rowInBlock(layout.rowToTop(curRow)))
+	ghosts := e.ghostTextsAt(layout.rowInBlock(layout.rowToTop(curRow)), editorW)
 	curScreenCol += ghostShiftBefore(ghosts, e.Cursor.Col, tabW)
 	e.CursorX = curScreenCol + gutterW + r.X
 	e.CursorY = curRow - topRow + r.Y
@@ -706,8 +706,12 @@ func (g ghostText) screenRange(segment string, startCol, tabW, leftCol int) (int
 	return start, start + g.width(tabW)
 }
 
-// ghostTextsAt returns the inline previews on row, in column order.
-func (e *EditorPaneWidget) ghostTextsAt(row editorRow) []ghostText {
+// ghostTextsAt returns the inline previews drawn on row, in column order,
+// within the row's text width. Wrapped rows are laid out from the buffer text
+// alone, so a preview that overflowed one would push source characters past
+// it and hide them: the next row does not carry them. Such a preview is
+// dropped instead, from the first one that no longer fits.
+func (e *EditorPaneWidget) ghostTextsAt(row editorRow, width int) []ghostText {
 	if e.DiffOverlay == nil || e.DiffOverlay.stale || row.isPhantom() ||
 		(e.Folds != nil && e.Folds.IsCollapsed(row.bufLine)) {
 		return nil
@@ -722,6 +726,18 @@ func (e *EditorPaneWidget) ghostTextsAt(row editorRow) []ghostText {
 			continue
 		}
 		visible = append(visible, ghost)
+	}
+	if !e.WordWrap || len(visible) == 0 {
+		return visible
+	}
+	tabW := e.resolveTabSize()
+	line := e.Buf.Lines[row.bufLine]
+	used := wrapTextWidth(rowText(line, runeByteOffset(line, row.startCol), row), tabW)
+	for i, ghost := range visible {
+		used += ghost.width(tabW)
+		if used > width {
+			return visible[:i]
+		}
 	}
 	return visible
 }
