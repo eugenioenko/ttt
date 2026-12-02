@@ -561,6 +561,58 @@ func TestWrappedGhostTextFitsOrIsOmitted(t *testing.T) {
 	}
 }
 
+func TestPreviewWidthCountsTowardMaxLineWidthAndClamp(t *testing.T) {
+	e := newRowsEditor([]string{"abc"}, 8, 3)
+	renderGrid(e)
+	if got := e.computeMaxLineWidth(); got != 3 {
+		t.Fatalf("max line width without previews = %d, want 3", got)
+	}
+
+	o := NewAnnotationOverlay()
+	o.GhostText[0] = []ghostText{{col: 0, text: "<hint>"}}
+	e.SetDiffOverlay(o)
+	if got := e.computeMaxLineWidth(); got != 9 {
+		t.Fatalf("max line width with previews = %d, want 9", got)
+	}
+	e.Viewport.LeftCol = 99
+	e.clampLeftCol()
+	if want := 9 - e.Viewport.Width; e.Viewport.LeftCol != want {
+		t.Fatalf("LeftCol = %d, want %d", e.Viewport.LeftCol, want)
+	}
+}
+
+func TestPreviewWidthKeepsCaretRevealed(t *testing.T) {
+	e := newRowsEditor([]string{"x"}, 16, 3)
+	renderGrid(e)
+	width := e.Viewport.Width
+	line := strings.Repeat("a", width+3)
+	e.Buf.SetLines([]string{line})
+	e.Cursor.Line, e.Cursor.Col = 0, len(line)
+	e.Viewport.LeftCol = 0
+	e.EnsureCursorVisible()
+	renderGrid(e)
+	gutter := e.GutterWidth()
+	caretX := func() int { return e.CursorX - e.GetRect().X - gutter }
+	if x := caretX(); x < 0 || x >= width {
+		t.Fatalf("caret x = %d, outside the %d-column text area", x, width)
+	}
+
+	// The preview before the caret shifts it right, so revealing it needs a
+	// further LeftCol than the text alone would ask for.
+	o := NewAnnotationOverlay()
+	o.GhostText[0] = []ghostText{{col: 0, text: "XY"}}
+	e.SetDiffOverlay(o)
+	e.Viewport.LeftCol = 0
+	e.EnsureCursorVisible()
+	renderGrid(e)
+	if got := e.Viewport.LeftCol; got != 6 {
+		t.Fatalf("LeftCol with previews = %d, want 6", got)
+	}
+	if x := caretX(); x < 0 || x >= width {
+		t.Fatalf("caret x = %d, outside the %d-column text area", x, width)
+	}
+}
+
 func TestGhostTextPreservesIndentGuides(t *testing.T) {
 	g, dir := newDecoratedGroup(t, map[string]string{"x.txt": "        a\n\n        b"})
 	path := filepath.Join(dir, "x.txt")
