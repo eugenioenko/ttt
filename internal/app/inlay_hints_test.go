@@ -25,6 +25,32 @@ func TestInlayHintDecorations(t *testing.T) {
 	}
 }
 
+func TestInlayHintDecorationsCombineSameAnchor(t *testing.T) {
+	lines := []string{"x := 1", "y := 2"}
+	hints := []lsp.InlayHint{
+		{Position: lsp.Position{Line: 0, Character: 1}, Label: lsp.InlayHintLabel{Value: "a: int"}, PaddingRight: true},
+		{Position: lsp.Position{Line: 1, Character: 0}, Label: lsp.InlayHintLabel{Value: "other"}},
+		{Position: lsp.Position{Line: 0, Character: 1}, Label: lsp.InlayHintLabel{Value: "b: int"}, PaddingLeft: true},
+		// Past the line end both clamp to the last rune column and merge.
+		{Position: lsp.Position{Line: 0, Character: 99}, Label: lsp.InlayHintLabel{Value: "tail"}},
+		{Position: lsp.Position{Line: 0, Character: 99}, Label: lsp.InlayHintLabel{Value: "end"}, PaddingLeft: true},
+	}
+	decos := inlayHintDecorations(hints, lines)
+	if len(decos) != 3 {
+		t.Fatalf("decorations = %+v, want 3", decos)
+	}
+	// Both hints keep their padding, so the boundary carries both spaces.
+	if d := decos[0]; d.StartLine != 0 || d.StartCol != 1 || !d.GhostAtCol || d.GhostText != "a: int  b: int" {
+		t.Errorf("combined decoration = %+v", d)
+	}
+	if d := decos[1]; d.StartLine != 1 || d.StartCol != 0 || d.GhostText != "other" {
+		t.Errorf("separate decoration = %+v", d)
+	}
+	if d := decos[2]; d.StartLine != 0 || d.StartCol != 6 || d.GhostText != "tail end" {
+		t.Errorf("clamped combined decoration = %+v", d)
+	}
+}
+
 func TestInlayHintDecorationsDropUnrenderableHints(t *testing.T) {
 	lines := []string{"one", "two"}
 	hints := []lsp.InlayHint{

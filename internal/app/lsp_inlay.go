@@ -122,9 +122,13 @@ func (a *App) applyInlayHints(key inlayKey, serverKey string, reply inlayHintsRe
 
 // inlayHintDecorations turns a server's hints into inline previews. A hint
 // whose label cannot be drawn on one line, or that would need its text edits
-// applied, is dropped rather than drawn where it does not belong.
+// applied, is dropped rather than drawn where it does not belong. Hints that
+// share an anchor become one preview, in response order: the decoration API
+// replaces a second ghost text at the same column, which would drop all but
+// the last hint.
 func inlayHintDecorations(hints []lsp.InlayHint, lines []string) []ui.Decoration {
 	var decos []ui.Decoration
+	at := map[[2]int]int{}
 	for _, hint := range hints {
 		text := hint.Label.Value
 		if text == "" || len(hint.TextEdits) > 0 ||
@@ -139,10 +143,17 @@ func inlayHintDecorations(hints []lsp.InlayHint, lines []string) []ui.Decoration
 			text += " "
 		}
 		line := hint.Position.Line
+		col := lsp.UTF16ToRune(lines[line], hint.Position.Character)
+		anchor := [2]int{line, col}
+		if i, ok := at[anchor]; ok {
+			decos[i].GhostText += text
+			continue
+		}
+		at[anchor] = len(decos)
 		decos = append(decos, ui.Decoration{
 			StartLine:  line,
 			EndLine:    line,
-			StartCol:   lsp.UTF16ToRune(lines[line], hint.Position.Character),
+			StartCol:   col,
 			GhostAtCol: true,
 			GhostText:  text,
 		})
