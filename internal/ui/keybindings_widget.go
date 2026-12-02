@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/eugenioenko/ttt/internal/command"
 	"github.com/eugenioenko/ttt/internal/i18n"
@@ -571,6 +572,11 @@ func (w *KeybindingsWidget) filter() {
 						bestOk = true
 						bestScore = score
 					}
+				} else if ok, score := fuzzyMatch(stripWhitespace(query), stripWhitespace(shortcut)); ok {
+					if !bestOk || score > bestScore {
+						bestOk = true
+						bestScore = score
+					}
 				}
 			}
 
@@ -707,6 +713,15 @@ func specialKeyName(key tcell.Key) string {
 		return name
 	}
 	return ""
+}
+
+func stripWhitespace(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) {
+			return -1
+		}
+		return r
+	}, s)
 }
 
 func (w *KeybindingsWidget) CancelPointerCapture() bool { return cancelInputDrags(w.input) }
