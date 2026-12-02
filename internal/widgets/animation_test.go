@@ -77,3 +77,22 @@ func TestIdleTreeDoesNotRequestFrames(t *testing.T) {
 		t.Fatalf("loading row = %q, want spinner %q before the text", string(row), want)
 	}
 }
+
+func TestHiddenSpinnersDoNotRequestFrames(t *testing.T) {
+	withAnimationClock(t)
+	tree := NewTreeWidget(TreeConfig{EmptyText: "Loading", EmptyLoading: true})
+	renderWidget(tree, 0, 0, 1, 3)
+	if TakeAnimationRequest() {
+		t.Fatal("a one-column tree cannot show its spinner at column 1")
+	}
+
+	tbl := NewTableWidget(TableConfig{Columns: []TableColumn{{Label: "Name"}}, Loading: true})
+	renderWidget(tbl, 0, 0, 30, 2)
+	if TakeAnimationRequest() {
+		t.Fatal("a table with no data rows cannot show its loading spinner")
+	}
+	renderWidget(tbl, 0, 0, 30, 8)
+	if !TakeAnimationRequest() {
+		t.Fatal("a table with room for its loading row should animate")
+	}
+}

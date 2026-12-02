@@ -102,3 +102,21 @@ func TestSearchSummariesFullwidth(t *testing.T) {
 		})
 	}
 }
+
+func TestSearchSpinnerOnlyAnimatesWhenItsRowIsVisible(t *testing.T) {
+	widgets.TakeAnimationRequest()
+	t.Cleanup(func() { widgets.TakeAnimationRequest() })
+	search := NewSearchWidget()
+	search.Input.Config.OnChange = nil
+	search.Input.SetText("query")
+	search.Searching = true
+
+	search.Render(NewRenderSurface(makeGrid(24, 2), Rect{W: 24, H: 2}))
+	if widgets.TakeAnimationRequest() {
+		t.Fatal("a search panel too short for its loading row must not request frames")
+	}
+	search.Render(NewRenderSurface(makeGrid(24, 10), Rect{W: 24, H: 10}))
+	if !widgets.TakeAnimationRequest() {
+		t.Fatal("a visible loading row should animate")
+	}
+}

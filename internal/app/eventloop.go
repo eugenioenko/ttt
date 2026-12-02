@@ -247,6 +247,7 @@ func RunEventLoop(
 		case *tcell.EventPaste:
 			if tev.Start() {
 				var pasteKeys []*tcell.EventKey
+				animationTicked := false
 				for {
 					pev := screen.PollEvent()
 					if pev == nil || !*running {
@@ -257,6 +258,11 @@ func RunEventLoop(
 							*running = false
 							return
 						}
+						// Dropping a tick would leave animationPending set, and
+						// no later frame could schedule the next one.
+						if _, tick := interrupt.Data().(*animationTick); tick {
+							animationTicked = true
+						}
 					}
 					if pe, ok := pev.(*tcell.EventPaste); ok && !pe.Start() {
 						break
@@ -265,11 +271,16 @@ func RunEventLoop(
 						pasteKeys = append(pasteKeys, ke)
 					}
 				}
+				if animationTicked {
+					app.handleAnimationTick()
+				}
 				text := term.CollectPasteText(pasteKeys)
 				if text != "" {
 					app.PasteText(text)
 					app.FlushEditorOnChange()
 					syncStatus()
+				}
+				if text != "" || animationTicked {
 					redraw()
 				}
 			}

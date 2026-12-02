@@ -453,10 +453,13 @@ func (t *TableWidget) renderState(surface Surface, headerH, dataH int) {
 	}
 	text := t.Config.EmptyText
 	if t.Config.Loading {
-		text = SpinnerText(i18n.Text("general.loading"))
+		text = i18n.Text("general.loading")
 	}
 	if text == "" || dataH <= 0 {
 		return
+	}
+	if t.Config.Loading {
+		text = SpinnerText(text)
 	}
 	y := headerH + min(dataH/2, 2)
 	x := max((t.contentW-textwidth.String(text))/2, 0)

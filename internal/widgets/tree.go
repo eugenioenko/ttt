@@ -411,7 +411,7 @@ func (t *TreeWidget) Render(surface Surface) {
 
 	if len(t.flatList) == 0 && t.Config.EmptyText != "" {
 		text := t.Config.EmptyText
-		if t.Config.EmptyLoading {
+		if t.Config.EmptyLoading && w > 1 {
 			text = SpinnerText(text)
 		}
 		surface.DrawText(1, 0, text, w, term.StyleDefault)

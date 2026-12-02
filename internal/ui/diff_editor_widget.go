@@ -935,7 +935,9 @@ func (d *DiffEditorWidget) Render(surface Surface) {
 				surface.SetCell(x, y, term.Cell{Ch: ' '})
 			}
 		}
-		surface.DrawText(0, 0, widgets.SpinnerText(i18n.Text("general.loadingDots")), w, term.StyleDefault)
+		if w > 0 && h > 0 {
+			surface.DrawText(0, 0, widgets.SpinnerText(i18n.Text("general.loadingDots")), w, term.StyleDefault)
+		}
 		return
 	}
 	wrap := d.IsWrapped()
