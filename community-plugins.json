@@ -175,6 +175,7 @@
   },
   {
     "name": "pr-review",
+    "featured": true,
     "displayName": "PR Review",
     "author": "eugenioenko",
     "description": "Browse GitHub pull requests, inspect native diffs, and submit reviews.",
