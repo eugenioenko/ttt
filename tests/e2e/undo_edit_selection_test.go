@@ -2,6 +2,8 @@ package e2e
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/eugenioenko/ttt/internal/core/selection"
@@ -13,6 +15,15 @@ func TestUndoAndRedoRestoreSelectionForSurroundAndComment(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/backward=%t", edit, backward), func(t *testing.T) {
 				h := newTestHarness(t, 110, 28)
 				defer h.stop()
+
+				if edit == "comment" {
+					// A buffer without a file has no comment syntax, so open one
+					// whose language has a line comment.
+					path := filepath.Join(h.dir, "notes.go")
+					requireNoError(t, os.WriteFile(path, nil, 0644))
+					h.openFile(path)
+					h.redraw()
+				}
 
 				const original = "first line\nsecond line"
 				pasteText(h, pasteKeys(original))
