@@ -435,6 +435,46 @@ func (a *App) terminalStripContains(mx, my int) bool {
 	return a.TerminalPanel.TabBar.GetRect().Contains(mx, my)
 }
 
+var lspEditorContextCommands = map[string]bool{
+	"editor.goToDefinition":     true,
+	"editor.goToTypeDefinition": true,
+	"editor.goToImplementation": true,
+	"editor.findReferences":     true,
+	"editor.rename":             true,
+	"editor.codeActions":        true,
+	"editor.formatDocument":     true,
+	"editor.formatSelection":    true,
+}
+
+func (a *App) hasLSPServerForActiveEditor() bool {
+	if a.LspManager == nil {
+		return false
+	}
+	path, lang := a.editorPathLang()
+	if path == "" && lang == "" {
+		return false
+	}
+	_, _, ok := a.lspResolve(path, lang)
+	return ok
+}
+
+func buildEditorContextMenuItems(hasLSP bool) []ui.ContextMenuItem {
+	items := make([]ui.ContextMenuItem, 0, len(editorContextMenu))
+	for _, item := range editorContextMenu {
+		if !hasLSP && lspEditorContextCommands[item.Command] {
+			continue
+		}
+		if item.IsSep && (len(items) == 0 || items[len(items)-1].IsSep) {
+			continue
+		}
+		items = append(items, item)
+	}
+	if len(items) > 0 && items[len(items)-1].IsSep {
+		items = items[:len(items)-1]
+	}
+	return items
+}
+
 // openEditorContextMenu shows the editor right-click menu, appending any items
 // contributed by enabled plugins. Plugin item selections are dispatched through
 // their own OnSelect callbacks (not the global command registry) using
@@ -442,8 +482,7 @@ func (a *App) terminalStripContains(mx, my int) bool {
 func openEditorContextMenu(app *App, mx, my int) {
 	line, col, word, ok := app.EditorGroup.PositionAt(mx, my)
 
-	items := make([]ui.ContextMenuItem, len(editorContextMenu))
-	copy(items, editorContextMenu)
+	items := buildEditorContextMenuItems(app.hasLSPServerForActiveEditor())
 	if app.EditorGroup.HasTextMerge() && app.EditorGroup.CanSwitchMergeView() {
 		items = append(items, ui.ContextMenuItem{Label: i18n.Text("merge.open"), Command: "merge.openEditor"})
 	}
