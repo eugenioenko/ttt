@@ -86,6 +86,15 @@ func (r *Root) renderOverlay(cells [][]term.Cell, surface Surface, w Widget) {
 	}
 }
 
+func (r *Root) drawsClosingOverlay() bool {
+	for _, closing := range r.closingOverlays {
+		if _, ok := closing.transition.Peek(); ok {
+			return true
+		}
+	}
+	return false
+}
+
 func (r *Root) renderClosingOverlays(cells [][]term.Cell) {
 	kept := r.closingOverlays[:0]
 	for _, closing := range r.closingOverlays {

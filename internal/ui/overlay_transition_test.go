@@ -119,3 +119,42 @@ func TestOverlayDrawsSettledWithoutTransitions(t *testing.T) {
 		t.Fatalf("rows = %d, want the overlay gone at once", rows)
 	}
 }
+
+func TestRemovingALowerOverlayDoesNotRollOverTheOneAbove(t *testing.T) {
+	now := withTransitionClock(t)
+	r := newOverlayRoot()
+	lower := &boxOverlay{box: Rect{X: 0, Y: 0, W: 10, H: 10}}
+	upper := &boxOverlay{box: Rect{X: 20, Y: 0, W: 10, H: 10}}
+	r.PushOverlay(Overlay{Widget: lower, Modal: true})
+	r.PushOverlay(Overlay{Widget: upper, Modal: true})
+	*now = now.Add(time.Second)
+	renderRoot(r)
+
+	r.RemoveOverlay(lower)
+	if len(r.closingOverlays) != 0 || r.overlayAnimations[lower] != nil {
+		t.Fatal("an overlay removed from under another must close at once")
+	}
+	if rows := overlayRows(renderRoot(r), lower.box); rows != 0 {
+		t.Fatalf("removed lower overlay still drawn on %d rows", rows)
+	}
+}
+
+func TestClosingOverlayKeepsImagesSuppressedUntilItIsGone(t *testing.T) {
+	now := withTransitionClock(t)
+	r := newOverlayRoot()
+	r.PushOverlay(Overlay{Widget: &boxOverlay{box: Rect{X: 2, Y: 2, W: 6, H: 6}}, Modal: true})
+	*now = now.Add(time.Second)
+	renderRoot(r)
+
+	r.PopOverlay()
+	*now = now.Add(OverlayTransitionDuration / 2)
+	widgets.BeginAnimationFrame()
+	if !r.drawsClosingOverlay() {
+		t.Fatal("a closing overlay mid-roll should keep images suppressed")
+	}
+	*now = now.Add(OverlayTransitionDuration)
+	widgets.BeginAnimationFrame()
+	if r.drawsClosingOverlay() {
+		t.Fatal("a finished closing overlay must release images on the same frame")
+	}
+}

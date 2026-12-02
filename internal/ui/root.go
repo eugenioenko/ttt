@@ -641,7 +641,8 @@ func (r *Root) Render(cells [][]term.Cell) {
 	surface := NewRenderSurface(cells, Rect{X: 0, Y: 0, W: r.Width, H: r.Height})
 	surface.frame = &r.frame
 	// A modal overlay suppresses placements so images don't cover dialogs; unlocking first lets dialog text paint in the same frame.
-	if !r.HasOverlay() {
+	// A closing overlay still covers the cells it rolls up from.
+	if !r.HasOverlay() && !r.drawsClosingOverlay() {
 		surface.SetImageLayer(r.ImageLayer)
 	} else if r.ImageLayer != nil {
 		r.ImageLayer.UnlockAll()
@@ -746,8 +747,14 @@ func (r *Root) RemoveOverlay(w Widget) Widget {
 					r.Overlays[j].returnFocus = o.returnFocus
 				}
 			}
+			top := i == len(r.Overlays)-1
 			r.Overlays = append(r.Overlays[:i], r.Overlays[i+1:]...)
-			r.startOverlayClose(w)
+			if top {
+				r.startOverlayClose(w)
+			} else {
+				// Its last frame would roll closed over the overlays above it.
+				delete(r.overlayAnimations, w)
+			}
 			slog.Debug("root", "action", "removeOverlay", "count", len(r.Overlays))
 			return o.returnFocus
 		}
