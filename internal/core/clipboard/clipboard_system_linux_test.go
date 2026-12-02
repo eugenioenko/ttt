@@ -3,7 +3,10 @@
 package clipboard
 
 import (
+	"bytes"
 	"errors"
+	"fmt"
+	"os"
 
 	"golang.org/x/sys/unix"
 )
@@ -23,5 +26,19 @@ func processHasExited(pid int) bool {
 }
 
 func processGone(pid int) bool {
-	return errors.Is(unix.Kill(pid, 0), unix.ESRCH)
+	if errors.Is(unix.Kill(pid, 0), unix.ESRCH) {
+		return true
+	}
+	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	if err != nil {
+		// In an empty /proc namespace, fall back strictly to ESRCH so a live
+		// process is never reported gone just because /proc is unavailable.
+		return errors.Is(unix.Kill(pid, 0), unix.ESRCH)
+	}
+	idx := bytes.LastIndexByte(data, ')')
+	if idx < 0 || idx+2 >= len(data) {
+		return false
+	}
+	state := data[idx+2]
+	return state == 'Z' || state == 'X' || state == 'x'
 }

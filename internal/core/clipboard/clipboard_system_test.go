@@ -16,14 +16,18 @@ func enableRealSystemClipboard(t *testing.T, initial string) {
 	t.Helper()
 	defaultStore.lifecycleMu.Lock()
 	defaultStore.drain(0)
+	defaultStore.mu.Lock()
+	prev := defaultStore.storeState
+	defaultStore.writeEpoch++
+	newEpoch := defaultStore.writeEpoch
+	defaultStore.storeState = storeState{useSystem: true, content: initial, cfg: defaultStoreConfig()}
+	defaultStore.lastWriteDone = nil
+	defaultStore.mu.Unlock()
 	defaultStore.oscMu.Lock()
-	prevOSCSeq := defaultStore.oscSeq
+	defaultStore.oscEpoch = newEpoch
 	defaultStore.oscSeq = 0
 	defaultStore.oscMu.Unlock()
 	defaultStore.mu.Lock()
-	prev := defaultStore.storeState
-	defaultStore.storeState = storeState{useSystem: true, content: initial, cfg: defaultStoreConfig()}
-	defaultStore.lastWriteDone = nil
 	defaultStore.draining = false
 	defaultStore.mu.Unlock()
 	defaultStore.lifecycleMu.Unlock()
@@ -31,12 +35,17 @@ func enableRealSystemClipboard(t *testing.T, initial string) {
 	t.Cleanup(func() {
 		defaultStore.lifecycleMu.Lock()
 		defaultStore.drain(0)
-		defaultStore.oscMu.Lock()
-		defaultStore.oscSeq = prevOSCSeq
-		defaultStore.oscMu.Unlock()
 		defaultStore.mu.Lock()
+		defaultStore.writeEpoch++
+		restoreEpoch := defaultStore.writeEpoch
 		defaultStore.storeState = prev
 		defaultStore.lastWriteDone = nil
+		defaultStore.mu.Unlock()
+		defaultStore.oscMu.Lock()
+		defaultStore.oscEpoch = restoreEpoch
+		defaultStore.oscSeq = 0
+		defaultStore.oscMu.Unlock()
+		defaultStore.mu.Lock()
 		defaultStore.draining = false
 		defaultStore.mu.Unlock()
 		defaultStore.lifecycleMu.Unlock()

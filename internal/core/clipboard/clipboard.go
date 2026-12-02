@@ -91,8 +91,10 @@ type store struct {
 	oscMu      sync.Mutex
 	oscEnabled bool
 	oscWriter  io.Writer
+	oscEpoch   uint64
 	oscSeq     uint64
 
+	writeEpoch    uint64
 	pending       *pendingWrite
 	writeRunning  bool
 	writeCancel   context.CancelFunc
@@ -214,7 +216,7 @@ func (s *store) set(text string) <-chan struct{} {
 	s.mu.Lock()
 	s.content = text
 	s.writeSeq++
-	seq := s.writeSeq
+	epoch, seq := s.writeEpoch, s.writeSeq
 	s.lastWriteDone = nil
 	emitOSC := s.useSystem && !s.draining
 	if emitOSC {
@@ -249,7 +251,7 @@ func (s *store) set(text string) <-chan struct{} {
 	}
 	if emitOSC {
 		s.oscMu.Lock()
-		if s.oscEnabled && s.oscWriter != nil && seq > s.oscSeq {
+		if s.oscEnabled && s.oscWriter != nil && epoch == s.oscEpoch && seq > s.oscSeq {
 			s.oscSeq = seq
 			encoded := base64.StdEncoding.EncodeToString([]byte(text))
 			_, _ = fmt.Fprintf(s.oscWriter, "\033]52;c;%s\a", encoded)
@@ -469,14 +471,10 @@ func (s *store) setSystemBackend(b *SystemBackend) func() {
 	s.lifecycleMu.Lock()
 	s.drain(0)
 
-	s.oscMu.Lock()
-	prevOSCEnabled, prevOSCWriter, prevOSCSeq := s.oscEnabled, s.oscWriter, s.oscSeq
-	s.oscEnabled = true
-	s.oscSeq = 0
-	s.oscMu.Unlock()
-
 	s.mu.Lock()
 	prevState := s.storeState
+	s.writeEpoch++
+	newEpoch := s.writeEpoch
 	s.storeState = storeState{useSystem: true, cfg: defaultStoreConfig()}
 	s.lastWriteDone = nil
 	if b != nil {
@@ -511,6 +509,16 @@ func (s *store) setSystemBackend(b *SystemBackend) func() {
 			s.cfg.findPaste = func() (string, []string) { return "", nil }
 		}
 	}
+	s.mu.Unlock()
+
+	s.oscMu.Lock()
+	prevOSCEnabled, prevOSCWriter := s.oscEnabled, s.oscWriter
+	s.oscEnabled = true
+	s.oscEpoch = newEpoch
+	s.oscSeq = 0
+	s.oscMu.Unlock()
+
+	s.mu.Lock()
 	s.draining = false
 	s.mu.Unlock()
 	s.lifecycleMu.Unlock()
@@ -520,13 +528,20 @@ func (s *store) setSystemBackend(b *SystemBackend) func() {
 		defer s.lifecycleMu.Unlock()
 		s.drain(0)
 
+		s.mu.Lock()
+		s.writeEpoch++
+		restoreEpoch := s.writeEpoch
+		s.storeState = prevState
+		s.lastWriteDone = nil
+		s.mu.Unlock()
+
 		s.oscMu.Lock()
-		s.oscEnabled, s.oscWriter, s.oscSeq = prevOSCEnabled, prevOSCWriter, prevOSCSeq
+		s.oscEnabled, s.oscWriter = prevOSCEnabled, prevOSCWriter
+		s.oscEpoch = restoreEpoch
+		s.oscSeq = 0
 		s.oscMu.Unlock()
 
 		s.mu.Lock()
-		s.storeState = prevState
-		s.lastWriteDone = nil
 		s.draining = false
 		s.mu.Unlock()
 	}
