@@ -143,12 +143,14 @@ func registerWidgetCallbacks(app *App) {
 		if app.EditorGroup.CanMoveActiveTab(1) {
 			tabContextMenu = append(tabContextMenu, ui.ContextMenuItem{Label: i18n.Text("menu.moveTabRight"), Command: "tab.moveRight"})
 		}
-		tabContextMenu = append(tabContextMenu,
-			ui.MenuSep(),
-			ui.ContextMenuItem{Label: i18n.Text("menu.copyAbsolutePath"), Command: "file.copyAbsolutePath"},
-			ui.ContextMenuItem{Label: i18n.Text("menu.copyRelativePath"), Command: "file.copyRelativePath"},
-			ui.ContextMenuItem{Label: i18n.Text("menu.revealInExplorer"), Command: "explorer.revealActiveFile"},
-		)
+		if app.EditorGroup.ActiveTabHasFilePath() {
+			tabContextMenu = append(tabContextMenu,
+				ui.MenuSep(),
+				ui.ContextMenuItem{Label: i18n.Text("menu.copyAbsolutePath"), Command: "file.copyAbsolutePath"},
+				ui.ContextMenuItem{Label: i18n.Text("menu.copyRelativePath"), Command: "file.copyRelativePath"},
+				ui.ContextMenuItem{Label: i18n.Text("menu.revealInExplorer"), Command: "explorer.revealActiveFile"},
+			)
+		}
 		if app.EditorGroup.IsEditorActive() {
 			tabContextMenu = append(tabContextMenu, ui.ContextMenuItem{Label: i18n.Text("menu.openToSide"), Command: "editor.openToSide"})
 		}
