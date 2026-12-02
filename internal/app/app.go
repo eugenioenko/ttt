@@ -61,6 +61,7 @@ type App struct {
 	BottomPanel           *ui.BottomPanelWidget
 	panelResizing         bool
 	panelResizeFromClosed bool
+	panelStatePending     bool
 
 	Workspace           *workspace.Workspace
 	Watcher             *watcher.Watcher

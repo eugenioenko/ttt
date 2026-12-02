@@ -178,24 +178,30 @@ func (a *App) persistPanelLayout() {
 	if w := a.ContentSplit.RightW; w >= ui.MinPanelWidth {
 		next.PanelWidth = w
 	}
-	if next.PanelHeight == a.State.PanelHeight && next.PanelWidth == a.State.PanelWidth && next.PanelVisible == a.State.PanelVisible {
+	if !a.panelStatePending && next.PanelHeight == a.State.PanelHeight && next.PanelWidth == a.State.PanelWidth && next.PanelVisible == a.State.PanelVisible {
 		return
 	}
 	a.State = next
 	if err := config.SaveState(a.State); err != nil {
+		a.panelStatePending = true
 		a.StatusError(i18n.Format("status.failedToSavePanelSize", i18n.Args{"error": err.Error()}))
+		return
 	}
+	a.panelStatePending = false
 }
 
 func (a *App) setBottomPanelVisible(visible bool) {
 	a.ContentSplit.ShowBottom = visible
-	if a.State.PanelVisible == visible {
+	if !a.panelStatePending && a.State.PanelVisible == visible {
 		return
 	}
 	a.State.PanelVisible = visible
 	if err := config.SaveState(a.State); err != nil {
+		a.panelStatePending = true
 		a.StatusError(i18n.Format("status.failedToSavePanelVisibility", i18n.Args{"error": err.Error()}))
+		return
 	}
+	a.panelStatePending = false
 }
 
 // Runs once commands are registered and the layout exists, because a shell

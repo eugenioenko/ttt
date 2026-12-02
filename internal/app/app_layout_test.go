@@ -1,6 +1,8 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/eugenioenko/ttt/internal/command"
@@ -180,5 +182,60 @@ func TestPanelRestoreDoesNotSpawnShellWhileDisabled(t *testing.T) {
 	RegisterCommands(a)
 	if a.ContentSplit.ShowBottom || len(a.Terminals) != 0 {
 		t.Fatalf("setting off: ShowBottom=%v terminals=%d, want closed with no shell", a.ContentSplit.ShowBottom, len(a.Terminals))
+	}
+}
+
+func TestPanelVisibilitySaveRetryAndRecovery(t *testing.T) {
+	dir := t.TempDir()
+	config.OverrideConfigDir = dir
+	t.Cleanup(func() { config.OverrideConfigDir = "" })
+
+	a := buildTestApp(t, config.DefaultSettings())
+
+	// Force SaveState to fail by pointing OverrideConfigDir at a file path.
+	blocker := filepath.Join(dir, "not-a-dir")
+	if err := os.WriteFile(blocker, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	config.OverrideConfigDir = blocker
+
+	a.setBottomPanelVisible(true)
+	if !a.panelStatePending {
+		t.Fatal("expected panelStatePending to be true after failed save")
+	}
+
+	// Restore writable config dir and retry with an unchanged visibility request.
+	config.OverrideConfigDir = dir
+	a.setBottomPanelVisible(true)
+	if a.panelStatePending {
+		t.Fatal("expected panelStatePending to be cleared after retry succeeds")
+	}
+	if got := config.LoadState(); !got.PanelVisible {
+		t.Fatal("expected retried save to persist PanelVisible=true")
+	}
+
+	// Unchanged request when no save is pending should not write state.
+	stateFile := filepath.Join(dir, "state.json")
+	if err := os.Remove(stateFile); err != nil {
+		t.Fatal(err)
+	}
+	a.setBottomPanelVisible(true)
+	if _, err := os.Stat(stateFile); !os.IsNotExist(err) {
+		t.Fatalf("expected no state write when unchanged and not pending, got err=%v", err)
+	}
+
+	// Failed persistPanelLayout save should also be retried when dimensions/visibility are unchanged.
+	config.OverrideConfigDir = blocker
+	a.setBottomPanelVisible(false)
+	if !a.panelStatePending {
+		t.Fatal("expected panelStatePending to be true after failed hide save")
+	}
+	config.OverrideConfigDir = dir
+	a.persistPanelLayout()
+	if a.panelStatePending {
+		t.Fatal("expected persistPanelLayout to clear panelStatePending after retry succeeds")
+	}
+	if got := config.LoadState(); got.PanelVisible {
+		t.Fatal("expected persistPanelLayout retry to persist PanelVisible=false")
 	}
 }
