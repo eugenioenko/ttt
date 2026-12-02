@@ -119,6 +119,7 @@ func (a *App) runDebugPeer(root, peer *debugRun, target dap.Target, args map[str
 		}, options)
 	}, target, args, func(s *dap.Session, caps debugCapabilities) {
 		deliver(func() {
+			caps := caps.withOverrides(a.Settings.Debug.Adapters[target.Type].Overrides)
 			peer.session = s
 			peer.evaluateForHovers = caps.SupportsEvaluateForHovers
 			peer.disassembles = caps.SupportsDisassembleRequest
