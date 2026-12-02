@@ -39,34 +39,38 @@ type chordState struct {
 }
 
 type Root struct {
-	Main             Widget
-	ButtonHover      *HoverWidget
-	DebugToolbar     *DebugToolbar
-	MergeToolbar     *MergeToolbar
-	toolbarPress     bool
-	Overlays         []Overlay
-	Focused          Widget
-	Width            int
-	Height           int
-	GlobalKeys       []GlobalKeyBinding
-	ForceKeys        []GlobalKeyBinding // checked even when focused widget wants raw keys
-	ChordKeys        []ChordKeyBinding
-	ImageLayer       *tttimage.Layer
-	chord            *chordState
-	KeyInterceptor   func(ev *tcell.EventKey) bool
-	ControlModifiers tcell.ModMask
-	ForwardShortcuts bool
-	nextTerminalKey  *TerminalWidget
-	OnMouseMove      func(mx, my int) bool
-	OnRightClick     func(mx, my int)
-	EscapeDismissers []func() bool
-	EscapeFallback   func()
-	capturedWidget   Widget
-	pressTarget      Widget
-	mouseReceiver    Widget
-	button1Held      bool
-	focusClaimed     bool
-	linkHover        *EditorPaneWidget
+	Main         Widget
+	ButtonHover  *HoverWidget
+	DebugToolbar *DebugToolbar
+	MergeToolbar *MergeToolbar
+	toolbarPress bool
+	Overlays     []Overlay
+	// Transition state for overlays that roll open and closed.
+	overlayAnimations map[Widget]*overlayAnimation
+	closingOverlays   []*closingOverlay
+	overlaySnapshot   [][]term.Cell
+	Focused           Widget
+	Width             int
+	Height            int
+	GlobalKeys        []GlobalKeyBinding
+	ForceKeys         []GlobalKeyBinding // checked even when focused widget wants raw keys
+	ChordKeys         []ChordKeyBinding
+	ImageLayer        *tttimage.Layer
+	chord             *chordState
+	KeyInterceptor    func(ev *tcell.EventKey) bool
+	ControlModifiers  tcell.ModMask
+	ForwardShortcuts  bool
+	nextTerminalKey   *TerminalWidget
+	OnMouseMove       func(mx, my int) bool
+	OnRightClick      func(mx, my int)
+	EscapeDismissers  []func() bool
+	EscapeFallback    func()
+	capturedWidget    Widget
+	pressTarget       Widget
+	mouseReceiver     Widget
+	button1Held       bool
+	focusClaimed      bool
+	linkHover         *EditorPaneWidget
 
 	HighlightDividers bool
 	DividerHoverTask  *asynctask.Task[struct{}]
@@ -675,8 +679,9 @@ func (r *Root) Render(cells [][]term.Cell) {
 
 	for _, overlay := range r.Overlays {
 		overlay.Widget.SetRect(Rect{X: 0, Y: 0, W: r.Width, H: r.Height})
-		overlay.Widget.Render(surface)
+		r.renderOverlay(cells, surface, overlay.Widget)
 	}
+	r.renderClosingOverlays(cells)
 }
 
 func (r *Root) HasOverlay() bool {
@@ -706,6 +711,7 @@ func (r *Root) PushOverlay(o Overlay) {
 	r.CancelPointerCapture()
 	o.returnFocus = r.Focused
 	r.Overlays = append(r.Overlays, o)
+	r.startOverlayOpen(o.Widget)
 	slog.Debug("root", "action", "pushOverlay", "count", len(r.Overlays), "modal", o.Modal)
 }
 
@@ -720,6 +726,7 @@ func (r *Root) PopOverlay() Widget {
 	}
 	top := r.Overlays[len(r.Overlays)-1]
 	r.Overlays = r.Overlays[:len(r.Overlays)-1]
+	r.startOverlayClose(top.Widget)
 	slog.Debug("root", "action", "popOverlay", "count", len(r.Overlays))
 	return top.returnFocus
 }
@@ -740,6 +747,7 @@ func (r *Root) RemoveOverlay(w Widget) Widget {
 				}
 			}
 			r.Overlays = append(r.Overlays[:i], r.Overlays[i+1:]...)
+			r.startOverlayClose(w)
 			slog.Debug("root", "action", "removeOverlay", "count", len(r.Overlays))
 			return o.returnFocus
 		}
