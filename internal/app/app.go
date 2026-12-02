@@ -29,14 +29,13 @@ import (
 )
 
 type App struct {
-	animationPending bool
-	animationDue     time.Time
-	debugger         debuggerState
-	Root             *ui.Root
-	RootBox          *widgets.VStackWidget
-	Screen           *term.TcellScreen
-	Renderer         *render.Renderer
-	Borders          *term.BorderSet
+	animation animationScheduler
+	debugger  debuggerState
+	Root      *ui.Root
+	RootBox   *widgets.VStackWidget
+	Screen    *term.TcellScreen
+	Renderer  *render.Renderer
+	Borders   *term.BorderSet
 
 	MenuBar              *ui.MenuBarWidget
 	menuReturnFocus      ui.Widget

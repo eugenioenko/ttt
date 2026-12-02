@@ -10,34 +10,57 @@ import (
 
 type animationTick struct{}
 
+type animationTimer interface{ Stop() bool }
+
 var (
-	animationAfterFunc = func(d time.Duration, f func()) { time.AfterFunc(d, f) }
+	animationAfterFunc = func(d time.Duration, f func()) animationTimer { return time.AfterFunc(d, f) }
 	animationNow       = time.Now
 )
 
-// scheduleAnimationFrame runs after every redraw. A tick is scheduled only
-// when a drawn frame asked for one, and a pending tick is replaced only by an
-// earlier one, so a transition starting during a spinner is not slowed down.
-func (a *App) scheduleAnimationFrame(screen *term.TcellScreen) {
+// animationScheduler owns the event loop's animation tick: at most one
+// pending timer, replaced only by an earlier one, and stopped when the event
+// loop exits. It is used only on the event loop goroutine.
+type animationScheduler struct {
+	pending bool
+	due     time.Time
+	timer   animationTimer
+	closed  bool
+}
+
+// schedule runs after every redraw. A tick is scheduled only when a drawn
+// frame asked for one, so a transition starting during a spinner replaces
+// the spinner's slower tick instead of waiting for it.
+func (s *animationScheduler) schedule(screen *term.TcellScreen) {
 	after, ok := widgets.TakeAnimationRequest()
-	if !ok || screen == nil {
+	if !ok || screen == nil || s.closed {
 		return
 	}
 	due := animationNow().Add(after)
-	if a.animationPending && !due.Before(a.animationDue) {
+	if s.pending && !due.Before(s.due) {
 		return
 	}
-	a.animationPending = true
-	a.animationDue = due
-	animationAfterFunc(after, func() {
+	if s.timer != nil {
+		s.timer.Stop()
+	}
+	s.pending, s.due = true, due
+	s.timer = animationAfterFunc(after, func() {
 		_ = screen.PostEvent(tcell.NewEventInterrupt(&animationTick{}))
 	})
 }
 
-// A superseded tick still arrives; it only costs one extra redraw.
-func (a *App) handleAnimationTick() {
-	if !animationNow().Before(a.animationDue) {
-		a.animationPending = false
+// tick handles a delivered tick. A superseded tick whose timer fired before
+// it could be stopped arrives early and leaves the newer one pending.
+func (s *animationScheduler) tick() {
+	if !animationNow().Before(s.due) {
+		s.pending, s.timer = false, nil
+	}
+}
+
+func (s *animationScheduler) close() {
+	s.closed, s.pending = true, false
+	if s.timer != nil {
+		s.timer.Stop()
+		s.timer = nil
 	}
 }
 

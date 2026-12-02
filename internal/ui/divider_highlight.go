@@ -111,7 +111,7 @@ func paintDividerCell(surface *RenderSurface, x, y int, glyph rune) {
 func (s *SplitPanelWidget) dividerLine() Rect {
 	r := s.GetRect()
 	x := r.X
-	if s.ShowLeft {
+	if s.leftDrawn() {
 		x = s.DividerScreenX()
 	}
 	return Rect{X: x, Y: r.Y, W: 1, H: r.H}

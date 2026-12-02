@@ -34,6 +34,7 @@ func RunEventLoop(
 ) {
 	app.eventLoopDoneSignal()
 	defer app.closeEventLoopDone()
+	defer app.animation.close()
 	defer app.Root.CancelPointerCapture()
 	defer app.ShutdownGitReads()
 	if app.Watcher != nil {
@@ -184,7 +185,7 @@ func RunEventLoop(
 		if app.Screen != nil && mouseX >= 0 && app.Screen.PointerShapesEnabled() {
 			app.Screen.SetPointerShape(app.Root.PointerShapeAt(mouseX, mouseY))
 		}
-		app.scheduleAnimationFrame(screen)
+		app.animation.schedule(screen)
 	}
 
 	// Populate the status bar and register file watches for any files opened at
@@ -260,7 +261,7 @@ func RunEventLoop(
 							*running = false
 							return
 						}
-						// Dropping a tick would leave animationPending set, and
+						// Dropping a tick would leave the scheduler pending, and
 						// no later frame could schedule the next one.
 						if _, tick := interrupt.Data().(*animationTick); tick {
 							animationTicked = true
@@ -274,7 +275,7 @@ func RunEventLoop(
 					}
 				}
 				if animationTicked {
-					app.handleAnimationTick()
+					app.animation.tick()
 				}
 				text := term.CollectPasteText(pasteKeys)
 				if text != "" {
@@ -322,7 +323,7 @@ func RunEventLoop(
 					syncStatus()
 				}
 			case *animationTick:
-				app.handleAnimationTick()
+				app.animation.tick()
 			case *highlightStep:
 				// Short steps keep input responsive while a large file catches up;
 				// the frame is redrawn once the deferred lines are ready.

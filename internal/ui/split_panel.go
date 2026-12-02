@@ -299,7 +299,7 @@ func (s *SplitPanelWidget) HandleEvent(ev tcell.Event) EventResult {
 		return EventConsumed
 	}
 
-	if s.ShowLeft {
+	if s.leftDrawn() {
 		divX := s.DividerScreenX()
 		slog.Debug("splitPanel", "action", "route", "mx", mx, "divX", divX, "showLeft", true)
 		if freshClick && mx == divX && s.OnResize != nil {
@@ -389,7 +389,7 @@ func (s *SplitPanelWidget) OverDivider(mx, my int) bool {
 	if my < r.Y || my >= r.Y+r.H {
 		return false
 	}
-	if !s.ShowLeft {
+	if !s.leftDrawn() {
 		return mx == r.X
 	}
 	divX := s.DividerScreenX()
@@ -434,6 +434,13 @@ func (s *SplitPanelWidget) startDrag() {
 func (s *SplitPanelWidget) closingHit(mx, my int) bool {
 	r := s.GetRect()
 	return !s.ShowLeft && s.animDivX > 1 && r.Contains(mx, my) && mx <= r.X+s.animDivX
+}
+
+// leftDrawn reports whether the last frame drew the shown sidebar. The first
+// frame of an opening slide draws it collapsed, and input must follow that
+// frame, not the settled divider.
+func (s *SplitPanelWidget) leftDrawn() bool {
+	return s.ShowLeft && s.animDivX != 1
 }
 
 // Animating reports whether the last frame drew the left panel mid-slide.

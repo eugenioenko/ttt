@@ -8,11 +8,25 @@ import (
 	"github.com/eugenioenko/ttt/internal/widgets"
 )
 
-func TestAnimationFrameSchedulesOneTickOnlyWhileRequested(t *testing.T) {
-	var delays []time.Duration
+type fakeAnimationTimer struct {
+	delay   time.Duration
+	stopped bool
+}
+
+func (f *fakeAnimationTimer) Stop() bool {
+	f.stopped = true
+	return true
+}
+
+func TestAnimationSchedulerOwnsOneTimer(t *testing.T) {
+	var timers []*fakeAnimationTimer
 	now := time.Unix(0, 0)
 	prevAfter, prevNow := animationAfterFunc, animationNow
-	animationAfterFunc = func(d time.Duration, _ func()) { delays = append(delays, d) }
+	animationAfterFunc = func(d time.Duration, _ func()) animationTimer {
+		timer := &fakeAnimationTimer{delay: d}
+		timers = append(timers, timer)
+		return timer
+	}
 	animationNow = func() time.Time { return now }
 	restoreClock := widgets.SetAnimationClock(func() time.Time { return now })
 	widgets.SetTransitionsEnabled(true)
@@ -23,33 +37,45 @@ func TestAnimationFrameSchedulesOneTickOnlyWhileRequested(t *testing.T) {
 		widgets.TakeAnimationRequest()
 	})
 
-	a := &App{}
+	var s animationScheduler
 	screen := &term.TcellScreen{}
 	widgets.TakeAnimationRequest()
 
-	a.scheduleAnimationFrame(screen)
-	if len(delays) != 0 {
+	s.schedule(screen)
+	if len(timers) != 0 {
 		t.Fatal("an idle frame must not schedule a tick")
 	}
 
 	widgets.SpinnerRune()
-	a.scheduleAnimationFrame(screen)
+	s.schedule(screen)
 	widgets.SpinnerRune()
-	a.scheduleAnimationFrame(screen)
-	if len(delays) != 1 || delays[0] != widgets.AnimationFrameInterval {
-		t.Fatalf("ticks = %v, want one spinner tick pending at a time", delays)
+	s.schedule(screen)
+	if len(timers) != 1 || timers[0].delay != widgets.AnimationFrameInterval {
+		t.Fatalf("%d timers, want one spinner tick pending at a time", len(timers))
 	}
 
 	var tr widgets.Transition
 	tr.Start(0, 10, time.Second)
-	a.scheduleAnimationFrame(screen)
-	if len(delays) != 2 || delays[1] != widgets.TransitionFrameInterval {
-		t.Fatalf("ticks = %v, want a transition to replace the slower pending tick", delays)
+	s.schedule(screen)
+	if len(timers) != 2 || timers[1].delay != widgets.TransitionFrameInterval || !timers[0].stopped {
+		t.Fatal("a transition should replace and stop the slower pending tick")
 	}
 
 	now = now.Add(widgets.TransitionFrameInterval)
-	a.handleAnimationTick()
-	if a.animationPending {
+	s.tick()
+	if s.pending {
 		t.Fatal("the due tick should clear the pending state")
+	}
+
+	widgets.SpinnerRune()
+	s.schedule(screen)
+	s.close()
+	if !timers[2].stopped || s.pending {
+		t.Fatal("closing should stop the pending timer")
+	}
+	widgets.SpinnerRune()
+	s.schedule(screen)
+	if len(timers) != 3 {
+		t.Fatal("a closed scheduler must not start new timers")
 	}
 }

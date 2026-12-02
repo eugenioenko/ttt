@@ -8,7 +8,7 @@ import (
 
 func TestAnimationTickDuringBracketedPasteIsNotLost(t *testing.T) {
 	a := newListenTestApp(t)
-	if err := runExecMain(a, func() error { a.animationPending = true; return nil }); err != nil {
+	if err := runExecMain(a, func() error { a.animation.pending = true; return nil }); err != nil {
 		t.Fatal(err)
 	}
 	for _, ev := range []tcell.Event{
@@ -21,7 +21,7 @@ func TestAnimationTickDuringBracketedPasteIsNotLost(t *testing.T) {
 		}
 	}
 	pending := true
-	if err := runExecMain(a, func() error { pending = a.animationPending; return nil }); err != nil {
+	if err := runExecMain(a, func() error { pending = a.animation.pending; return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if pending {

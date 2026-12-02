@@ -135,6 +135,12 @@ func (cs *ContentSplitWidget) closingHit(mx, my int) bool {
 	return my >= rect.Y-1
 }
 
+// bottomShown reports whether the panel is shown and drawn. The first frame
+// of an opening slide draws it at size 0, and input must follow that frame.
+func (cs *ContentSplitWidget) bottomShown() bool {
+	return cs.ShowBottom && cs.drawsBottom()
+}
+
 // Animating reports whether the panel is drawn mid-slide.
 func (cs *ContentSplitWidget) Animating() bool {
 	_, ok := cs.bottomTransition.Peek()
@@ -441,7 +447,7 @@ func (cs *ContentSplitWidget) HandleEvent(ev tcell.Event) EventResult {
 		return EventConsumed
 	}
 
-	if cs.ShowBottom && cs.Position == SplitRight {
+	if cs.bottomShown() && cs.Position == SplitRight {
 		divX := cs.drawnBottomRect().X - 1
 
 		if mx == divX {
@@ -466,7 +472,7 @@ func (cs *ContentSplitWidget) HandleEvent(ev tcell.Event) EventResult {
 			}
 			return result
 		}
-	} else if cs.ShowBottom {
+	} else if cs.bottomShown() {
 		divY := cs.drawnBottomRect().Y - 1
 		if freshClick && cs.HideBottomDivider && cs.OverDivider(mx, my) {
 			cs.startDrag()
@@ -545,7 +551,7 @@ func (cs *ContentSplitWidget) HandleEvent(ev tcell.Event) EventResult {
 // OverDivider reports whether the pointer is on the panel's divider: a row
 // when the panel is docked at the bottom, a column when it is docked right.
 func (cs *ContentSplitWidget) OverDivider(mx, my int) bool {
-	if !cs.ShowBottom || cs.Bottom == nil {
+	if !cs.bottomShown() {
 		return false
 	}
 	if cs.DividerHitTest != nil {
@@ -553,7 +559,7 @@ func (cs *ContentSplitWidget) OverDivider(mx, my int) bool {
 	}
 	r := cs.GetRect()
 	if cs.Position == SplitRight {
-		if !cs.ShowBottom || cs.Bottom == nil || my < r.Y || my >= r.Y+r.H {
+		if !cs.bottomShown() || my < r.Y || my >= r.Y+r.H {
 			return false
 		}
 		return mx == cs.DividerScreenX()
@@ -575,7 +581,7 @@ func (cs *ContentSplitWidget) ResizeShape() string {
 func (cs *ContentSplitWidget) Dragging() bool { return cs.dragging }
 
 func (cs *ContentSplitWidget) DividerScreenY() int {
-	if !cs.ShowBottom || cs.Bottom == nil || cs.Position == SplitRight {
+	if !cs.bottomShown() || cs.Position == SplitRight {
 		return -1
 	}
 	if cs.HideBottomDivider {
@@ -585,7 +591,7 @@ func (cs *ContentSplitWidget) DividerScreenY() int {
 }
 
 func (cs *ContentSplitWidget) DividerScreenX() int {
-	if !cs.ShowBottom || cs.Bottom == nil || cs.Position != SplitRight {
+	if !cs.bottomShown() || cs.Position != SplitRight {
 		return -1
 	}
 	return cs.drawnBottomRect().X - 1

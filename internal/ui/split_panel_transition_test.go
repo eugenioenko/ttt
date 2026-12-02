@@ -109,3 +109,59 @@ func TestSplitPanelDragDuringSlideFollowsThePointer(t *testing.T) {
 		t.Fatalf("divider at %d after dragging to 20, want it to follow the pointer", s.DividerScreenX())
 	}
 }
+
+func TestOpeningSlideRoutesInputByTheDrawnFrame(t *testing.T) {
+	now := time.Unix(0, 0)
+	restore := widgets.SetAnimationClock(func() time.Time { return now })
+	widgets.SetTransitionsEnabled(true)
+	t.Cleanup(func() {
+		restore()
+		widgets.SetTransitionsEnabled(false)
+		widgets.TakeAnimationRequest()
+	})
+
+	sidebar := NewSidebarWidget()
+	sidebar.Visible = false
+	right := &pointerRecorder{}
+	s := NewSplitPanelWidget()
+	s.Left, s.Right, s.ShowLeft = sidebar, right, false
+	s.DividerPos = 30
+	frame := func() {
+		widgets.BeginAnimationFrame()
+		s.SetRect(Rect{W: 100, H: 20})
+		s.Render(NewRenderSurface(makeGrid(100, 20), Rect{W: 100, H: 20}))
+	}
+	frame()
+
+	sidebar.Visible, s.ShowLeft = true, true
+	s.AnimateLeft()
+	frame()
+	if s.OverDivider(s.settledDividerX(100), 5) {
+		t.Fatal("the settled divider is not drawn on the collapsed first frame")
+	}
+	s.HandleEvent(tcell.NewEventMouse(10, 5, tcell.Button1, tcell.ModNone))
+	if right.events != 1 {
+		t.Fatal("a click where the first frame draws the right side should reach it")
+	}
+
+	bottom := &pointerRecorder{}
+	top := &pointerRecorder{}
+	cs := NewContentSplitWidget()
+	cs.Top, cs.Bottom, cs.BottomH = top, bottom, 10
+	csFrame := func() {
+		widgets.BeginAnimationFrame()
+		cs.SetRect(Rect{W: 100, H: 30})
+		cs.Render(NewRenderSurface(makeGrid(100, 30), Rect{W: 100, H: 30}))
+	}
+	csFrame()
+	cs.ShowBottom = true
+	cs.AnimateBottom()
+	csFrame()
+	if cs.OverDivider(10, cs.BottomRect().Y-1) || cs.DividerScreenY() != -1 {
+		t.Fatal("the panel divider is not drawn on the first opening frame")
+	}
+	cs.HandleEvent(tcell.NewEventMouse(10, 28, tcell.Button1, tcell.ModNone))
+	if top.events != 1 || bottom.events != 0 {
+		t.Fatalf("a click on the first opening frame went to top=%d bottom=%d, want the drawn Top", top.events, bottom.events)
+	}
+}
