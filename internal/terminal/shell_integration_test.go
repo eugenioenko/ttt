@@ -66,12 +66,18 @@ func TestBashIntegrationMarksPS0AfterForeignTail(t *testing.T) {
 		t.Fatal(err)
 	}
 	shell, args := IntegrateShell(bash, nil)
+	if len(args) != 2 || args[0] != "--rcfile" {
+		t.Fatalf("IntegrateShell args = %q, want --rcfile <path>", args)
+	}
 	want := "\x1b]666;foreign!\x1b\\\x1b]133;C\a"
 	for name, script := range map[string]string{
 		"once":  `__ttt_prompt_mark; printf '%s' "${PS0@P}"`,
 		"twice": `__ttt_prompt_mark; __ttt_prompt_mark; printf '%s' "${PS0@P}"`,
 	} {
-		cmd := exec.Command(shell, append(slices.Clone(args), "-ic", script)...)
+		// Without -i and with --noprofile --norc, system startup scripts such as
+		// /etc/bash.bashrc cannot print to stdout. The integration script still
+		// sources the temporary home's .bashrc, which sets the foreign PS0 tail.
+		cmd := exec.Command(shell, "--noprofile", "--norc", "-c", `. "$1"; `+script, "bash", args[1])
 		cmd.Env = []string{"HOME=" + home, "PATH=" + os.Getenv("PATH"), "TERM=dumb"}
 		out, err := cmd.Output()
 		if err != nil {
