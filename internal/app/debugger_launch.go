@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/eugenioenko/ttt/internal/config/debugadapter"
 	"github.com/eugenioenko/ttt/internal/dap"
 )
 
@@ -30,6 +31,13 @@ type debugCapabilities struct {
 		Default bool
 	}
 	SupportsRestartRequest bool
+}
+
+func (c debugCapabilities) withOverrides(overrides debugadapter.Overrides) debugCapabilities {
+	if overrides.EvaluateForHovers != nil {
+		c.SupportsEvaluateForHovers = *overrides.EvaluateForHovers
+	}
+	return c
 }
 
 type debugRun struct {

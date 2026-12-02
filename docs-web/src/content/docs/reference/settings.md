@@ -383,6 +383,7 @@ The last attempt is stored as `lastUpdateCheckAt` in `state.json`, not in `setti
 | `markers` | Filename globs, such as `go.mod` or `*.csproj`, matched against the workspace folder's top-level entries. A match marks the adapter as detected when creating a launch file. |
 | `configurations` | Launch configurations that **Configure** writes to a new launch file. Each entry's `type` is set to the adapter name; `name` defaults to the adapter name and `request` to `launch`. Placeholders are kept as written. |
 | `provider` | Defaults to `generic`. Adapter-specific hooks use an explicit `delve`, `jsdebug`, or `debugpy` value. |
+| `overrides.evaluateForHovers` | Optional boolean overriding the adapter's advertised hover evaluation capability. Omit to follow the adapter, use `true` to enable runtime value hovers, or `false` to disable them. Applies to all providers and child sessions. |
 | `fileLaunch` | Optional launch arguments for a single file. Recipes support `${file}`, `${fileDirname}`, and `${workspaceFolder}`. |
 | `fileLaunchOverrides` | Ordered entries with a filename glob in `pattern` and replacement fields in `arguments`. The first matching glob applies. |
 

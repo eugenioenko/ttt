@@ -10,6 +10,10 @@ type FileLaunchOverride struct {
 	Arguments map[string]any `json:"arguments"`
 }
 
+type Overrides struct {
+	EvaluateForHovers *bool `json:"evaluateForHovers,omitempty"`
+}
+
 type Config struct {
 	FileLaunch          map[string]any       `json:"fileLaunch,omitzero"`
 	FileLaunchOverrides []FileLaunchOverride `json:"fileLaunchOverrides,omitempty"`
@@ -23,6 +27,7 @@ type Config struct {
 	Cwd                 string               `json:"cwd,omitempty"`
 	Env                 map[string]string    `json:"env,omitempty"`
 	Provider            string               `json:"provider,omitempty"`
+	Overrides           Overrides            `json:"overrides,omitzero"`
 }
 
 func (c *Config) UnmarshalJSON(data []byte) error {

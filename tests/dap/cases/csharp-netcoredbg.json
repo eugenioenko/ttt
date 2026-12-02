@@ -16,7 +16,10 @@
           ],
           "languages": [
             "csharp"
-          ]
+          ],
+          "overrides": {
+            "evaluateForHovers": true
+          }
         }
       }
     }

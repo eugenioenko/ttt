@@ -5,10 +5,47 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/eugenioenko/ttt/internal/config/debugadapter"
 	"github.com/eugenioenko/ttt/internal/highlight"
 	"github.com/eugenioenko/ttt/internal/markdown"
 	"github.com/eugenioenko/ttt/internal/term"
 )
+
+func TestDebugHoverCapabilityOverrides(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		settings   string
+		advertised bool
+		want       bool
+	}{
+		{"omitted unsupported", `{}`, false, false},
+		{"omitted supported", `{}`, true, true},
+		{"enable unsupported", `{"overrides":{"evaluateForHovers":true}}`, false, true},
+		{"enable supported", `{"overrides":{"evaluateForHovers":true}}`, true, true},
+		{"disable unsupported", `{"overrides":{"evaluateForHovers":false}}`, false, false},
+		{"disable supported", `{"overrides":{"evaluateForHovers":false}}`, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var adapter debugadapter.Config
+			if err := json.Unmarshal([]byte(tc.settings), &adapter); err != nil {
+				t.Fatal(err)
+			}
+			saved, err := json.Marshal(adapter)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var loaded debugadapter.Config
+			if err := json.Unmarshal(saved, &loaded); err != nil {
+				t.Fatal(err)
+			}
+			caps := debugCapabilities{SupportsEvaluateForHovers: tc.advertised, SupportsDisassembleRequest: true}
+			got := caps.withOverrides(loaded.Overrides)
+			if got.SupportsEvaluateForHovers != tc.want || !got.SupportsDisassembleRequest {
+				t.Fatalf("effective capabilities = %+v, want hover=%v and disassembly=true", got, tc.want)
+			}
+		})
+	}
+}
 
 func TestDebugHoverExpression(t *testing.T) {
 	for _, tc := range []struct {
