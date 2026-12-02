@@ -112,11 +112,11 @@ func TestSearchSpinnerOnlyAnimatesWhenItsRowIsVisible(t *testing.T) {
 	search.Searching = true
 
 	search.Render(NewRenderSurface(makeGrid(24, 2), Rect{W: 24, H: 2}))
-	if widgets.TakeAnimationRequest() {
+	if _, ok := widgets.TakeAnimationRequest(); ok {
 		t.Fatal("a search panel too short for its loading row must not request frames")
 	}
 	search.Render(NewRenderSurface(makeGrid(24, 10), Rect{W: 24, H: 10}))
-	if !widgets.TakeAnimationRequest() {
+	if _, ok := widgets.TakeAnimationRequest(); !ok {
 		t.Fatal("a visible loading row should animate")
 	}
 }

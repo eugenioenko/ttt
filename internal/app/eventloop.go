@@ -14,6 +14,7 @@ import (
 	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/eugenioenko/ttt/internal/ui"
 	"github.com/eugenioenko/ttt/internal/view"
+	"github.com/eugenioenko/ttt/internal/widgets"
 
 	"github.com/gdamore/tcell/v3"
 )
@@ -163,12 +164,13 @@ func RunEventLoop(
 		app.SyncBlame()
 		app.SyncReloadSegment()
 		app.ackTerminalUpdates()
+		widgets.BeginAnimationFrame()
 		cells := renderer.NextFrame(app.Root.Width, app.Root.Height)
 		if app.ImageLayer != nil {
 			app.ImageLayer.Begin()
 		}
 		app.Root.Render(cells)
-		if cx, cy, visible := app.Root.CursorPosition(); visible {
+		if cx, cy, visible := app.Root.CursorPosition(); visible && !widgets.TransitionDrawn() {
 			screen.ShowCursor(cx, cy)
 		} else {
 			screen.HideCursor()

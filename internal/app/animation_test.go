@@ -9,17 +9,26 @@ import (
 )
 
 func TestAnimationFrameSchedulesOneTickOnlyWhileRequested(t *testing.T) {
-	scheduled := 0
-	prev := animationAfterFunc
-	animationAfterFunc = func(time.Duration, func()) { scheduled++ }
-	t.Cleanup(func() { animationAfterFunc = prev; widgets.TakeAnimationRequest() })
+	var delays []time.Duration
+	now := time.Unix(0, 0)
+	prevAfter, prevNow := animationAfterFunc, animationNow
+	animationAfterFunc = func(d time.Duration, _ func()) { delays = append(delays, d) }
+	animationNow = func() time.Time { return now }
+	restoreClock := widgets.SetAnimationClock(func() time.Time { return now })
+	widgets.SetTransitionsEnabled(true)
+	t.Cleanup(func() {
+		animationAfterFunc, animationNow = prevAfter, prevNow
+		restoreClock()
+		widgets.SetTransitionsEnabled(false)
+		widgets.TakeAnimationRequest()
+	})
 
 	a := &App{}
 	screen := &term.TcellScreen{}
 	widgets.TakeAnimationRequest()
 
 	a.scheduleAnimationFrame(screen)
-	if scheduled != 0 {
+	if len(delays) != 0 {
 		t.Fatal("an idle frame must not schedule a tick")
 	}
 
@@ -27,14 +36,20 @@ func TestAnimationFrameSchedulesOneTickOnlyWhileRequested(t *testing.T) {
 	a.scheduleAnimationFrame(screen)
 	widgets.SpinnerRune()
 	a.scheduleAnimationFrame(screen)
-	if scheduled != 1 {
-		t.Fatalf("scheduled %d ticks, want one pending at a time", scheduled)
+	if len(delays) != 1 || delays[0] != widgets.AnimationFrameInterval {
+		t.Fatalf("ticks = %v, want one spinner tick pending at a time", delays)
 	}
 
-	a.handleAnimationTick()
-	widgets.SpinnerRune()
+	var tr widgets.Transition
+	tr.Start(0, 10, time.Second)
 	a.scheduleAnimationFrame(screen)
-	if scheduled != 2 {
-		t.Fatalf("scheduled %d ticks, want the next one after the tick", scheduled)
+	if len(delays) != 2 || delays[1] != widgets.TransitionFrameInterval {
+		t.Fatalf("ticks = %v, want a transition to replace the slower pending tick", delays)
+	}
+
+	now = now.Add(widgets.TransitionFrameInterval)
+	a.handleAnimationTick()
+	if a.animationPending {
+		t.Fatal("the due tick should clear the pending state")
 	}
 }

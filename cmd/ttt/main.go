@@ -324,6 +324,7 @@ Docs: https://tttedit.dev
 		screen = initSimulationScreen(flags.sizeW, flags.sizeH)
 	} else {
 		screen, capturedPalette, oscReader = initTerminalScreen(flags.listen)
+		app.EnableTransitions()
 	}
 	defer handlePanic(screen)
 	if capturedPalette != nil {

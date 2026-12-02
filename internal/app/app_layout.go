@@ -7,7 +7,11 @@ import (
 )
 
 func (a *App) ShowSidebar() {
+	wasShown := a.SplitPanel.ShowLeft
 	a.showSidebar()
+	if !wasShown {
+		a.SplitPanel.AnimateLeft()
+	}
 	a.persistSidebarLayout()
 }
 
@@ -22,7 +26,11 @@ func (a *App) showSidebar() {
 }
 
 func (a *App) HideSidebar() {
+	wasShown := a.SplitPanel.ShowLeft
 	a.hideSidebar()
+	if wasShown {
+		a.SplitPanel.AnimateLeft()
+	}
 	a.persistSidebarLayout()
 }
 
@@ -188,7 +196,11 @@ func (a *App) persistPanelLayout() {
 }
 
 func (a *App) setBottomPanelVisible(visible bool) {
+	changed := a.ContentSplit.ShowBottom != visible
 	a.ContentSplit.ShowBottom = visible
+	if changed {
+		a.ContentSplit.AnimateBottom()
+	}
 	if a.State.PanelVisible == visible {
 		return
 	}

@@ -10,20 +10,37 @@ import (
 
 type animationTick struct{}
 
-var animationAfterFunc = func(d time.Duration, f func()) { time.AfterFunc(d, f) }
+var (
+	animationAfterFunc = func(d time.Duration, f func()) { time.AfterFunc(d, f) }
+	animationNow       = time.Now
+)
 
-// scheduleAnimationFrame runs after every redraw. At most one tick is pending;
-// the redraw it triggers asks again only if something animated is still drawn.
+// scheduleAnimationFrame runs after every redraw. A tick is scheduled only
+// when a drawn frame asked for one, and a pending tick is replaced only by an
+// earlier one, so a transition starting during a spinner is not slowed down.
 func (a *App) scheduleAnimationFrame(screen *term.TcellScreen) {
-	if !widgets.TakeAnimationRequest() || a.animationPending || screen == nil {
+	after, ok := widgets.TakeAnimationRequest()
+	if !ok || screen == nil {
+		return
+	}
+	due := animationNow().Add(after)
+	if a.animationPending && !due.Before(a.animationDue) {
 		return
 	}
 	a.animationPending = true
-	animationAfterFunc(widgets.AnimationFrameInterval, func() {
+	a.animationDue = due
+	animationAfterFunc(after, func() {
 		_ = screen.PostEvent(tcell.NewEventInterrupt(&animationTick{}))
 	})
 }
 
+// A superseded tick still arrives; it only costs one extra redraw.
 func (a *App) handleAnimationTick() {
-	a.animationPending = false
+	if !animationNow().Before(a.animationDue) {
+		a.animationPending = false
+	}
 }
+
+// EnableTransitions turns on panel slides for a real terminal. Simulated
+// screens leave them off so scripted screenshots show settled layouts.
+func EnableTransitions() { widgets.SetTransitionsEnabled(true) }

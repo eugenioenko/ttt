@@ -318,6 +318,10 @@ func (a *App) ackTerminalUpdates() {
 }
 
 func resizeTerminals(app *App) {
+	// The settled frame after a slide resizes once instead of every frame.
+	if (app.SplitPanel != nil && app.SplitPanel.Animating()) || (app.ContentSplit != nil && app.ContentSplit.Animating()) {
+		return
+	}
 	app.resizeEditorTerminals()
 	if !app.ContentSplit.ShowBottom {
 		return

@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"time"
+
 	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/eugenioenko/ttt/internal/widgets"
 	"log/slog"
@@ -14,6 +16,14 @@ const DefaultSidebarWidth = 30
 // DefaultSidebarWidth when toggled back on. This prevents the sidebar from
 // reopening at an unusably small width after being dragged nearly closed.
 const MinSidebarWidth = 15
+
+const SidebarTransitionDuration = 150 * time.Millisecond
+
+// closingRenderer draws a left panel that is already hidden while the split
+// animates it closed.
+type closingRenderer interface {
+	RenderClosing(surface Surface)
+}
 
 type topBorderProvider interface {
 	TopBorder() (offset int, corner bool)
@@ -40,6 +50,10 @@ type SplitPanelWidget struct {
 	capturedChild             Widget
 	pointerCaptureInvalidated func()
 	cancelingPointerCapture   bool
+	leftTransition            widgets.Transition
+	// animDivX is the divider column drawn by the last Render while the left
+	// panel slides, 0 otherwise; hit testing reads it so clicks match the frame.
+	animDivX int
 }
 
 func NewSplitPanelWidget() *SplitPanelWidget {
@@ -66,11 +80,18 @@ func (s *SplitPanelWidget) Render(surface Surface) {
 	r := s.GetRect()
 	registerDivider(surface, s)
 
-	if !s.ShowLeft {
+	s.animDivX = 0
+	if v, ok := s.leftTransition.Value(); ok {
+		s.animDivX = max(v, 1)
+	}
+	closing := !s.ShowLeft && s.animDivX > 1
+	if !s.ShowLeft || closing {
 		widgets.InvalidatePointerInteraction(s.Left)
 		if s.capturedChild == s.Left {
 			s.capturedChild = nil
 		}
+	}
+	if (!s.ShowLeft && !closing) || s.animDivX == 1 {
 		s.renderSinglePanel(surface, w, h, b, bs)
 		return
 	}
@@ -108,7 +129,12 @@ func (s *SplitPanelWidget) Render(surface Surface) {
 	// Left content — inside left border, below top border, above bottom border
 	leftW := divX - 1
 	leftH := h - 2
-	if s.Left != nil && leftW > 0 && leftH > 0 {
+	if closing {
+		if left, ok := s.Left.(closingRenderer); ok && leftW > 0 && leftH > 0 {
+			s.Left.SetRect(Rect{X: r.X + 1, Y: r.Y + 1, W: leftW, H: leftH})
+			left.RenderClosing(surface.Sub(Rect{X: 1, Y: 1, W: leftW, H: leftH}))
+		}
+	} else if s.Left != nil && leftW > 0 && leftH > 0 {
 		s.Left.SetRect(Rect{X: r.X + 1, Y: r.Y + 1, W: leftW, H: leftH})
 		leftSurface := surface.Sub(Rect{X: 1, Y: 1, W: leftW, H: leftH})
 		s.Left.Render(leftSurface)
@@ -338,6 +364,13 @@ func (s *SplitPanelWidget) HandleEvent(ev tcell.Event) EventResult {
 // testing lines up with what's actually drawn when a restored DividerPos
 // exceeds the viewport.
 func (s *SplitPanelWidget) clampedDividerX(w int) int {
+	if s.animDivX > 1 {
+		return min(s.animDivX, max(w-3, 2))
+	}
+	return s.settledDividerX(w)
+}
+
+func (s *SplitPanelWidget) settledDividerX(w int) int {
 	divX := s.DividerPos + 1
 	if divX < 2 {
 		divX = 2
@@ -361,6 +394,27 @@ func (s *SplitPanelWidget) OverDivider(mx, my int) bool {
 }
 
 func (s *SplitPanelWidget) Dragging() bool { return s.dragging }
+
+// AnimateLeft slides the left panel from where it is drawn now to the state
+// ShowLeft was just set to. Call it after changing ShowLeft.
+func (s *SplitPanelWidget) AnimateLeft() {
+	w := s.GetRect().W
+	if w < 4 {
+		return
+	}
+	open := s.settledDividerX(w)
+	from, to := 1, open
+	if !s.ShowLeft {
+		from, to = open, 1
+	}
+	if s.animDivX > 0 {
+		from = s.animDivX
+	}
+	s.leftTransition.Start(from, to, SidebarTransitionDuration)
+}
+
+// Animating reports whether the last frame drew the left panel mid-slide.
+func (s *SplitPanelWidget) Animating() bool { return s.animDivX > 0 }
 
 func (s *SplitPanelWidget) DividerScreenX() int {
 	r := s.GetRect()

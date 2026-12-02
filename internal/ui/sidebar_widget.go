@@ -33,12 +33,26 @@ func (s *SidebarWidget) Render(surface Surface) {
 	w, h := surface.Size()
 	r := s.GetRect()
 
-	tabH := 2
-	if !s.Visible || w <= 0 || h <= tabH {
+	if !s.Visible || w <= 0 || h <= sidebarTabHeight {
 		s.InvalidatePointerInteraction()
 		return
 	}
+	s.renderContent(surface, w, h, r)
+}
 
+// RenderClosing draws the hidden sidebar while the split slides it closed.
+func (s *SidebarWidget) RenderClosing(surface Surface) {
+	w, h := surface.Size()
+	if w <= 0 || h <= sidebarTabHeight {
+		return
+	}
+	s.renderContent(surface, w, h, s.GetRect())
+}
+
+const sidebarTabHeight = 2
+
+func (s *SidebarWidget) renderContent(surface Surface, w, h int, r Rect) {
+	tabH := sidebarTabHeight
 	s.RenderTabs(surface, Rect{X: r.X, Y: r.Y, W: r.W, H: 1})
 	s.RenderDivider(surface, 1, w, s.Borders)
 
