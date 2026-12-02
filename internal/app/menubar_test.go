@@ -90,7 +90,7 @@ func TestOptionsMenuGroupsControls(t *testing.T) {
 	wantCommands := map[int][]string{
 		2: {"options.toggleExplorerShowHiddenFiles", "options.toggleExplorerShowGitIgnoredFiles", "options.toggleExplorerCompactFolders", "options.toggleExplorerAutoReveal", "", "options.toggleExplorerGitStatusColors", "options.toggleExplorerDimStagedGitColors"},
 		0: {"options.toggleFontIcons", menuBarToggleCommand, "options.toggleTransparentBackground", "", "options.gutterStyle", "options.tabBarStyle", "options.borderStyle"},
-		3: {"options.toggleLSP", "options.toggleLSPHover"},
+		3: {"options.toggleLSP", "options.toggleLSPHover", "options.toggleLSPInlayHints"},
 		1: {"options.toggleWordWrap", "options.toggleLineNumbers", "options.toggleIndentGuides", "options.toggleSyntaxHighlight", "options.toggleBracketColors", "", "options.toggleAutoIndent", "options.toggleAutoDedent", "", "options.indentation", "", "options.toggleGitGutter", "options.toggleScrollbarGitMarks"},
 		6: {"options.markdownWordWrap", "options.markdownWrapWidth"},
 		7: {"options.toggleTerminalForwardShortcuts", "", "options.terminalSelectionStyle"},
@@ -116,7 +116,7 @@ func TestOptionsMenuGroupsControls(t *testing.T) {
 		}
 	}
 	assist := items[3].Submenu
-	if assist[0].Label != "Enable Code Assist" || assist[1].Label != "Hover Information" {
+	if assist[0].Label != "Enable Code Assist" || assist[1].Label != "Hover Information" || assist[2].Label != "Inlay Hints" {
 		t.Fatalf("Code Assist labels = %+v", assist)
 	}
 }

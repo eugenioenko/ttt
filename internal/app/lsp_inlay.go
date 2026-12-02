@@ -1,0 +1,168 @@
+package app
+
+import (
+	"context"
+	"log/slog"
+	"strings"
+	"time"
+
+	"github.com/eugenioenko/ttt/internal/lsp"
+	"github.com/eugenioenko/ttt/internal/ui"
+)
+
+const inlayHintsDelay = 350 * time.Millisecond
+
+// inlayHintsSource keeps hints apart from plugin decorations on the same
+// lines, so either can be cleared without touching the other.
+const inlayHintsSource = "lsp:inlayHints"
+
+// inlayKey identifies the document state a hint request answers for; see
+// pullKey for why the version alone is not enough.
+type inlayKey struct {
+	path    string
+	version int
+	epoch   int
+	root    string
+}
+
+type inlayHintsReply struct {
+	hints []lsp.InlayHint
+}
+
+// LSPInlayHintRefresh reports that a server asked for its hints to be
+// requested again, usually after its configuration changed.
+type LSPInlayHintRefresh struct {
+	Server string
+}
+
+// ScheduleInlayHints asks the active document's server for its hints, after a
+// keystroke settles, and replaces the ones on screen once they arrive.
+func (a *App) ScheduleInlayHints(immediate bool) {
+	if a.inlayHints == nil || a.EditorGroup == nil || a.LspManager == nil ||
+		!a.Settings.LSP.IsEnabled() || !a.Settings.LSP.IsInlayHintsEnabled() || a.EditorGroup.IsActiveVirtual() {
+		return
+	}
+	path, lang := a.editorPathLang()
+	if path == "" {
+		return
+	}
+	serverKey, _, ok := a.lspResolve(path, lang)
+	if !ok {
+		return
+	}
+	a.DocVersionsMu.Lock()
+	version, opened := a.DocVersions[path]
+	sent := a.lspSent[path]
+	epoch := a.lspEpochs[serverKey]
+	a.DocVersionsMu.Unlock()
+	if !opened {
+		return
+	}
+	workDir := a.lspWorkDirFor(path, lang)
+	docRange := a.documentRange(path)
+	key := inlayKey{path: path, version: version, epoch: epoch, root: workDir}
+	a.inlayHints.Schedule(func(ctx context.Context) (inlayHintsReply, error) {
+		// The server must have this version before it is asked about it.
+		if sent != nil {
+			select {
+			case <-sent:
+			case <-ctx.Done():
+				return inlayHintsReply{}, ctx.Err()
+			}
+		}
+		client, err := a.LspManager.ClientForLanguage(serverKey, workDir)
+		if err != nil {
+			return inlayHintsReply{}, err
+		}
+		hints, err := client.InlayHints(ctx, FileURI(path), docRange)
+		if ctx.Err() != nil {
+			return inlayHintsReply{}, ctx.Err()
+		}
+		return inlayHintsReply{hints: hints}, err
+	}, func(reply inlayHintsReply, err error) {
+		a.applyInlayHints(key, serverKey, reply, err)
+	})
+	if immediate {
+		a.inlayHints.Flush()
+	}
+}
+
+// documentRange covers the whole document from the buffer being edited: the
+// editor does not re-request hints while scrolling, so a range limited to the
+// viewport would leave the rest of the file bare.
+func (a *App) documentRange(path string) lsp.Range {
+	lines := a.lspLines(path)
+	if len(lines) == 0 {
+		return lsp.Range{}
+	}
+	last := len(lines) - 1
+	return lsp.Range{
+		Start: lsp.Position{},
+		End:   lsp.Position{Line: last, Character: lsp.RuneToUTF16(lines[last], len([]rune(lines[last])))},
+	}
+}
+
+func (a *App) applyInlayHints(key inlayKey, serverKey string, reply inlayHintsReply, err error) {
+	if err != nil {
+		slog.Debug("lsp inlay hints failed", "path", key.path, "err", err)
+		return
+	}
+	a.DocVersionsMu.Lock()
+	version, open := a.DocVersions[key.path]
+	a.DocVersionsMu.Unlock()
+	if !open || version != key.version || !a.lspEpochIsCurrent(serverKey, key.epoch) ||
+		!a.lspDiagnosticsStillCurrent(key.path, key.root) {
+		return
+	}
+	decos := inlayHintDecorations(reply.hints, a.lspLines(key.path))
+	for _, group := range a.editorGroups() {
+		group.SetDecorations(inlayHintsSource, key.path, decos)
+	}
+}
+
+// inlayHintDecorations turns a server's hints into inline previews. A hint
+// whose label cannot be drawn on one line, or that would need its text edits
+// applied, is dropped rather than drawn where it does not belong.
+func inlayHintDecorations(hints []lsp.InlayHint, lines []string) []ui.Decoration {
+	var decos []ui.Decoration
+	for _, hint := range hints {
+		text := hint.Label.Value
+		if text == "" || len(hint.TextEdits) > 0 ||
+			hint.Position.Line < 0 || hint.Position.Line >= len(lines) ||
+			strings.ContainsFunc(text, isControlRune) {
+			continue
+		}
+		if hint.PaddingLeft {
+			text = " " + text
+		}
+		if hint.PaddingRight {
+			text += " "
+		}
+		line := hint.Position.Line
+		decos = append(decos, ui.Decoration{
+			StartLine:  line,
+			EndLine:    line,
+			StartCol:   lsp.UTF16ToRune(lines[line], hint.Position.Character),
+			GhostAtCol: true,
+			GhostText:  text,
+		})
+	}
+	return decos
+}
+
+func isControlRune(r rune) bool {
+	return r < 0x20 || r == 0x7f
+}
+
+// ClearInlayHints removes the hints of a file, e.g. when its tab closes.
+func (a *App) ClearInlayHints(path string) {
+	for _, group := range a.editorGroups() {
+		group.SetDecorations(inlayHintsSource, path, nil)
+	}
+}
+
+func (a *App) ClearAllInlayHints() {
+	for _, group := range a.editorGroups() {
+		group.ClearDecorationsSource(inlayHintsSource)
+	}
+}

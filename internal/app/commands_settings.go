@@ -205,6 +205,13 @@ func (a *App) ApplySettings(s config.Settings) {
 	if s.LSP.IsHoverEnabled() != prev.LSP.IsHoverEnabled() || s.LSP.IsEnabled() != prev.LSP.IsEnabled() {
 		a.DismissHover()
 	}
+	if s.LSP.IsInlayHintsEnabled() != prev.LSP.IsInlayHintsEnabled() || s.LSP.IsEnabled() != prev.LSP.IsEnabled() {
+		if s.LSP.IsEnabled() && s.LSP.IsInlayHintsEnabled() {
+			a.ScheduleInlayHints(true)
+		} else {
+			a.ClearAllInlayHints()
+		}
+	}
 
 	if s.Editor.IsGitGutterEnabled() != prev.Editor.IsGitGutterEnabled() {
 		if !s.Editor.IsGitGutterEnabled() && a.EditorGroup.Editor != nil {

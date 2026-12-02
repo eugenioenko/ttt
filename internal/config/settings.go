@@ -118,6 +118,7 @@ type LSPServerConfig struct {
 type LSPSettings struct {
 	Enabled            *bool                      `json:"enabled,omitempty"`
 	Hover              *bool                      `json:"hover,omitempty"`
+	InlayHints         *bool                      `json:"inlayHints,omitempty"`
 	Servers            map[string]LSPServerConfig `json:"servers,omitempty"`
 	SaveOnRename       bool                       `json:"saveOnRename"`
 	CodeActionsOnSave  []string                   `json:"codeActionsOnSave,omitempty"`
@@ -135,6 +136,10 @@ func (l LSPSettings) IsEnabled() bool {
 
 func (l LSPSettings) IsHoverEnabled() bool {
 	return l.Hover == nil || *l.Hover
+}
+
+func (l LSPSettings) IsInlayHintsEnabled() bool {
+	return l.InlayHints == nil || *l.InlayHints
 }
 
 func DefaultLSPSettings() LSPSettings {

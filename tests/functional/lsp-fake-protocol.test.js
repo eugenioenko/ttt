@@ -122,6 +122,7 @@ function expectedInitialize(root) {
         publishDiagnostics: {},
         documentSymbol: { hierarchicalDocumentSymbolSupport: true },
         diagnostic: { dynamicRegistration: false, relatedDocumentSupport: false },
+        inlayHint: {},
       },
       workspace: {
         applyEdit: true,

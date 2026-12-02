@@ -452,7 +452,7 @@ func TestSplitSelectionCursorsStayAtGhostTextAnchor(t *testing.T) {
 
 func TestGhostTextClipsWideRuneAtPaneEdge(t *testing.T) {
 	e := newRowsEditor([]string{"a"}, 2, 1)
-	cells, _ := e.renderLineSegmentToScreen("a", nil, "", 0, 4, 0, 2, ghostText{col: 1, text: "界"})
+	cells, _ := e.renderLineSegmentToScreen("a", nil, "", 0, 4, 0, 2, []ghostText{{col: 1, text: "界"}})
 	if cells[1].ch != ' ' {
 		t.Fatalf("clipped preview cell = %q", cells[1].ch)
 	}
@@ -497,6 +497,38 @@ func TestGhostTextAtRuneColumn(t *testing.T) {
 	}
 	if row[x].BgStyle == term.StyleSelection {
 		t.Fatal("inline preview was selected")
+	}
+}
+
+func TestSeveralGhostTextsOnOneLine(t *testing.T) {
+	g, dir := newDecoratedGroup(t, map[string]string{"x.txt": "f(a, b)"})
+	path := filepath.Join(dir, "x.txt")
+	openCommitted(t, g, path)
+	e := g.Editor
+	e.SetRect(Rect{W: 32, H: 4})
+	e.Viewport.Width, e.Viewport.Height = 32, 4
+	g.SetDecorations("plugin:test", path, []Decoration{
+		{StartCol: 2, GhostAtCol: true, GhostText: "x: "},
+		{StartCol: 5, GhostAtCol: true, GhostText: "y: "},
+	})
+
+	if got := renderRows(e)[0]; got != "f(x: a, y: b)" {
+		t.Fatalf("row with two previews = %q", got)
+	}
+	gutter := e.GutterWidth()
+	if _, col, ok := e.TextPosAt(gutter+3, 0); ok || col != 2 {
+		t.Fatalf("first preview mapped to col %d, text = %v", col, ok)
+	}
+	if _, col, ok := e.TextPosAt(gutter+9, 0); ok || col != 5 {
+		t.Fatalf("second preview mapped to col %d, text = %v", col, ok)
+	}
+	if _, col, ok := e.TextPosAt(gutter+11, 0); !ok || col != 5 {
+		t.Fatalf("shifted text mapped to col %d, text = %v", col, ok)
+	}
+	e.Cursor.Col = 6
+	renderGrid(e)
+	if e.CursorX != gutter+12 {
+		t.Fatalf("cursor x = %d, want %d", e.CursorX, gutter+12)
 	}
 }
 

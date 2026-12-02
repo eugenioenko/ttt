@@ -30,11 +30,13 @@ type Client struct {
 	signatureTriggers   []string
 	signatureRetriggers []string
 	diagnosticProvider  *DiagnosticOptions
+	inlayHints          bool
 
 	hooks ClientHooks
 
 	OnDiagnostics       func(params PublishDiagnosticsParams)
 	OnDiagnosticRefresh func()
+	OnInlayHintRefresh  func()
 	OnApplyEdit         func(edit WorkspaceEdit) ApplyWorkspaceEditResult
 }
 
@@ -162,6 +164,11 @@ func (c *Client) answer(method string, params json.RawMessage) (any, error) {
 			c.OnDiagnosticRefresh()
 		}
 		return nil, nil
+	case "workspace/inlayHint/refresh":
+		if c.OnInlayHintRefresh != nil {
+			c.OnInlayHintRefresh()
+		}
+		return nil, nil
 	}
 	return nil, &jsonrpc.Error{Code: jsonrpc.CodeMethodNotFound, Message: "method not supported: " + method}
 }
@@ -253,6 +260,7 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 					},
 				},
 				Diagnostic: &DiagnosticClientCapabilities{},
+				InlayHint:  &InlayHintClientCapabilities{},
 			},
 			Workspace: &WorkspaceClientCapabilities{
 				ApplyEdit: true,
@@ -281,6 +289,7 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 		c.signatureRetriggers = caps.SignatureHelpProvider.RetriggerCharacters
 	}
 	c.diagnosticProvider = caps.DiagnosticProvider
+	c.inlayHints = bool(caps.InlayHintProvider)
 
 	return c.notify("initialized", struct{}{})
 }
@@ -337,6 +346,33 @@ func (c *Client) SupportsPullDiagnostics() bool {
 
 func (c *Client) InterFileDependencies() bool {
 	return c.diagnosticProvider != nil && c.diagnosticProvider.InterFileDependencies
+}
+
+func (c *Client) SupportsInlayHints() bool {
+	return c.inlayHints
+}
+
+// InlayHints asks for the annotations the server draws inside r. A server that
+// did not advertise support is never asked, as the protocol requires.
+func (c *Client) InlayHints(ctx context.Context, uri string, r Range) ([]InlayHint, error) {
+	if !c.inlayHints {
+		return nil, nil
+	}
+	result, err := c.callContext(ctx, "textDocument/inlayHint", InlayHintParams{
+		TextDocument: TextDocumentIdentifier{URI: uri},
+		Range:        r,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if isNullResult(result) {
+		return nil, nil
+	}
+	var hints []InlayHint
+	if err := json.Unmarshal(result, &hints); err != nil {
+		return nil, fmt.Errorf("parse inlayHint result: %w", err)
+	}
+	return hints, nil
 }
 
 // ok is false for an "unchanged" report, whose diagnostics the caller should

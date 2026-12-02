@@ -166,6 +166,7 @@ type App struct {
 	Problems               *ui.ProblemsWidget
 	diagPull               *asynctask.Task[pulledDiagnostics]
 	diagBackground         map[string]*asynctask.Task[[]backgroundPull] // One task per server.
+	inlayHints             *asynctask.Task[inlayHintsReply]
 	// State of the last applied pull per path. UI goroutine only.
 	lastPulled map[string]pullKey
 	// Publishing roots for idle diagnostic cleanup. UI goroutine only.
@@ -336,6 +337,7 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 	}
 	a.EditorGroup.OnFileClose = func(path, lang string) {
 		a.rememberClosedDebugSource(path)
+		a.ClearInlayHints(path)
 		a.NotifyLSPClose(path, lang)
 		if a.PluginManager != nil {
 			a.PluginManager.DispatchEvent("file.close", path)
@@ -364,6 +366,7 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 		a.ScheduleDiagnosticPull(false)
 		a.ScheduleAutocomplete()
 		a.CheckSignatureHelpTrigger(changeDone)
+		a.ScheduleInlayHints(false)
 		a.ScheduleGitGutter()
 		a.scheduleFindRefresh()
 		if a.PluginManager != nil {
@@ -407,6 +410,9 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 
 	lspManager.OnDiagnosticRefresh = func(server string) {
 		_ = screen.PostEvent(tcell.NewEventInterrupt(&LSPDiagnosticRefresh{Server: server}))
+	}
+	lspManager.OnInlayHintRefresh = func(server string) {
+		_ = screen.PostEvent(tcell.NewEventInterrupt(&LSPInlayHintRefresh{Server: server}))
 	}
 
 	lspManager.OnDiagnostics = func(server, root string, params lsp.PublishDiagnosticsParams) {

@@ -69,6 +69,12 @@ func (a *App) handleLSPServerStopped(ev *LSPServerStopped) {
 		group.ClearDiagnosticsSource(lspDiagnosticsSource(ev.Server))
 		group.ClearDiagnosticsSource(lspPullDiagnosticsSource(ev.Server))
 	}
+	// Hints are per file, so only the files this server owns lose theirs.
+	for _, d := range a.openEditorDocuments() {
+		if key, _, ok := a.lspResolve(d.Path, d.Language); ok && key == ev.Server {
+			a.ClearInlayHints(d.Path)
+		}
+	}
 	for key := range a.lspDiagRoots {
 		if key.server == ev.Server {
 			delete(a.lspDiagRoots, key)
@@ -175,4 +181,5 @@ func (a *App) handleLSPServerRestarted(ev *LSPServerRestarted) {
 	a.SyncLanguageSegment()
 	a.RefreshSymbols()
 	a.ScheduleDiagnosticPull(true)
+	a.ScheduleInlayHints(true)
 }

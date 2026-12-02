@@ -79,9 +79,11 @@ type DiffOverlay struct {
 	// they are keyed by; they are wrapped into Notes, rows keyed like Deleted,
 	// at the pane's width. parts are the overlays merged into this one; they
 	// move with its edits so they can be merged again later.
-	LineBg     map[int]term.Style
-	Spans      map[int][]ColSpan
-	GhostText  map[int]ghostText
+	LineBg map[int]term.Style
+	Spans  map[int][]ColSpan
+	// GhostText is keyed by buffer line and sorted by column: a line can
+	// carry several inline previews, such as inlay hints.
+	GhostText  map[int][]ghostText
 	NoteTexts  map[int][]NoteText
 	Notes      map[int][]NoteRow
 	noteWidth  int
@@ -119,7 +121,7 @@ type ColSpan struct {
 // diff overlay it keeps the editor's own gutter, git change bars and
 // scrollbar marks.
 func NewAnnotationOverlay() *DiffOverlay {
-	return &DiffOverlay{LineBg: map[int]term.Style{}, Spans: map[int][]ColSpan{}, GhostText: map[int]ghostText{}, NoteTexts: map[int][]NoteText{}, annotate: true}
+	return &DiffOverlay{LineBg: map[int]term.Style{}, Spans: map[int][]ColSpan{}, GhostText: map[int][]ghostText{}, NoteTexts: map[int][]NoteText{}, annotate: true}
 }
 
 // spanStyle returns the style of the last span covering col, or 0.
@@ -662,7 +664,7 @@ func (e *EditorPaneWidget) renderPhantomRow(surface Surface, y, gutterW, editorW
 		startCol, leftCol = row.startCol, 0
 	}
 	offset := runeByteOffset(old.Text, startCol)
-	cells, _ := e.renderLineSegmentToScreen(rowText(old.Text, offset, row), spans, "", startCol, tabW, leftCol, editorW, ghostText{})
+	cells, _ := e.renderLineSegmentToScreen(rowText(old.Text, offset, row), spans, "", startCol, tabW, leftCol, editorW, nil)
 	matches := e.DiffOverlay.DeletedMatches[row.bufLine]
 	for x := 0; x < editorW; x++ {
 		cell := term.Cell{Ch: cells[x].ch, Style: cells[x].style, BgStyle: term.StyleDiffDeleted}
