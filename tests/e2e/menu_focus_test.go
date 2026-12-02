@@ -114,7 +114,7 @@ func TestEditorContextMenuRestoresFocusOnDismiss(t *testing.T) {
 	h.redraw()
 
 	h.rightClick(40, 8)
-	h.assertContains("Go to Definition")
+	h.assertContains("Format Document (External)")
 
 	h.pressKey(tcell.KeyEscape, tcell.ModNone)
 
