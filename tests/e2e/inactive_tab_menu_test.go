@@ -1,11 +1,13 @@
 package e2e
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 
 	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/internal/widgets"
 	"github.com/gdamore/tcell/v3"
 )
 
@@ -37,5 +39,68 @@ func TestInactiveSplitTabContextMenuTargetsClickedTab(t *testing.T) {
 
 	if !right.IsActiveTabPinned() || left.IsActiveTabPinned() || h.app.Root.Focused != right {
 		t.Fatal("menu did not pin and focus the tab in the clicked group")
+	}
+}
+
+func TestTabMenuPathActionsFollowClickedSplit(t *testing.T) {
+	h := newTestHarness(t, 140, 32)
+	defer h.stop()
+
+	left := h.app.EditorGroup
+	path := filepath.Join(h.dir, "alpha.txt")
+	preview := filepath.Join(h.dir, "preview.bin")
+	if err := os.WriteFile(preview, []byte{0, 1, 2}, 0600); err != nil {
+		t.Fatal(err)
+	}
+	h.openFile(path)
+	h.exec("editor.split")
+	right := h.app.EditorGroup
+
+	for _, tc := range []struct {
+		name     string
+		open     func()
+		wantPath bool
+	}{
+		{"file", func() { h.openFile(path) }, true},
+		{"file preview", func() { h.openFile(preview) }, true},
+		{"untitled", right.NewFile, false},
+		{"terminal", func() {
+			right.OpenPluginTab("terminal:test", "Terminal", ui.NewTerminalTabWidget(ui.NewTerminalWidget(nil, nil)))
+		}, false},
+		{"plugin", func() {
+			right.OpenPluginTab(filepath.Join(h.dir, "plugin"), "Plugin", widgets.NewInputWidget(widgets.InputConfig{}))
+		}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h.app.Root.SetFocus(right)
+			tc.open()
+			right.CloseOtherTabs()
+			h.app.Root.SetFocus(left)
+			h.redraw()
+
+			r := right.TabBar.GetRect()
+			h.rightClick(r.X+4, r.Y+1)
+			menu := focusedContextMenu(t, h)
+			if h.app.EditorGroup != right {
+				t.Fatal("menu did not activate the clicked split")
+			}
+			for _, cmd := range []string{"file.copyAbsolutePath", "file.copyRelativePath", "explorer.revealActiveFile"} {
+				_, found := findMenuCommand(menu.Items, cmd)
+				if found != tc.wantPath {
+					t.Errorf("menu contains %s = %v, want %v", cmd, found, tc.wantPath)
+				}
+			}
+			for _, cmd := range []string{"tab.close", "tab.pin"} {
+				if _, found := findMenuCommand(menu.Items, cmd); !found {
+					t.Errorf("menu missing shared action %s", cmd)
+				}
+			}
+			for i, item := range menu.Items {
+				if item.IsSep && (i == 0 || i == len(menu.Items)-1 || menu.Items[i-1].IsSep) {
+					t.Errorf("unexpected separator at index %d", i)
+				}
+			}
+			menu.OnDismiss()
+		})
 	}
 }

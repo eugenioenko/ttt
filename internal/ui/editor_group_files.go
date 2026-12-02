@@ -559,6 +559,15 @@ func (g *EditorGroupWidget) ActiveFilePath() string {
 	return ""
 }
 
+func (g *EditorGroupWidget) ActiveTabHasFilePath() bool {
+	if diff := g.ActiveDiffWidget(); diff != nil {
+		return diff.FilePath != ""
+	}
+	t := g.activeTab()
+	// Content views of an actual file keep its path as both identity and icon path.
+	return t != nil && t.FilePath != "" && !t.Virtual && (t.Content == nil || t.FilePath == t.IconPath)
+}
+
 // RecentDocumentPath is the active tab's file or, when the active tab is not a
 // file on disk (an untitled buffer, a plugin or terminal tab), the file tab
 // that was active last, while it is still open.
