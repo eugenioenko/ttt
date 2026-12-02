@@ -64,24 +64,44 @@ func TestKeybindingsWidgetFilter(t *testing.T) {
 func TestKeybindingsWidgetFilterByShortcut(t *testing.T) {
 	w := NewKeybindingsWidget(kbTestCommands())
 	w.GetShortcut = func(cmdID string) string {
-		if cmdID == "file.save" {
+		switch cmdID {
+		case "file.save":
 			return "Ctrl+S"
+		case "file.open":
+			return "Ctrl+D"
+		case "editor.undo":
+			return "Ctrl+K D"
+		default:
+			return ""
 		}
-		return ""
 	}
-	w.input.SetText("ctrl+s")
-	if len(w.items) == 0 {
-		t.Fatal("expected at least 1 match for shortcut search")
+
+	assertShortcutMatch := func(t *testing.T, query, wantCmd string) {
+		t.Helper()
+		w.input.SetText(query)
+		for _, item := range w.items {
+			if item.CmdID == wantCmd {
+				return
+			}
+		}
+		t.Errorf("query %q: expected %s in results, got %+v", query, wantCmd, w.items)
 	}
-	found := false
+
+	assertShortcutMatch(t, "ctrl+s", "file.save")
+	for _, q := range []string{"ctrl + d", "ctrl+ d", "ctrl +d", "CTRL + D"} {
+		assertShortcutMatch(t, q, "file.open")
+	}
+	for _, q := range []string{"ctrl + k d", "ctrl+kd", "Ctrl+K D"} {
+		assertShortcutMatch(t, q, "editor.undo")
+	}
+
+	// Whitespace fallback is shortcut-only: spaced title text must not newly match.
+	w.GetShortcut = nil
+	w.input.SetText("file : save")
 	for _, item := range w.items {
 		if item.CmdID == "file.save" {
-			found = true
-			break
+			t.Fatal("spaced title query should not match via shortcut whitespace fallback")
 		}
-	}
-	if !found {
-		t.Error("expected file.save in results when searching by shortcut")
 	}
 }
 
