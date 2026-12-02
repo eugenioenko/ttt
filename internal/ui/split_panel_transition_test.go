@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/gdamore/tcell/v3"
 )
 
 func TestSplitPanelSlidesSidebarClosedAndOpen(t *testing.T) {
@@ -57,5 +58,54 @@ func TestSplitPanelSlidesSidebarClosedAndOpen(t *testing.T) {
 	render()
 	if s.Animating() || s.DividerScreenX() != open {
 		t.Fatalf("settled divider at %d animating=%v, want %d", s.DividerScreenX(), s.Animating(), open)
+	}
+}
+
+func TestSplitPanelDragDuringSlideFollowsThePointer(t *testing.T) {
+	now := time.Unix(0, 0)
+	restore := widgets.SetAnimationClock(func() time.Time { return now })
+	widgets.SetTransitionsEnabled(true)
+	t.Cleanup(func() {
+		restore()
+		widgets.SetTransitionsEnabled(false)
+		widgets.TakeAnimationRequest()
+	})
+
+	sidebar := NewSidebarWidget()
+	right := &pointerRecorder{}
+	s := NewSplitPanelWidget()
+	s.Left, s.Right = sidebar, right
+	s.DividerPos = 30
+	s.OnResize = func(w int) { s.DividerPos = w }
+	frame := func() {
+		widgets.BeginAnimationFrame()
+		s.SetRect(Rect{W: 100, H: 20})
+		s.Render(NewRenderSurface(makeGrid(100, 20), Rect{W: 100, H: 20}))
+	}
+	frame()
+
+	sidebar.Visible, s.ShowLeft = false, false
+	s.AnimateLeft()
+	now = now.Add(SidebarTransitionDuration / 3)
+	frame()
+	s.HandleEvent(tcell.NewEventMouse(3, 5, tcell.Button1, tcell.ModNone))
+	s.HandleEvent(tcell.NewEventMouse(3, 5, tcell.ButtonNone, tcell.ModNone))
+	if right.events != 0 {
+		t.Fatal("a click on the closing sidebar must not reach the right side")
+	}
+
+	sidebar.Visible, s.ShowLeft = true, true
+	s.AnimateLeft()
+	now = now.Add(SidebarTransitionDuration / 4)
+	frame()
+	drawn := s.DividerScreenX()
+	s.HandleEvent(tcell.NewEventMouse(drawn, 5, tcell.Button1, tcell.ModNone))
+	if !s.Dragging() || s.Animating() {
+		t.Fatalf("pressing the drawn divider should start a drag and stop the slide (dragging=%v animating=%v)", s.Dragging(), s.Animating())
+	}
+	s.HandleEvent(tcell.NewEventMouse(20, 5, tcell.Button1, tcell.ModNone))
+	frame()
+	if s.Animating() || s.DividerScreenX() != s.DividerPos+1 {
+		t.Fatalf("divider at %d after dragging to 20, want it to follow the pointer", s.DividerScreenX())
 	}
 }

@@ -295,12 +295,15 @@ func (s *SplitPanelWidget) HandleEvent(ev tcell.Event) EventResult {
 	}
 
 	isClick := pressed
+	if s.closingHit(mx, my) {
+		return EventConsumed
+	}
 
 	if s.ShowLeft {
 		divX := s.DividerScreenX()
 		slog.Debug("splitPanel", "action", "route", "mx", mx, "divX", divX, "showLeft", true)
 		if freshClick && mx == divX && s.OnResize != nil {
-			s.dragging = true
+			s.startDrag()
 			return EventCaptured
 		}
 		if mx < divX {
@@ -338,7 +341,7 @@ func (s *SplitPanelWidget) HandleEvent(ev tcell.Event) EventResult {
 		}
 	} else {
 		if freshClick && mx == r.X {
-			s.dragging = true
+			s.startDrag()
 			return EventCaptured
 		}
 		if s.Right != nil {
@@ -411,6 +414,26 @@ func (s *SplitPanelWidget) AnimateLeft() {
 		from = s.animDivX
 	}
 	s.leftTransition.Start(from, to, SidebarTransitionDuration)
+}
+
+// StopSlide ends a slide where it stands, so a drag or resize shows its
+// size at once instead of after the slide.
+func (s *SplitPanelWidget) StopSlide() {
+	s.leftTransition.Stop()
+	s.animDivX = 0
+}
+
+func (s *SplitPanelWidget) startDrag() {
+	s.dragging = true
+	s.StopSlide()
+}
+
+// closingHit reports whether the pointer is over a sidebar that is sliding
+// closed. That sidebar is already hidden and takes no input, and the right
+// side must not receive points outside its own rectangle.
+func (s *SplitPanelWidget) closingHit(mx, my int) bool {
+	r := s.GetRect()
+	return !s.ShowLeft && s.animDivX > 1 && r.Contains(mx, my) && mx <= r.X+s.animDivX
 }
 
 // Animating reports whether the last frame drew the left panel mid-slide.

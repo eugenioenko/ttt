@@ -80,6 +80,7 @@ func (a *App) SetSidebarWidth(w int) {
 }
 
 func (a *App) resizeSidebar(w int) {
+	a.SplitPanel.StopSlide()
 	if w <= 0 {
 		a.hideSidebar()
 		return
@@ -146,6 +147,7 @@ func (a *App) ensureUsablePanelSize() {
 }
 
 func (a *App) resizePanel(size int) {
+	a.ContentSplit.StopSlide()
 	if !a.panelResizing {
 		a.panelResizing = true
 		a.panelResizeFromClosed = !a.ContentSplit.ShowBottom

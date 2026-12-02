@@ -110,6 +110,31 @@ func (cs *ContentSplitWidget) AnimateBottom() {
 	cs.bottomTransition.Start(from, to, PanelTransitionDuration)
 }
 
+// StopSlide ends a slide where it stands, so a drag or resize shows its
+// size at once instead of after the slide.
+func (cs *ContentSplitWidget) StopSlide() {
+	cs.bottomTransition.Stop()
+}
+
+func (cs *ContentSplitWidget) startDrag() {
+	cs.dragging = true
+	cs.StopSlide()
+}
+
+// closingHit reports whether the pointer is over a panel, or its divider,
+// that is sliding closed. That panel is already hidden and takes no input,
+// and Top must not receive points outside its own rectangle.
+func (cs *ContentSplitWidget) closingHit(mx, my int) bool {
+	if cs.ShowBottom || !cs.drawsBottom() || !cs.GetRect().Contains(mx, my) {
+		return false
+	}
+	rect := cs.drawnBottomRect()
+	if cs.Position == SplitRight {
+		return mx >= rect.X-1
+	}
+	return my >= rect.Y-1
+}
+
 // Animating reports whether the panel is drawn mid-slide.
 func (cs *ContentSplitWidget) Animating() bool {
 	_, ok := cs.bottomTransition.Peek()
@@ -412,12 +437,16 @@ func (cs *ContentSplitWidget) HandleEvent(ev tcell.Event) EventResult {
 		return EventConsumed
 	}
 
+	if cs.closingHit(mx, my) {
+		return EventConsumed
+	}
+
 	if cs.ShowBottom && cs.Position == SplitRight {
 		divX := cs.drawnBottomRect().X - 1
 
 		if mx == divX {
 			if freshClick && cs.OverDivider(mx, my) {
-				cs.dragging = true
+				cs.startDrag()
 				return EventCaptured
 			}
 			return EventIgnored
@@ -440,7 +469,7 @@ func (cs *ContentSplitWidget) HandleEvent(ev tcell.Event) EventResult {
 	} else if cs.ShowBottom {
 		divY := cs.drawnBottomRect().Y - 1
 		if freshClick && cs.HideBottomDivider && cs.OverDivider(mx, my) {
-			cs.dragging = true
+			cs.startDrag()
 			cs.dragOffset = my - cs.drawnBottomRect().Y
 			return EventCaptured
 		}
@@ -462,12 +491,12 @@ func (cs *ContentSplitWidget) HandleEvent(ev tcell.Event) EventResult {
 				}
 				return EventConsumed
 			}
-			cs.dragging = true
+			cs.startDrag()
 			return EventCaptured
 		}
 
 		if freshClick && my == divY && mx < r.X+r.W-1 && !cs.HideBottomDivider {
-			cs.dragging = true
+			cs.startDrag()
 			return EventCaptured
 		}
 
@@ -490,7 +519,7 @@ func (cs *ContentSplitWidget) HandleEvent(ev tcell.Event) EventResult {
 		// has no bottom edge, and starting the drag anyway opened it from
 		// the right, sized by the drag's x position (#1068).
 		if freshClick && my == r.Y+r.H {
-			cs.dragging = true
+			cs.startDrag()
 			return EventCaptured
 		}
 	}
