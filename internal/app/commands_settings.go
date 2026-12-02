@@ -209,6 +209,9 @@ func (a *App) ApplySettings(s config.Settings) {
 		if s.LSP.IsEnabled() && s.LSP.IsInlayHintsEnabled() {
 			a.ScheduleInlayHints(true)
 		} else {
+			if a.inlayHints != nil {
+				a.inlayHints.Stop()
+			}
 			a.ClearAllInlayHints()
 		}
 	}
