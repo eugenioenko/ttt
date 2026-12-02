@@ -122,7 +122,20 @@ func TestCommitDetailDividerSharedAcrossFiles(t *testing.T) {
 	if !d.CancelPointerCapture() || d.OwnsPointerCapture() {
 		t.Fatal("cancel retained divider capture")
 	}
+	d.HandleEvent(tcell.NewEventMouse(x, y, tcell.Button1, 0))
+	renderDetail(d, 100, 40)
+	if !d.OwnsPointerCapture() {
+		t.Fatal("mode-change fixture did not start a divider drag")
+	}
 	d.SetMode(DiffModeUnified)
+	if d.OwnsPointerCapture() || d.PointerShapeAt(x, y) == term.PointerEWResize {
+		t.Fatal("mode change retained divider capture or resize pointer")
+	}
+	for _, file := range d.Files {
+		if file.view.divider.dragging {
+			t.Fatal("mode change retained a child divider drag")
+		}
+	}
 	renderDetail(d, 100, 40)
 	d.SetMode(DiffModeSplit)
 	renderDetail(d, 100, 40)

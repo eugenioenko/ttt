@@ -566,6 +566,7 @@ func (d *CommitDetailWidget) applyMode(mode DiffMode) {
 	if mode == d.mode {
 		return
 	}
+	d.CancelPointerCapture()
 	d.mode = mode
 	d.TopLine = 0
 	d.LeftCol = 0
