@@ -166,6 +166,7 @@ func RunEventLoop(
 		app.SyncReloadSegment()
 		app.ackTerminalUpdates()
 		widgets.BeginAnimationFrame()
+		app.stepThemeFade()
 		cells := renderer.NextFrame(app.Root.Width, app.Root.Height)
 		if app.ImageLayer != nil {
 			app.ImageLayer.Begin()

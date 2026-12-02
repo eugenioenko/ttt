@@ -100,12 +100,14 @@ func (a *App) ShowThemePicker() {
 	originalPalette := *a.Palette
 	originalBorders := *a.Borders
 	applyTheme := func(theme config.ThemeConfig) {
+		shown := a.Screen.GetStyleMap()
 		ApplyThemeStyles(a.Screen, theme, WithTransparentBackground(a.Settings.Editor.TransparentBackground), WithEditorSelectionStyle(a.Settings.Editor.SelectionStyle), WithPluginSelectionStyle(a.Settings.Plugins.SelectionStyle))
 		*a.Palette = BuildTerminalPalette(theme, WithTransparentBackground(a.Settings.Editor.TransparentBackground), WithTerminalSelectionStyle(a.Settings.Terminal.SelectionStyle))
 		borders := BuildBorderSet(theme.Borders)
 		a.applyBorderStyle(&borders)
 		a.Renderer.Clear()
 		a.invalidateImageLayer()
+		a.fadeThemeFrom(shown)
 	}
 	sel := widgets.NewSelectWidget(widgets.SelectConfig{
 		Items:       items,
@@ -129,12 +131,14 @@ func (a *App) ShowThemePicker() {
 		},
 		OnDismiss: func() {
 			a.DismissDialog()
+			shown := a.Screen.GetStyleMap()
 			a.Screen.SetStyleMap(originalStyleMap)
 			highlight.SetTokenTheme(originalTokenTheme)
 			*a.Palette = originalPalette
 			*a.Borders = originalBorders
 			a.Renderer.Clear()
 			a.invalidateImageLayer()
+			a.fadeThemeFrom(shown)
 		},
 	})
 

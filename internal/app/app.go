@@ -30,6 +30,7 @@ import (
 
 type App struct {
 	animation animationScheduler
+	themeFade themeFade
 	debugger  debuggerState
 	Root      *ui.Root
 	RootBox   *widgets.VStackWidget
