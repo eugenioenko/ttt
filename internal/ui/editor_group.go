@@ -75,6 +75,7 @@ type editorTab struct {
 }
 
 type EditorGroupWidget struct {
+	tabSlide tabSlide
 	assembly *DisassemblyPane
 	BaseWidget
 	TabBar            *TabBarWidget
@@ -525,6 +526,7 @@ func (g *EditorGroupWidget) Render(surface Surface) {
 			g.Editor.Render(contentSurface)
 		}
 	}
+	g.slideTabContent(contentSurface)
 
 	if g.SignatureHelp != nil && g.SignatureHelp.Label != "" {
 		g.SignatureHelp.AnchorX = g.Editor.CursorX - r.X
