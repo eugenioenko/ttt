@@ -525,7 +525,7 @@ func (a *App) focusBottomPanel(id string) bool {
 	a.BottomPanel.SetActivePanel(id)
 	if !a.ContentSplit.ShowBottom {
 		a.ensureUsablePanelSize()
-		a.ContentSplit.ShowBottom = true
+		a.ShowBottomPanel()
 	}
 	if w := a.BottomPanel.ActiveWidget(); w != nil {
 		a.Root.SetFocus(w)

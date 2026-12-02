@@ -309,6 +309,7 @@ These are starting values. Once you drag a header, resize the sidebar, the commi
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `panel.position` | string | `"bottom"` | Where the panel (terminal, diagnostics, output) is initially docked: `"bottom"` or `"right"`. **Dock Panel Right/Bottom** saves the choice to `state.json`, which takes precedence. |
+| `panel.restoreVisibility` | bool | `false` | Start with the panel open or closed as it was left. Whether the panel is open is always saved to `state.json`, so turning this on applies at the next launch. When the panel reopens on the Terminal tab and no panel terminal exists, a shell starts; focus stays in the editor. Off: the panel starts closed and no shell starts, while its size and position are still restored. Also in **Settings > General > Startup**. |
 
 ## Welcome
 

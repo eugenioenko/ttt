@@ -334,6 +334,7 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	if state.PanelWidth >= ui.MinPanelWidth {
 		contentSplit.RightW = state.PanelWidth
 	}
+	contentSplit.ShowBottom = cfg.Settings.Panel.RestoreVisibility && state.PanelVisible
 	splitPanel.ShowLeft = sidebar.Visible
 	splitPanel.RightBorderStartY = 2
 	editorGroup.TabBar.PointerInteractionValid = func() bool {

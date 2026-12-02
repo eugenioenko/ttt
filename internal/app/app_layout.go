@@ -164,18 +164,21 @@ func (a *App) finishPanelResize() {
 	if fromClosed && a.ContentSplit.ShowBottom && len(a.Terminals) == 0 {
 		a.SpawnTerminal()
 	}
-	a.persistPanelSize()
+	a.persistPanelLayout()
 }
 
-func (a *App) persistPanelSize() {
+// Visibility is saved even while panel.restoreVisibility is off, so turning
+// the setting on restores the panel at the next launch.
+func (a *App) persistPanelLayout() {
 	next := a.State
+	next.PanelVisible = a.ContentSplit.ShowBottom
 	if h := a.ContentSplit.BottomH; h >= ui.MinPanelHeight {
 		next.PanelHeight = h
 	}
 	if w := a.ContentSplit.RightW; w >= ui.MinPanelWidth {
 		next.PanelWidth = w
 	}
-	if next.PanelHeight == a.State.PanelHeight && next.PanelWidth == a.State.PanelWidth {
+	if next.PanelHeight == a.State.PanelHeight && next.PanelWidth == a.State.PanelWidth && next.PanelVisible == a.State.PanelVisible {
 		return
 	}
 	a.State = next
@@ -184,12 +187,35 @@ func (a *App) persistPanelSize() {
 	}
 }
 
+func (a *App) setBottomPanelVisible(visible bool) {
+	a.ContentSplit.ShowBottom = visible
+	if a.State.PanelVisible == visible {
+		return
+	}
+	a.State.PanelVisible = visible
+	if err := config.SaveState(a.State); err != nil {
+		a.StatusError(i18n.Format("status.failedToSavePanelVisibility", i18n.Args{"error": err.Error()}))
+	}
+}
+
+// Runs once commands are registered and the layout exists, because a shell
+// cannot start while the widgets are still being built.
+func (a *App) restorePanelOnStartup() {
+	if !a.ContentSplit.ShowBottom {
+		return
+	}
+	if a.BottomPanel.ActivePanel == "terminal" && len(a.Terminals) == 0 {
+		a.SpawnTerminal()
+	}
+	a.FocusEditor()
+}
+
 func (a *App) ShowBottomPanel() {
-	a.ContentSplit.ShowBottom = true
+	a.setBottomPanelVisible(true)
 }
 
 func (a *App) showTerminalPanel() {
-	a.ContentSplit.ShowBottom = true
+	a.setBottomPanelVisible(true)
 	if len(a.Terminals) == 0 {
 		a.SpawnTerminal()
 	} else {
@@ -199,7 +225,7 @@ func (a *App) showTerminalPanel() {
 }
 
 func (a *App) HideBottomPanel() {
-	a.ContentSplit.ShowBottom = false
+	a.setBottomPanelVisible(false)
 	a.FocusEditor()
 }
 

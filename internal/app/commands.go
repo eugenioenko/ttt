@@ -31,6 +31,7 @@ func RegisterCommands(app *App) {
 	RegisterEscapeDismissers(app)
 	app.syncApps()
 	app.restoreEditorSession()
+	app.restorePanelOnStartup()
 }
 
 func (a *App) RebindKeys() {

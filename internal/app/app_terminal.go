@@ -118,7 +118,7 @@ func (a *App) SpawnTerminalSpec(spec TerminalSpec) (string, error) {
 		a.BottomPanel.SetActivePanel("terminal")
 
 		if !a.ContentSplit.ShowBottom {
-			a.ContentSplit.ShowBottom = true
+			a.ShowBottomPanel()
 		}
 		a.Root.SetFocus(a.TerminalPanel)
 	}
@@ -189,7 +189,7 @@ func (a *App) FocusTerminal(id string) error {
 		return fmt.Errorf("no terminal %q", id)
 	}
 	if !a.ContentSplit.ShowBottom {
-		a.ContentSplit.ShowBottom = true
+		a.ShowBottomPanel()
 	}
 	a.TerminalPanel.SetActive(idx)
 	a.BottomPanel.SetActivePanel("terminal")
