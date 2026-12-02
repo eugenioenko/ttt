@@ -74,6 +74,7 @@
   },
   {
     "name": "inline-suggestions",
+    "featured": true,
     "displayName": "Inline Suggestions",
     "author": "samarthyadavv",
     "description": "Single-line AI inline suggestions from local Ollama (ttt 1.14.0 or later)",
