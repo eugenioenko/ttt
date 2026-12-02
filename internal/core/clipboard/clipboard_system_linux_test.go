@@ -21,3 +21,7 @@ func processHasExited(pid int) bool {
 		return err == nil && si.Signo != 0
 	}
 }
+
+func processGone(pid int) bool {
+	return errors.Is(unix.Kill(pid, 0), unix.ESRCH)
+}

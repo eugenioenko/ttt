@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"fmt"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -190,7 +191,7 @@ func TestWorkerExitDoesNotDropSubsequentWrite(t *testing.T) {
 		hasHelper.Store(false)
 		s.set("two")
 		hasHelper.Store(true)
-		want := "three"
+		want := fmt.Sprintf("three-%d", i)
 		done := s.set(want)
 		<-done
 		mu.Lock()
@@ -319,57 +320,72 @@ func TestGetTimeoutArmsExponentialBackoffAndResetsOnHealthyRead(t *testing.T) {
 	if got := Get(); got != "from-system" || attempts.Load() != 5 {
 		t.Fatalf("after reset 5s backoff: got=%q attempts=%d", got, attempts.Load())
 	}
+
+	// Large base durations must cap cleanly at maxWait without signed-shift overflow.
+	var overflow helperBackoff
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	overflow.record(t0, time.Duration(1<<62), 30*time.Second)
+	overflow.record(t0, time.Duration(1<<62), 30*time.Second)
+	if !overflow.until.Equal(t0.Add(30 * time.Second)) {
+		t.Fatalf("overflow backoff until = %v, want %v", overflow.until, t0.Add(30*time.Second))
+	}
 }
 
 func TestShutdownGraceAndOSC52Lifecycle(t *testing.T) {
-	var published atomic.Bool
-	restore := SetSystemBackend(&SystemBackend{
-		Timeout: time.Second,
-		Write: func(ctx context.Context, text string) error {
-			select {
-			case <-time.After(30 * time.Millisecond):
-				published.Store(true)
-				return nil
-			case <-ctx.Done():
-				return ctx.Err()
-			}
-		},
-	})
-	var buf bytes.Buffer
-	SetOSCWriter(&buf)
-	Set("hello")
-	want := "\033]52;c;" + base64.StdEncoding.EncodeToString([]byte("hello")) + "\a"
-	if buf.String() != want {
-		t.Fatalf("OSC 52 = %q, want %q", buf.String(), want)
-	}
-	SetOSCWriter(nil)
-	Shutdown(500 * time.Millisecond)
-	if !published.Load() {
-		t.Fatal("Shutdown did not wait for healthy write within grace")
-	}
-	Set("after-shutdown")
-	if buf.String() != want {
-		t.Fatalf("OSC 52 wrote after SetOSCWriter(nil): %q", buf.String())
-	}
-	restore()
+	t.Run("healthy write and OSC 52 teardown", func(t *testing.T) {
+		var published atomic.Bool
+		restore := SetSystemBackend(&SystemBackend{
+			Timeout: time.Second,
+			Write: func(ctx context.Context, text string) error {
+				select {
+				case <-time.After(30 * time.Millisecond):
+					published.Store(true)
+					return nil
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			},
+		})
+		t.Cleanup(restore)
 
-	started := make(chan struct{})
-	restoreStalled := SetSystemBackend(&SystemBackend{
-		Timeout: 5 * time.Second,
-		Write: func(ctx context.Context, text string) error {
-			close(started)
-			<-ctx.Done()
-			return ctx.Err()
-		},
+		var buf bytes.Buffer
+		SetOSCWriter(&buf)
+		Set("hello")
+		want := "\033]52;c;" + base64.StdEncoding.EncodeToString([]byte("hello")) + "\a"
+		if buf.String() != want {
+			t.Fatalf("OSC 52 = %q, want %q", buf.String(), want)
+		}
+		SetOSCWriter(nil)
+		Shutdown(500 * time.Millisecond)
+		if !published.Load() {
+			t.Fatal("Shutdown did not wait for healthy write within grace")
+		}
+		Set("after-shutdown")
+		if buf.String() != want {
+			t.Fatalf("OSC 52 wrote after SetOSCWriter(nil): %q", buf.String())
+		}
 	})
-	defer restoreStalled()
-	Set("stuck")
-	<-started
-	start := time.Now()
-	Shutdown(40 * time.Millisecond)
-	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
-		t.Fatalf("Shutdown blocked %s past grace", elapsed)
-	}
+
+	t.Run("stalled write canceled at grace", func(t *testing.T) {
+		started := make(chan struct{})
+		restore := SetSystemBackend(&SystemBackend{
+			Timeout: 5 * time.Second,
+			Write: func(ctx context.Context, text string) error {
+				close(started)
+				<-ctx.Done()
+				return ctx.Err()
+			},
+		})
+		t.Cleanup(restore)
+
+		Set("stuck")
+		<-started
+		start := time.Now()
+		Shutdown(40 * time.Millisecond)
+		if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
+			t.Fatalf("Shutdown blocked %s past grace", elapsed)
+		}
+	})
 }
 
 func TestConcurrentSetGetShutdown(t *testing.T) {
@@ -512,5 +528,61 @@ func TestDrainWaitsForReadStateFinalizationBeforeBackendReplacement(t *testing.T
 			t.Fatalf("lastReadDoneID = %d when r.done closed, want 1", s.lastReadDoneID)
 		}
 		<-getDone
+	})
+
+	t.Run("backend replacement drain waits for canceled read callback to return", func(t *testing.T) {
+		readStarted := make(chan struct{})
+		readCanceled := make(chan struct{})
+		releaseRead := make(chan struct{})
+		s := &store{
+			oscEnabled: true,
+			storeState: storeState{
+				useSystem: true,
+				cfg:       defaultStoreConfig(),
+			},
+		}
+		restore1 := s.setSystemBackend(&SystemBackend{
+			Timeout: time.Second,
+			Read: func(ctx context.Context) (string, bool, error) {
+				close(readStarted)
+				<-ctx.Done()
+				close(readCanceled)
+				<-releaseRead
+				return "", false, ctx.Err()
+			},
+		})
+		t.Cleanup(restore1)
+
+		getDone := make(chan string, 1)
+		go func() { getDone <- s.get() }()
+		<-readStarted
+
+		replaced := make(chan func(), 1)
+		go func() {
+			replaced <- s.setSystemBackend(&SystemBackend{
+				Timeout: time.Second,
+				Read:    func(context.Context) (string, bool, error) { return "new", true, nil },
+			})
+		}()
+
+		<-readCanceled
+		select {
+		case restore2 := <-replaced:
+			restore2()
+			t.Fatal("setSystemBackend returned before in-flight read finished")
+		case <-time.After(40 * time.Millisecond):
+		}
+
+		close(releaseRead)
+		select {
+		case restore2 := <-replaced:
+			t.Cleanup(restore2)
+		case <-time.After(time.Second):
+			t.Fatal("setSystemBackend did not finish after read returned")
+		}
+		<-getDone
+		if got := s.get(); got != "new" {
+			t.Fatalf("s.get() after replacement = %q, want %q", got, "new")
+		}
 	})
 }

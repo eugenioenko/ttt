@@ -16,6 +16,10 @@ func enableRealSystemClipboard(t *testing.T, initial string) {
 	t.Helper()
 	defaultStore.lifecycleMu.Lock()
 	defaultStore.drain(0)
+	defaultStore.oscMu.Lock()
+	prevOSCSeq := defaultStore.oscSeq
+	defaultStore.oscSeq = 0
+	defaultStore.oscMu.Unlock()
 	defaultStore.mu.Lock()
 	prev := defaultStore.storeState
 	defaultStore.storeState = storeState{useSystem: true, content: initial, cfg: defaultStoreConfig()}
@@ -27,6 +31,9 @@ func enableRealSystemClipboard(t *testing.T, initial string) {
 	t.Cleanup(func() {
 		defaultStore.lifecycleMu.Lock()
 		defaultStore.drain(0)
+		defaultStore.oscMu.Lock()
+		defaultStore.oscSeq = prevOSCSeq
+		defaultStore.oscMu.Unlock()
 		defaultStore.mu.Lock()
 		defaultStore.storeState = prev
 		defaultStore.lastWriteDone = nil
@@ -47,7 +54,7 @@ func TestSystemClipboardTimeout(t *testing.T) {
 		script  string
 		copy    bool
 	}{
-		{"copy", "wl-copy", "echo started > \"$0.pid\"\nexec sleep 5\n", true},
+		{"copy", "wl-copy", "cat > \"$0.text.tmp\" && mv \"$0.text.tmp\" \"$0.text\"\necho started > \"$0.pid\"\nexec sleep 5\n", true},
 		{"list types", "wl-paste", "echo started > \"$0.pid\"\nprintf partial\nexec sleep 5\n", false},
 		{"paste", "wl-paste", "if [ \"$1\" = --list-types ]; then echo text/plain; exit 0; fi\necho started > \"$0.pid\"\nprintf partial\nexec sleep 5\n", false},
 		{"paste with inherited pipe", "wl-paste", "sleep 5 &\necho $! > \"$0.pid\"\nprintf partial\n", false},
@@ -82,15 +89,24 @@ func TestSystemClipboardTimeout(t *testing.T) {
 				if got := Get(); got != "fallback" {
 					t.Errorf("clipboard = %q, want local fallback", got)
 				}
-				if done := WriteDone(); done != nil {
-					select {
-					case <-done:
-					case <-time.After(3 * time.Second):
-						t.Fatal("background copy helper did not time out within 3s")
-					}
+				done := WriteDone()
+				if done == nil {
+					t.Fatal("WriteDone() = nil for system copy")
+				}
+				select {
+				case <-done:
+				case <-time.After(3 * time.Second):
+					t.Fatal("background copy helper did not time out within 3s")
 				}
 				if _, err := os.Stat(path + ".pid"); err != nil {
 					t.Fatalf("clipboard helper did not start: %v", err)
+				}
+				gotText, err := os.ReadFile(path + ".text")
+				if err != nil {
+					t.Fatalf("reading helper stdin record: %v", err)
+				}
+				if string(gotText) != "fallback" {
+					t.Fatalf("helper received %q, want %q", string(gotText), "fallback")
 				}
 				return
 			}
@@ -196,15 +212,19 @@ func TestWrappedCopyHelperCancellationKillsChildAndPreservesSuccessfulDaemon(t *
 
 		Set("one")
 		firstDone := WriteDone()
+		var pid int
 		deadline := time.Now().Add(2 * time.Second)
 		for time.Now().Before(deadline) {
-			if _, err := os.Stat(childPID); err == nil {
-				break
+			if data, err := os.ReadFile(childPID); err == nil {
+				if parsed, err := strconv.Atoi(strings.TrimSpace(string(data))); err == nil {
+					pid = parsed
+					break
+				}
 			}
 			time.Sleep(10 * time.Millisecond)
 		}
-		if _, err := os.Stat(childPID); err != nil {
-			t.Fatalf("wrapped child did not start: %v", err)
+		if pid == 0 {
+			t.Fatal("wrapped child did not record its PID")
 		}
 
 		if err := os.Remove(wlCopy); err != nil {
@@ -216,12 +236,18 @@ func TestWrappedCopyHelperCancellationKillsChildAndPreservesSuccessfulDaemon(t *
 		case <-time.After(2 * time.Second):
 			t.Fatal("superseded wrapped copy did not finish")
 		}
+		goneDeadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(goneDeadline) && !processGone(pid) {
+			time.Sleep(10 * time.Millisecond)
+		}
+		if !processGone(pid) {
+			t.Fatalf("canceled wrapped helper child %d still exists", pid)
+		}
 		if err := os.WriteFile(release, []byte("go\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		time.Sleep(80 * time.Millisecond)
 		if _, err := os.Stat(published); err == nil {
-			t.Fatal("canceled wrapped helper child still published after release")
+			t.Fatal("canceled wrapped helper child still published")
 		}
 	})
 
@@ -284,6 +310,12 @@ func TestWrappedCopyHelperCancellationKillsChildAndPreservesSuccessfulDaemon(t *
 		defer cancel()
 		c := exec.CommandContext(ctx, wlCopy)
 		configureCommand(c)
+		origCancel := c.Cancel
+		cancelDone := make(chan struct{})
+		c.Cancel = func() error {
+			defer close(cancelDone)
+			return origCancel()
+		}
 		c.WaitDelay = clipboardWaitDelay
 		c.Stdin = strings.NewReader("published")
 		if err := c.Start(); err != nil {
@@ -311,7 +343,11 @@ func TestWrappedCopyHelperCancellationKillsChildAndPreservesSuccessfulDaemon(t *
 		}
 
 		cancel()
-		time.Sleep(50 * time.Millisecond)
+		select {
+		case <-cancelDone:
+		case <-time.After(time.Second):
+			t.Fatal("configured c.Cancel did not run before Wait")
+		}
 		if err := c.Wait(); err != nil {
 			t.Fatalf("Wait() after exit-to-reap cancel = %v, want nil", err)
 		}

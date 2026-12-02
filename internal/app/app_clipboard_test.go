@@ -238,7 +238,21 @@ func TestExecCopyWaitsForPublicationAndSurvivesConcurrentQuit(t *testing.T) {
 		stopServer()
 		close(shutdownDone)
 	}()
-	time.Sleep(20 * time.Millisecond)
+	// Wait until server.Shutdown has closed the listener and entered its active-connection wait.
+	shutdownStarted := false
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		conn, dialErr := net.DialTimeout("tcp", ln.Addr().String(), 50*time.Millisecond)
+		if dialErr != nil {
+			shutdownStarted = true
+			break
+		}
+		_ = conn.Close()
+		time.Sleep(5 * time.Millisecond)
+	}
+	if !shutdownStarted {
+		t.Fatal("server listener remained open during shutdown")
+	}
 	close(releaseWrite)
 
 	select {

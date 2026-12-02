@@ -39,7 +39,12 @@ func (b *helperBackoff) reset() {
 
 func (b *helperBackoff) record(now time.Time, base, maxWait time.Duration) {
 	b.consecutive++
-	b.until = now.Add(min(base<<min(b.consecutive-1, 4), maxWait))
+	shift := min(b.consecutive-1, 4)
+	delay := maxWait
+	if base <= maxWait>>shift {
+		delay = base << shift
+	}
+	b.until = now.Add(delay)
 }
 
 type pendingWrite struct {
@@ -86,6 +91,7 @@ type store struct {
 	oscMu      sync.Mutex
 	oscEnabled bool
 	oscWriter  io.Writer
+	oscSeq     uint64
 
 	pending       *pendingWrite
 	writeRunning  bool
@@ -124,14 +130,17 @@ func Seq() uint64                  { return defaultStore.seq() }
 func WriteDone() <-chan struct{}   { return defaultStore.writeDoneChan() }
 func Shutdown(grace time.Duration) { defaultStore.shutdown(grace) }
 
-// SetSync updates the clipboard and waits for that write's bounded system
-// publication attempt (or cancellation if superseded).
+// SetSync updates the clipboard and waits for that write's system publication
+// attempt (or cancellation if superseded). Bounded return time requires the
+// active backend's Write callback to return promptly when ctx is canceled.
 func SetSync(s string) {
 	if done := defaultStore.set(s); done != nil {
 		<-done
 	}
 }
 
+// SystemBackend overrides the native clipboard helpers. Both Write and Read
+// must return promptly when ctx is canceled so SetSync and Shutdown stay bounded.
 type SystemBackend struct {
 	Write       func(ctx context.Context, text string) error
 	Read        func(ctx context.Context) (string, bool, error)
@@ -205,6 +214,7 @@ func (s *store) set(text string) <-chan struct{} {
 	s.mu.Lock()
 	s.content = text
 	s.writeSeq++
+	seq := s.writeSeq
 	s.lastWriteDone = nil
 	emitOSC := s.useSystem && !s.draining
 	if emitOSC {
@@ -239,7 +249,8 @@ func (s *store) set(text string) <-chan struct{} {
 	}
 	if emitOSC {
 		s.oscMu.Lock()
-		if s.oscEnabled && s.oscWriter != nil {
+		if s.oscEnabled && s.oscWriter != nil && seq > s.oscSeq {
+			s.oscSeq = seq
 			encoded := base64.StdEncoding.EncodeToString([]byte(text))
 			_, _ = fmt.Fprintf(s.oscWriter, "\033]52;c;%s\a", encoded)
 		}
@@ -459,8 +470,9 @@ func (s *store) setSystemBackend(b *SystemBackend) func() {
 	s.drain(0)
 
 	s.oscMu.Lock()
-	prevOSCEnabled, prevOSCWriter := s.oscEnabled, s.oscWriter
+	prevOSCEnabled, prevOSCWriter, prevOSCSeq := s.oscEnabled, s.oscWriter, s.oscSeq
 	s.oscEnabled = true
+	s.oscSeq = 0
 	s.oscMu.Unlock()
 
 	s.mu.Lock()
@@ -509,7 +521,7 @@ func (s *store) setSystemBackend(b *SystemBackend) func() {
 		s.drain(0)
 
 		s.oscMu.Lock()
-		s.oscEnabled, s.oscWriter = prevOSCEnabled, prevOSCWriter
+		s.oscEnabled, s.oscWriter, s.oscSeq = prevOSCEnabled, prevOSCWriter, prevOSCSeq
 		s.oscMu.Unlock()
 
 		s.mu.Lock()
