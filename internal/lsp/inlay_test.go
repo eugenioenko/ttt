@@ -40,6 +40,11 @@ func TestInitializeAdvertisesInlayHints(t *testing.T) {
 			TextDocument struct {
 				InlayHint *InlayHintClientCapabilities `json:"inlayHint"`
 			} `json:"textDocument"`
+			Workspace struct {
+				InlayHint *struct {
+					RefreshSupport bool `json:"refreshSupport"`
+				} `json:"inlayHint"`
+			} `json:"workspace"`
 		} `json:"capabilities"`
 	}
 	if err := json.Unmarshal(params, &p); err != nil {
@@ -47,6 +52,9 @@ func TestInitializeAdvertisesInlayHints(t *testing.T) {
 	}
 	if p.Capabilities.TextDocument.InlayHint == nil {
 		t.Fatalf("initialize params carry no textDocument.inlayHint: %s", params)
+	}
+	if ws := p.Capabilities.Workspace.InlayHint; ws == nil || !ws.RefreshSupport {
+		t.Fatalf("initialize params carry no workspace.inlayHint.refreshSupport: %s", params)
 	}
 }
 

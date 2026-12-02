@@ -48,6 +48,7 @@ type WorkspaceClientCapabilities struct {
 	ApplyEdit      bool                                   `json:"applyEdit,omitempty"`
 	ExecuteCommand *ExecuteCommandClientCapabilities      `json:"executeCommand,omitempty"`
 	Diagnostics    *DiagnosticWorkspaceClientCapabilities `json:"diagnostics,omitempty"`
+	InlayHint      *InlayHintWorkspaceClientCapabilities  `json:"inlayHint,omitempty"`
 }
 
 type ExecuteCommandClientCapabilities struct {
@@ -55,6 +56,10 @@ type ExecuteCommandClientCapabilities struct {
 }
 
 type DiagnosticWorkspaceClientCapabilities struct {
+	RefreshSupport bool `json:"refreshSupport"`
+}
+
+type InlayHintWorkspaceClientCapabilities struct {
 	RefreshSupport bool `json:"refreshSupport"`
 }
 

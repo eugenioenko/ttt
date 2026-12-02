@@ -268,6 +268,7 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 					DynamicRegistration: false,
 				},
 				Diagnostics: &DiagnosticWorkspaceClientCapabilities{RefreshSupport: true},
+				InlayHint:   &InlayHintWorkspaceClientCapabilities{RefreshSupport: true},
 			},
 		},
 	})
