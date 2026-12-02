@@ -191,6 +191,9 @@ func (g *EditorGroupWidget) PointerShapeAt(mx, my int) string {
 }
 
 func (d *CommitDetailWidget) PointerShapeAt(mx, my int) string {
+	if d.divider.dragging {
+		return term.PointerEWResize
+	}
 	if d.selecting {
 		return term.PointerText
 	}
@@ -204,6 +207,9 @@ func (d *DiffEditorWidget) PointerShapeAt(mx, my int) string {
 	d.ensurePanes()
 	if d.extendedFetching || d.Loading {
 		return ""
+	}
+	if d.divider.dragging || !d.IsUnified() && d.captured == nil && d.divider.OverDivider(mx, my) {
+		return term.PointerEWResize
 	}
 	if d.captured != nil {
 		return d.captured.PointerShapeAt(mx, my)
