@@ -344,6 +344,10 @@ Docs: https://tttedit.dev
 	if tty, ok := screen.Tty(); ok {
 		clipboard.SetOSCWriter(tty)
 	}
+	defer func() {
+		clipboard.SetOSCWriter(nil)
+		clipboard.Shutdown(1300 * time.Millisecond)
+	}()
 
 	lspManager := lsp.NewManager(&cfg.Settings.LSP)
 	defer lspManager.Shutdown()

@@ -1,7 +1,9 @@
 package clipboard
 
 import (
+	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -9,6 +11,30 @@ import (
 	"testing"
 	"time"
 )
+
+func enableRealSystemClipboard(t *testing.T, initial string) {
+	t.Helper()
+	defaultStore.lifecycleMu.Lock()
+	defaultStore.drain(0)
+	defaultStore.mu.Lock()
+	prev := defaultStore.storeState
+	defaultStore.storeState = storeState{useSystem: true, content: initial, cfg: defaultStoreConfig()}
+	defaultStore.lastWriteDone = nil
+	defaultStore.draining = false
+	defaultStore.mu.Unlock()
+	defaultStore.lifecycleMu.Unlock()
+
+	t.Cleanup(func() {
+		defaultStore.lifecycleMu.Lock()
+		defaultStore.drain(0)
+		defaultStore.mu.Lock()
+		defaultStore.storeState = prev
+		defaultStore.lastWriteDone = nil
+		defaultStore.draining = false
+		defaultStore.mu.Unlock()
+		defaultStore.lifecycleMu.Unlock()
+	})
+}
 
 func TestSystemClipboardTimeout(t *testing.T) {
 	if runtime.GOOS != "linux" {
@@ -35,10 +61,8 @@ func TestSystemClipboardTimeout(t *testing.T) {
 			t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 			t.Setenv("WAYLAND_DISPLAY", "clipboard-test")
 			t.Setenv("DISPLAY", "")
-			previousSystem, previousContent := useSystem, content
-			useSystem, content = true, "fallback"
+			enableRealSystemClipboard(t, "fallback")
 			t.Cleanup(func() {
-				useSystem, content = previousSystem, previousContent
 				if data, err := os.ReadFile(path + ".pid"); err == nil {
 					if pid, err := strconv.Atoi(strings.TrimSpace(string(data))); err == nil {
 						if process, err := os.FindProcess(pid); err == nil {
@@ -50,10 +74,27 @@ func TestSystemClipboardTimeout(t *testing.T) {
 
 			start := time.Now()
 			if tc.copy {
-				content = "previous"
+				Set("previous")
 				Set("fallback")
-				useSystem = false
+				if elapsed := time.Since(start); elapsed > 250*time.Millisecond {
+					t.Errorf("Set blocked for %s, want non-blocking write", elapsed)
+				}
+				if got := Get(); got != "fallback" {
+					t.Errorf("clipboard = %q, want local fallback", got)
+				}
+				if done := WriteDone(); done != nil {
+					select {
+					case <-done:
+					case <-time.After(3 * time.Second):
+						t.Fatal("background copy helper did not time out within 3s")
+					}
+				}
+				if _, err := os.Stat(path + ".pid"); err != nil {
+					t.Fatalf("clipboard helper did not start: %v", err)
+				}
+				return
 			}
+
 			got := Get()
 			if elapsed := time.Since(start); elapsed > 3*time.Second {
 				t.Errorf("clipboard blocked for %s", elapsed)
@@ -113,13 +154,178 @@ func TestWaylandClipboardText(t *testing.T) {
 			t.Setenv("TTT_TEST_CLIPBOARD_TYPES", tc.offered)
 			t.Setenv("TTT_TEST_CLIPBOARD_TYPE", tc.mimeType)
 			t.Setenv("TTT_TEST_CLIPBOARD_RESPONSE", tc.response)
-			previousSystem, previousContent := useSystem, content
-			useSystem, content = true, "fallback"
-			t.Cleanup(func() { useSystem, content = previousSystem, previousContent })
+			enableRealSystemClipboard(t, "fallback")
 
 			if got := Get(); got != tc.want {
 				t.Fatalf("Get() = %q, want %q", got, tc.want)
 			}
 		})
 	}
+}
+
+func TestWrappedCopyHelperCancellationKillsChildAndPreservesSuccessfulDaemon(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("requires Linux clipboard command selection")
+	}
+
+	t.Run("canceling wrapped helper kills publishing child", func(t *testing.T) {
+		dir := t.TempDir()
+		childPID := filepath.Join(dir, "child.pid")
+		release := filepath.Join(dir, "release")
+		published := filepath.Join(dir, "published")
+		wlCopy := filepath.Join(dir, "wl-copy")
+		script := "#!/bin/sh\n" +
+			"sh -c 'echo $$ > \"" + childPID + "\"; while [ ! -f \"" + release + "\" ]; do sleep 0.01; done; printf one > \"" + published + "\"' &\n" +
+			"wait\n"
+		if err := os.WriteFile(wlCopy, []byte(script), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+		t.Setenv("WAYLAND_DISPLAY", "clipboard-test")
+		t.Setenv("DISPLAY", "")
+		enableRealSystemClipboard(t, "")
+		t.Cleanup(func() {
+			if data, err := os.ReadFile(childPID); err == nil {
+				if pid, err := strconv.Atoi(strings.TrimSpace(string(data))); err == nil {
+					if p, err := os.FindProcess(pid); err == nil {
+						_ = p.Kill()
+					}
+				}
+			}
+		})
+
+		Set("one")
+		firstDone := WriteDone()
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) {
+			if _, err := os.Stat(childPID); err == nil {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		if _, err := os.Stat(childPID); err != nil {
+			t.Fatalf("wrapped child did not start: %v", err)
+		}
+
+		if err := os.Remove(wlCopy); err != nil {
+			t.Fatal(err)
+		}
+		Set("two")
+		select {
+		case <-firstDone:
+		case <-time.After(2 * time.Second):
+			t.Fatal("superseded wrapped copy did not finish")
+		}
+		if err := os.WriteFile(release, []byte("go\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(80 * time.Millisecond)
+		if _, err := os.Stat(published); err == nil {
+			t.Fatal("canceled wrapped helper child still published after release")
+		}
+	})
+
+	t.Run("successful copy preserves background selection daemon", func(t *testing.T) {
+		dir := t.TempDir()
+		daemonPID := filepath.Join(dir, "daemon.pid")
+		probe := filepath.Join(dir, "probe")
+		alive := filepath.Join(dir, "alive")
+		wlCopy := filepath.Join(dir, "wl-copy")
+		script := "#!/bin/sh\n" +
+			"cat >/dev/null\n" +
+			"sh -c 'while [ ! -f \"" + probe + "\" ]; do sleep 0.01; done; printf alive > \"" + alive + "\"' </dev/null >/dev/null 2>&1 &\n" +
+			"echo $! > \"" + daemonPID + "\"\n"
+		if err := os.WriteFile(wlCopy, []byte(script), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+		t.Setenv("WAYLAND_DISPLAY", "clipboard-test")
+		t.Setenv("DISPLAY", "")
+		enableRealSystemClipboard(t, "")
+		t.Cleanup(func() {
+			if data, err := os.ReadFile(daemonPID); err == nil {
+				if pid, err := strconv.Atoi(strings.TrimSpace(string(data))); err == nil {
+					if p, err := os.FindProcess(pid); err == nil {
+						_ = p.Kill()
+					}
+				}
+			}
+		})
+
+		SetSync("ok")
+		if err := os.WriteFile(probe, []byte("ping\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		deadline := time.Now().Add(time.Second)
+		for time.Now().Before(deadline) {
+			if data, err := os.ReadFile(alive); err == nil && string(data) == "alive" {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatal("selection daemon did not respond after successful copy")
+	})
+
+	t.Run("cancellation during exit-to-reap window preserves selection daemon", func(t *testing.T) {
+		dir := t.TempDir()
+		daemonPIDFile := filepath.Join(dir, "daemon.pid")
+		probe := filepath.Join(dir, "probe")
+		alive := filepath.Join(dir, "alive")
+		wlCopy := filepath.Join(dir, "wl-copy")
+		script := "#!/bin/sh\n" +
+			"cat >/dev/null\n" +
+			"sh -c 'while [ ! -f \"" + probe + "\" ]; do sleep 0.01; done; printf alive > \"" + alive + "\"' </dev/null >/dev/null 2>&1 &\n" +
+			"echo $! > \"" + daemonPIDFile + "\"\n"
+		if err := os.WriteFile(wlCopy, []byte(script), 0o700); err != nil {
+			t.Fatal(err)
+		}
+
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		c := exec.CommandContext(ctx, wlCopy)
+		configureCommand(c)
+		c.WaitDelay = clipboardWaitDelay
+		c.Stdin = strings.NewReader("published")
+		if err := c.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if data, err := os.ReadFile(daemonPIDFile); err == nil {
+				if pid, err := strconv.Atoi(strings.TrimSpace(string(data))); err == nil {
+					if p, err := os.FindProcess(pid); err == nil {
+						_ = p.Kill()
+					}
+				}
+			}
+		})
+
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) {
+			if processHasExited(c.Process.Pid) {
+				break
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		if !processHasExited(c.Process.Pid) {
+			t.Fatal("launcher process did not exit before cancel")
+		}
+
+		cancel()
+		time.Sleep(50 * time.Millisecond)
+		if err := c.Wait(); err != nil {
+			t.Fatalf("Wait() after exit-to-reap cancel = %v, want nil", err)
+		}
+
+		if err := os.WriteFile(probe, []byte("ping\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		deadline = time.Now().Add(time.Second)
+		for time.Now().Before(deadline) {
+			if data, err := os.ReadFile(alive); err == nil && string(data) == "alive" {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatal("selection daemon did not survive exit-to-reap cancellation")
+	})
 }

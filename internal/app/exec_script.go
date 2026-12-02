@@ -81,11 +81,13 @@ func timeoutExec(format string, args ...any) error {
 type execInputRequest struct {
 	Event     tcell.Event
 	Lifecycle *execRequestLifecycle
+	WriteDone <-chan struct{}
 }
 
 type execMainRequest struct {
 	Run       func() error
 	Lifecycle *execRequestLifecycle
+	WriteDone <-chan struct{}
 }
 
 type execRequestState uint32
@@ -538,11 +540,15 @@ func postExecInput(a *App, event tcell.Event) error {
 }
 
 func postExecInputTimeout(a *App, event tcell.Event, timeout time.Duration) error {
-	lifecycle := newExecRequestLifecycle()
-	if err := a.Screen.PostEvent(tcell.NewEventInterrupt(&execInputRequest{Event: event, Lifecycle: lifecycle})); err != nil {
+	req := &execInputRequest{Event: event, Lifecycle: newExecRequestLifecycle()}
+	if err := a.Screen.PostEvent(tcell.NewEventInterrupt(req)); err != nil {
 		return failedExec("failed to post input event: %v", err)
 	}
-	return awaitExecRequest(lifecycle, timeout)
+	if err := awaitExecRequest(req.Lifecycle, timeout); err != nil {
+		return err
+	}
+	waitClipboardWrite(req.WriteDone, timeout)
+	return nil
 }
 
 func runExecMain(a *App, run func() error) error {
@@ -550,11 +556,31 @@ func runExecMain(a *App, run func() error) error {
 }
 
 func runExecMainTimeout(a *App, run func() error, timeout time.Duration) error {
-	lifecycle := newExecRequestLifecycle()
-	if err := a.Screen.PostEvent(tcell.NewEventInterrupt(&execMainRequest{Run: run, Lifecycle: lifecycle})); err != nil {
+	req := &execMainRequest{Run: run, Lifecycle: newExecRequestLifecycle()}
+	if err := a.Screen.PostEvent(tcell.NewEventInterrupt(req)); err != nil {
 		return failedExec("failed to post main-thread action: %v", err)
 	}
-	return awaitExecRequest(lifecycle, timeout)
+	if err := awaitExecRequest(req.Lifecycle, timeout); err != nil {
+		return err
+	}
+	waitClipboardWrite(req.WriteDone, timeout)
+	return nil
+}
+
+func waitClipboardWrite(done <-chan struct{}, timeout time.Duration) {
+	if done == nil {
+		return
+	}
+	if timeout <= 0 {
+		<-done
+		return
+	}
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case <-done:
+	case <-timer.C:
+	}
 }
 
 func awaitExecRequest(lifecycle *execRequestLifecycle, timeout time.Duration) error {

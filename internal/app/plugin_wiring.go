@@ -151,7 +151,7 @@ func (a *App) WirePlugin(p *plugin.Plugin) {
 		a.Status.RemoveSegment(id)
 	}
 	p.ClipboardWrite = func(text string) {
-		clipboard.Set(text)
+		clipboard.SetSync(text)
 	}
 	p.ClipboardRead = func() string {
 		return clipboard.Get()
@@ -160,7 +160,14 @@ func (a *App) WirePlugin(p *plugin.Plugin) {
 		a.Status.EchoText = text
 	}
 	p.ExecCommand = func(id string) bool {
-		return a.Reg.Execute(id)
+		seqBefore := clipboard.Seq()
+		ok := a.Reg.Execute(id)
+		if clipboard.Seq() != seqBefore {
+			if done := clipboard.WriteDone(); done != nil {
+				<-done
+			}
+		}
+		return ok
 	}
 	p.ShowCommandLine = func(opts plugin.CommandLineOptions) {
 		w := a.ShowCommandLine(opts.Prefix, opts.OnChange, opts.OnSubmit, opts.OnCancel)
