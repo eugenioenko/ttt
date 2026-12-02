@@ -293,6 +293,7 @@
     "repo": "https://github.com/eugenioenko/ttt-plugins",
     "path": "ttt-tmux",
     "version": "0.1.0",
+    "featured": true,
     "tags": ["tmux", "terminal", "sessions", "multiplexer"]
   },
   {
