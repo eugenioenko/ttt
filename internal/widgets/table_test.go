@@ -705,6 +705,7 @@ func TestTableRowStyles(t *testing.T) {
 }
 
 func TestTableLoadingAndEmptyStates(t *testing.T) {
+	withAnimationClock(t)
 	tbl := NewTableWidget(TableConfig{Columns: []TableColumn{{Label: "Name"}}, EmptyText: "No keys yet"})
 	s := renderWidget(tbl, 0, 0, 30, 8)
 	if got := strings.TrimSpace(rowText(s, 4)); got != "No keys yet" {
@@ -712,7 +713,7 @@ func TestTableLoadingAndEmptyStates(t *testing.T) {
 	}
 	tbl.Config.Loading = true
 	s = renderWidget(tbl, 0, 0, 30, 8)
-	if got := strings.TrimSpace(rowText(s, 4)); got != "Loading…" {
+	if got := strings.TrimSpace(rowText(s, 4)); got != SpinnerText("Loading…") {
 		t.Fatalf("loading state = %q", got)
 	}
 	tbl.Config.Rows = [][]string{{"a"}}

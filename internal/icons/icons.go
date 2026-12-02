@@ -202,3 +202,16 @@ func Rune(name Name) rune {
 func IsNerd(mode string) bool { return mode == config.IconsNerdFont }
 
 func ActiveIsNerd() bool { return IsNerd(activeMode) }
+
+var (
+	spinnerFrames      = []rune("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
+	plainSpinnerFrames = []rune(`|/-\`)
+)
+
+// SpinnerFrames are the loading spinner's frames, all one column wide.
+func SpinnerFrames() []rune {
+	if textwidth.Rune(spinnerFrames[0]) != 1 {
+		return plainSpinnerFrames
+	}
+	return spinnerFrames
+}

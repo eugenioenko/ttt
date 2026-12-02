@@ -6,6 +6,7 @@ import (
 
 	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/internal/widgets"
 )
 
 func TestResultRowsFullwidth(t *testing.T) {
@@ -57,6 +58,7 @@ func TestResultRowsFullwidth(t *testing.T) {
 }
 
 func TestSearchSummariesFullwidth(t *testing.T) {
+	freezeSpinner(t)
 	catalog, err := i18n.ParseCatalog([]byte(`{
 		"search.noResults": "Ā測empty",
 		"search.searching": "Ā測searching",
@@ -73,7 +75,7 @@ func TestSearchSummariesFullwidth(t *testing.T) {
 		want  string
 	}{
 		{"empty", "Ā測 empty"},
-		{"searching", "Ā測 searching"},
+		{"searching", widgets.SpinnerText("Ā測 searching")},
 		{"found", "Ā測 found 1/1"},
 	} {
 		t.Run(tc.state, func(t *testing.T) {

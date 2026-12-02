@@ -71,7 +71,7 @@ func (a *App) RequestDocumentSymbols(path, lang string) {
 	if len(fallback) > 0 {
 		a.ApplySymbols(fallback)
 	} else if !samePath || a.Symbols.Tree.ItemCount() == 0 {
-		a.Symbols.SetStatus(i18n.Text("status.loadingSymbols"))
+		a.Symbols.SetLoading(i18n.Text("status.loadingSymbols"))
 	}
 	workDir := a.lspWorkDirFor(path, lang)
 	manager := a.LspManager

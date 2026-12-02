@@ -182,6 +182,7 @@ func RunEventLoop(
 		if app.Screen != nil && mouseX >= 0 && app.Screen.PointerShapesEnabled() {
 			app.Screen.SetPointerShape(app.Root.PointerShapeAt(mouseX, mouseY))
 		}
+		app.scheduleAnimationFrame(screen)
 	}
 
 	// Populate the status bar and register file watches for any files opened at
@@ -307,6 +308,8 @@ func RunEventLoop(
 				if l, c := cursorPosition(); l != line || c != col {
 					syncStatus()
 				}
+			case *animationTick:
+				app.handleAnimationTick()
 			case *highlightStep:
 				// Short steps keep input responsive while a large file catches up;
 				// the frame is redrawn once the deferred lines are ready.

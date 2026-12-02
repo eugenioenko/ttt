@@ -247,7 +247,7 @@ func (p *SelectDialogWidget) Render(surface Surface) {
 		p.renderItemRow(surface, y, contentRight, item, style, idx == p.Selected)
 	}
 	if p.mode == paletteFileMode && p.filesLoading && visibleItems > 0 {
-		surface.DrawText(boxX+2, boxY+3, i18n.Text("general.loading"), contentRight-1, term.StyleMuted)
+		surface.DrawText(boxX+2, boxY+3, widgets.SpinnerText(i18n.Text("general.loading")), contentRight-1, term.StyleMuted)
 	}
 	if p.mode == paletteHelpMode && p.helpQuery != "" && len(p.Items) == 0 && visibleItems > 0 {
 		y := boxY + 3

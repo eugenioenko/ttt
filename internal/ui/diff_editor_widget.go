@@ -15,6 +15,7 @@ import (
 	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/eugenioenko/ttt/internal/view"
+	"github.com/eugenioenko/ttt/internal/widgets"
 
 	"github.com/gdamore/tcell/v3"
 )
@@ -934,7 +935,7 @@ func (d *DiffEditorWidget) Render(surface Surface) {
 				surface.SetCell(x, y, term.Cell{Ch: ' '})
 			}
 		}
-		surface.DrawText(0, 0, i18n.Text("general.loadingDots"), w, term.StyleDefault)
+		surface.DrawText(0, 0, widgets.SpinnerText(i18n.Text("general.loadingDots")), w, term.StyleDefault)
 		return
 	}
 	wrap := d.IsWrapped()

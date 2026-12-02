@@ -9,6 +9,7 @@ import (
 	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/icons"
 	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/internal/widgets"
 	"github.com/gdamore/tcell/v3"
 )
 
@@ -364,6 +365,7 @@ func TestDiffEditorHighContrastUsesSemanticForegrounds(t *testing.T) {
 }
 
 func TestDiffEditorLoadingLifecycle(t *testing.T) {
+	freezeSpinner(t)
 	fd := diff.Parse("--- a/test.go\n+++ b/test.go\n@@ -1,1 +1,1 @@\n first\n@@ -4,1 +4,1 @@\n fourth\n")
 	d := NewDiffEditorWidget("test.go", fd, nil, nil, false)
 	fetches := 0
@@ -373,7 +375,7 @@ func TestDiffEditorLoadingLifecycle(t *testing.T) {
 		t.Fatalf("fetch state %d %v", fetches, d.Loading)
 	}
 	grid := renderDiffEditor(d, 40, 4)
-	if !strings.HasPrefix(cellRow(grid, 0), "Loading...") {
+	if !strings.HasPrefix(cellRow(grid, 0), widgets.SpinnerText("Loading...")) {
 		t.Fatalf("loading row = %q", cellRow(grid, 0))
 	}
 	if got := d.HandleEvent(tcell.NewEventMouse(5, 1, tcell.Button1, 0)); got != EventIgnored || fetches != 1 {
@@ -485,6 +487,8 @@ func TestDiffEditorSplitWrapUsesFullSymmetricWidth(t *testing.T) {
 
 func TestDiffEditorLoadingUsesDisplayColumns(t *testing.T) {
 	t.Cleanup(func() { i18n.SetCatalog(nil) })
+	freezeSpinner(t)
+	spin := widgets.SpinnerRune()
 
 	setLoadingText := func(text string) {
 		t.Helper()
@@ -504,42 +508,45 @@ func TestDiffEditorLoadingUsesDisplayColumns(t *testing.T) {
 
 	t.Run("multibyte 1-col rune", func(t *testing.T) {
 		setLoadingText("éa")
-		grid := renderLoading(6, 2)
-		if got := grid[0][0].Ch; got != 'é' {
-			t.Fatalf("col 0 = %q, want 'é'", got)
+		grid := renderLoading(8, 2)
+		if got := grid[0][0].Ch; got != spin {
+			t.Fatalf("col 0 = %q, want spinner %q", got, spin)
 		}
-		if got := grid[0][1].Ch; got != 'a' {
-			t.Fatalf("col 1 = %q, want 'a'", got)
+		if got := grid[0][2].Ch; got != 'é' {
+			t.Fatalf("col 2 = %q, want 'é'", got)
+		}
+		if got := grid[0][3].Ch; got != 'a' {
+			t.Fatalf("col 3 = %q, want 'a'", got)
 		}
 	})
 
 	t.Run("wide rune advances by 2 cols", func(t *testing.T) {
 		setLoadingText("界a")
-		grid := renderLoading(6, 2)
-		if got := grid[0][0].Ch; got != '界' {
-			t.Fatalf("col 0 = %q, want '界'", got)
+		grid := renderLoading(8, 2)
+		if got := grid[0][2].Ch; got != '界' {
+			t.Fatalf("col 2 = %q, want '界'", got)
 		}
-		if got := grid[0][2].Ch; got != 'a' {
-			t.Fatalf("col 2 = %q, want 'a'", got)
+		if got := grid[0][4].Ch; got != 'a' {
+			t.Fatalf("col 4 = %q, want 'a'", got)
 		}
 	})
 
 	t.Run("wide rune clipped at final column", func(t *testing.T) {
 		setLoadingText("a界")
-		grid := renderLoading(2, 2)
-		if got := grid[0][0].Ch; got != 'a' {
-			t.Fatalf("col 0 = %q, want 'a'", got)
+		grid := renderLoading(4, 2)
+		if got := grid[0][2].Ch; got != 'a' {
+			t.Fatalf("col 2 = %q, want 'a'", got)
 		}
-		if got := grid[0][1].Ch; got != ' ' {
-			t.Fatalf("col 1 = %q, want ' ' (clipped wide rune)", got)
+		if got := grid[0][3].Ch; got != ' ' {
+			t.Fatalf("col 3 = %q, want ' ' (clipped wide rune)", got)
 		}
 	})
 
 	t.Run("ascii", func(t *testing.T) {
 		setLoadingText("Loading...")
-		grid := renderLoading(12, 2)
-		if got := cellRow(grid, 0); got != "Loading...  " {
-			t.Fatalf("row 0 = %q, want %q", got, "Loading...  ")
+		grid := renderLoading(14, 2)
+		if want := string(spin) + " Loading...  "; cellRow(grid, 0) != want {
+			t.Fatalf("row 0 = %q, want %q", cellRow(grid, 0), want)
 		}
 	})
 }

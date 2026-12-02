@@ -81,6 +81,7 @@ Lua plugin key hooks receive enabled Super/Cmd shortcuts as Ctrl shortcuts in `"
 | `appearance.pointerShapes` | bool | `true` | Change the mouse pointer shape (I-beam, hand, resize divider, dragging hand) via terminal OSC 22 sequences. Set to `false` for compatibility with terminals or multiplexers that do not support OSC 22 or if you prefer a static pointer. Mouse clicks, selection, scrolling, drag gestures, and mouse reporting remain enabled when false. |
 | `appearance.highlightActiveGroupBorder` | bool | `true` | Highlight the active editor group’s border when editors are split. Changes apply immediately. Also in **Settings > Appearance > Window**. |
 | `appearance.highlightDividers` | bool | `true` | Highlight a resizable divider (sidebar, bottom or side panel, editor splits) once the pointer has stayed over it for 300 ms, and immediately while it is being dragged. Uses the theme's `borderHover` color. Changes apply immediately. Also in **Settings > Appearance > Window**. |
+| `appearance.animations` | bool | `true` | Animate loading indicators (search, outline, tables, diffs and commit details) with a spinner. ttt redraws only while an animated indicator is on screen, so an idle editor does not wake. Set to `false` for a static indicator. Changes apply immediately. Also in **Settings > Appearance > Window**. |
 
 ## Icon overrides
 
@@ -561,7 +562,8 @@ When `editor.formatOnSave` is `true`, external formatters take priority over LSP
     "scrollbarGlyphs": "blocks",
     "pointerShapes": true,
     "highlightActiveGroupBorder": true,
-    "highlightDividers": true
+    "highlightDividers": true,
+    "animations": true
   },
   "editor": {
     "tabSize": 4,

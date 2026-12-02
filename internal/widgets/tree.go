@@ -62,6 +62,7 @@ type TreeConfig struct {
 	ChevronExpanded  rune   `json:"-"`
 	ActiveID         string `json:"-"`
 	EmptyText        string `json:"emptyText,omitempty"`
+	EmptyLoading     bool   `json:"-"`
 	SelectOnClick    bool   `json:"-"`
 	// ReselectOnActivate also calls OnSelect when a click or Enter lands on
 	// the row that is already selected, so the row can be opened again.
@@ -409,7 +410,11 @@ func (t *TreeWidget) Render(surface Surface) {
 	}
 
 	if len(t.flatList) == 0 && t.Config.EmptyText != "" {
-		surface.DrawText(1, 0, t.Config.EmptyText, w, term.StyleDefault)
+		text := t.Config.EmptyText
+		if t.Config.EmptyLoading {
+			text = SpinnerText(text)
+		}
+		surface.DrawText(1, 0, text, w, term.StyleDefault)
 	}
 
 	rangeModel := newScrollRange(h, len(t.flatList), t.scrollTop)

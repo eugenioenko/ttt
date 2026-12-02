@@ -609,7 +609,7 @@ func (s *SearchWidget) Render(surface Surface) {
 	}
 
 	if s.debouncing || s.Searching {
-		msg := i18n.Text("search.searching")
+		msg := widgets.SpinnerText(i18n.Text("search.searching"))
 		surface.DrawText(0, startY, msg, w, term.StyleMuted)
 		if len(s.FlatList) == 0 {
 			return

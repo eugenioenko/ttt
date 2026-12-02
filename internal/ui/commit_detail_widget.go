@@ -929,7 +929,7 @@ func (d *CommitDetailWidget) Render(surface Surface) {
 		if loadingText == "" {
 			loadingText = i18n.Format("changes.loadingCommit", i18n.Args{"short": d.Short})
 		}
-		surface.DrawText(0, 0, loadingText, w, term.StyleMuted)
+		surface.DrawText(0, 0, widgets.SpinnerText(loadingText), w, term.StyleMuted)
 		return
 	}
 	if d.Error != "" {

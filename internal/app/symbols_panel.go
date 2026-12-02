@@ -54,6 +54,7 @@ func NewSymbolsPanel() *SymbolsPanel {
 
 func (sp *SymbolsPanel) SetSymbols(symbols []lsp.DocumentSymbol) {
 	sp.Tree.Config.EmptyText = i18n.Text("lsp.noSymbols")
+	sp.Tree.Config.EmptyLoading = false
 	sp.kinds = make(map[string]lsp.SymbolKind)
 	sp.Tree.SetItems(symbolNodes(sp.icons, symbols, sp.kinds))
 }
@@ -79,7 +80,13 @@ func (sp *SymbolsPanel) SetIcons(mode string) {
 // e.g. why symbols are unavailable for the current file.
 func (sp *SymbolsPanel) SetStatus(msg string) {
 	sp.Tree.Config.EmptyText = msg
+	sp.Tree.Config.EmptyLoading = false
 	sp.Tree.SetItems(nil)
+}
+
+func (sp *SymbolsPanel) SetLoading(msg string) {
+	sp.SetStatus(msg)
+	sp.Tree.Config.EmptyLoading = true
 }
 
 func (sp *SymbolsPanel) Clear() {

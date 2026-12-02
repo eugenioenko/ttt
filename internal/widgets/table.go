@@ -446,14 +446,14 @@ func (t *TableWidget) renderState(surface Surface, headerH, dataH int) {
 	w := t.contentW - t.inset()
 	if len(t.Config.Rows) > 0 {
 		if t.Config.Loading && w > 12 {
-			label := i18n.Text("table.loading")
+			label := SpinnerText(i18n.Text("table.loading"))
 			surface.DrawText(w-textwidth.String(label), 0, label, w, term.StyleMuted)
 		}
 		return
 	}
 	text := t.Config.EmptyText
 	if t.Config.Loading {
-		text = i18n.Text("general.loading")
+		text = SpinnerText(i18n.Text("general.loading"))
 	}
 	if text == "" || dataH <= 0 {
 		return

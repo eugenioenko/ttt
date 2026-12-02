@@ -394,6 +394,7 @@ type AppearanceSettings struct {
 	PointerShapes              *bool             `json:"pointerShapes,omitempty"`
 	HighlightActiveGroupBorder bool              `json:"highlightActiveGroupBorder"`
 	HighlightDividers          bool              `json:"highlightDividers"`
+	Animations                 bool              `json:"animations"`
 }
 
 func DefaultAppearanceSettings() AppearanceSettings {
@@ -403,6 +404,7 @@ func DefaultAppearanceSettings() AppearanceSettings {
 		PointerShapes:              boolPtr(true),
 		HighlightActiveGroupBorder: true,
 		HighlightDividers:          true,
+		Animations:                 true,
 	}
 }
 
