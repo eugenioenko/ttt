@@ -175,3 +175,52 @@ func (a *App) terminalByID(id string) *TerminalTab {
 	}
 	return nil
 }
+
+// MoveTerminalToPanel moves an editor terminal tab into the terminal panel
+// without closing its underlying PTY session.
+func (a *App) MoveTerminalToPanel(id string) bool {
+	idx := slices.IndexFunc(a.EditorTerminals, func(tt TerminalTab) bool { return tt.ID == id })
+	if idx < 0 {
+		return false
+	}
+	entry := a.EditorTerminals[idx]
+	g := a.editorTerminalGroup(id)
+	a.EditorTerminals = slices.Delete(a.EditorTerminals, idx, idx+1)
+	if entry.Tab != nil {
+		entry.Tab.OnClose = nil
+	}
+	if g != nil {
+		g.ClosePluginTab(editorTerminalKey(id))
+	}
+	entry.Tab = nil
+	a.Terminals = append(a.Terminals, entry)
+	a.TerminalPanel.AddTerminalLabeled(entry.Widget, entry.Label)
+	a.TerminalPanel.SetActive(len(a.Terminals) - 1)
+	a.ContentSplit.ShowBottom = true
+	a.BottomPanel.SetActivePanel("terminal")
+	a.Root.SetFocus(a.TerminalPanel)
+	return true
+}
+
+// MoveTerminalToEditor moves a panel terminal into the active editor split
+// without closing its underlying PTY session.
+func (a *App) MoveTerminalToEditor(id string) bool {
+	idx := slices.IndexFunc(a.Terminals, func(tt TerminalTab) bool { return tt.ID == id })
+	if idx < 0 {
+		return false
+	}
+	entry := a.Terminals[idx]
+	a.Terminals = slices.Delete(a.Terminals, idx, idx+1)
+	a.TerminalPanel.RemoveTerminal(idx)
+	entry.Tab = ui.NewTerminalTabWidget(entry.Widget)
+	entry.Tab.OnClose = func() { a.releaseEditorTerminal(id) }
+	title := entry.Label
+	if title == "" {
+		title = "Terminal"
+	}
+	a.EditorTerminals = append(a.EditorTerminals, entry)
+	a.EditorGroup.OpenPluginTab(editorTerminalKey(id), title, entry.Tab)
+	a.Root.SetFocus(a.EditorGroup)
+	a.resizeEditorTerminals()
+	return true
+}

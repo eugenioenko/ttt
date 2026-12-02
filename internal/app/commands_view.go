@@ -1,6 +1,8 @@
 package app
 
 import (
+	"strings"
+
 	"github.com/eugenioenko/ttt/internal/command"
 	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/i18n"
@@ -535,6 +537,27 @@ func registerViewCommands(app *App) {
 		ID: "terminal.close", Title: i18n.Text("command.terminalClose"),
 		Keywords: []string{"terminal", "shell", "kill"},
 		Handler:  app.CloseActiveTerminal,
+	})
+
+	reg.Register(command.Command{
+		ID: "terminal.moveToPanel", Title: i18n.Text("command.terminalMoveToPanel"),
+		Keywords: []string{"terminal", "panel", "sidepanel", "move"},
+		Handler: func() {
+			if key := app.EditorGroup.ActivePluginKey(); strings.HasPrefix(key, "terminal:") {
+				app.MoveTerminalToPanel(strings.TrimPrefix(key, "terminal:"))
+			}
+		},
+	})
+
+	reg.Register(command.Command{
+		ID: "terminal.moveToEditor", Title: i18n.Text("command.terminalMoveToEditor"),
+		Keywords: []string{"terminal", "editor", "move"},
+		Handler: func() {
+			idx := app.TerminalPanel.ActiveIndex()
+			if idx >= 0 && idx < len(app.Terminals) {
+				app.MoveTerminalToEditor(app.Terminals[idx].ID)
+			}
+		},
 	})
 
 	reg.Register(command.Command{

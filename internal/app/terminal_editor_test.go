@@ -89,6 +89,40 @@ func TestEditorTerminalsResolveToTheirOwnGroup(t *testing.T) {
 	}
 }
 
+func TestMoveTerminalBetweenPanelAndEditor(t *testing.T) {
+	a := spawnTestApp(t)
+	a.SpawnEditorTerminal()
+	if len(a.EditorTerminals) != 1 {
+		t.Fatalf("expected 1 editor terminal, got %d", len(a.EditorTerminals))
+	}
+	id := a.EditorTerminals[0].ID
+	if tt := a.terminalByID(id); tt == nil || tt.location() != "editor" {
+		t.Fatalf("expected terminal %q in editor, got %+v", id, tt)
+	}
+	if !a.MoveTerminalToPanel(id) {
+		t.Fatalf("MoveTerminalToPanel(%q) returned false", id)
+	}
+	if tt := a.terminalByID(id); tt == nil || tt.location() != "panel" {
+		t.Fatalf("expected terminal %q in panel, got %+v", id, tt)
+	}
+	if a.EditorGroup.HasPluginTab(editorTerminalKey(id)) {
+		t.Fatalf("editor tab %q should be closed after moving to panel", id)
+	}
+	if !a.MoveTerminalToEditor(id) {
+		t.Fatalf("MoveTerminalToEditor(%q) returned false", id)
+	}
+	if tt := a.terminalByID(id); tt == nil || tt.location() != "editor" {
+		t.Fatalf("expected terminal %q back in editor, got %+v", id, tt)
+	}
+	if !a.EditorGroup.HasPluginTab(editorTerminalKey(id)) {
+		t.Fatalf("editor tab %q should be open after moving to editor", id)
+	}
+	a.CloseTerminal(id)
+	if a.terminalByID(id) != nil {
+		t.Fatalf("CloseTerminal(%q) must release moved terminal", id)
+	}
+}
+
 func TestActiveTerminalFollowsTheLastFocusedArea(t *testing.T) {
 	a := spawnTestApp(t)
 	terminal := func(id string) *ui.TerminalWidget {

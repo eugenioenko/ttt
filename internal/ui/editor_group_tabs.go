@@ -156,6 +156,13 @@ func (g *EditorGroupWidget) HasPluginTab(key string) bool {
 	return key != "" && slices.ContainsFunc(g.tabs, func(t editorTab) bool { return t.PluginKey == key })
 }
 
+func (g *EditorGroupWidget) ActivePluginKey() string {
+	if t := g.activeTab(); t != nil {
+		return t.PluginKey
+	}
+	return ""
+}
+
 func (g *EditorGroupWidget) FocusPluginTab(key string) bool {
 	if key == "" {
 		return false
