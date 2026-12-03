@@ -153,7 +153,7 @@ func (b *Buffer) SaveLines(filename string, lines []string) error {
 	// lets the saver's own group read it.
 	var linked *os.File
 	if statErr == nil && hardLinked(orig) {
-		linked = openHardLinked(target)
+		linked = openHardLinked(target, orig)
 	}
 	if linked != nil {
 		defer func() { _ = linked.Close() }()
@@ -201,16 +201,17 @@ func writeInPlace(target, src string) error {
 	return overwrite(out, target, src)
 }
 
-// openHardLinked opens name for an in-place save when it is a regular file
-// with other hard links, and returns nil otherwise. The link count is read
-// from the descriptor the save then writes through, and a symlink at name is
-// refused, so swapping the path cannot redirect the write to another file.
-func openHardLinked(name string) *os.File {
+// openHardLinked opens name for an in-place save when it is still orig, the
+// regular file with other hard links that the save examined, and returns nil
+// otherwise. The identity and link count are read from the descriptor the save
+// then writes through, and a symlink at name is refused, so swapping the path
+// cannot redirect the write to another file.
+func openHardLinked(name string, orig os.FileInfo) *os.File {
 	f, err := os.OpenFile(name, os.O_RDWR|openNoFollow, 0)
 	if err != nil {
 		return nil
 	}
-	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() || !hardLinked(info) {
+	if info, err := f.Stat(); err != nil || !os.SameFile(info, orig) || !info.Mode().IsRegular() || !hardLinked(info) {
 		_ = f.Close()
 		return nil
 	}

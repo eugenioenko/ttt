@@ -308,15 +308,44 @@ func TestOpenHardLinkedRefusesSymlink(t *testing.T) {
 	if err := os.Symlink(fname, link); err != nil {
 		t.Fatal(err)
 	}
-	if f := openHardLinked(link); f != nil {
+	orig, err := os.Stat(fname)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := openHardLinked(link, orig); f != nil {
 		_ = f.Close()
 		t.Error("opened a hard-linked file through a symlink")
 	}
-	f := openHardLinked(fname)
+	f := openHardLinked(fname, orig)
 	if f == nil {
 		t.Fatal("did not open a hard-linked file by its own path")
 	}
 	_ = f.Close()
+}
+
+func TestOpenHardLinkedRefusesFileReplacedSinceStat(t *testing.T) {
+	dir := plainDir(t)
+	fname := filepath.Join(dir, "name.txt")
+	swapped := filepath.Join(dir, "swapped.txt")
+	for _, name := range []string{fname, swapped} {
+		if err := os.WriteFile(name, []byte("contents\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Link(name, name+".link"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	orig, err := os.Stat(fname)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(swapped, fname); err != nil {
+		t.Fatal(err)
+	}
+	if f := openHardLinked(fname, orig); f != nil {
+		_ = f.Close()
+		t.Error("opened a different hard-linked file than the one examined")
+	}
 }
 
 func TestHardLinkedSaveDoesNotFollowSwappedTarget(t *testing.T) {
@@ -333,7 +362,11 @@ func TestHardLinkedSaveDoesNotFollowSwappedTarget(t *testing.T) {
 	if err := os.Link(fname, other); err != nil {
 		t.Fatal(err)
 	}
-	f := openHardLinked(fname)
+	orig, err := os.Stat(fname)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := openHardLinked(fname, orig)
 	if f == nil {
 		t.Fatal("did not open the hard-linked file")
 	}
