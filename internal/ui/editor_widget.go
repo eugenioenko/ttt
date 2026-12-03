@@ -145,6 +145,13 @@ type EditorPaneWidget struct {
 	// revealGapRow asks a diff to open a gap row the cursor jumped onto,
 	// where moving onto one normally leaves it collapsed.
 	revealGapRow bool
+
+	// maxTextWidthSeen keeps the widest sampled line, so the extent holds when
+	// that line scrolls away. previewLineWidths adds the previews of lines that
+	// carry them, so removing a preview can lower the extent without rescanning
+	// the lines the viewport no longer shows.
+	maxTextWidthSeen  int
+	previewLineWidths map[int]int
 }
 
 func NewEditorPaneWidget(buf *buffer.Buffer, cur *cursor.Cursor, vp *view.Viewport) *EditorPaneWidget {
@@ -247,19 +254,82 @@ func (e *EditorPaneWidget) fireBookmarkChange(line int, action string, b Bookmar
 
 func (e *EditorPaneWidget) computeMaxLineWidth() int {
 	tabW := e.resolveTabSize()
-	maxW := 0
+	textMax := e.maxTextWidthSeen
 	topLine := e.Viewport.TopLine
 	botLine := min(topLine+e.Viewport.Height, len(e.Buf.Lines))
 	for i := topLine; i < botLine; i++ {
-		lw := bufColToVisualCol(e.Buf.Lines[i], len([]rune(e.Buf.Lines[i])), tabW) + e.previewsWidth(i)
-		if lw > maxW {
-			maxW = lw
+		lw := bufColToVisualCol(e.Buf.Lines[i], len([]rune(e.Buf.Lines[i])), tabW)
+		if lw > textMax {
+			textMax = lw
+		}
+		if ghosts := e.previewsOnLine(i); len(ghosts) > 0 {
+			for _, ghost := range ghosts {
+				lw += ghost.width(tabW)
+			}
+			e.previewLineWidths[i] = lw
 		}
 	}
-	if maxW > e.maxWidthSeen {
-		e.maxWidthSeen = maxW
-	}
+	e.maxTextWidthSeen = textMax
+	e.recomputeMaxWidth()
 	return e.maxWidthSeen
+}
+
+func (e *EditorPaneWidget) recomputeMaxWidth() {
+	maxW := e.maxTextWidthSeen
+	for _, w := range e.previewLineWidths {
+		if w > maxW {
+			maxW = w
+		}
+	}
+	e.maxWidthSeen = maxW
+}
+
+// syncPreviewWidths re-measures the lines whose previews changed and lowers the
+// extent when the widest one lost them, leaving the rest of the cached widths
+// alone.
+func (e *EditorPaneWidget) syncPreviewWidths(prev, next *DiffOverlay) {
+	seen := map[int]bool{}
+	var affected []int
+	for _, o := range []*DiffOverlay{prev, next} {
+		if o == nil {
+			continue
+		}
+		for line := range o.GhostText {
+			if !seen[line] {
+				seen[line] = true
+				affected = append(affected, line)
+			}
+		}
+	}
+	if len(affected) == 0 {
+		return
+	}
+	if e.previewLineWidths == nil {
+		e.previewLineWidths = map[int]int{}
+	}
+	tabW := e.resolveTabSize()
+	for _, line := range affected {
+		ghosts := e.previewsOnLine(line)
+		if len(ghosts) == 0 {
+			delete(e.previewLineWidths, line)
+			continue
+		}
+		w := bufColToVisualCol(e.Buf.Lines[line], len([]rune(e.Buf.Lines[line])), tabW)
+		for _, ghost := range ghosts {
+			w += ghost.width(tabW)
+		}
+		e.previewLineWidths[line] = w
+	}
+	e.recomputeMaxWidth()
+	e.clampLeftCol()
+}
+
+// resetWidthCache forgets the sampled line widths after the pane's buffer
+// changed, since the cached line numbers no longer describe it.
+func (e *EditorPaneWidget) resetWidthCache() {
+	e.maxWidthSeen = 0
+	e.maxTextWidthSeen = 0
+	e.previewLineWidths = nil
 }
 
 func (e *EditorPaneWidget) clampLeftCol() {
@@ -431,7 +501,7 @@ func (e *EditorPaneWidget) undoSelectionPosition() *undo.EditPosition {
 func (e *EditorPaneWidget) FlushOnChange() {
 	if e.bufferDirty {
 		e.bufferDirty = false
-		e.maxWidthSeen = 0
+		e.resetWidthCache()
 		e.bracketColorDirty = true
 		e.bracketGen++
 		if e.Highlighter != nil {

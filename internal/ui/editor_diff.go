@@ -521,17 +521,19 @@ func (e *EditorPaneWidget) SetDiffOverlay(o *DiffOverlay) {
 	if o != nil && o == e.DiffOverlay {
 		e.syncDiffOverlay()
 	}
+	prev := e.DiffOverlay
 	e.DiffOverlay = o
 	e.diffNumDigits = diffGutterDigits(o)
 	if o == nil {
 		e.setPhantoms(nil)
-		return
+	} else {
+		if o.buf == nil {
+			o.buf, o.ver = e.Buf, e.Buf.Version()
+		}
+		e.syncDiffOverlay()
+		e.setPhantoms(o.phantoms())
 	}
-	if o.buf == nil {
-		o.buf, o.ver = e.Buf, e.Buf.Version()
-	}
-	e.syncDiffOverlay()
-	e.setPhantoms(o.phantoms())
+	e.syncPreviewWidths(prev, o)
 }
 
 // phantoms counts the rows o adds before each buffer line.

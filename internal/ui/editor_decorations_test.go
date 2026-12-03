@@ -613,6 +613,55 @@ func TestPreviewWidthKeepsCaretRevealed(t *testing.T) {
 	}
 }
 
+func TestPreviewWidthCacheKeepsLinesOutsideTheViewport(t *testing.T) {
+	// Only the first line is sampled; the third one is outside the viewport.
+	e := newRowsEditor([]string{"ab", "cd", "ef"}, 10, 1)
+	renderGrid(e)
+	wide := func() *DiffOverlay {
+		o := NewAnnotationOverlay()
+		o.GhostText[2] = []ghostText{{col: 0, text: "01234567"}}
+		return o
+	}
+	both := wide()
+	both.GhostText[0] = []ghostText{{col: 0, text: "01234567"}}
+	e.SetDiffOverlay(both)
+	if got := e.computeMaxLineWidth(); got != 10 {
+		t.Fatalf("width with two preview lines = %d, want 10", got)
+	}
+
+	// Line 0 loses its previews; the off-screen line keeps the extent.
+	e.SetDiffOverlay(wide())
+	if got := e.computeMaxLineWidth(); got != 10 {
+		t.Fatalf("width after removing the visible line's previews = %d, want 10", got)
+	}
+
+	e.SetDiffOverlay(nil)
+	if got := e.computeMaxLineWidth(); got != 2 {
+		t.Fatalf("width after removing every preview = %d, want 2", got)
+	}
+}
+
+func TestRemovingPreviewsClampsLeftCol(t *testing.T) {
+	e := newRowsEditor([]string{"ab", "01234567"}, 10, 2)
+	renderGrid(e)
+	o := NewAnnotationOverlay()
+	o.GhostText[0] = []ghostText{{col: 0, text: "0123456789"}}
+	e.SetDiffOverlay(o)
+	e.Viewport.LeftCol = 2
+	e.clampLeftCol()
+	if e.Viewport.LeftCol != 2 {
+		t.Fatalf("LeftCol with previews = %d, want 2", e.Viewport.LeftCol)
+	}
+
+	e.SetDiffOverlay(nil)
+	if got := e.computeMaxLineWidth(); got != 8 {
+		t.Fatalf("width without previews = %d, want 8", got)
+	}
+	if e.Viewport.LeftCol != 0 {
+		t.Fatalf("LeftCol after removing the previews = %d, want 0", e.Viewport.LeftCol)
+	}
+}
+
 func TestRevealCursorIfNeededPreservesViewportWhileCaretIsVisible(t *testing.T) {
 	line := strings.Repeat("a", 20)
 	g, dir := newDecoratedGroup(t, map[string]string{"x.txt": line + "\n"})
