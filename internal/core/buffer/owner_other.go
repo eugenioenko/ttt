@@ -5,3 +5,5 @@ package buffer
 import "os"
 
 func keepOwner(*os.File, os.FileInfo) error { return nil }
+
+func hardLinked(os.FileInfo) bool { return false }

@@ -112,7 +112,10 @@ func (b *Buffer) DiskSize() int64 { return b.diskSize }
 // or complete new content, never a truncated partial write. The target's
 // permissions, owner and group are preserved; symlinks are followed so the
 // link is kept intact. When the owner or group can't be given to a new file,
-// the target is overwritten in place instead (see writeInPlace).
+// or the target has other hard links a rename would split it from, the target
+// is overwritten in place instead (see writeInPlace). A hard-linked target that
+// can't be opened for writing is still replaced, as overwriting a read-only
+// file has to.
 func (b *Buffer) SaveFile(filename string) error {
 	return b.SaveLines(filename, b.CleanedLines())
 }
@@ -148,7 +151,7 @@ func (b *Buffer) SaveLines(filename string, lines []string) error {
 	// the temporary path, so metadata changes go through the descriptor, never the path.
 	// The mode is applied only after the group is right, so the temp file never
 	// lets the saver's own group read it.
-	inPlace := statErr == nil && keepOwner(tmp, orig) != nil
+	inPlace := statErr == nil && ((hardLinked(orig) && writable(target)) || keepOwner(tmp, orig) != nil)
 	if !inPlace {
 		if err := tmp.Chmod(mode); err != nil {
 			return err
@@ -240,6 +243,14 @@ type ReplacedError struct {
 
 func (e *ReplacedError) Error() string {
 	return fmt.Sprintf("%s was replaced while saving", e.Path)
+}
+
+func writable(name string) bool {
+	f, err := os.OpenFile(name, os.O_WRONLY, 0)
+	if err != nil {
+		return false
+	}
+	return f.Close() == nil
 }
 
 func copyToTemp(in *os.File, dir, pattern string) (string, error) {

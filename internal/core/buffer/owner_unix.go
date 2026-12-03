@@ -25,3 +25,8 @@ func keepOwner(f *os.File, orig os.FileInfo) error {
 	}
 	return chown(f, int(want.Uid), int(want.Gid))
 }
+
+func hardLinked(info os.FileInfo) bool {
+	st, ok := info.Sys().(*syscall.Stat_t)
+	return ok && st.Nlink > 1
+}
