@@ -191,6 +191,11 @@ func (a *App) applyInlayHints(key inlayKey, serverKey string, reply inlayHintsRe
 	for _, group := range a.editorGroups() {
 		group.SetDecorations(inlayHintsSource, key.path, decos)
 	}
+	// A preview in front of the caret adds columns without moving it, so the
+	// caret can end up past the edge of a viewport that has not scrolled.
+	if a.EditorGroup != nil && a.EditorGroup.ActiveFilePath() == key.path {
+		a.EditorGroup.RevealCursorIfNeeded()
+	}
 }
 
 // inlayHintDecorations turns a server's hints into inline previews. A hint

@@ -613,6 +613,42 @@ func TestPreviewWidthKeepsCaretRevealed(t *testing.T) {
 	}
 }
 
+func TestRevealCursorIfNeededPreservesViewportWhileCaretIsVisible(t *testing.T) {
+	line := strings.Repeat("a", 20)
+	g, dir := newDecoratedGroup(t, map[string]string{"x.txt": line + "\n"})
+	path := filepath.Join(dir, "x.txt")
+	openCommitted(t, g, path)
+	e := g.Editor
+	e.SetRect(Rect{W: 16, H: 4})
+	e.Viewport.Width, e.Viewport.Height = 16, 4
+	e.Cursor.Line, e.Cursor.Col = 0, len(line)
+	e.EnsureCursorVisible()
+	left := e.Viewport.LeftCol
+	if left == 0 {
+		t.Fatalf("caret setup did not scroll: LeftCol = 0")
+	}
+
+	// This preview starts at the caret, so it does not move it.
+	g.SetDecorations("plugin:test", path, []Decoration{{StartCol: len(line), GhostAtCol: true, GhostText: " (hint)"}})
+	g.RevealCursorIfNeeded()
+	if e.Viewport.LeftCol != left {
+		t.Fatalf("viewport moved although the caret is visible: LeftCol = %d, want %d", e.Viewport.LeftCol, left)
+	}
+
+	// A preview in front of the caret pushes it past the right edge.
+	g.SetDecorations("plugin:test", path, []Decoration{{StartCol: 0, GhostAtCol: true, GhostText: strings.Repeat("h", 8)}})
+	if e.cursorInViewport() {
+		t.Fatal("previews in front of the caret should put it outside the viewport")
+	}
+	g.RevealCursorIfNeeded()
+	if e.Viewport.LeftCol == left {
+		t.Fatal("caret was not revealed by scrolling")
+	}
+	if !e.cursorInViewport() {
+		t.Fatal("caret is still outside the viewport after the reveal")
+	}
+}
+
 func TestGhostTextPreservesIndentGuides(t *testing.T) {
 	g, dir := newDecoratedGroup(t, map[string]string{"x.txt": "        a\n\n        b"})
 	path := filepath.Join(dir, "x.txt")

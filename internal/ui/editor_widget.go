@@ -716,6 +716,25 @@ func (e *EditorPaneWidget) scrollViewport() {
 	e.scrollViewportTo(e.Cursor.Line, e.Cursor.Col)
 }
 
+// cursorInViewport reports whether the caret is inside the visible text area,
+// counting the inline previews before it that shift it sideways.
+func (e *EditorPaneWidget) cursorInViewport() bool {
+	l := e.layout()
+	row, _ := l.rowOf(e.Cursor.Line, e.Cursor.Col)
+	top := e.topRow(l)
+	if row < top || row >= top+e.Viewport.Height {
+		return false
+	}
+	if e.WordWrap || e.Viewport.Width <= 0 {
+		return true
+	}
+	line := e.Buf.ClampLine(e.Cursor.Line)
+	tabW := e.resolveTabSize()
+	col := bufColToVisualCol(e.Buf.Lines[line], e.Cursor.Col, tabW) +
+		ghostShiftBefore(e.previewsOnLine(line), e.Cursor.Col, tabW)
+	return col >= e.Viewport.LeftCol && col < e.Viewport.LeftCol+e.Viewport.Width
+}
+
 func (e *EditorPaneWidget) scrollViewportTo(line, col int) {
 	e.scrollViewportToRange(line, col, col)
 }

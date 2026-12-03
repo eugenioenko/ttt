@@ -175,6 +175,15 @@ func (g *EditorGroupWidget) ScrollToCursor() {
 	}
 }
 
+// RevealCursorIfNeeded scrolls the active pane just enough to show the caret,
+// which inline previews can push past the viewport edge. The viewport stays
+// where it is while the caret is visible.
+func (g *EditorGroupWidget) RevealCursorIfNeeded() {
+	if g.IsEditorActive() && !g.Editor.cursorInViewport() {
+		g.Editor.EnsureCursorVisible()
+	}
+}
+
 func (g *EditorGroupWidget) MoveLineUp() {
 	if e := g.editableKeyEditor(); e != nil {
 		e.MoveLineUp()
