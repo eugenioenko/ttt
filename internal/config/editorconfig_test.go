@@ -148,3 +148,37 @@ func TestLoadEditorConfigMJS(t *testing.T) {
 		t.Errorf("expected indent_size=4, got %d", props.IndentSize)
 	}
 }
+
+func TestEditorConfigUnset(t *testing.T) {
+	dir := t.TempDir()
+	ec := filepath.Join(dir, ".editorconfig")
+	requireNoError(t, os.WriteFile(ec, []byte(`
+root = true
+
+[*]
+indent_style = space
+indent_size = 2
+trim_trailing_whitespace = true
+insert_final_newline = true
+
+[*.md]
+indent_style = unset
+indent_size = unset
+trim_trailing_whitespace = unset
+insert_final_newline = unset
+`), 0644))
+
+	props := LoadEditorConfig(filepath.Join(dir, "README.md"))
+	if props.IndentStyle != "" {
+		t.Errorf("expected unset indent_style \"\", got %q", props.IndentStyle)
+	}
+	if props.IndentSize != 0 {
+		t.Errorf("expected unset indent_size 0, got %d", props.IndentSize)
+	}
+	if props.TrimTrailingWSSet || props.TrimTrailingWS {
+		t.Errorf("expected unset trim_trailing_whitespace, got set=%v val=%v", props.TrimTrailingWSSet, props.TrimTrailingWS)
+	}
+	if props.InsertFinalNLSet || props.InsertFinalNewline {
+		t.Errorf("expected unset insert_final_newline, got set=%v val=%v", props.InsertFinalNLSet, props.InsertFinalNewline)
+	}
+}
