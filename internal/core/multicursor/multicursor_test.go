@@ -334,3 +334,24 @@ func TestRemoveLastAfterCursorMovementOrToggle(t *testing.T) {
 		t.Fatalf("expected 1 cursor remaining, got %d", len(mc.Cursors))
 	}
 }
+
+func TestRemoveLastPreservesPrimaryWhenRemovingEarlierCursor(t *testing.T) {
+	mc := New(5, 0)
+	mc.Add(8, 0)
+	mc.Add(2, 0)
+
+	if got := mc.PrimaryCursor(); got.Line != 5 || got.Col != 0 {
+		t.Fatalf("primary before RemoveLast = (%d,%d), want (5,0)", got.Line, got.Col)
+	}
+
+	removed, ok := mc.RemoveLast()
+	if !ok || removed.Line != 2 || removed.Col != 0 {
+		t.Fatalf("RemoveLast = (%d,%d) ok=%v, want (2,0) ok=true", removed.Line, removed.Col, ok)
+	}
+	if mc.Primary != 0 {
+		t.Fatalf("primary index = %d, want 0", mc.Primary)
+	}
+	if got := mc.PrimaryCursor(); got.Line != 5 || got.Col != 0 {
+		t.Fatalf("primary after RemoveLast = (%d,%d), want (5,0)", got.Line, got.Col)
+	}
+}
