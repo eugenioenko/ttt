@@ -52,42 +52,28 @@ func Steps(n int) Easing {
 
 // CubicBezier is the CSS cubic-bezier() timing function with control points
 // (x1, y1) and (x2, y2). x1 and x2 are clamped to [0, 1] so the curve stays a
-// function of time.
+// function of time. Newton's method is not used: with a control point on the
+// time axis its slope vanishes near the ends, and it settles on a wrong t.
 func CubicBezier(x1, y1, x2, y2 float64) Easing {
 	x1, x2 = clamp01(x1), clamp01(x2)
 	bez := func(t, p1, p2 float64) float64 {
 		u := 1 - t
 		return 3*u*u*t*p1 + 3*u*t*t*p2 + t*t*t
 	}
-	slope := func(t, p1, p2 float64) float64 {
-		u := 1 - t
-		return 3*u*u*p1 + 6*u*t*(p2-p1) + 3*t*t*(1-p2)
-	}
 	return func(x float64) float64 {
 		if x <= 0 || x >= 1 {
 			return x
 		}
-		t := x
-		for range 8 {
-			d := slope(t, x1, x2)
-			if math.Abs(d) < 1e-6 {
-				break
-			}
-			t -= (bez(t, x1, x2) - x) / d
-		}
-		if t < 0 || t > 1 || math.Abs(bez(t, x1, x2)-x) > 1e-6 {
-			lo, hi := 0.0, 1.0
-			t = x
-			for range 50 {
-				if bez(t, x1, x2) < x {
-					lo = t
-				} else {
-					hi = t
-				}
-				t = (lo + hi) / 2
+		lo, hi := 0.0, 1.0
+		for range 64 {
+			mid := (lo + hi) / 2
+			if bez(mid, x1, x2) < x {
+				lo = mid
+			} else {
+				hi = mid
 			}
 		}
-		return bez(t, y1, y2)
+		return bez((lo+hi)/2, y1, y2)
 	}
 }
 

@@ -46,6 +46,11 @@ func TestCubicBezierMatchesKnownCurves(t *testing.T) {
 			t.Fatalf("linear bezier(%v) = %v", x, got)
 		}
 	}
+	// A control point on the time axis flattens the x curve near 0, where
+	// Newton's method stalls: x = t^3, so t = 0.01 and y = 1-(1-t)^3.
+	if got := CubicBezier(0, 1, 0, 1)(0.000001); math.Abs(got-0.029701) > 1e-6 {
+		t.Fatalf("flat-start bezier = %v, want 0.029701", got)
+	}
 	// CSS "ease" at x=0.5 is about 0.8024.
 	if got := ease(0.5); math.Abs(got-0.8024) > 1e-3 {
 		t.Fatalf("ease(0.5) = %v, want about 0.8024", got)
