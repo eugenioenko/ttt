@@ -263,6 +263,9 @@ func (e *EditorPaneWidget) computeMaxLineWidth() int {
 			textMax = lw
 		}
 		if ghosts := e.previewsOnLine(i); len(ghosts) > 0 {
+			if e.previewLineWidths == nil {
+				e.previewLineWidths = map[int]int{}
+			}
 			for _, ghost := range ghosts {
 				lw += ghost.width(tabW)
 			}
