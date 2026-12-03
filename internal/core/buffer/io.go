@@ -114,8 +114,8 @@ func (b *Buffer) DiskSize() int64 { return b.diskSize }
 // link is kept intact. When the owner or group can't be given to a new file,
 // or the target has other hard links a rename would split it from, the target
 // is overwritten in place instead (see writeInPlace). A hard-linked target that
-// can't be opened for writing is still replaced, as overwriting a read-only
-// file has to.
+// can't be opened for reading and writing is still replaced, as overwriting a
+// read-only file has to.
 func (b *Buffer) SaveFile(filename string) error {
 	return b.SaveLines(filename, b.CleanedLines())
 }
@@ -151,7 +151,14 @@ func (b *Buffer) SaveLines(filename string, lines []string) error {
 	// the temporary path, so metadata changes go through the descriptor, never the path.
 	// The mode is applied only after the group is right, so the temp file never
 	// lets the saver's own group read it.
-	inPlace := statErr == nil && ((hardLinked(orig) && writable(target)) || keepOwner(tmp, orig) != nil)
+	var linked *os.File
+	if statErr == nil && hardLinked(orig) {
+		linked = openHardLinked(target)
+	}
+	if linked != nil {
+		defer func() { _ = linked.Close() }()
+	}
+	inPlace := linked != nil || (statErr == nil && keepOwner(tmp, orig) != nil)
 	if !inPlace {
 		if err := tmp.Chmod(mode); err != nil {
 			return err
@@ -160,7 +167,11 @@ func (b *Buffer) SaveLines(filename string, lines []string) error {
 	replace := os.Rename
 	if inPlace {
 		replace = func(from, to string) error {
-			if err := writeInPlace(to, from); err != nil {
+			write := func() error { return writeInPlace(to, from) }
+			if linked != nil {
+				write = func() error { return overwrite(linked, to, from) }
+			}
+			if err := write(); err != nil {
 				return err
 			}
 			_ = os.Remove(from)
@@ -183,15 +194,38 @@ func (b *Buffer) SaveLines(filename string, lines []string) error {
 // file, so its owner and group stay. A recovery copy of target's old contents is
 // made first and kept if the overwrite fails partway.
 func writeInPlace(target, src string) error {
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = in.Close() }()
 	out, err := os.OpenFile(target, os.O_RDWR, 0)
 	if err != nil {
 		return err
 	}
+	return overwrite(out, target, src)
+}
+
+// openHardLinked opens name for an in-place save when it is a regular file
+// with other hard links, and returns nil otherwise. The link count is read
+// from the descriptor the save then writes through, and a symlink at name is
+// refused, so swapping the path cannot redirect the write to another file.
+func openHardLinked(name string) *os.File {
+	f, err := os.OpenFile(name, os.O_RDWR|openNoFollow, 0)
+	if err != nil {
+		return nil
+	}
+	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() || !hardLinked(info) {
+		_ = f.Close()
+		return nil
+	}
+	return f
+}
+
+// overwrite replaces the contents of out, the open file at target, with those
+// of src, and closes out.
+func overwrite(out *os.File, target, src string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		_ = out.Close()
+		return err
+	}
+	defer func() { _ = in.Close() }()
 	recovery, err := copyToTemp(out, filepath.Dir(target), "."+filepath.Base(target)+".ttt-recovery-*")
 	if err != nil {
 		_ = out.Close()
@@ -243,14 +277,6 @@ type ReplacedError struct {
 
 func (e *ReplacedError) Error() string {
 	return fmt.Sprintf("%s was replaced while saving", e.Path)
-}
-
-func writable(name string) bool {
-	f, err := os.OpenFile(name, os.O_WRONLY, 0)
-	if err != nil {
-		return false
-	}
-	return f.Close() == nil
 }
 
 func copyToTemp(in *os.File, dir, pattern string) (string, error) {

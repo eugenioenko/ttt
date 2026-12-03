@@ -195,6 +195,9 @@ func TestSaveKeepsHardLinks(t *testing.T) {
 	if err := os.WriteFile(fname, []byte("old contents\n"), 0o640); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Chmod(fname, 0o640); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Link(fname, other); err != nil {
 		t.Fatal(err)
 	}
@@ -233,6 +236,9 @@ func TestSaveReplacesReadOnlyHardLinkedFile(t *testing.T) {
 	if err := os.WriteFile(fname, []byte("old contents\n"), 0o444); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Chmod(fname, 0o444); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Link(fname, filepath.Join(dir, "other.txt")); err != nil {
 		t.Fatal(err)
 	}
@@ -251,6 +257,103 @@ func TestSaveReplacesReadOnlyHardLinkedFile(t *testing.T) {
 		t.Errorf("mode = %o, want 444", info.Mode().Perm())
 	}
 	if names := dirNames(t, dir); len(names) != 2 {
+		t.Errorf("left files behind: %v", names)
+	}
+}
+
+func TestSaveReplacesWriteOnlyHardLinkedFile(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can read a write-only file")
+	}
+	dir := plainDir(t)
+	fname := filepath.Join(dir, "name.txt")
+	if err := os.WriteFile(fname, []byte("old contents\n"), 0o200); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(fname, 0o200); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(fname, filepath.Join(dir, "other.txt")); err != nil {
+		t.Fatal(err)
+	}
+	b := &Buffer{Lines: []string{"new", ""}}
+	if err := b.SaveFile(fname); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(fname)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o200 {
+		t.Errorf("mode = %o, want 200", info.Mode().Perm())
+	}
+	if err := os.Chmod(fname, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(fname); string(data) != "new\n" {
+		t.Errorf("saved %q", data)
+	}
+}
+
+func TestOpenHardLinkedRefusesSymlink(t *testing.T) {
+	dir := plainDir(t)
+	fname := filepath.Join(dir, "name.txt")
+	if err := os.WriteFile(fname, []byte("contents\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(fname, filepath.Join(dir, "other.txt")); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link.txt")
+	if err := os.Symlink(fname, link); err != nil {
+		t.Fatal(err)
+	}
+	if f := openHardLinked(link); f != nil {
+		_ = f.Close()
+		t.Error("opened a hard-linked file through a symlink")
+	}
+	f := openHardLinked(fname)
+	if f == nil {
+		t.Fatal("did not open a hard-linked file by its own path")
+	}
+	_ = f.Close()
+}
+
+func TestHardLinkedSaveDoesNotFollowSwappedTarget(t *testing.T) {
+	dir := plainDir(t)
+	fname := filepath.Join(dir, "name.txt")
+	other := filepath.Join(dir, "other.txt")
+	victim := filepath.Join(dir, "victim.txt")
+	src := filepath.Join(dir, "src.txt")
+	for name, data := range map[string]string{fname: "old contents\n", victim: "victim\n", src: "new\n"} {
+		if err := os.WriteFile(name, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Link(fname, other); err != nil {
+		t.Fatal(err)
+	}
+	f := openHardLinked(fname)
+	if f == nil {
+		t.Fatal("did not open the hard-linked file")
+	}
+	if err := os.Remove(fname); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(victim, fname); err != nil {
+		t.Fatal(err)
+	}
+	var replaced *ReplacedError
+	if err := overwrite(f, fname, src); !errors.As(err, &replaced) {
+		t.Fatalf("err = %v, want a ReplacedError", err)
+	}
+	if data, _ := os.ReadFile(victim); string(data) != "victim\n" {
+		t.Errorf("the swapped-in file now holds %q", data)
+	}
+	if data, _ := os.ReadFile(other); string(data) != "old contents\n" {
+		t.Errorf("the hard-linked file now holds %q", data)
+	}
+	if names := dirNames(t, dir); len(names) != 4 {
 		t.Errorf("left files behind: %v", names)
 	}
 }

@@ -9,6 +9,8 @@ import (
 
 var chown = (*os.File).Chown
 
+const openNoFollow = syscall.O_NOFOLLOW
+
 // keepOwner gives f the owner and group in orig, the stat of the file it is
 // about to replace.
 func keepOwner(f *os.File, orig os.FileInfo) error {
