@@ -212,6 +212,7 @@ func (a *App) ApplySettings(s config.Settings) {
 			if a.inlayHints != nil {
 				a.inlayHints.Stop()
 			}
+			a.inlayRefreshes.stopAll()
 			a.ClearAllInlayHints()
 		}
 	}

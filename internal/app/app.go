@@ -167,6 +167,7 @@ type App struct {
 	diagPull               *asynctask.Task[pulledDiagnostics]
 	diagBackground         map[string]*asynctask.Task[[]backgroundPull] // One task per server.
 	inlayHints             *asynctask.Task[inlayHintsReply]
+	inlayRefreshes         *inlayHintRefreshes
 	// State of the last applied pull per path. UI goroutine only.
 	lastPulled map[string]pullKey
 	// Publishing roots for idle diagnostic cleanup. UI goroutine only.

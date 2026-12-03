@@ -402,6 +402,7 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	app.diagPull = NewTask[pulledDiagnostics](app, asynctask.TaskOptions{Delay: pullDiagnosticsDelay})
 	app.diagBackground = make(map[string]*asynctask.Task[[]backgroundPull])
 	app.inlayHints = NewTask[inlayHintsReply](app, asynctask.TaskOptions{Delay: inlayHintsDelay})
+	app.inlayRefreshes = newInlayHintRefreshes(app)
 	app.Repository = NewRepositoryState(changes, ws.Paths())
 	app.Repository.SetExplorer(explorer)
 	app.Repository.SetCurrentChangesHandler(app.ApplyCurrentChanges)

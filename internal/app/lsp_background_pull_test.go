@@ -24,6 +24,9 @@ const (
 	// fakePullRetriggerEnv names a file whose first pull the fake server
 	// cancels with retriggerRequest.
 	fakePullRetriggerEnv = "TTT_APP_FAKE_PULL_RETRIGGER"
+	// fakeInlayLogEnv names a file the fake server appends each inlay hint
+	// request's file name to.
+	fakeInlayLogEnv = "TTT_APP_FAKE_INLAY_LOG"
 )
 
 func TestMain(m *testing.M) {
@@ -79,6 +82,7 @@ func runFakePullServer(interFile bool) error {
 		case "initialize":
 			if err := reply(msg.ID, map[string]any{"capabilities": map[string]any{
 				"diagnosticProvider": map[string]any{"interFileDependencies": interFile},
+				"inlayHintProvider":  true,
 			}}); err != nil {
 				return err
 			}
@@ -101,6 +105,32 @@ func runFakePullServer(interFile bool) error {
 				"range":   map[string]any{"start": map[string]int{}, "end": map[string]int{}},
 				"message": fmt.Sprintf("%s#%d", name, pulls[name]),
 			}}}); err != nil {
+				return err
+			}
+		case "textDocument/inlayHint":
+			var params lsp.InlayHintParams
+			if err := json.Unmarshal(msg.Params, &params); err != nil {
+				return err
+			}
+			if path := os.Getenv(fakeInlayLogEnv); path != "" {
+				f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "fake inlay log: open %s: %v\n", path, err)
+					return err
+				}
+				_, err = fmt.Fprintln(f, filepath.Base(params.TextDocument.URI))
+				if closeErr := f.Close(); err == nil {
+					err = closeErr
+				}
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "fake inlay log: write %s: %v\n", path, err)
+					return err
+				}
+			}
+			if err := reply(msg.ID, []map[string]any{{
+				"position": map[string]int{"line": 0, "character": 5},
+				"label":    "hint",
+			}}); err != nil {
 				return err
 			}
 		case "shutdown":

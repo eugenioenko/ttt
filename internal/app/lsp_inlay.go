@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eugenioenko/ttt/internal/asynctask"
 	"github.com/eugenioenko/ttt/internal/lsp"
 	"github.com/eugenioenko/ttt/internal/ui"
 )
@@ -35,6 +36,53 @@ type LSPInlayHintRefresh struct {
 	Server string
 }
 
+// inlayHintRefreshes owns one task per document for a server's refresh
+// request. The active document's task is debounced and replaced on each
+// keystroke, so refreshing every document through it would cancel all but the
+// last request; these tasks are per document, so each request finishes on its
+// own.
+type inlayHintRefreshes struct {
+	app   *App
+	tasks map[string]*asynctask.Task[inlayHintsReply]
+}
+
+func newInlayHintRefreshes(a *App) *inlayHintRefreshes {
+	return &inlayHintRefreshes{app: a, tasks: map[string]*asynctask.Task[inlayHintsReply]{}}
+}
+
+func (r *inlayHintRefreshes) schedule(path, lang string) {
+	if r == nil {
+		return
+	}
+	task := r.tasks[path]
+	if task == nil {
+		task = NewTask[inlayHintsReply](r.app, asynctask.TaskOptions{})
+		r.tasks[path] = task
+	}
+	r.app.scheduleInlayHints(task, path, lang, false)
+}
+
+// forget drops a closed document's task, so nothing still in flight for it can
+// apply to a reopened document.
+func (r *inlayHintRefreshes) forget(path string) {
+	if r == nil {
+		return
+	}
+	if task, ok := r.tasks[path]; ok {
+		delete(r.tasks, path)
+		r.app.releaseTask(task)
+	}
+}
+
+func (r *inlayHintRefreshes) stopAll() {
+	if r == nil {
+		return
+	}
+	for path := range r.tasks {
+		r.forget(path)
+	}
+}
+
 // ScheduleInlayHints asks the active document's server for its hints, after a
 // keystroke settles, and replaces the ones on screen once they arrive.
 func (a *App) ScheduleInlayHints(immediate bool) {
@@ -43,7 +91,32 @@ func (a *App) ScheduleInlayHints(immediate bool) {
 		return
 	}
 	path, lang := a.editorPathLang()
-	if path == "" {
+	a.scheduleInlayHints(a.inlayHints, path, lang, immediate)
+}
+
+// handleInlayHintRefresh re-requests hints for every open document served by
+// server, not only the active one: a configuration change affects all of them.
+func (a *App) handleInlayHintRefresh(server string) {
+	if a.inlayRefreshes == nil || a.EditorGroup == nil || a.LspManager == nil ||
+		!a.Settings.LSP.IsEnabled() || !a.Settings.LSP.IsInlayHintsEnabled() {
+		return
+	}
+	activePath, _ := a.editorPathLang()
+	activeEditor := a.EditorGroup.IsEditorActive() && !a.EditorGroup.IsActiveVirtual()
+	for _, d := range a.openEditorFiles() {
+		if key, _, ok := a.lspResolve(d.Path, d.Language); !ok || key != server {
+			continue
+		}
+		if activeEditor && d.Path == activePath {
+			a.ScheduleInlayHints(true)
+			continue
+		}
+		a.inlayRefreshes.schedule(d.Path, d.Language)
+	}
+}
+
+func (a *App) scheduleInlayHints(task *asynctask.Task[inlayHintsReply], path, lang string, immediate bool) {
+	if task == nil || path == "" {
 		return
 	}
 	serverKey, _, ok := a.lspResolve(path, lang)
@@ -61,7 +134,7 @@ func (a *App) ScheduleInlayHints(immediate bool) {
 	workDir := a.lspWorkDirFor(path, lang)
 	docRange := a.documentRange(path)
 	key := inlayKey{path: path, version: version, epoch: epoch, root: workDir}
-	a.inlayHints.Schedule(func(ctx context.Context) (inlayHintsReply, error) {
+	task.Schedule(func(ctx context.Context) (inlayHintsReply, error) {
 		// The server must have this version before it is asked about it.
 		if sent != nil {
 			select {
@@ -83,7 +156,7 @@ func (a *App) ScheduleInlayHints(immediate bool) {
 		a.applyInlayHints(key, serverKey, reply, err)
 	})
 	if immediate {
-		a.inlayHints.Flush()
+		task.Flush()
 	}
 }
 
@@ -167,6 +240,7 @@ func isControlRune(r rune) bool {
 
 // ClearInlayHints removes the hints of a file, e.g. when its tab closes.
 func (a *App) ClearInlayHints(path string) {
+	a.inlayRefreshes.forget(path)
 	for _, group := range a.editorGroups() {
 		group.SetDecorations(inlayHintsSource, path, nil)
 	}

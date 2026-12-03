@@ -1,10 +1,48 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/eugenioenko/ttt/internal/lsp"
 )
+
+// A refresh notification applies to every document the server has open, not
+// just the one being edited.
+func TestInlayHintRefreshAsksEveryOpenDocument(t *testing.T) {
+	logPath := filepath.Join(t.TempDir(), "inlay.log")
+	t.Setenv(fakeInlayLogEnv, logPath)
+	a, _ := fakePullServersApp(t, false, "b.go", "a.go", "c.py")
+
+	a.handleInlayHintRefresh("go")
+
+	requests := inlayHintRequests(t, logPath)
+	for _, name := range []string{"a.go", "b.go"} {
+		if requests[name] != 1 {
+			t.Errorf("%s hint requests = %d, want 1", name, requests[name])
+		}
+	}
+	if requests["c.py"] != 0 {
+		t.Errorf("c.py hint requests = %d, want 0: another server serves it", requests["c.py"])
+	}
+}
+
+func inlayHintRequests(t *testing.T, path string) map[string]int {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	requests := map[string]int{}
+	for _, line := range strings.Split(string(data), "\n") {
+		if line != "" {
+			requests[line]++
+		}
+	}
+	return requests
+}
 
 func TestInlayHintDecorations(t *testing.T) {
 	lines := []string{"x := 1", "😀call(a)"}

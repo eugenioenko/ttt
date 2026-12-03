@@ -420,7 +420,7 @@ func RunEventLoop(
 			case *LSPDiagnosticRefresh:
 				app.handleDiagnosticRefresh(v.Server)
 			case *LSPInlayHintRefresh:
-				app.ScheduleInlayHints(true)
+				app.handleInlayHintRefresh(v.Server)
 			case *LSPServerStopped:
 				app.handleLSPServerStopped(v)
 			case *LSPServerRestarted:
