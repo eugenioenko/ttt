@@ -8,6 +8,7 @@ import (
 
 	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/config/langtools"
+	"github.com/eugenioenko/ttt/internal/core/clipboard"
 	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/icons"
 	"github.com/eugenioenko/ttt/internal/lsp"
@@ -327,8 +328,23 @@ func (v *languageToolsView) selectActiveFile() {
 
 type languageToolsTab struct {
 	view    *languageToolsView
-	adapter *ui.WidgetAdapter
+	adapter *languageToolsContent
 }
+
+type languageToolsContent struct {
+	*ui.WidgetAdapter
+	table *widgets.TableWidget
+}
+
+func (c *languageToolsContent) CopyTextSelection() bool {
+	text, ok := c.table.SelectedCellText()
+	if ok {
+		clipboard.Set(text)
+	}
+	return ok
+}
+
+func (c *languageToolsContent) SelectAllText() {}
 
 func (a *App) ShowLanguageTools() {
 	if t := a.languageTools; t != nil {
@@ -341,7 +357,7 @@ func (a *App) ShowLanguageTools() {
 	}
 	v := a.newLanguageToolsView(func() *config.Settings { return a.Settings }, func() { a.SaveAndApplySettings() })
 	v.selectActiveFile()
-	t := &languageToolsTab{view: v, adapter: ui.NewWidgetAdapter(v.root)}
+	t := &languageToolsTab{view: v, adapter: &languageToolsContent{WidgetAdapter: ui.NewWidgetAdapter(v.root), table: v.table}}
 	a.languageTools = t
 	a.EditorGroup.OpenPluginTab(languageToolsTabID, i18n.Text("settings.languages"), t.adapter)
 	a.FocusEditor()
