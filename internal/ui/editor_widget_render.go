@@ -110,6 +110,43 @@ func indentGuideBlankWidth(lines []string, line, tabWidth int, spans *[]indentGu
 	}
 }
 
+// activeIndentGuide returns the indentation level of the block containing line
+// and the line range that block spans. The level is the deepest tab stop above
+// the line's own indentation, so a line indented eight columns belongs to the
+// block whose guide sits at four.
+func activeIndentGuide(lines []string, line, tabWidth int) (level, start, end int, ok bool) {
+	if line < 0 || line >= len(lines) || tabWidth <= 0 {
+		return 0, 0, 0, false
+	}
+	width, _, blank := indentGuideIndent(lines[line], tabWidth)
+	if blank {
+		var spans []indentGuideBlankSpan
+		width = indentGuideBlankWidth(lines, line, tabWidth, &spans)
+	}
+	if width <= 0 {
+		return 0, 0, 0, false
+	}
+	level = ((width - 1) / tabWidth) * tabWidth
+
+	lowest := max(line-indentGuideMaxScanLines, 0)
+	start = lowest
+	for i := line - 1; i >= lowest; i-- {
+		if w, _, b := indentGuideIndent(lines[i], tabWidth); !b && w <= level {
+			start = i + 1
+			break
+		}
+	}
+	highest := min(line+indentGuideMaxScanLines, len(lines)-1)
+	end = highest
+	for i := line + 1; i <= highest; i++ {
+		if w, _, b := indentGuideIndent(lines[i], tabWidth); !b && w <= level {
+			end = i - 1
+			break
+		}
+	}
+	return level, start, end, true
+}
+
 func (e *EditorPaneWidget) Render(surface Surface) {
 	e.syncDiffOverlay()
 	if e.Highlighter != nil && e.Buf != nil {
@@ -122,6 +159,10 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 
 	maxLineW := e.computeMaxLineWidth()
 	tabW := e.resolveTabSize()
+	activeGuideLevel, activeGuideStart, activeGuideEnd, hasActiveGuide := -1, -1, -1, false
+	if e.IndentGuides && !e.Passive {
+		activeGuideLevel, activeGuideStart, activeGuideEnd, hasActiveGuide = activeIndentGuide(e.Buf.Lines, e.Cursor.Line, tabW)
+	}
 
 	editorW := w - gutterW
 	showHScrollbar := !e.Embedded && !e.WordWrap && maxLineW > editorW
@@ -523,6 +564,9 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 					if !inGhost && visualCol < indentWidth && visualCol%tabW == 0 {
 						cell.Ch = '│'
 						cell.Style = term.StyleIndentGuide
+						if hasActiveGuide && visualCol == activeGuideLevel && lineIdx >= activeGuideStart && lineIdx <= activeGuideEnd {
+							cell.Style = term.StyleIndentGuideActive
+						}
 					}
 				}
 				// Wide continuations inherit the leader's link, including its hidden state.
