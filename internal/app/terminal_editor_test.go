@@ -153,6 +153,34 @@ func TestMoveTerminalBetweenPanelAndEditor(t *testing.T) {
 	}
 }
 
+func TestMoveTerminalPreservesFullscreenAndTracksPaddingSettings(t *testing.T) {
+	a := spawnTestApp(t)
+	a.Renderer = &render.Renderer{}
+	a.Root.SetSize(120, 40)
+	a.Root.Render(a.Renderer.NextFrame(120, 40))
+	id, err := a.SpawnTerminalSpec(TerminalSpec{Shell: "/bin/cat", InEditor: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { a.CloseTerminal(id) })
+	fullHeight := a.ContentSplit.GetRect().H - 1
+	a.ContentSplit.ShowBottom = true
+	a.ContentSplit.BottomH = fullHeight
+	if !a.MoveTerminalToPanel(id) || a.ContentSplit.BottomH != fullHeight {
+		t.Fatal("moving a terminal to the panel changed its fullscreen size")
+	}
+
+	settings := *a.Settings
+	settings.Terminal.PaddingX = 4
+	a.ApplySettings(settings)
+	if !a.MoveTerminalToEditor(id) {
+		t.Fatal("failed to move terminal back to the editor")
+	}
+	if got := a.EditorTerminals[0].Tab.PaddingX; got != 4 {
+		t.Errorf("restored editor padding = %d, want 4 after settings change", got)
+	}
+}
+
 func TestMovePanelTerminalToEditorUsesConfiguredPadding(t *testing.T) {
 	zero := 0
 	for _, tc := range []struct {

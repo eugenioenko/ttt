@@ -172,10 +172,14 @@ func (a *App) ApplySettings(s config.Settings) {
 		tab.Widget.NativeLinks = s.Links.Native
 		tab.Widget.CtrlVPastes = s.Terminal.CtrlVPastes
 		tab.Widget.SuperShortcuts = a.Root.ControlModifiers&tcell.ModMeta != 0
-		if tab.Tab != nil {
-			tab.Tab.PaddingX = s.Terminal.PaddingX
+		editorTab := tab.Tab
+		if editorTab == nil {
+			editorTab = tab.detachedEditorTab
+		}
+		if editorTab != nil {
+			editorTab.PaddingX = s.Terminal.PaddingX
 			if tab.Widget.PaddingX != nil {
-				tab.Tab.PaddingX = max(*tab.Widget.PaddingX, 0)
+				editorTab.PaddingX = max(*tab.Widget.PaddingX, 0)
 			}
 		}
 	}

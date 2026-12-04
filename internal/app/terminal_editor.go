@@ -200,7 +200,11 @@ func (a *App) MoveTerminalToPanel(id string) bool {
 	entry.Tab = nil
 	a.Terminals = append(a.Terminals, entry)
 	a.TerminalPanel.AddTerminalLabeled(entry.Widget, entry.Label)
-	a.ensureUsablePanelSize()
+	if !a.ContentSplit.ShowBottom ||
+		(a.ContentSplit.Position == ui.SplitRight && a.ContentSplit.RightW < ui.MinPanelWidth) ||
+		(a.ContentSplit.Position != ui.SplitRight && a.ContentSplit.BottomH < ui.MinPanelHeight) {
+		a.ensureUsablePanelSize()
+	}
 	a.showTerminalPanel()
 	return true
 }
