@@ -16,7 +16,7 @@ func TestCatalogEntriesAreComplete(t *testing.T) {
 		t.Fatal("catalog is empty")
 	}
 	for _, tool := range tools {
-		if tool.Label == "" || tool.Key == "" || len(tool.Command()) == 0 || len(tool.DetectCommand()) == 0 {
+		if tool.Label == "" || tool.Key == "" || len(tool.Command()) == 0 || len(tool.DetectCommand(nil)) == 0 {
 			t.Errorf("%s: needs a label, a settings key, a command and something to detect", tool.ID)
 		}
 		if tool.Kind == KindDebug && len(tool.Adapter.Languages) == 0 {
@@ -118,5 +118,50 @@ func TestEnableDoesNotShareCatalogState(t *testing.T) {
 
 	if catalogTool(t, "codelldb").Adapter.Configurations[0]["program"] == "changed" {
 		t.Fatal("editing settings changed the catalog")
+	}
+}
+
+func TestEnableKeepsACustomAdapterUnderTheSameName(t *testing.T) {
+	s := config.DefaultSettings()
+	s.Debug.Adapters["go"] = debugadapter.Config{Command: []string{"my-delve-wrapper"}}
+	dlv := catalogTool(t, "dlv")
+	if !DebugKeyTaken(&s, dlv) {
+		t.Fatal("a custom adapter named go should take dlv's adapter name")
+	}
+
+	Enable(&s, dlv)
+	if got := s.Debug.Adapters["go"].Command[0]; got != "my-delve-wrapper" {
+		t.Errorf("enabling dlv overwrote the custom adapter with %s", got)
+	}
+	if got := s.Debug.Adapters["dlv"].Command[0]; got != "dlv" {
+		t.Errorf("dlv should be added under its own name, got %q", got)
+	}
+}
+
+func TestDetectCommandUsesTheConfiguredExecutable(t *testing.T) {
+	s := config.DefaultSettings()
+	gopls := catalogTool(t, "gopls")
+	if got := gopls.DetectCommand(&s); len(got) != 1 || got[0] != "gopls" {
+		t.Errorf("an unconfigured tool is looked up by its catalog command, got %v", got)
+	}
+	s.LSP.Servers["go"] = config.LSPServerConfig{Command: []string{"/opt/tools/gopls"}}
+	if got := gopls.DetectCommand(&s); len(got) != 1 || got[0] != "/opt/tools/gopls" {
+		t.Errorf("a configured tool is looked up at its configured path, got %v", got)
+	}
+	if got := catalogTool(t, "debugpy").DetectCommand(&s); len(got) < 2 {
+		t.Errorf("an explicit detect command wins, got %v", got)
+	}
+}
+
+func TestEnabledIgnoresExecutablesThatOnlyShareAPrefix(t *testing.T) {
+	s := config.DefaultSettings()
+	gopls := catalogTool(t, "gopls")
+	s.LSP.Servers["go"] = config.LSPServerConfig{Command: []string{"/opt/bin/gopls.debug"}}
+	if Enabled(&s, gopls) {
+		t.Error("gopls.debug is a different executable from gopls")
+	}
+	s.LSP.Servers["go"] = config.LSPServerConfig{Command: []string{"/tools/gopls.EXE"}}
+	if !Enabled(&s, gopls) {
+		t.Error("gopls.exe is gopls")
 	}
 }

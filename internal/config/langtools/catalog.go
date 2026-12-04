@@ -6,6 +6,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -66,13 +67,35 @@ func (t Tool) Command() []string {
 }
 
 // DetectCommand is either one executable to find on PATH or a command that
-// exits zero when the tool is installed.
-func (t Tool) DetectCommand() []string {
+// exits zero when the tool is installed. A configured tool is looked up by the
+// executable in settings, which may be an absolute path outside PATH.
+func (t Tool) DetectCommand(s *config.Settings) []string {
 	if len(t.Detect) > 0 {
 		return t.Detect
 	}
-	if cmd := t.Command(); len(cmd) > 0 {
+	cmd := t.Command()
+	if s != nil {
+		if configured := t.configuredCommand(s); len(configured) > 0 {
+			cmd = configured
+		}
+	}
+	if len(cmd) > 0 {
 		return cmd[:1]
+	}
+	return nil
+}
+
+func (t Tool) configuredCommand(s *config.Settings) []string {
+	if t.Kind == KindLSP {
+		if srv, ok := s.LSP.Servers[t.Key]; ok && sameExecutable(srv.Command, t.Command()) {
+			return srv.Command
+		}
+		return nil
+	}
+	for _, name := range slices.Sorted(maps.Keys(s.Debug.Adapters)) {
+		if a := s.Debug.Adapters[name]; sameExecutable(a.Command, t.Command()) {
+			return a.Command
+		}
 	}
 	return nil
 }
@@ -157,7 +180,18 @@ func Enable(s *config.Settings, t Tool) {
 	if s.Debug.Adapters == nil {
 		s.Debug.Adapters = map[string]debugadapter.Config{}
 	}
-	s.Debug.Adapters[t.Key] = clone(t.Adapter)
+	key := t.Key
+	if DebugKeyTaken(s, t) {
+		key = t.ID
+	}
+	s.Debug.Adapters[key] = clone(t.Adapter)
+}
+
+// DebugKeyTaken reports whether t's adapter name holds a different adapter,
+// such as a hand-written wrapper, which enabling t must not overwrite.
+func DebugKeyTaken(s *config.Settings, t Tool) bool {
+	_, taken := s.Debug.Adapters[t.Key]
+	return taken
 }
 
 func Disable(s *config.Settings, t Tool) {
@@ -182,8 +216,13 @@ func sameExecutable(a, b []string) bool {
 }
 
 func executableName(path string) string {
-	base := filepath.Base(path)
-	return strings.ToLower(strings.TrimSuffix(base, filepath.Ext(base)))
+	base := strings.ToLower(filepath.Base(path))
+	for _, ext := range []string{".exe", ".cmd", ".bat", ".ps1"} {
+		if strings.HasSuffix(base, ext) {
+			return strings.TrimSuffix(base, ext)
+		}
+	}
+	return base
 }
 
 func clone[T any](v T) T {

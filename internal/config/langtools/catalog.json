@@ -31,11 +31,8 @@
     },
     "docker-langserver": {
       "label": "Dockerfile",
-      "language": "docker",
-      "server": {
-        "command": ["docker-langserver", "--stdio"],
-        "languages": {"Dockerfile": "dockerfile"}
-      }
+      "language": "dockerfile",
+      "server": {"command": ["docker-langserver", "--stdio"]}
     },
     "elixir-ls": {
       "label": "Elixir",
@@ -122,11 +119,6 @@
         "command": ["svelteserver", "--stdio"],
         "languages": {".svelte": "svelte"}
       }
-    },
-    "tailwindcss-language-server": {
-      "label": "Tailwind CSS",
-      "language": "tailwindcss",
-      "server": {"command": ["tailwindcss-language-server", "--stdio"]}
     },
     "terraform-ls": {
       "label": "Terraform",

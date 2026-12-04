@@ -67,7 +67,7 @@ func (d *toolDetector) check(t langtools.Tool) {
 		d.tasks[t.ID] = task
 	}
 	d.status[t.ID] = toolChecking
-	cmd := t.DetectCommand()
+	cmd := t.DetectCommand(nil)
 	id := t.ID
 	task.Schedule(func(ctx context.Context) (bool, error) {
 		return detectLanguageTool(ctx, cmd), nil
