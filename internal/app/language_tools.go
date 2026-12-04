@@ -10,17 +10,20 @@ import (
 	"github.com/eugenioenko/ttt/internal/config/langtools"
 	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/icons"
+	"github.com/eugenioenko/ttt/internal/lsp"
 	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/eugenioenko/ttt/internal/textwidth"
 	"github.com/eugenioenko/ttt/internal/ui"
-	"github.com/eugenioenko/ttt/internal/view"
 	"github.com/eugenioenko/ttt/internal/widgets"
 )
 
-const languageToolsCheckColumn = 0
+const (
+	languageToolsTabID       = "language-tools"
+	languageToolsCheckColumn = 0
+)
 
-// languageToolsView is shared by the Language Tools drawer and the Settings
-// tab; settings returns the copy each one edits.
+// languageToolsView is shared by the Language Tools tab and the Settings tab;
+// settings returns the copy each one edits.
 type languageToolsView struct {
 	app      *App
 	settings func() *config.Settings
@@ -28,7 +31,13 @@ type languageToolsView struct {
 
 	tools    []langtools.Tool
 	detector *toolDetector
-	scan     *languageToolsScan
+	// checking holds the lookups in flight and checked counts the finished
+	// ones since the last time nothing was in flight, for the progress bar.
+	checking map[string]bool
+	checked  int
+	// detected collects results while Auto-detect runs; nil otherwise.
+	detected map[string]bool
+	notice   string
 
 	table    *widgets.TableWidget
 	footer   *widgets.VStackWidget
@@ -37,18 +46,13 @@ type languageToolsView struct {
 	root     *widgets.VStackWidget
 }
 
-type languageToolsScan struct {
-	pending map[string]bool
-	results map[string]bool
-}
-
 func (a *App) newLanguageToolsView(settings func() *config.Settings, changed func()) *languageToolsView {
 	tools, err := langtools.Tools()
 	if err != nil {
 		a.LogOutput("error", "languages", err.Error())
 	}
-	v := &languageToolsView{app: a, settings: settings, changed: changed, tools: tools}
-	v.detector = newToolDetector(a, v.detected)
+	v := &languageToolsView{app: a, settings: settings, changed: changed, tools: tools, checking: map[string]bool{}}
+	v.detector = newToolDetector(a, v.onDetected)
 
 	v.table = widgets.NewTableWidget(widgets.TableConfig{
 		Columns:     v.columns(),
@@ -58,8 +62,10 @@ func (a *App) newLanguageToolsView(settings func() *config.Settings, changed fun
 		OnCellClick: v.cellClicked,
 		EmptyText:   i18n.Text("languageTools.empty"),
 	})
+	v.table.Box.PaddingLeft = 1
+	v.table.Box.PaddingRight = 1
 	v.message = widgets.NewLabelWidget(widgets.LabelConfig{Style: term.StyleMuted})
-	v.progress = widgets.NewProgressWidget(widgets.ProgressConfig{})
+	v.progress = widgets.NewProgressWidget(widgets.ProgressConfig{Neutral: true})
 	v.footer = widgets.NewVStackWidget(v.message)
 
 	detect := widgets.NewButtonWidget(widgets.ButtonConfig{Label: i18n.Text("languageTools.autoDetect"), OnClick: v.autoDetect})
@@ -115,13 +121,18 @@ func toolStatusText(st toolStatus) string {
 	return ""
 }
 
+func (v *languageToolsView) check(t langtools.Tool) {
+	v.checking[t.ID] = true
+	v.detector.check(t.ID, t.DetectCommand(v.settings()))
+}
+
 // checkEnabled looks up configured tools only; scanning the whole catalog
 // waits for Auto-detect.
 func (v *languageToolsView) checkEnabled() {
 	s := v.settings()
 	for _, t := range v.tools {
 		if langtools.Enabled(s, t) {
-			v.detector.check(t)
+			v.check(t)
 		}
 	}
 	v.refresh()
@@ -129,7 +140,8 @@ func (v *languageToolsView) checkEnabled() {
 
 func (v *languageToolsView) close() {
 	v.detector.close()
-	v.scan = nil
+	v.checking = map[string]bool{}
+	v.detected = nil
 }
 
 func (v *languageToolsView) cellClicked(row, col int) {
@@ -144,78 +156,99 @@ func (v *languageToolsView) toggle(row int) {
 	}
 	t := v.tools[row]
 	s := v.settings()
+	v.notice = ""
 	if langtools.Enabled(s, t) {
 		langtools.Disable(s, t)
 	} else {
 		langtools.Enable(s, t)
-		v.detector.check(t)
+		v.check(t)
 	}
 	v.changed()
 	v.refresh()
 }
 
 func (v *languageToolsView) autoDetect() {
-	if v.scan != nil || len(v.tools) == 0 {
+	if v.detected != nil || len(v.tools) == 0 {
 		return
 	}
-	v.scan = &languageToolsScan{pending: map[string]bool{}, results: map[string]bool{}}
+	v.notice = ""
+	v.detected = map[string]bool{}
 	for _, t := range v.tools {
-		v.scan.pending[t.ID] = true
+		v.checking[t.ID] = true
 	}
-	v.footer.Children = []widgets.Widget{v.progress}
-	v.progress.Config.Value = 0
 	for _, t := range v.tools {
-		v.detector.check(t)
-	}
-	if v.scan != nil {
-		v.refresh()
-	}
-}
-
-func (v *languageToolsView) detected(id string, found bool) {
-	scan := v.scan
-	if scan == nil || !scan.pending[id] {
-		v.app.rememberLanguageTools(map[string]bool{id: found})
-		v.refresh()
-		return
-	}
-	delete(scan.pending, id)
-	scan.results[id] = found
-	if len(scan.pending) > 0 {
-		v.refresh()
-		return
-	}
-	v.scan = nil
-	v.app.rememberLanguageTools(scan.results)
-	enabled := v.enableDetected(scan.results)
-	v.footer.Children = []widgets.Widget{v.message}
-	if len(enabled) > 0 {
-		v.changed()
+		v.check(t)
 	}
 	v.refresh()
-	if len(enabled) > 0 {
-		v.message.Config.Text = i18n.Format("languageTools.enabled", i18n.Args{"count": strconv.Itoa(len(enabled))})
+}
+
+func (v *languageToolsView) onDetected(id string, found bool) {
+	if v.checking[id] {
+		delete(v.checking, id)
+		v.checked++
+	}
+	if found {
+		v.restartFailedServer(id)
+	}
+	if v.detected != nil {
+		v.detected[id] = found
 	} else {
-		v.message.Config.Text = i18n.Text("languageTools.nothingNew")
+		v.app.rememberLanguageTools(map[string]bool{id: found})
+	}
+	if len(v.checking) == 0 {
+		v.checked = 0
+		if v.detected != nil {
+			v.finishAutoDetect()
+		}
+	}
+	v.refresh()
+}
+
+// restartFailedServer retries a configured server that failed to start while
+// its executable was missing: the manager keeps that failure until a restart,
+// so installing the tool alone would not bring the server up.
+func (v *languageToolsView) restartFailedServer(id string) {
+	a := v.app
+	i := slices.IndexFunc(v.tools, func(t langtools.Tool) bool { return t.ID == id })
+	if i < 0 || a.LspManager == nil {
+		return
+	}
+	t := v.tools[i]
+	if t.Kind == langtools.KindLSP && langtools.Enabled(a.Settings, t) && a.LspManager.State(t.Key) == lsp.ServerFailed {
+		a.reloadLSPServer(t.Key)
 	}
 }
 
-// enableDetected never replaces a language's configured server. v.tools is
+func (v *languageToolsView) finishAutoDetect() {
+	results := v.detected
+	v.detected = nil
+	v.app.rememberLanguageTools(results)
+	enabled := v.enableDetected(results)
+	if enabled > 0 {
+		v.changed()
+		v.notice = i18n.Format("languageTools.enabled", i18n.Args{"count": strconv.Itoa(enabled)})
+	} else {
+		v.notice = i18n.Text("languageTools.nothingNew")
+	}
+}
+
+// enableDetected never replaces a configured server or adapter. v.tools is
 // ordered by priority, so the first alternative found wins.
-func (v *languageToolsView) enableDetected(results map[string]bool) []string {
+func (v *languageToolsView) enableDetected(results map[string]bool) int {
 	s := v.settings()
-	var enabled []string
+	enabled := 0
 	for _, t := range v.tools {
 		if !results[t.ID] || langtools.Enabled(s, t) {
 			continue
 		}
-		if t.Kind == langtools.KindLSP {
-			if _, taken := s.LSP.Servers[t.Key]; taken {
-				continue
-			}
+		if _, taken := s.LSP.Servers[t.Key]; t.Kind == langtools.KindLSP && taken {
+			continue
+		}
+		if t.Kind == langtools.KindDebug && langtools.DebugKeyTaken(s, t) {
+			continue
 		}
 		langtools.Enable(s, t)
-		enabled = append(enabled, t.ID)
+		enabled++
 	}
 	return enabled
 }
@@ -250,40 +283,20 @@ func (v *languageToolsView) refresh() {
 		rows[i] = []string{string(icons.Rune(check)), t.Label, kind, t.ID, v.status(t, enabled)}
 	}
 	v.table.Config.Rows = rows
-	if v.scan != nil {
-		done := len(v.scan.results)
-		v.message.Config.Text = ""
-		v.progress.Config.Value = float64(done) / float64(done+len(v.scan.pending))
+	if len(v.checking) > 0 {
+		v.footer.Children = []widgets.Widget{v.progress}
+		v.progress.Config.Value = float64(v.checked) / float64(v.checked+len(v.checking))
 		return
 	}
-	if missing > 0 {
+	v.footer.Children = []widgets.Widget{v.message}
+	switch {
+	case v.notice != "":
+		v.message.Config.Text = v.notice
+	case missing > 0:
 		v.message.Config.Text = i18n.Format("languageTools.missingCount", i18n.Args{"count": strconv.Itoa(missing)})
-	} else {
+	default:
 		v.message.Config.Text = ""
 	}
-}
-
-func (a *App) ShowLanguageTools() {
-	if a.languageTools != nil {
-		a.Root.SetFocus(a.languageTools.adapter)
-		return
-	}
-	if a.Root.HasModalOverlay() {
-		return
-	}
-	v := a.newLanguageToolsView(func() *config.Settings { return a.Settings }, func() { a.SaveAndApplySettings() })
-	drawer := widgets.NewDrawerWidget(widgets.DrawerConfig{
-		Width:     92,
-		MinWidth:  48,
-		Side:      "right",
-		Borders:   *a.Borders,
-		OnDismiss: a.closeLanguageTools,
-	})
-	title := widgets.NewTitleWidget(widgets.TitleConfig{Title: i18n.Text("languageTools.title"), Padded: true})
-	drawer.SetContent(widgets.NewVStackWidget(title, v.root))
-	a.languageTools = &languageToolsDrawer{view: v, adapter: a.ShowDrawer(drawer)}
-	v.checkEnabled()
-	v.selectActiveFile()
 }
 
 func (v *languageToolsView) selectActiveFile() {
@@ -311,28 +324,43 @@ func (v *languageToolsView) selectActiveFile() {
 	}
 }
 
-type languageToolsDrawer struct {
+type languageToolsTab struct {
 	view    *languageToolsView
 	adapter *ui.WidgetAdapter
 }
 
-func (a *App) closeLanguageTools() {
-	d := a.languageTools
-	if d == nil {
+func (a *App) ShowLanguageTools() {
+	if t := a.languageTools; t != nil {
+		if !a.EditorGroup.SwitchToTabByPath(languageToolsTabID) {
+			a.EditorGroup.OpenPluginTab(languageToolsTabID, i18n.Text("settings.languages"), t.adapter)
+		}
+		a.FocusEditor()
+		t.adapter.SetFocused(true)
 		return
 	}
-	a.languageTools = nil
-	d.view.close()
-	a.restoreFocus(a.Root.RemoveOverlay(d.adapter))
-	a.SyncLanguageSegment()
+	v := a.newLanguageToolsView(func() *config.Settings { return a.Settings }, func() { a.SaveAndApplySettings() })
+	v.selectActiveFile()
+	t := &languageToolsTab{view: v, adapter: ui.NewWidgetAdapter(v.root)}
+	a.languageTools = t
+	a.EditorGroup.OpenPluginTab(languageToolsTabID, i18n.Text("settings.languages"), t.adapter)
+	a.FocusEditor()
+	t.adapter.SetFocused(true)
+	v.checkEnabled()
 }
 
-func (a *App) syncLanguageToolsSegment() {
-	text := string(icons.Rune(icons.LanguageTools))
-	if a.languageToolAvailable() {
-		text += " " + i18n.Text("languageTools.available")
+func (a *App) cleanupLanguageToolsTab(id string) {
+	if id == languageToolsTabID && a.languageTools != nil {
+		a.languageTools.view.close()
+		a.languageTools = nil
 	}
-	a.Status.SetSegment(view.StatusSegment{ID: "languageTools", Side: "right", Priority: 502, Text: text, OnClick: a.ShowLanguageTools})
+}
+
+func (a *App) languageToolsIcon() string {
+	icon := string(icons.Rune(icons.LanguageTools))
+	if a.languageToolAvailable() {
+		icon += " " + i18n.Text("languageTools.available")
+	}
+	return icon
 }
 
 // languageToolAvailable reads the detection cache only: the status bar syncs

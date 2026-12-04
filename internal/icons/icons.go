@@ -146,7 +146,7 @@ var table = map[Name]glyphs{
 	PanelOutline:   {Plain: "ƒ", Nerd: "\ueb86"},
 	PanelPlugins:   {Plain: "⧉", Nerd: "\ueae6"},
 	PanelApps:      {Plain: "⏵", Nerd: "\U000f003b"},
-	LanguageTools:  {Plain: "⚙", Nerd: "\uf0ad"},
+	LanguageTools:  {Plain: "⚙", Nerd: "\ueb51"},
 }
 
 var (

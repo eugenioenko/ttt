@@ -9,7 +9,6 @@ import (
 
 	"github.com/eugenioenko/ttt/internal/asynctask"
 	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/config/langtools"
 	"github.com/eugenioenko/ttt/internal/i18n"
 )
 
@@ -60,15 +59,13 @@ func newToolDetector(a *App, onResult func(id string, found bool)) *toolDetector
 	return &toolDetector{app: a, tasks: map[string]*asynctask.Task[bool]{}, status: map[string]toolStatus{}, onResult: onResult}
 }
 
-func (d *toolDetector) check(t langtools.Tool) {
-	task := d.tasks[t.ID]
+func (d *toolDetector) check(id string, cmd []string) {
+	task := d.tasks[id]
 	if task == nil {
 		task = NewTask[bool](d.app, asynctask.TaskOptions{})
-		d.tasks[t.ID] = task
+		d.tasks[id] = task
 	}
-	d.status[t.ID] = toolChecking
-	cmd := t.DetectCommand(nil)
-	id := t.ID
+	d.status[id] = toolChecking
 	task.Schedule(func(ctx context.Context) (bool, error) {
 		return detectLanguageTool(ctx, cmd), nil
 	}, func(found bool, err error) {

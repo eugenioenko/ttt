@@ -7,12 +7,13 @@ TTT has built-in LSP support for language-aware editing features. Language serve
 
 ## Language Tools
 
-Open **Options > Code Assist > Language Tools…**, run **Language Tools** from the command palette, or click the tools icon in the status bar. The drawer lists the language servers and debug adapters TTT knows how to configure. The same list is on the **Languages** tab of the settings editor.
+Open **Options > Code Assist > Language Tools…** or run **Language Tools** from the command palette. When the current file has no language server, the status bar shows a gear where the server status would be; click it to open the list. The **Languages** tab lists the language servers and debug adapters TTT knows how to configure. The settings editor has the same list on its own **Languages** tab.
 
 - Check a tool to add it to `lsp.servers` or `debug.adapters`. TTT then looks for its executable and shows **Installed** or **Not found**. A missing tool stays configured and starts once you install it.
 - A language uses one server, so checking an alternative such as `ruff` replaces `pyright`.
-- **Auto-detect** looks up every tool and checks the ones it finds. It never replaces a server you already chose.
-- TTT only looks tools up while this list is open. When the last lookup found a tool for the current file that isn't configured, the status bar shows **Available** next to the tools icon.
+- **Auto-detect** looks up every tool and checks the ones it finds. It never replaces a server or debug adapter you already configured.
+- TTT only looks tools up while this list is open, starting with the tools you already checked. A progress bar shows while lookups run. When the last lookup found a tool for the current file that isn't configured, the status bar shows **Available** next to the gear.
+- If a server failed to start because its executable was missing, opening the list after you install it restarts the server.
 
 The commands below install each server.
 

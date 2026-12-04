@@ -24,7 +24,6 @@ func lspStatusMessage(err error) string {
 // the indicator without the full status sync, which the event loop runs only on
 // user input.
 func (a *App) SyncLanguageSegment() {
-	a.syncLanguageToolsSegment()
 	if a.EditorGroup.ActiveBuffer() == nil {
 		a.Status.SetSegment(view.StatusSegment{ID: "language", Side: "right", Priority: 500, Text: ""})
 		a.Status.SetSegment(view.StatusSegment{ID: "lsp", Side: "right", Priority: 501, Text: ""})
@@ -41,11 +40,15 @@ func (a *App) SyncLanguageSegment() {
 		OnClick: a.ShowLanguagePicker,
 	})
 	icon, iconStyle := a.lspStatusIcon(a.EditorGroup.ActiveFilePath(), a.EditorGroup.ActiveLanguage())
+	onClick := a.ShowOutputPanel
+	if icon == "" {
+		icon, iconStyle, onClick = a.languageToolsIcon(), 0, a.ShowLanguageTools
+	}
 	a.Status.SetSegment(view.StatusSegment{
 		ID: "lsp", Side: "right", Priority: 501, Attached: true,
 		Text:    icon,
 		Style:   iconStyle,
-		OnClick: a.ShowOutputPanel,
+		OnClick: onClick,
 	})
 }
 

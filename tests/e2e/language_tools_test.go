@@ -10,6 +10,8 @@ import (
 
 	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/config/langtools"
+	"github.com/eugenioenko/ttt/internal/icons"
+	"github.com/eugenioenko/ttt/internal/lsp"
 	"github.com/gdamore/tcell/v3"
 )
 
@@ -123,32 +125,41 @@ func TestLanguageToolsAutoDetectKeepsExistingChoices(t *testing.T) {
 	}
 }
 
-func TestLanguageToolsStatusSegmentOffersAvailableTools(t *testing.T) {
+func TestLanguageToolsStatusIconOffersAvailableTools(t *testing.T) {
 	installFakeTools(t)
 	h := newTestHarness(t, 140, 50)
+	h.app.LspManager = lsp.NewManager(&h.app.Settings.LSP)
 	main := filepath.Join(h.dir, "main.go")
 	requireNoError(t, os.WriteFile(main, []byte("package main\n"), 0o644))
-	h.app.State.LanguageToolsFound = []string{"gopls"}
 	requireNoError(t, h.app.EditorGroup.OpenFile(main))
 	h.app.SyncLanguageSegment()
 	h.redraw()
+	gear := string(icons.Rune(icons.LanguageTools))
+	if status := h.screenRow(49); !strings.Contains(status, gear) || strings.Contains(status, "Available") {
+		t.Fatalf("a file with no language server shows the Language Tools icon alone: %q", status)
+	}
 
-	if status := h.screenRow(49); !strings.Contains(status, "Available") {
+	h.app.State.LanguageToolsFound = []string{"gopls"}
+	h.app.SyncLanguageSegment()
+	h.redraw()
+	if status := h.screenRow(49); !strings.Contains(status, gear+" Available") {
 		t.Fatalf("a cached, unconfigured Go server should show as available: %q", status)
 	}
 	h.clickText("Available")
-	h.assertContains("Language Tools")
+	if !h.app.EditorGroup.SwitchToTabByPath("language-tools") {
+		t.Fatal("clicking the icon should open the Languages tab")
+	}
 
 	h.pressRune(' ')
-	h.pressKey(tcell.KeyEscape, tcell.ModNone)
+	requireNoError(t, h.app.EditorGroup.OpenFile(main))
 	h.app.SyncLanguageSegment()
 	h.redraw()
-	if status := h.screenRow(49); strings.Contains(status, "Available") {
-		t.Errorf("opening on main.go selects gopls; once checked it is no longer just available: %q", status)
+	if status := h.screenRow(49); strings.Contains(status, "Available") || strings.Contains(status, gear) {
+		t.Errorf("the tab opens on gopls for main.go; once checked the server's own status replaces the icon: %q", status)
 	}
 }
 
-func TestSettingsLanguageToolsApplyKeepsDrawerChanges(t *testing.T) {
+func TestSettingsLanguageToolsApplyKeepsChangesMadeElsewhere(t *testing.T) {
 	installFakeTools(t)
 	h := newTestHarness(t, 140, 50)
 	h.exec("settings.openUI")
