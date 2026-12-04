@@ -129,7 +129,7 @@
       }
     },
     "typescript-language-server": {
-      "label": "TypeScript/JavaScript",
+      "label": "TypeScript/JavaScript 6",
       "language": "typescript",
       "priority": 1,
       "server": {
@@ -138,7 +138,7 @@
       }
     },
     "tsc": {
-      "label": "TypeScript/JavaScript",
+      "label": "TypeScript/JavaScript 7",
       "language": "typescript",
       "priority": 2,
       "server": {
