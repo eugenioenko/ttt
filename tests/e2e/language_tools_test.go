@@ -11,6 +11,7 @@ import (
 	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/config/langtools"
 	"github.com/eugenioenko/ttt/internal/core/clipboard"
+	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/gdamore/tcell/v3"
 )
 
@@ -201,4 +202,36 @@ func TestLanguageToolsLinksTheInstallPagesOfMissingTools(t *testing.T) {
 
 	h.toggleTool("zls")
 	h.assertNotContains(zls.Docs)
+}
+
+func TestLanguageToolsShowsTheHandOverCheckboxesAndLinks(t *testing.T) {
+	installFakeTools(t)
+	h := newTestHarness(t, 140, 50)
+	h.exec("languageTools.show")
+	h.toggleTool("zls")
+
+	tools, _ := langtools.Tools()
+	zls := tools[toolRow(t, "zls")]
+	checked := 0
+	for y, line := range strings.Split(h.screenText(), "\n") {
+		if strings.Contains(line, "zls") && strings.Contains(line, "Not found") {
+			checked++
+			check := displayColumnOf(line, "☑")
+			if got := h.app.Root.PointerShapeAt(check, y); got != term.PointerHand {
+				t.Errorf("pointer over the checkbox = %q, want the hand", got)
+			}
+			if got := h.app.Root.PointerShapeAt(displayColumnOf(line, "Not found"), y); got == term.PointerHand {
+				t.Error("the status cell is not clickable")
+			}
+		}
+		if strings.Contains(line, zls.Docs) {
+			checked++
+			if got := h.app.Root.PointerShapeAt(displayColumnOf(line, zls.Docs), y); got != term.PointerHand {
+				t.Errorf("pointer over the install link = %q, want the hand", got)
+			}
+		}
+	}
+	if checked != 2 {
+		t.Fatalf("found %d of the zls row and its link on screen:\n%s", checked, h.screenText())
+	}
 }

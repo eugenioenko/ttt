@@ -101,7 +101,7 @@ func (v *languageToolsView) columns() []widgets.TableColumn {
 	kind := i18n.Text("languageTools.type")
 	status := i18n.Text("languageTools.status")
 	return []widgets.TableColumn{
-		{Width: 1},
+		{Width: 1, Clickable: true},
 		{Label: language, MinWidth: languageW},
 		{Label: kind, Width: widest(kind, i18n.Text("languageTools.languageServer"), i18n.Text("languageTools.debugger"))},
 		{Label: tool, MinWidth: toolW},

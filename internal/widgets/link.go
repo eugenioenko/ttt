@@ -78,3 +78,10 @@ func (l *LinkWidget) HandleEvent(ev tcell.Event) EventResult {
 	}
 	return EventIgnored
 }
+
+func (l *LinkWidget) PointerShapeAt(mx, my int) string {
+	if l.overURL(mx, my) {
+		return term.PointerHand
+	}
+	return ""
+}

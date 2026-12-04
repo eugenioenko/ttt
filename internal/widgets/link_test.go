@@ -48,3 +48,13 @@ func TestLinkWidgetOpensOnClickNotDrag(t *testing.T) {
 		t.Fatalf("clicking the URL opened %q", *opened)
 	}
 }
+
+func TestLinkWidgetShowsTheHandOverTheURL(t *testing.T) {
+	l, _, _ := renderLink(t)
+	if got := l.PointerShapeAt(1, 0); got != "" {
+		t.Errorf("pointer over the label = %q, want none", got)
+	}
+	if got := l.PointerShapeAt(8, 0); got != term.PointerHand {
+		t.Errorf("pointer over the URL = %q, want the hand", got)
+	}
+}
