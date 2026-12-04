@@ -90,8 +90,8 @@ func (d *toolDetector) close() {
 	d.tasks = map[string]*asynctask.Task[bool]{}
 }
 
-// rememberLanguageTools caches detection results in state.json so the status
-// bar can say a tool is available without looking it up itself.
+// rememberLanguageTools caches detection results in state.json, so the list
+// can mark tools available before it looks them up again.
 func (a *App) rememberLanguageTools(results map[string]bool) {
 	disk := config.LoadState()
 	found := slices.Clone(disk.LanguageToolsFound)

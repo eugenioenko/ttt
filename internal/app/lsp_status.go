@@ -40,15 +40,11 @@ func (a *App) SyncLanguageSegment() {
 		OnClick: a.ShowLanguagePicker,
 	})
 	icon, iconStyle := a.lspStatusIcon(a.EditorGroup.ActiveFilePath(), a.EditorGroup.ActiveLanguage())
-	onClick := a.ShowOutputPanel
-	if icon == "" {
-		icon, iconStyle, onClick = a.languageToolsIcon(), 0, a.ShowLanguageTools
-	}
 	a.Status.SetSegment(view.StatusSegment{
 		ID: "lsp", Side: "right", Priority: 501, Attached: true,
 		Text:    icon,
 		Style:   iconStyle,
-		OnClick: onClick,
+		OnClick: a.ShowOutputPanel,
 	})
 }
 

@@ -105,7 +105,8 @@ func (v *languageToolsView) columns() []widgets.TableColumn {
 		{Label: language, MinWidth: languageW},
 		{Label: kind, Width: widest(kind, i18n.Text("languageTools.languageServer"), i18n.Text("languageTools.debugger"))},
 		{Label: tool, MinWidth: toolW},
-		{Label: status, Width: widest(status, toolStatusText(toolChecking), toolStatusText(toolFound), toolStatusText(toolMissing), i18n.Text("languageTools.available"))},
+		// One extra column keeps the longest status off the scrollbar.
+		{Label: status, Width: 1 + widest(status, toolStatusText(toolChecking), toolStatusText(toolFound), toolStatusText(toolMissing), i18n.Text("languageTools.available"))},
 	}
 }
 
@@ -353,36 +354,4 @@ func (a *App) cleanupLanguageToolsTab(id string) {
 		a.languageTools.view.close()
 		a.languageTools = nil
 	}
-}
-
-func (a *App) languageToolsIcon() string {
-	icon := string(icons.Rune(icons.LanguageTools))
-	if a.languageToolAvailable() {
-		icon += " " + i18n.Text("languageTools.available")
-	}
-	return icon
-}
-
-// languageToolAvailable reads the detection cache only: the status bar syncs
-// on every keystroke and must not look anything up on PATH.
-func (a *App) languageToolAvailable() bool {
-	if len(a.State.LanguageToolsFound) == 0 || a.EditorGroup.ActiveBuffer() == nil {
-		return false
-	}
-	h := a.EditorGroup.Editor.Highlighter
-	if h == nil {
-		return false
-	}
-	tools, _ := langtools.Tools()
-	ext := strings.ToLower(filepath.Ext(a.EditorGroup.ActiveFilePath()))
-	for _, t := range tools {
-		if !slices.Contains(a.State.LanguageToolsFound, t.ID) || !t.Serves(ext, h.Language(), h.LanguageID()) || langtools.Enabled(a.Settings, t) {
-			continue
-		}
-		if _, taken := a.Settings.LSP.Servers[t.Key]; t.Kind == langtools.KindLSP && taken {
-			continue
-		}
-		return true
-	}
-	return false
 }

@@ -70,7 +70,6 @@ const (
 	PanelOutline  Name = "panel-outline"
 	PanelPlugins  Name = "panel-plugins"
 	PanelApps     Name = "panel-apps"
-	LanguageTools Name = "language-tools"
 )
 
 const (
@@ -146,7 +145,6 @@ var table = map[Name]glyphs{
 	PanelOutline:   {Plain: "ƒ", Nerd: "\ueb86"},
 	PanelPlugins:   {Plain: "⧉", Nerd: "\ueae6"},
 	PanelApps:      {Plain: "⏵", Nerd: "\U000f003b"},
-	LanguageTools:  {Plain: "⚙", Nerd: "\ueb51"},
 }
 
 var (
