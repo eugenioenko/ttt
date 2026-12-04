@@ -113,6 +113,12 @@ type LSPServerConfig struct {
 	Command     []string          `json:"command"`
 	Languages   map[string]string `json:"languages,omitempty"`
 	RootMarkers []string          `json:"rootMarkers,omitempty"`
+	// InitializationOptions is sent verbatim as initializationOptions of the
+	// initialize request. Settings is sent as workspace/didChangeConfiguration
+	// after initialization and answers the server's workspace/configuration
+	// requests by section. Both are server specific, so they are free-form.
+	InitializationOptions any `json:"initializationOptions,omitempty"`
+	Settings              any `json:"settings,omitempty"`
 }
 
 type LSPSettings struct {

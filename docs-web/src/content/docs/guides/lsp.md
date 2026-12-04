@@ -342,6 +342,37 @@ Markers are tried in order. An earlier marker anywhere above the file wins over 
 
 An open file stays on the server it was opened with. A marker added or removed later applies when the file is reopened, or to all files after **LSP: Server Restart**.
 
+### Server options: `initializationOptions` and `settings`
+
+Many servers take their options in one of two ways: as `initializationOptions` in the `initialize` request, or as `settings` that the client sends with `workspace/didChangeConfiguration` and answers in `workspace/configuration` requests. Each `lsp.servers` entry accepts both fields; their contents are passed to that server as is, so use the shape the server's own documentation describes. Entries without them behave as before.
+
+This turns on parameter-name inlay hints in `typescript-language-server`, which reads them from `settings` (the `preferences` block goes through `initializationOptions`):
+
+```json
+{
+  "lsp": {
+    "servers": {
+      "typescript": {
+        "command": ["typescript-language-server", "--stdio"],
+        "initializationOptions": {
+          "preferences": { "includeInlayParameterNameHints": "all" }
+        },
+        "settings": {
+          "typescript": {
+            "inlayHints": { "includeInlayParameterNameHints": "all" }
+          },
+          "javascript": {
+            "inlayHints": { "includeInlayParameterNameHints": "all" }
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+A `workspace/configuration` request for a section such as `typescript.inlayHints` is answered with that part of `settings`; a section that is not configured is answered with `null`, so the server keeps its own default. Both fields are read when the server starts: after changing them, run **LSP: Server Restart**, or edit `settings.json` in TTT, which restarts the affected server.
+
 The server is started lazily on first use. It shuts down when the editor exits, or one minute after the last open file it handles in its folder or project closes, which also clears its diagnostics. Initialization runs in the background without blocking typing. While a server is starting, save-time LSP formatting and code actions are skipped. A failed server stays failed until you explicitly restart it, so each keystroke does not trigger another startup attempt. Run **LSP: Server Restart** from the command palette to restart the server for the current file, for example after it hangs or after installing a dependency it caches. Its diagnostics are cleared and every open file it handles is reopened in the new server.
 
 ## Server Status
