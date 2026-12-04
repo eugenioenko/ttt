@@ -279,8 +279,9 @@ func RunEventLoop(
 					app.PasteText(text)
 					app.FlushEditorOnChange()
 					syncStatus()
-					redraw()
 				}
+				// Even an empty paste redraws: a frame it swallowed must be replaced.
+				redraw()
 			}
 
 		case *tcell.EventKey:
