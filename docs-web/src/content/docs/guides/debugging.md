@@ -22,7 +22,7 @@ Install the debugger executable for your language and add its command to `debug.
 }
 ```
 
-The adapter name (here, `gdb`) is the `type` used in launch configurations. The compatibility suite also exercises CodeLLDB with C, C++ and Rust, LLVM lldb-dap with C, Delve with Go, js-debug with JavaScript and source-mapped TypeScript, debugpy with Python, NetCoreDbg with C#, and PHP Debug with Xdebug. Adapter-specific hooks and transport options are described in the [settings reference](/reference/settings/#debug-adapters).
+The adapter name (here, `gdb`) is the `type` used in launch configurations. The compatibility suite also exercises Bash Debug with Bash, CodeLLDB with C, C++ and Rust, LLVM lldb-dap with C, Delve with Go, js-debug with JavaScript and source-mapped TypeScript, debugpy with Python, NetCoreDbg with C#, and PHP Debug with Xdebug. Adapter-specific hooks and transport options are described in the [settings reference](/reference/settings/#debug-adapters).
 
 For adapters that accept hover evaluation but do not advertise it, such as NetCoreDbg, add `"overrides": {"evaluateForHovers": true}` to the adapter entry. Runtime value hovers use the debugger and do not require an LSP server. Omit the override to follow the adapter's advertised capability, or set it to `false` to disable runtime value hovers.
 
