@@ -50,6 +50,7 @@ type App struct {
 	settingsFile   string
 	State          config.State
 	settingsView   *settingsView
+	languageTools  *languageToolsDrawer
 	language       languageState
 	loadedGrammars []config.GrammarSetting
 	// Last applied snapshot. Callers may mutate Settings before ApplySettings.

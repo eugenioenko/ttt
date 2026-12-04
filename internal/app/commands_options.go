@@ -551,6 +551,8 @@ func (a *App) BuildOptionsMenu() []ui.ContextMenuItem {
 		{Label: i18n.Text("menu.codeAssist"), Submenu: []ui.ContextMenuItem{
 			{Label: i18n.Text("menu.lSPCodeAssist"), Command: "options.toggleLSP", Checked: lspChecked},
 			{Label: i18n.Text("menu.lSPHover"), Command: "options.toggleLSPHover", Checked: menuChecked(a.Settings.LSP.IsHoverEnabled())},
+			ui.MenuSep(),
+			{Label: i18n.Text("menu.languageTools"), Command: "languageTools.show"},
 		}},
 		{Label: i18n.Text("menu.diffViews"), Submenu: a.BuildDiffViewOptions()},
 		{Label: i18n.Text("menu.gitFiles"), Submenu: a.BuildGitFileOptions()},
@@ -830,6 +832,12 @@ func registerOptionsCommands(app *App) {
 		ID: "options.toggleLSPHover", Title: i18n.Text("command.toggleLSPHover"),
 		Keywords: []string{"preferences", "settings", "language", "server", "hover", "mouse", "tooltip"},
 		Handler:  app.ToggleLSPHover,
+	})
+
+	reg.Register(command.Command{
+		ID: "languageTools.show", Title: i18n.Text("command.languageTools"),
+		Keywords: []string{"language", "server", "lsp", "debugger", "dap", "install", "detect", "binary"},
+		Handler:  app.ShowLanguageTools,
 	})
 
 	reg.Register(command.Command{
