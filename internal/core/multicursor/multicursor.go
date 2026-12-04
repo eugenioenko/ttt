@@ -69,7 +69,9 @@ func (mc *MultiCursor) RemoveLast() (CursorState, bool) {
 		for i, c := range mc.Cursors {
 			if c.Line == last.Line && c.Col == last.Col {
 				mc.Cursors = append(mc.Cursors[:i], mc.Cursors[i+1:]...)
-				if mc.Primary >= len(mc.Cursors) {
+				if i < mc.Primary {
+					mc.Primary--
+				} else if mc.Primary >= len(mc.Cursors) {
 					mc.Primary = len(mc.Cursors) - 1
 				}
 				return last, true
