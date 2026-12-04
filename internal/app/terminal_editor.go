@@ -222,6 +222,7 @@ func (a *App) MoveTerminalToEditor(id string) bool {
 	entry.detachedEditorTab = nil
 	if entry.Tab == nil {
 		entry.Tab = ui.NewTerminalTabWidget(entry.Widget)
+		entry.Tab.PaddingX = a.Settings.Terminal.PaddingX
 		if entry.Widget.PaddingX != nil {
 			entry.Tab.PaddingX = *entry.Widget.PaddingX
 		}

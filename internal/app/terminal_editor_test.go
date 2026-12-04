@@ -153,6 +153,34 @@ func TestMoveTerminalBetweenPanelAndEditor(t *testing.T) {
 	}
 }
 
+func TestMovePanelTerminalToEditorUsesConfiguredPadding(t *testing.T) {
+	zero := 0
+	for _, tc := range []struct {
+		name     string
+		override *int
+		want     int
+	}{
+		{name: "global", want: 4},
+		{name: "explicit zero", override: &zero, want: 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := spawnTestApp(t)
+			a.Settings.Terminal.PaddingX = 4
+			id, err := a.SpawnTerminalSpec(TerminalSpec{Shell: "/bin/cat", PaddingX: tc.override})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { a.CloseTerminal(id) })
+			if !a.MoveTerminalToEditor(id) {
+				t.Fatal("failed to move panel terminal to editor")
+			}
+			if got := a.EditorTerminals[0].Tab.PaddingX; got != tc.want {
+				t.Errorf("editor padding = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestActiveTerminalFollowsTheLastFocusedArea(t *testing.T) {
 	a := spawnTestApp(t)
 	terminal := func(id string) *ui.TerminalWidget {
