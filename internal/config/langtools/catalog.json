@@ -1,0 +1,290 @@
+{
+  "lsp": {
+    "bash-language-server": {
+      "label": "Bash",
+      "language": "bash",
+      "server": {
+        "command": ["bash-language-server", "start"],
+        "languages": {".sh": "sh", ".bash": "bash"}
+      }
+    },
+    "clangd": {
+      "label": "C/C++",
+      "language": "c",
+      "server": {
+        "command": ["clangd"],
+        "languages": {".c": "c", ".h": "c", ".cpp": "cpp", ".hpp": "cpp", ".cc": "cpp", ".cxx": "cpp"}
+      }
+    },
+    "vscode-css-language-server": {
+      "label": "CSS",
+      "language": "css",
+      "server": {
+        "command": ["vscode-css-language-server", "--stdio"],
+        "languages": {".css": "css", ".scss": "scss", ".less": "less"}
+      }
+    },
+    "dart": {
+      "label": "Dart",
+      "language": "dart",
+      "server": {"command": ["dart", "language-server", "--protocol=lsp"]}
+    },
+    "docker-langserver": {
+      "label": "Dockerfile",
+      "language": "docker",
+      "server": {
+        "command": ["docker-langserver", "--stdio"],
+        "languages": {"Dockerfile": "dockerfile"}
+      }
+    },
+    "elixir-ls": {
+      "label": "Elixir",
+      "language": "elixir",
+      "server": {"command": ["elixir-ls"]}
+    },
+    "gopls": {
+      "label": "Go",
+      "language": "go",
+      "server": {"command": ["gopls"]}
+    },
+    "haskell-language-server": {
+      "label": "Haskell",
+      "language": "haskell",
+      "server": {
+        "command": ["haskell-language-server-wrapper", "--lsp"],
+        "languages": {".hs": "haskell", ".lhs": "lhaskell"}
+      }
+    },
+    "vscode-html-language-server": {
+      "label": "HTML",
+      "language": "html",
+      "server": {"command": ["vscode-html-language-server", "--stdio"]}
+    },
+    "jdtls": {
+      "label": "Java",
+      "language": "java",
+      "server": {"command": ["jdtls"]}
+    },
+    "vscode-json-language-server": {
+      "label": "JSON",
+      "language": "json",
+      "server": {
+        "command": ["vscode-json-language-server", "--stdio"],
+        "languages": {".json": "json", ".jsonc": "jsonc"}
+      }
+    },
+    "kotlin-language-server": {
+      "label": "Kotlin",
+      "language": "kotlin",
+      "server": {"command": ["kotlin-language-server"]}
+    },
+    "lua-language-server": {
+      "label": "Lua",
+      "language": "lua",
+      "server": {"command": ["lua-language-server"]}
+    },
+    "marksman": {
+      "label": "Markdown",
+      "language": "markdown",
+      "server": {"command": ["marksman", "server"]}
+    },
+    "phpactor": {
+      "label": "PHP",
+      "language": "php",
+      "server": {"command": ["phpactor", "language-server"]}
+    },
+    "pyright": {
+      "label": "Python",
+      "language": "python",
+      "priority": 1,
+      "server": {"command": ["pyright-langserver", "--stdio"]}
+    },
+    "ruff": {
+      "label": "Python",
+      "language": "python",
+      "priority": 2,
+      "server": {"command": ["ruff", "server"]}
+    },
+    "ruby-lsp": {
+      "label": "Ruby",
+      "language": "ruby",
+      "server": {"command": ["ruby-lsp"]}
+    },
+    "rust-analyzer": {
+      "label": "Rust",
+      "language": "rust",
+      "server": {"command": ["rust-analyzer"]}
+    },
+    "svelteserver": {
+      "label": "Svelte",
+      "language": "svelte",
+      "server": {
+        "command": ["svelteserver", "--stdio"],
+        "languages": {".svelte": "svelte"}
+      }
+    },
+    "tailwindcss-language-server": {
+      "label": "Tailwind CSS",
+      "language": "tailwindcss",
+      "server": {"command": ["tailwindcss-language-server", "--stdio"]}
+    },
+    "terraform-ls": {
+      "label": "Terraform",
+      "language": "terraform",
+      "server": {
+        "command": ["terraform-ls", "serve"],
+        "languages": {".tf": "terraform", ".tfvars": "terraform"}
+      }
+    },
+    "typescript-language-server": {
+      "label": "TypeScript/JavaScript",
+      "language": "typescript",
+      "priority": 1,
+      "server": {
+        "command": ["typescript-language-server", "--stdio"],
+        "languages": {".ts": "typescript", ".tsx": "typescriptreact", ".js": "javascript", ".jsx": "javascriptreact", ".mjs": "javascript", ".mts": "typescript", ".cjs": "javascript", ".cts": "typescript"}
+      }
+    },
+    "tsc": {
+      "label": "TypeScript/JavaScript",
+      "language": "typescript",
+      "priority": 2,
+      "server": {
+        "command": ["tsc", "--lsp", "--stdio"],
+        "languages": {".ts": "typescript", ".tsx": "typescriptreact", ".js": "javascript", ".jsx": "javascriptreact", ".mjs": "javascript", ".mts": "typescript", ".cjs": "javascript", ".cts": "typescript"}
+      }
+    },
+    "vue-language-server": {
+      "label": "Vue",
+      "language": "vue",
+      "server": {
+        "command": ["vue-language-server", "--stdio"],
+        "languages": {".vue": "vue"}
+      }
+    },
+    "yaml-language-server": {
+      "label": "YAML",
+      "language": "yaml",
+      "server": {"command": ["yaml-language-server", "--stdio"]}
+    },
+    "zls": {
+      "label": "Zig",
+      "language": "zig",
+      "server": {"command": ["zls"]}
+    }
+  },
+  "debug": {
+    "codelldb": {
+      "label": "C/C++/Rust",
+      "adapter": "lldb",
+      "config": {
+        "command": ["codelldb", "--port", "${port}"],
+        "transport": "server",
+        "languages": ["c", "cpp", "rust"],
+        "markers": ["Cargo.toml", "CMakeLists.txt", "Makefile"],
+        "configurations": [
+          {"name": "Launch program", "request": "launch", "program": "${workspaceFolder}/example", "cwd": "${workspaceFolder}"}
+        ]
+      }
+    },
+    "debugpy": {
+      "label": "Python",
+      "adapter": "debugpy",
+      "detect": ["${python}", "-c", "import debugpy"],
+      "config": {
+        "provider": "debugpy",
+        "command": ["${python}", "-m", "debugpy.adapter"],
+        "transport": "stdio",
+        "fileLaunch": {"program": "${file}"},
+        "languages": ["python"],
+        "markers": ["pyproject.toml", "requirements.txt", "setup.py"],
+        "configurations": [
+          {"name": "Launch main.py", "request": "launch", "program": "${workspaceFolder}/main.py"}
+        ]
+      }
+    },
+    "dlv": {
+      "label": "Go",
+      "adapter": "go",
+      "config": {
+        "provider": "delve",
+        "command": ["dlv", "dap", "--listen=unix:${socket}"],
+        "transport": "listen",
+        "addressPattern": "^DAP server listening at: (.+)$",
+        "fileLaunch": {"program": "${fileDirname}"},
+        "fileLaunchOverrides": [
+          {"pattern": "*_test.go", "arguments": {"mode": "test"}}
+        ],
+        "languages": ["go"],
+        "markers": ["go.mod"],
+        "configurations": [
+          {"name": "Launch package", "request": "launch", "program": "${workspaceFolder}"},
+          {"name": "Debug tests", "request": "launch", "mode": "test", "program": "${workspaceFolder}"}
+        ]
+      }
+    },
+    "gdb": {
+      "label": "C/C++",
+      "adapter": "gdb",
+      "config": {
+        "command": ["gdb", "-q", "-nx", "-i", "dap"],
+        "transport": "stdio",
+        "languages": ["c", "cpp"],
+        "markers": ["CMakeLists.txt", "Makefile", "meson.build"],
+        "configurations": [
+          {"name": "Launch program", "request": "launch", "program": "${workspaceFolder}/example", "cwd": "${workspaceFolder}"},
+          {"name": "Attach to process", "request": "attach", "pid": "${command:pickProcess}"}
+        ]
+      }
+    },
+    "lldb-dap": {
+      "label": "C",
+      "adapter": "lldb-dap",
+      "config": {
+        "command": ["lldb-dap"],
+        "transport": "stdio",
+        "languages": ["c"],
+        "markers": ["CMakeLists.txt", "Makefile"],
+        "configurations": [
+          {"name": "Launch program", "request": "launch", "program": "${workspaceFolder}/example", "sourcePath": "${workspaceFolder}"}
+        ]
+      }
+    },
+    "netcoredbg": {
+      "label": "C#",
+      "adapter": "coreclr",
+      "config": {
+        "command": ["netcoredbg", "--interpreter=vscode"],
+        "transport": "stdio",
+        "languages": ["csharp"],
+        "overrides": {"evaluateForHovers": true},
+        "markers": ["*.csproj", "*.sln"],
+        "configurations": [
+          {"name": "Launch Example", "request": "launch", "program": "${workspaceFolder}/bin/Debug/net8.0/Example.dll", "cwd": "${workspaceFolder}"},
+          {"name": "Attach to process", "request": "attach", "processId": "${command:pickProcess}"}
+        ]
+      }
+    },
+    "php-debug-adapter": {
+      "label": "PHP",
+      "adapter": "php",
+      "config": {
+        "command": ["php-debug-adapter"],
+        "transport": "stdio",
+        "languages": ["php"],
+        "markers": ["composer.json"],
+        "configurations": [
+          {"name": "Listen for Xdebug", "request": "launch", "hostname": "127.0.0.1", "port": 9003}
+        ],
+        "fileLaunch": {
+          "program": "${file}",
+          "cwd": "${workspaceFolder}",
+          "hostname": "127.0.0.1",
+          "port": 0,
+          "runtimeArgs": ["-dxdebug.start_with_request=yes"],
+          "env": {"XDEBUG_MODE": "debug", "XDEBUG_CONFIG": "client_host=127.0.0.1 client_port=${port}"}
+        }
+      }
+    }
+  }
+}

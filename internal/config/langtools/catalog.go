@@ -1,0 +1,199 @@
+// Package langtools is the built-in catalog of language servers and debug
+// adapters that ttt knows how to configure.
+package langtools
+
+import (
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/eugenioenko/ttt/internal/config"
+	"github.com/eugenioenko/ttt/internal/config/debugadapter"
+)
+
+//go:embed catalog.json
+var catalogJSON []byte
+
+type Kind int
+
+const (
+	KindLSP Kind = iota
+	KindDebug
+)
+
+type lspEntry struct {
+	Label    string                 `json:"label"`
+	Language string                 `json:"language"`
+	Priority int                    `json:"priority,omitempty"`
+	Detect   []string               `json:"detect,omitempty"`
+	Server   config.LSPServerConfig `json:"server"`
+}
+
+type debugEntry struct {
+	Label   string              `json:"label"`
+	Adapter string              `json:"adapter"`
+	Detect  []string            `json:"detect,omitempty"`
+	Config  debugadapter.Config `json:"config"`
+}
+
+type catalogFile struct {
+	LSP   map[string]lspEntry   `json:"lsp"`
+	Debug map[string]debugEntry `json:"debug"`
+}
+
+// Tool is one catalog entry. Key is where it lives in settings: the language
+// key under lsp.servers, or the adapter name under debug.adapters.
+type Tool struct {
+	ID       string
+	Label    string
+	Kind     Kind
+	Key      string
+	Priority int
+	Detect   []string
+	Server   config.LSPServerConfig
+	Adapter  debugadapter.Config
+}
+
+func (t Tool) Command() []string {
+	if t.Kind == KindLSP {
+		return t.Server.Command
+	}
+	return t.Adapter.Command
+}
+
+// DetectCommand is either one executable to find on PATH or a command that
+// exits zero when the tool is installed.
+func (t Tool) DetectCommand() []string {
+	if len(t.Detect) > 0 {
+		return t.Detect
+	}
+	if cmd := t.Command(); len(cmd) > 0 {
+		return cmd[:1]
+	}
+	return nil
+}
+
+// Serves mirrors how ttt picks tools for a file: language servers by file
+// extension and then by language name, debug adapters by language ID.
+func (t Tool) Serves(ext, languageName, languageID string) bool {
+	if t.Kind == KindDebug {
+		return languageID != "" && slices.Contains(t.Adapter.Languages, languageID)
+	}
+	if _, ok := t.Server.Languages[ext]; ok {
+		return true
+	}
+	return t.Key == strings.ToLower(languageName) || (languageID != "" && t.Key == languageID)
+}
+
+var (
+	loadOnce sync.Once
+	loaded   []Tool
+	loadErr  error
+)
+
+func Tools() ([]Tool, error) {
+	loadOnce.Do(func() { loaded, loadErr = parse(catalogJSON) })
+	return loaded, loadErr
+}
+
+func parse(data []byte) ([]Tool, error) {
+	var f catalogFile
+	if err := json.Unmarshal(data, &f); err != nil {
+		return nil, fmt.Errorf("language tools catalog: %w", err)
+	}
+	tools := make([]Tool, 0, len(f.LSP)+len(f.Debug))
+	for id, e := range f.LSP {
+		tools = append(tools, Tool{ID: id, Label: e.Label, Kind: KindLSP, Key: e.Language, Priority: e.Priority, Detect: e.Detect, Server: e.Server})
+	}
+	for id, e := range f.Debug {
+		tools = append(tools, Tool{ID: id, Label: e.Label, Kind: KindDebug, Key: e.Adapter, Detect: e.Detect, Adapter: e.Config})
+	}
+	slices.SortFunc(tools, func(a, b Tool) int {
+		if c := strings.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)); c != 0 {
+			return c
+		}
+		if a.Kind != b.Kind {
+			return int(a.Kind) - int(b.Kind)
+		}
+		if a.Priority != b.Priority {
+			return a.Priority - b.Priority
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
+	return tools, nil
+}
+
+// Enabled matches by executable rather than key, so entries written by hand or
+// by the dap-* plugins under other adapter names are recognized.
+func Enabled(s *config.Settings, t Tool) bool {
+	if t.Kind == KindLSP {
+		srv, ok := s.LSP.Servers[t.Key]
+		return ok && sameExecutable(srv.Command, t.Command())
+	}
+	for _, a := range s.Debug.Adapters {
+		if sameExecutable(a.Command, t.Command()) {
+			return true
+		}
+	}
+	return false
+}
+
+// Enable replaces the language's server: each language resolves to one.
+func Enable(s *config.Settings, t Tool) {
+	if t.Kind == KindLSP {
+		if s.LSP.Servers == nil {
+			s.LSP.Servers = map[string]config.LSPServerConfig{}
+		}
+		s.LSP.Servers[t.Key] = clone(t.Server)
+		return
+	}
+	if Enabled(s, t) {
+		return
+	}
+	if s.Debug.Adapters == nil {
+		s.Debug.Adapters = map[string]debugadapter.Config{}
+	}
+	s.Debug.Adapters[t.Key] = clone(t.Adapter)
+}
+
+func Disable(s *config.Settings, t Tool) {
+	if t.Kind == KindLSP {
+		if Enabled(s, t) {
+			delete(s.LSP.Servers, t.Key)
+		}
+		return
+	}
+	for name, a := range s.Debug.Adapters {
+		if sameExecutable(a.Command, t.Command()) {
+			delete(s.Debug.Adapters, name)
+		}
+	}
+}
+
+func sameExecutable(a, b []string) bool {
+	if len(a) == 0 || len(b) == 0 {
+		return false
+	}
+	return executableName(a[0]) == executableName(b[0])
+}
+
+func executableName(path string) string {
+	base := filepath.Base(path)
+	return strings.ToLower(strings.TrimSuffix(base, filepath.Ext(base)))
+}
+
+func clone[T any](v T) T {
+	data, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
+	}
+	var out T
+	if err := json.Unmarshal(data, &out); err != nil {
+		panic(err)
+	}
+	return out
+}
