@@ -175,3 +175,30 @@ func TestLanguageToolsDragSelectsTextToCopy(t *testing.T) {
 		t.Fatalf("Ctrl+C copied %q, want the dragged text", got)
 	}
 }
+
+func TestLanguageToolsLinksTheInstallPagesOfMissingTools(t *testing.T) {
+	installFakeTools(t, "gopls")
+	h := newTestHarness(t, 140, 50)
+	var opened string
+	h.app.EditorGroup.OnOpenURL = func(url string) { opened = url }
+	h.exec("languageTools.show")
+
+	h.toggleTool("gopls")
+	h.toggleTool("zls")
+	h.toggleTool("marksman")
+
+	h.assertContains("Not found: 2")
+	tools, _ := langtools.Tools()
+	zls, marksman := tools[toolRow(t, "zls")], tools[toolRow(t, "marksman")]
+	h.assertContains("zls: " + zls.Docs)
+	h.assertContains("marksman: " + marksman.Docs)
+	h.assertNotContains("gopls: ")
+
+	h.clickText(zls.Docs)
+	if opened != zls.Docs {
+		t.Fatalf("clicking the link opened %q, want %q", opened, zls.Docs)
+	}
+
+	h.toggleTool("zls")
+	h.assertNotContains(zls.Docs)
+}

@@ -30,6 +30,7 @@ type lspEntry struct {
 	Label    string                 `json:"label"`
 	Language string                 `json:"language"`
 	Priority int                    `json:"priority,omitempty"`
+	Docs     string                 `json:"docs"`
 	Detect   []string               `json:"detect,omitempty"`
 	Server   config.LSPServerConfig `json:"server"`
 }
@@ -37,6 +38,7 @@ type lspEntry struct {
 type debugEntry struct {
 	Label   string              `json:"label"`
 	Adapter string              `json:"adapter"`
+	Docs    string              `json:"docs"`
 	Detect  []string            `json:"detect,omitempty"`
 	Config  debugadapter.Config `json:"config"`
 }
@@ -54,6 +56,7 @@ type Tool struct {
 	Kind     Kind
 	Key      string
 	Priority int
+	Docs     string
 	Detect   []string
 	Server   config.LSPServerConfig
 	Adapter  debugadapter.Config
@@ -130,10 +133,10 @@ func parse(data []byte) ([]Tool, error) {
 	}
 	tools := make([]Tool, 0, len(f.LSP)+len(f.Debug))
 	for id, e := range f.LSP {
-		tools = append(tools, Tool{ID: id, Label: e.Label, Kind: KindLSP, Key: e.Language, Priority: e.Priority, Detect: e.Detect, Server: e.Server})
+		tools = append(tools, Tool{ID: id, Label: e.Label, Kind: KindLSP, Key: e.Language, Priority: e.Priority, Docs: e.Docs, Detect: e.Detect, Server: e.Server})
 	}
 	for id, e := range f.Debug {
-		tools = append(tools, Tool{ID: id, Label: e.Label, Kind: KindDebug, Key: e.Adapter, Detect: e.Detect, Adapter: e.Config})
+		tools = append(tools, Tool{ID: id, Label: e.Label, Kind: KindDebug, Key: e.Adapter, Docs: e.Docs, Detect: e.Detect, Adapter: e.Config})
 	}
 	slices.SortFunc(tools, func(a, b Tool) int {
 		if c := strings.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)); c != 0 {

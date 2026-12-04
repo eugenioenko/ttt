@@ -1,6 +1,7 @@
 package langtools
 
 import (
+	"net/url"
 	"testing"
 
 	"github.com/eugenioenko/ttt/internal/config"
@@ -18,6 +19,9 @@ func TestCatalogEntriesAreComplete(t *testing.T) {
 	for _, tool := range tools {
 		if tool.Label == "" || tool.Key == "" || len(tool.Command()) == 0 || len(tool.DetectCommand(nil)) == 0 {
 			t.Errorf("%s: needs a label, a settings key, a command and something to detect", tool.ID)
+		}
+		if u, err := url.Parse(tool.Docs); err != nil || u.Scheme != "https" || u.Host == "" {
+			t.Errorf("%s: docs must be an https URL, got %q", tool.ID, tool.Docs)
 		}
 		if tool.Kind == KindDebug && len(tool.Adapter.Languages) == 0 {
 			t.Errorf("%s: debug adapter lists no languages", tool.ID)
