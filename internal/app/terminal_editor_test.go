@@ -89,6 +89,126 @@ func TestEditorTerminalsResolveToTheirOwnGroup(t *testing.T) {
 	}
 }
 
+func TestMoveTerminalBetweenPanelAndEditor(t *testing.T) {
+	a := spawnTestApp(t)
+	a.Renderer = &render.Renderer{}
+	a.Root.SetSize(120, 40)
+	frame := func() {
+		a.Root.Render(a.Renderer.NextFrame(120, 40))
+		resizeTerminals(a)
+	}
+	frame()
+	padding := 4
+	id, err := a.SpawnTerminalSpec(TerminalSpec{Shell: "/bin/cat", InEditor: true, PaddingX: &padding})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { a.CloseTerminal(id) })
+	original := *a.terminalByID(id)
+	frame()
+	a.ContentSplit.BottomH = 1
+	if !a.MoveTerminalToPanel(id) {
+		t.Fatalf("MoveTerminalToPanel(%q) returned false", id)
+	}
+	tt := a.terminalByID(id)
+	if tt == nil || tt.location() != "panel" || tt.Term != original.Term || tt.Widget != original.Widget {
+		t.Fatalf("expected the same terminal %q in panel, got %+v", id, tt)
+	}
+	if a.EditorGroup.HasPluginTab(editorTerminalKey(id)) || len(a.EditorTerminals) != 0 {
+		t.Fatalf("editor tab %q should be detached after moving to panel", id)
+	}
+	frame()
+	if !a.ContentSplit.ShowBottom || a.Root.Focused != a.TerminalPanel || a.ContentSplit.BottomH < ui.MinPanelHeight {
+		t.Fatal("expected the moved terminal in a usable, focused panel")
+	}
+	panelRect := a.ContentSplit.BottomRect()
+	panelContent := a.TerminalPanel.ContentRectFor(tt.Widget, ui.Rect{W: panelRect.W, H: panelRect.H - 2}, tt.Widget.ScrollbarReserved())
+	if cols, rows := tt.Term.Size(); cols != panelContent.W || rows != panelContent.H {
+		t.Fatalf("panel PTY size = %dx%d, want %dx%d", cols, rows, panelContent.W, panelContent.H)
+	}
+	if !a.MoveTerminalToEditor(id) {
+		t.Fatalf("MoveTerminalToEditor(%q) returned false", id)
+	}
+	tt = a.terminalByID(id)
+	if tt == nil || tt.location() != "editor" || tt.Term != original.Term || tt.Widget != original.Widget {
+		t.Fatalf("expected the same terminal %q back in the editor, got %+v", id, tt)
+	}
+	if a.ContentSplit.ShowBottom || a.TerminalPanel.Count() != 0 || len(a.Terminals) != 0 {
+		t.Fatal("expected the empty terminal panel to close")
+	}
+	if !a.EditorGroup.HasPluginTab(editorTerminalKey(id)) || a.Root.Focused != a.EditorGroup {
+		t.Fatalf("editor tab %q should be selected and focused after moving to editor", id)
+	}
+	if tt.editorTitle != "cat" || tt.Label != "" || tt.Tab.PaddingX != padding {
+		t.Fatalf("round trip changed title, label, or padding: %q, %q, %d", tt.editorTitle, tt.Label, tt.Tab.PaddingX)
+	}
+	frame()
+	editorContent := tt.Tab.ContentRect()
+	if cols, rows := tt.Term.Size(); cols != editorContent.W || rows != editorContent.H {
+		t.Fatalf("editor PTY size = %dx%d, want %dx%d", cols, rows, editorContent.W, editorContent.H)
+	}
+	a.CloseTerminal(id)
+	if a.terminalByID(id) != nil {
+		t.Fatalf("CloseTerminal(%q) must release moved terminal", id)
+	}
+}
+
+func TestMoveTerminalPreservesFullscreenAndTracksPaddingSettings(t *testing.T) {
+	a := spawnTestApp(t)
+	a.Renderer = &render.Renderer{}
+	a.Root.SetSize(120, 40)
+	a.Root.Render(a.Renderer.NextFrame(120, 40))
+	id, err := a.SpawnTerminalSpec(TerminalSpec{Shell: "/bin/cat", InEditor: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { a.CloseTerminal(id) })
+	fullHeight := a.ContentSplit.GetRect().H - 1
+	a.ContentSplit.ShowBottom = true
+	a.ContentSplit.BottomH = fullHeight
+	if !a.MoveTerminalToPanel(id) || a.ContentSplit.BottomH != fullHeight {
+		t.Fatal("moving a terminal to the panel changed its fullscreen size")
+	}
+
+	settings := *a.Settings
+	settings.Terminal.PaddingX = 4
+	a.ApplySettings(settings)
+	if !a.MoveTerminalToEditor(id) {
+		t.Fatal("failed to move terminal back to the editor")
+	}
+	if got := a.EditorTerminals[0].Tab.PaddingX; got != 4 {
+		t.Errorf("restored editor padding = %d, want 4 after settings change", got)
+	}
+}
+
+func TestMovePanelTerminalToEditorUsesConfiguredPadding(t *testing.T) {
+	zero := 0
+	for _, tc := range []struct {
+		name     string
+		override *int
+		want     int
+	}{
+		{name: "global", want: 4},
+		{name: "explicit zero", override: &zero, want: 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := spawnTestApp(t)
+			a.Settings.Terminal.PaddingX = 4
+			id, err := a.SpawnTerminalSpec(TerminalSpec{Shell: "/bin/cat", PaddingX: tc.override})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { a.CloseTerminal(id) })
+			if !a.MoveTerminalToEditor(id) {
+				t.Fatal("failed to move panel terminal to editor")
+			}
+			if got := a.EditorTerminals[0].Tab.PaddingX; got != tc.want {
+				t.Errorf("editor padding = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestActiveTerminalFollowsTheLastFocusedArea(t *testing.T) {
 	a := spawnTestApp(t)
 	terminal := func(id string) *ui.TerminalWidget {

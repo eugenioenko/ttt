@@ -143,6 +143,7 @@ func registerWidgetCallbacks(app *App) {
 		if app.EditorGroup.CanMoveActiveTab(1) {
 			tabContextMenu = append(tabContextMenu, ui.ContextMenuItem{Label: i18n.Text("menu.moveTabRight"), Command: "tab.moveRight"})
 		}
+		tabContextMenu = app.appendMoveToPanelMenuItem(tabContextMenu)
 		if app.EditorGroup.ActiveTabHasFilePath() {
 			tabContextMenu = append(tabContextMenu,
 				ui.MenuSep(),
@@ -330,12 +331,15 @@ func registerWidgetCallbacks(app *App) {
 			items := []ui.ContextMenuItem{
 				{Label: i18n.Text("menu.newTerminal"), Command: "terminal.new"},
 				ui.MenuSep(),
-				{Label: i18n.Text("menu.closeTerminal"), Command: "terminal.close"},
-				{Label: i18n.Text("menu.closeAllTerminals"), Command: "terminal.closeAll"},
+			}
+			items = app.appendMoveToEditorMenuItem(items)
+			items = append(items,
+				ui.ContextMenuItem{Label: i18n.Text("menu.closeTerminal"), Command: "terminal.close"},
+				ui.ContextMenuItem{Label: i18n.Text("menu.closeAllTerminals"), Command: "terminal.closeAll"},
 				ui.MenuSep(),
 				dock,
-				{Label: i18n.Text("menu.closePanel"), Command: "panel.toggle"},
-			}
+				ui.ContextMenuItem{Label: i18n.Text("menu.closePanel"), Command: "panel.toggle"},
+			)
 			openContextMenu(app, items, sx, sy)
 		}},
 	}

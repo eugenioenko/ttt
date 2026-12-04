@@ -538,6 +538,18 @@ func registerViewCommands(app *App) {
 	})
 
 	reg.Register(command.Command{
+		ID: "terminal.moveToPanel", Title: i18n.Text("command.terminalMoveToPanel"),
+		Keywords: []string{"terminal", "panel", "sidepanel", "move"},
+		Handler:  app.moveActiveEditorTerminalToPanel,
+	})
+
+	reg.Register(command.Command{
+		ID: "terminal.moveToEditor", Title: i18n.Text("command.terminalMoveToEditor"),
+		Keywords: []string{"terminal", "editor", "move"},
+		Handler:  app.moveActivePanelTerminalToEditor,
+	})
+
+	reg.Register(command.Command{
 		ID: "terminal.closeAll", Title: i18n.Text("command.terminalCloseAll"),
 		Keywords: []string{"terminal", "shell"},
 		Handler:  app.CloseAllTerminals,

@@ -104,3 +104,58 @@ func TestTabMenuPathActionsFollowClickedSplit(t *testing.T) {
 		})
 	}
 }
+
+func TestMoveTerminalFromInactiveSplitAndBackThroughMenus(t *testing.T) {
+	h := newTestHarness(t, 140, 32)
+	defer h.stop()
+	h.app.Settings.Terminal.Shell = "/bin/cat"
+	left := h.app.EditorGroup
+	h.exec("editor.split")
+	right := h.app.EditorGroup
+
+	for _, groups := range [][2]*ui.EditorGroupWidget{{right, left}, {left, right}} {
+		source, destination := groups[0], groups[1]
+		h.app.Root.SetFocus(source)
+		h.exec("terminal.newInEditor")
+		if len(h.app.EditorTerminals) != 1 {
+			t.Fatal("expected one editor terminal")
+		}
+		id := h.app.EditorTerminals[0].ID
+		key := "terminal:" + id
+		t.Cleanup(func() { h.app.CloseTerminal(id) })
+		source.CloseOtherTabs()
+		source.NewFile()
+		h.app.Root.SetFocus(destination)
+		h.redraw()
+
+		r := source.TabBar.GetRect()
+		h.rightClick(r.X+4, r.Y+1)
+		menu := focusedContextMenu(t, h)
+		menu.Selected = slices.IndexFunc(menu.Items, func(item ui.ContextMenuItem) bool {
+			return item.Command == "terminal.moveToPanel"
+		})
+		if menu.Selected < 0 {
+			t.Fatal("terminal tab menu is missing Move to Sidepanel")
+		}
+		h.pressKey(tcell.KeyEnter, tcell.ModNone)
+		if source.HasPluginTab(key) || !slices.Equal(terminalIDs(h), []string{id}) {
+			t.Fatal("Move to Sidepanel did not move the clicked terminal")
+		}
+
+		h.app.Root.SetFocus(destination)
+		h.app.Root.SetFocus(h.app.TerminalPanel)
+		h.app.BottomPanel.Tabs.Config.Actions[1].OnClick(0, 0)
+		menu = focusedContextMenu(t, h)
+		menu.Selected = slices.IndexFunc(menu.Items, func(item ui.ContextMenuItem) bool {
+			return item.Command == "terminal.moveToEditor"
+		})
+		if menu.Selected < 0 || menu.Selected+1 >= len(menu.Items) || menu.Items[menu.Selected+1].Command != "terminal.close" {
+			t.Fatal("Move to Editor must appear immediately above Close Terminal")
+		}
+		h.pressKey(tcell.KeyEnter, tcell.ModNone)
+		if !destination.HasPluginTab(key) || source.HasPluginTab(key) || h.app.Root.Focused != destination {
+			t.Fatal("Move to Editor did not move and focus the terminal in the last active split")
+		}
+		h.app.CloseTerminal(id)
+	}
+}
