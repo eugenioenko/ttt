@@ -212,13 +212,10 @@ func (a *App) ApplySettings(s config.Settings) {
 	}
 	if s.LSP.IsInlayHintsEnabled() != prev.LSP.IsInlayHintsEnabled() || s.LSP.IsEnabled() != prev.LSP.IsEnabled() {
 		if s.LSP.IsEnabled() && s.LSP.IsInlayHintsEnabled() {
-			a.ScheduleInlayHints(true)
+			a.inlayHints.Schedule(true)
 		} else {
-			if a.inlayHints != nil {
-				a.inlayHints.Stop()
-			}
-			a.inlayRefreshes.stopAll()
-			a.ClearAllInlayHints()
+			a.inlayHints.Shutdown()
+			a.inlayHints.ClearAll()
 		}
 	}
 	for _, key := range changedLSPServers(prev.LSP.Servers, s.LSP.Servers) {

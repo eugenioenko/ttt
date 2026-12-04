@@ -36,82 +36,103 @@ type LSPInlayHintRefresh struct {
 	Server string
 }
 
-// inlayHintRefreshes owns one task per document for a server's refresh
-// request. The active document's task is debounced and replaced on each
-// keystroke, so refreshing every document through it would cancel all but the
-// last request; these tasks are per document, so each request finishes on its
-// own.
-type inlayHintRefreshes struct {
-	app   *App
-	tasks map[string]*asynctask.Task[inlayHintsReply]
+// inlayHintOwner owns every inlay-hint task: the debounced task for the active
+// document and one task per document for server refresh requests. Task
+// construction, cancellation, and timer shutdown stay here so disabling hints
+// or closing a document can stop exactly the work that belongs to them.
+type inlayHintOwner struct {
+	app       *App
+	active    *asynctask.Task[inlayHintsReply]
+	refreshes map[string]*asynctask.Task[inlayHintsReply]
 }
 
-func newInlayHintRefreshes(a *App) *inlayHintRefreshes {
-	return &inlayHintRefreshes{app: a, tasks: map[string]*asynctask.Task[inlayHintsReply]{}}
+func newInlayHintOwner(a *App) *inlayHintOwner {
+	return &inlayHintOwner{
+		app:       a,
+		active:    NewTask[inlayHintsReply](a, asynctask.TaskOptions{Delay: inlayHintsDelay}),
+		refreshes: map[string]*asynctask.Task[inlayHintsReply]{},
+	}
 }
 
-func (r *inlayHintRefreshes) schedule(path, lang string) {
-	if r == nil {
+// Schedule asks the active document's server for its hints, after a keystroke
+// settles, and replaces the ones on screen once they arrive.
+func (h *inlayHintOwner) Schedule(immediate bool) {
+	if h == nil || h.app.EditorGroup == nil || h.app.LspManager == nil ||
+		!h.app.Settings.LSP.IsEnabled() || !h.app.Settings.LSP.IsInlayHintsEnabled() || h.app.EditorGroup.IsActiveVirtual() {
 		return
 	}
-	task := r.tasks[path]
-	if task == nil {
-		task = NewTask[inlayHintsReply](r.app, asynctask.TaskOptions{})
-		r.tasks[path] = task
-	}
-	r.app.scheduleInlayHints(task, path, lang, false)
+	path, lang := h.app.editorPathLang()
+	h.app.scheduleInlayHints(h.active, path, lang, immediate)
 }
 
-// forget drops a closed document's task, so nothing still in flight for it can
-// apply to a reopened document.
-func (r *inlayHintRefreshes) forget(path string) {
-	if r == nil {
+// Refresh re-requests hints for every open document served by server, not only
+// the active one: a configuration change affects all of them.
+func (h *inlayHintOwner) Refresh(server string) {
+	if h == nil || h.app.EditorGroup == nil || h.app.LspManager == nil ||
+		!h.app.Settings.LSP.IsEnabled() || !h.app.Settings.LSP.IsInlayHintsEnabled() {
 		return
 	}
-	if task, ok := r.tasks[path]; ok {
-		delete(r.tasks, path)
-		r.app.releaseTask(task)
-	}
-}
-
-func (r *inlayHintRefreshes) stopAll() {
-	if r == nil {
-		return
-	}
-	for path := range r.tasks {
-		r.forget(path)
-	}
-}
-
-// ScheduleInlayHints asks the active document's server for its hints, after a
-// keystroke settles, and replaces the ones on screen once they arrive.
-func (a *App) ScheduleInlayHints(immediate bool) {
-	if a.inlayHints == nil || a.EditorGroup == nil || a.LspManager == nil ||
-		!a.Settings.LSP.IsEnabled() || !a.Settings.LSP.IsInlayHintsEnabled() || a.EditorGroup.IsActiveVirtual() {
-		return
-	}
-	path, lang := a.editorPathLang()
-	a.scheduleInlayHints(a.inlayHints, path, lang, immediate)
-}
-
-// handleInlayHintRefresh re-requests hints for every open document served by
-// server, not only the active one: a configuration change affects all of them.
-func (a *App) handleInlayHintRefresh(server string) {
-	if a.inlayRefreshes == nil || a.EditorGroup == nil || a.LspManager == nil ||
-		!a.Settings.LSP.IsEnabled() || !a.Settings.LSP.IsInlayHintsEnabled() {
-		return
-	}
-	activePath, _ := a.editorPathLang()
-	activeEditor := a.EditorGroup.IsEditorActive() && !a.EditorGroup.IsActiveVirtual()
-	for _, d := range a.openEditorFiles() {
-		if key, _, ok := a.lspResolve(d.Path, d.Language); !ok || key != server {
+	activePath, _ := h.app.editorPathLang()
+	activeEditor := h.app.EditorGroup.IsEditorActive() && !h.app.EditorGroup.IsActiveVirtual()
+	for _, d := range h.app.openEditorFiles() {
+		if key, _, ok := h.app.lspResolve(d.Path, d.Language); !ok || key != server {
 			continue
 		}
 		if activeEditor && d.Path == activePath {
-			a.ScheduleInlayHints(true)
+			h.Schedule(true)
 			continue
 		}
-		a.inlayRefreshes.schedule(d.Path, d.Language)
+		h.scheduleRefresh(d.Path, d.Language)
+	}
+}
+
+// The active task is debounced and replaced on each keystroke, so refreshing
+// every document through it would cancel all but the last request; these tasks
+// are per document, so each request finishes on its own.
+func (h *inlayHintOwner) scheduleRefresh(path, lang string) {
+	task := h.refreshes[path]
+	if task == nil {
+		task = NewTask[inlayHintsReply](h.app, asynctask.TaskOptions{})
+		h.refreshes[path] = task
+	}
+	h.app.scheduleInlayHints(task, path, lang, false)
+}
+
+// Clear drops a document's hints and its in-flight task, so nothing still in
+// flight for it can apply to a reopened document.
+func (h *inlayHintOwner) Clear(path string) {
+	if h == nil {
+		return
+	}
+	if task, ok := h.refreshes[path]; ok {
+		delete(h.refreshes, path)
+		h.app.releaseTask(task)
+	}
+	for _, group := range h.app.editorGroups() {
+		group.SetDecorations(inlayHintsSource, path, nil)
+	}
+}
+
+// ClearAll removes hints from every document without stopping the tasks.
+func (h *inlayHintOwner) ClearAll() {
+	if h == nil {
+		return
+	}
+	for _, group := range h.app.editorGroups() {
+		group.ClearDecorationsSource(inlayHintsSource)
+	}
+}
+
+// Shutdown stops the active and per-document tasks, cancelling their work and
+// timers, so nothing in flight can apply after hints are disabled.
+func (h *inlayHintOwner) Shutdown() {
+	if h == nil {
+		return
+	}
+	h.active.Stop()
+	for path, task := range h.refreshes {
+		delete(h.refreshes, path)
+		h.app.releaseTask(task)
 	}
 }
 
@@ -241,18 +262,4 @@ func inlayHintDecorations(hints []lsp.InlayHint, lines []string) []ui.Decoration
 
 func isControlRune(r rune) bool {
 	return r < 0x20 || r == 0x7f
-}
-
-// ClearInlayHints removes the hints of a file, e.g. when its tab closes.
-func (a *App) ClearInlayHints(path string) {
-	a.inlayRefreshes.forget(path)
-	for _, group := range a.editorGroups() {
-		group.SetDecorations(inlayHintsSource, path, nil)
-	}
-}
-
-func (a *App) ClearAllInlayHints() {
-	for _, group := range a.editorGroups() {
-		group.ClearDecorationsSource(inlayHintsSource)
-	}
 }

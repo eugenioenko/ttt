@@ -86,7 +86,7 @@ func (a *App) handleLSPServerStopped(ev *LSPServerStopped) {
 	// Hints are per file, so only the files this server owns lose theirs.
 	for _, d := range a.openEditorDocuments() {
 		if key, _, ok := a.lspResolve(d.Path, d.Language); ok && key == ev.Server {
-			a.ClearInlayHints(d.Path)
+			a.inlayHints.Clear(d.Path)
 		}
 	}
 	for key := range a.lspDiagRoots {
@@ -197,5 +197,5 @@ func (a *App) handleLSPServerRestarted(ev *LSPServerRestarted) {
 	a.SyncLanguageSegment()
 	a.RefreshSymbols()
 	a.ScheduleDiagnosticPull(true)
-	a.ScheduleInlayHints(true)
+	a.inlayHints.Schedule(true)
 }

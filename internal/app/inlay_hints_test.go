@@ -16,7 +16,7 @@ func TestInlayHintRefreshAsksEveryOpenDocument(t *testing.T) {
 	t.Setenv(fakeInlayLogEnv, logPath)
 	a, _ := fakePullServersApp(t, false, "b.go", "a.go", "c.py")
 
-	a.handleInlayHintRefresh("go")
+	a.inlayHints.Refresh("go")
 
 	requests := inlayHintRequests(t, logPath)
 	for _, name := range []string{"a.go", "b.go"} {
