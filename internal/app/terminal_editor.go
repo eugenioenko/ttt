@@ -3,6 +3,7 @@ package app
 import (
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/plugin"
@@ -65,9 +66,12 @@ func (a *App) switchTerminal(delta int) {
 
 func (a *App) openEditorTerminal(entry TerminalTab, spec TerminalSpec) {
 	id := entry.ID
+	if entry.editorTitle == "" {
+		entry.editorTitle = editorTerminalTitle(spec)
+	}
 	entry.Tab.OnClose = func() { a.releaseEditorTerminal(id) }
 	a.EditorTerminals = append(a.EditorTerminals, entry)
-	a.EditorGroup.OpenPluginTab(editorTerminalKey(id), editorTerminalTitle(spec), entry.Tab)
+	a.EditorGroup.OpenPluginTab(editorTerminalKey(id), entry.editorTitle, entry.Tab)
 	a.Root.SetFocus(a.EditorGroup)
 }
 
@@ -192,13 +196,12 @@ func (a *App) MoveTerminalToPanel(id string) bool {
 	if g != nil {
 		g.ClosePluginTab(editorTerminalKey(id))
 	}
+	entry.detachedEditorTab = entry.Tab
 	entry.Tab = nil
 	a.Terminals = append(a.Terminals, entry)
 	a.TerminalPanel.AddTerminalLabeled(entry.Widget, entry.Label)
-	a.TerminalPanel.SetActive(len(a.Terminals) - 1)
-	a.ContentSplit.ShowBottom = true
-	a.BottomPanel.SetActivePanel("terminal")
-	a.Root.SetFocus(a.TerminalPanel)
+	a.ensureUsablePanelSize()
+	a.showTerminalPanel()
 	return true
 }
 
@@ -212,15 +215,60 @@ func (a *App) MoveTerminalToEditor(id string) bool {
 	entry := a.Terminals[idx]
 	a.Terminals = slices.Delete(a.Terminals, idx, idx+1)
 	a.TerminalPanel.RemoveTerminal(idx)
-	entry.Tab = ui.NewTerminalTabWidget(entry.Widget)
-	entry.Tab.OnClose = func() { a.releaseEditorTerminal(id) }
-	title := entry.Label
-	if title == "" {
-		title = "Terminal"
+	if a.TerminalPanel.Count() == 0 && a.BottomPanel.ActivePanel == "terminal" {
+		a.setBottomPanelVisible(false)
 	}
-	a.EditorTerminals = append(a.EditorTerminals, entry)
-	a.EditorGroup.OpenPluginTab(editorTerminalKey(id), title, entry.Tab)
-	a.Root.SetFocus(a.EditorGroup)
-	a.resizeEditorTerminals()
+	entry.Tab = entry.detachedEditorTab
+	entry.detachedEditorTab = nil
+	if entry.Tab == nil {
+		entry.Tab = ui.NewTerminalTabWidget(entry.Widget)
+		if entry.Widget.PaddingX != nil {
+			entry.Tab.PaddingX = *entry.Widget.PaddingX
+		}
+	}
+	a.openEditorTerminal(entry, TerminalSpec{Label: entry.Label})
 	return true
+}
+
+func (a *App) activeEditorTerminalID() string {
+	key := a.EditorGroup.PluginTabKey(a.EditorGroup.ActiveTabIndex())
+	id, ok := strings.CutPrefix(key, "terminal:")
+	if !ok || !slices.ContainsFunc(a.EditorTerminals, func(tt TerminalTab) bool { return tt.ID == id }) {
+		return ""
+	}
+	return id
+}
+
+func (a *App) activePanelTerminalID() string {
+	idx := a.TerminalPanel.ActiveIndex()
+	if idx >= 0 && idx < len(a.Terminals) {
+		return a.Terminals[idx].ID
+	}
+	return ""
+}
+
+func (a *App) moveActiveEditorTerminalToPanel() {
+	if id := a.activeEditorTerminalID(); id != "" {
+		a.MoveTerminalToPanel(id)
+	}
+}
+
+func (a *App) moveActivePanelTerminalToEditor() {
+	if id := a.activePanelTerminalID(); id != "" {
+		a.MoveTerminalToEditor(id)
+	}
+}
+
+func (a *App) appendMoveToPanelMenuItem(items []ui.ContextMenuItem) []ui.ContextMenuItem {
+	if a.activeEditorTerminalID() != "" {
+		return append(items, ui.ContextMenuItem{Label: i18n.Text("menu.moveToSidepanel"), Command: "terminal.moveToPanel"})
+	}
+	return items
+}
+
+func (a *App) appendMoveToEditorMenuItem(items []ui.ContextMenuItem) []ui.ContextMenuItem {
+	if a.activePanelTerminalID() != "" {
+		return append(items, ui.ContextMenuItem{Label: i18n.Text("menu.moveToEditor"), Command: "terminal.moveToEditor"})
+	}
+	return items
 }

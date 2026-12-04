@@ -15,10 +15,12 @@ import (
 )
 
 type TerminalTab struct {
-	ID     string
-	Label  string
-	Term   *terminal.Terminal
-	Widget *ui.TerminalWidget
+	ID                string
+	Label             string
+	Term              *terminal.Terminal
+	Widget            *ui.TerminalWidget
+	editorTitle       string
+	detachedEditorTab *ui.TerminalTabWidget
 	// Tab is set when the terminal lives in an editor tab instead of the panel.
 	Tab *ui.TerminalTabWidget
 }

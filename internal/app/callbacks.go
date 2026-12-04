@@ -1,8 +1,6 @@
 package app
 
 import (
-	"strings"
-
 	"github.com/eugenioenko/ttt/internal/command"
 	"github.com/eugenioenko/ttt/internal/git"
 	"github.com/eugenioenko/ttt/internal/i18n"
@@ -145,12 +143,7 @@ func registerWidgetCallbacks(app *App) {
 		if app.EditorGroup.CanMoveActiveTab(1) {
 			tabContextMenu = append(tabContextMenu, ui.ContextMenuItem{Label: i18n.Text("menu.moveTabRight"), Command: "tab.moveRight"})
 		}
-		if key := app.EditorGroup.ActivePluginKey(); strings.HasPrefix(key, "terminal:") {
-			tabContextMenu = append(tabContextMenu, ui.ContextMenuItem{
-				Label:   i18n.Text("menu.moveToSidepanel"),
-				Command: "terminal.moveToPanel",
-			})
-		}
+		tabContextMenu = app.appendMoveToPanelMenuItem(tabContextMenu)
 		if app.EditorGroup.ActiveTabHasFilePath() {
 			tabContextMenu = append(tabContextMenu,
 				ui.MenuSep(),
@@ -339,9 +332,7 @@ func registerWidgetCallbacks(app *App) {
 				{Label: i18n.Text("menu.newTerminal"), Command: "terminal.new"},
 				ui.MenuSep(),
 			}
-			if len(app.Terminals) > 0 && app.TerminalPanel.ActiveIndex() >= 0 {
-				items = append(items, ui.ContextMenuItem{Label: i18n.Text("menu.moveToEditor"), Command: "terminal.moveToEditor"})
-			}
+			items = app.appendMoveToEditorMenuItem(items)
 			items = append(items,
 				ui.ContextMenuItem{Label: i18n.Text("menu.closeTerminal"), Command: "terminal.close"},
 				ui.ContextMenuItem{Label: i18n.Text("menu.closeAllTerminals"), Command: "terminal.closeAll"},
