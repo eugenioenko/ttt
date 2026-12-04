@@ -791,7 +791,7 @@ func (r *Root) RemoveOverlay(w Widget) Widget {
 // pane routes through here, and blurring it first would discard transient state
 // such as an open dropdown.
 func (r *Root) SetFocus(w Widget) {
-	if adapter, ok := w.(*WidgetAdapter); ok {
+	if adapter, ok := w.(controlModifierSetter); ok {
 		adapter.SetControlModifiers(&r.ControlModifiers)
 	}
 	if r.Focused == w {

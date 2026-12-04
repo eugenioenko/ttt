@@ -467,7 +467,7 @@ func (g *EditorGroupWidget) isUntouchedPlaceholder(t *editorTab) bool {
 }
 
 func (g *EditorGroupWidget) OpenPluginTab(key, title string, content Widget) {
-	if adapter, ok := content.(*WidgetAdapter); ok {
+	if adapter, ok := content.(controlModifierSetter); ok {
 		adapter.SetControlModifiers(g.ControlModifiers)
 	}
 	g.applyFileIconMode(content)

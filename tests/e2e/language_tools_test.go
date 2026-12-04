@@ -10,6 +10,7 @@ import (
 
 	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/config/langtools"
+	"github.com/eugenioenko/ttt/internal/core/clipboard"
 	"github.com/gdamore/tcell/v3"
 )
 
@@ -136,5 +137,41 @@ func TestSettingsLanguageToolsApplyKeepsChangesMadeElsewhere(t *testing.T) {
 	h.clickText("Apply")
 	if !langtools.Enabled(h.app.Settings, gopls) {
 		t.Fatal("applying an untouched Language Tools pane reverted a change made elsewhere")
+	}
+}
+
+func TestLanguageToolsCopiesADoubleClickedCell(t *testing.T) {
+	installFakeTools(t)
+	h := newTestHarness(t, 140, 50)
+	h.exec("languageTools.show")
+
+	h.clickText("bash-language-server")
+	h.clickText("bash-language-server")
+	h.pressCtrl(tcell.KeyCtrlC)
+	if got := clipboard.Get(); got != "bash-language-server" {
+		t.Fatalf("Ctrl+C copied %q, want the double-clicked cell", got)
+	}
+}
+
+func TestLanguageToolsDragSelectsTextToCopy(t *testing.T) {
+	installFakeTools(t)
+	h := newTestHarness(t, 140, 50)
+	h.exec("languageTools.show")
+
+	var x, y int
+	for row, line := range strings.Split(h.screenText(), "\n") {
+		if strings.Contains(line, "bash-language-server") {
+			x, y = displayColumnOf(line, "bash-language-server"), row
+			break
+		}
+	}
+	end := x + len("bash-language-server") - 1
+	h.app.Root.HandleEvent(tcell.NewEventMouse(x, y, tcell.Button1, 0))
+	h.app.Root.HandleEvent(tcell.NewEventMouse(end, y, tcell.Button1, 0))
+	h.app.Root.HandleEvent(tcell.NewEventMouse(end, y, tcell.ButtonNone, 0))
+	h.redraw()
+	h.pressCtrl(tcell.KeyCtrlC)
+	if got := clipboard.Get(); got != "bash-language-server" {
+		t.Fatalf("Ctrl+C copied %q, want the dragged text", got)
 	}
 }

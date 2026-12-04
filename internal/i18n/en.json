@@ -1355,7 +1355,7 @@
   "settings.languages": "Languages",
   "languageTools.language": "Language",
   "languageTools.type": "Type",
-  "languageTools.tool": "Tool",
+  "languageTools.tool": "Requires",
   "languageTools.status": "Status",
   "languageTools.languageServer": "Language server",
   "languageTools.debugger": "Debugger",
