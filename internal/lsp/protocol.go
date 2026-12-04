@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"sort"
+	"strings"
 )
 
 type Position struct {
@@ -47,6 +48,7 @@ type WorkspaceClientCapabilities struct {
 	ApplyEdit      bool                                   `json:"applyEdit,omitempty"`
 	ExecuteCommand *ExecuteCommandClientCapabilities      `json:"executeCommand,omitempty"`
 	Diagnostics    *DiagnosticWorkspaceClientCapabilities `json:"diagnostics,omitempty"`
+	InlayHint      *InlayHintWorkspaceClientCapabilities  `json:"inlayHint,omitempty"`
 }
 
 type ExecuteCommandClientCapabilities struct {
@@ -57,12 +59,21 @@ type DiagnosticWorkspaceClientCapabilities struct {
 	RefreshSupport bool `json:"refreshSupport"`
 }
 
+type InlayHintWorkspaceClientCapabilities struct {
+	RefreshSupport bool `json:"refreshSupport"`
+}
+
 type TextDocumentClientCapabilities struct {
 	Completion         *CompletionClientCapabilities         `json:"completion,omitempty"`
 	PublishDiagnostics *PublishDiagnosticsClientCapabilities `json:"publishDiagnostics,omitempty"`
 	DocumentSymbol     *DocumentSymbolClientCapabilities     `json:"documentSymbol,omitempty"`
 	CodeAction         *CodeActionClientCapabilities         `json:"codeAction,omitempty"`
 	Diagnostic         *DiagnosticClientCapabilities         `json:"diagnostic,omitempty"`
+	InlayHint          *InlayHintClientCapabilities          `json:"inlayHint,omitempty"`
+}
+
+type InlayHintClientCapabilities struct {
+	DynamicRegistration bool `json:"dynamicRegistration,omitempty"`
 }
 
 type CodeActionClientCapabilities struct {
@@ -114,6 +125,7 @@ type ServerCapabilities struct {
 	DocumentFormattingProvider      BoolOrObject             `json:"documentFormattingProvider,omitempty"`
 	DocumentRangeFormattingProvider BoolOrObject             `json:"documentRangeFormattingProvider,omitempty"`
 	DiagnosticProvider              *DiagnosticOptions       `json:"diagnosticProvider,omitempty"`
+	InlayHintProvider               BoolOrObject             `json:"inlayHintProvider,omitempty"`
 }
 
 type DiagnosticOptions struct {
@@ -532,6 +544,58 @@ type PublishDiagnosticsParams struct {
 type DocumentDiagnosticParams struct {
 	TextDocument TextDocumentIdentifier `json:"textDocument"`
 	Identifier   string                 `json:"identifier,omitempty"`
+}
+
+type InlayHintParams struct {
+	TextDocument TextDocumentIdentifier `json:"textDocument"`
+	Range        Range                  `json:"range"`
+}
+
+type InlayHintKind int
+
+const (
+	InlayHintType      InlayHintKind = 1
+	InlayHintParameter InlayHintKind = 2
+)
+
+// InlayHint is one annotation the editor draws inline. The label is a plain
+// string or a list of parts, which are concatenated: ttt draws the text and
+// ignores the parts' commands and location.
+type InlayHint struct {
+	Position     Position        `json:"position"`
+	Label        InlayHintLabel  `json:"label"`
+	Kind         InlayHintKind   `json:"kind,omitempty"`
+	PaddingLeft  bool            `json:"paddingLeft,omitempty"`
+	PaddingRight bool            `json:"paddingRight,omitempty"`
+	TextEdits    []TextEdit      `json:"textEdits,omitempty"`
+	Tooltip      json.RawMessage `json:"tooltip,omitempty"`
+	Data         json.RawMessage `json:"data,omitempty"`
+}
+
+type InlayHintLabel struct {
+	Value string
+}
+
+type InlayHintLabelPart struct {
+	Value string `json:"value"`
+}
+
+func (l *InlayHintLabel) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err == nil {
+		l.Value = s
+		return nil
+	}
+	var parts []InlayHintLabelPart
+	if err := json.Unmarshal(data, &parts); err != nil {
+		return err
+	}
+	var b strings.Builder
+	for _, p := range parts {
+		b.WriteString(p.Value)
+	}
+	l.Value = b.String()
+	return nil
 }
 
 type DocumentDiagnosticReport struct {

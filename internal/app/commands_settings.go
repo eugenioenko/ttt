@@ -214,6 +214,14 @@ func (a *App) ApplySettings(s config.Settings) {
 	if s.LSP.IsHoverEnabled() != prev.LSP.IsHoverEnabled() || s.LSP.IsEnabled() != prev.LSP.IsEnabled() {
 		a.DismissHover()
 	}
+	if s.LSP.IsInlayHintsEnabled() != prev.LSP.IsInlayHintsEnabled() || s.LSP.IsEnabled() != prev.LSP.IsEnabled() {
+		if s.LSP.IsEnabled() && s.LSP.IsInlayHintsEnabled() {
+			a.inlayHints.Schedule(true)
+		} else {
+			a.inlayHints.Shutdown()
+			a.inlayHints.ClearAll()
+		}
+	}
 	for _, key := range changedLSPServers(prev.LSP.Servers, s.LSP.Servers) {
 		a.reloadLSPServer(key)
 	}

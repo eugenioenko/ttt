@@ -366,11 +366,11 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 				lineSpans = e.DiffOverlay.Spans[lineIdx]
 			}
 			segment := rowText(e.Buf.Lines[lineIdx], segmentByte, row)
-			ghost := e.ghostTextAt(row)
-			screenCells, contentEnd := e.renderLineSegmentToScreen(segment, syntaxSpans, suffix, startCol, tabW, leftCol, editorW, ghost)
-			ghostStart, ghostEnd := 0, 0
-			if (e.IndentGuides || multiActive) && ghost.text != "" {
-				ghostStart, ghostEnd = ghost.screenRange(segment, startCol, tabW, leftCol)
+			ghosts := e.ghostTextsAt(row, editorW)
+			screenCells, contentEnd := e.renderLineSegmentToScreen(segment, syntaxSpans, suffix, startCol, tabW, leftCol, editorW, ghosts)
+			var ghostCells []ghostRange
+			if e.IndentGuides || multiActive {
+				ghostCells = ghostRanges(ghosts, segment, startCol, tabW, leftCol)
 			}
 			newlineX := -1
 			if row.nextCol == 0 {
@@ -479,11 +479,16 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 					if x == newlineX && suffix == "" {
 						cursorCol = startCol + utf8.RuneCountInString(segment)
 					}
-					if ghost.text != "" {
-						if x == ghostStart {
-							cursorCol = ghost.col
-						} else if cursorCol == ghost.col {
+					for _, ghostCell := range ghostCells {
+						if x == ghostCell.start {
+							cursorCol = ghostCell.col
+							break
+						}
+					}
+					for _, ghostCell := range ghostCells {
+						if x != ghostCell.start && cursorCol == ghostCell.col {
 							cursorCol = -1
+							break
 						}
 					}
 					for _, mc := range allCursors {
@@ -507,10 +512,15 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 					if e.WordWrap {
 						visualCol = segmentVisualCol + x
 					}
-					if x >= ghostEnd {
-						visualCol -= ghostEnd - ghostStart
+					inGhost := false
+					for _, ghostCell := range ghostCells {
+						if x >= ghostCell.end {
+							visualCol -= ghostCell.end - ghostCell.start
+						} else if x >= ghostCell.start {
+							inGhost = true
+						}
 					}
-					if (x < ghostStart || x >= ghostEnd) && visualCol < indentWidth && visualCol%tabW == 0 {
+					if !inGhost && visualCol < indentWidth && visualCol%tabW == 0 {
 						cell.Ch = '│'
 						cell.Style = term.StyleIndentGuide
 					}
@@ -594,10 +604,8 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 	if !e.WordWrap {
 		curScreenCol = bufColToVisualCol(e.Buf.Lines[e.Cursor.Line], e.Cursor.Col, tabW) - e.Viewport.LeftCol
 	}
-	ghost := e.ghostTextAt(layout.rowInBlock(layout.rowToTop(curRow)))
-	if e.Cursor.Col > ghost.col {
-		curScreenCol += ghost.width(tabW)
-	}
+	ghosts := e.ghostTextsAt(layout.rowInBlock(layout.rowToTop(curRow)), editorW)
+	curScreenCol += ghostShiftBefore(ghosts, e.Cursor.Col, tabW)
 	e.CursorX = curScreenCol + gutterW + r.X
 	e.CursorY = curRow - topRow + r.Y
 }
@@ -698,19 +706,101 @@ func (g ghostText) screenRange(segment string, startCol, tabW, leftCol int) (int
 	return start, start + g.width(tabW)
 }
 
-func (e *EditorPaneWidget) ghostTextAt(row editorRow) ghostText {
-	if e.DiffOverlay == nil || e.DiffOverlay.stale || row.isPhantom() ||
-		(e.Folds != nil && e.Folds.IsCollapsed(row.bufLine)) {
-		return ghostText{}
+// previewsOnLine returns the inline previews drawn on the line's own row, or
+// nil where no preview is drawn.
+func (e *EditorPaneWidget) previewsOnLine(line int) []ghostText {
+	if e.DiffOverlay == nil || e.DiffOverlay.stale || line < 0 || line >= len(e.Buf.Lines) ||
+		(e.Folds != nil && e.Folds.IsCollapsed(line)) {
+		return nil
 	}
-	ghost := e.DiffOverlay.GhostText[row.bufLine]
-	if ghost.col < row.startCol || (row.nextCol > 0 && ghost.col >= row.nextCol) {
-		return ghostText{}
-	}
-	return ghost
+	return e.DiffOverlay.GhostText[line]
 }
 
-func (e *EditorPaneWidget) renderLineSegmentToScreen(text string, spans []highlight.Span, suffix string, startCol, tabW, leftCol, width int, ghost ghostText) ([]screenCell, int) {
+// previewsWidth is how many columns the line's previews add to it.
+func (e *EditorPaneWidget) previewsWidth(line int) int {
+	ghosts := e.previewsOnLine(line)
+	if len(ghosts) == 0 {
+		return 0
+	}
+	tabW := e.resolveTabSize()
+	total := 0
+	for _, ghost := range ghosts {
+		total += ghost.width(tabW)
+	}
+	return total
+}
+
+// ghostTextsAt returns the inline previews drawn on row, in column order,
+// within the row's text width. Wrapped rows are laid out from the buffer text
+// alone, so a preview that overflowed one would push source characters past
+// it and hide them: the next row does not carry them. Such a preview is
+// dropped instead, from the first one that no longer fits.
+func (e *EditorPaneWidget) ghostTextsAt(row editorRow, width int) []ghostText {
+	if row.isPhantom() {
+		return nil
+	}
+	ghosts := e.previewsOnLine(row.bufLine)
+	if len(ghosts) == 0 {
+		return nil
+	}
+	var visible []ghostText
+	for _, ghost := range ghosts {
+		if ghost.col < row.startCol || (row.nextCol > 0 && ghost.col >= row.nextCol) {
+			continue
+		}
+		visible = append(visible, ghost)
+	}
+	if !e.WordWrap || len(visible) == 0 {
+		return visible
+	}
+	tabW := e.resolveTabSize()
+	line := e.Buf.Lines[row.bufLine]
+	used := wrapTextWidth(rowText(line, runeByteOffset(line, row.startCol), row), tabW)
+	for i, ghost := range visible {
+		used += ghost.width(tabW)
+		if used > width {
+			return visible[:i]
+		}
+	}
+	return visible
+}
+
+// ghostShiftBefore is how far the previews anchored before col push the text
+// at col to the right.
+func ghostShiftBefore(ghosts []ghostText, col, tabW int) int {
+	shift := 0
+	for _, ghost := range ghosts {
+		if ghost.col >= col {
+			break
+		}
+		shift += ghost.width(tabW)
+	}
+	return shift
+}
+
+type ghostRange struct {
+	start, end int
+	col        int
+}
+
+// ghostRanges maps the previews to the columns they occupy on screen, each
+// shifted by the previews drawn before it.
+func ghostRanges(ghosts []ghostText, segment string, startCol, tabW, leftCol int) []ghostRange {
+	if len(ghosts) == 0 {
+		return nil
+	}
+	ranges := make([]ghostRange, 0, len(ghosts))
+	shift := 0
+	for _, ghost := range ghosts {
+		start, end := ghost.screenRange(segment, startCol, tabW, leftCol)
+		start, end = start+shift, end+shift
+		ranges = append(ranges, ghostRange{start: start, end: end, col: ghost.col})
+		shift += end - start
+	}
+	return ranges
+}
+
+func (e *EditorPaneWidget) renderLineSegmentToScreen(text string, spans []highlight.Span, suffix string, startCol, tabW, leftCol, width int, ghosts []ghostText) ([]screenCell, int) {
 	if cap(e.lineScratch) < width {
 		e.lineScratch = make([]screenCell, width)
 	}
@@ -722,9 +812,10 @@ func (e *EditorPaneWidget) renderLineSegmentToScreen(text string, spans []highli
 	bufCol := startCol
 	shift := 0
 	byteCol := 0
+	ghostIdx := 0
 	for {
-		if bufCol == ghost.col {
-			for _, ch := range ghost.text {
+		for ghostIdx < len(ghosts) && ghosts[ghostIdx].col == bufCol {
+			for _, ch := range ghosts[ghostIdx].text {
 				x := visCol + shift - leftCol
 				cw := textwidth.Rune(ch)
 				if x >= width || x+cw > width {
@@ -735,6 +826,7 @@ func (e *EditorPaneWidget) renderLineSegmentToScreen(text string, spans []highli
 				}
 				shift += cw
 			}
+			ghostIdx++
 		}
 		if byteCol == len(text) || visCol+shift-leftCol >= width {
 			break

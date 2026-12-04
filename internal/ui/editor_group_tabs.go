@@ -604,7 +604,7 @@ func (g *EditorGroupWidget) syncTabs() {
 	}
 	if t.Content == nil {
 		if g.Editor.Buf != t.Buf {
-			g.Editor.maxWidthSeen = 0
+			g.Editor.resetWidthCache()
 			if g.Editor.BracketPairColorization && len(t.Buf.Lines) > maxBracketColorLines {
 				g.notify(i18n.Text("editorGroup.bracketPairColorizationDisabledForLargeFile"))
 			}

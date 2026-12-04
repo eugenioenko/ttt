@@ -13,8 +13,10 @@ import (
 // columns are 0-based; columns are runes. Without Text it tints whole lines
 // StartLine..EndLine; with Text it highlights from StartCol on StartLine to
 // EndCol (exclusive) on EndLine. With Note it draws the note under
-// StartLine instead, wrapped to the pane and indented like the line. Lines
-// past the end of the file are ignored.
+// StartLine instead, wrapped to the pane and indented like the line. With
+// GhostText it previews an insertion instead: at StartCol when GhostAtCol is
+// set, else at the end of StartLine. Lines past the end of the file are
+// ignored, and a line can carry several ghost texts.
 type Decoration struct {
 	StartLine, StartCol int
 	EndLine, EndCol     int
@@ -92,6 +94,17 @@ func (g *EditorGroupWidget) moveDecorations(remap func(string) (string, bool)) {
 	}
 }
 
+// insertGhost adds g to ghosts in column order. A ghost text already anchored
+// at the same column is replaced: two previews cannot start at one spot.
+func insertGhost(ghosts []ghostText, g ghostText) []ghostText {
+	i, _ := slices.BinarySearchFunc(ghosts, g, func(a, b ghostText) int { return a.col - b.col })
+	if i < len(ghosts) && ghosts[i].col == g.col {
+		ghosts[i] = g
+		return ghosts
+	}
+	return slices.Insert(ghosts, i, g)
+}
+
 // decorationOverlay builds the overlay for decos on lines.
 func decorationOverlay(decos []Decoration, lines []string, tabSize int) *DiffOverlay {
 	o := NewAnnotationOverlay()
@@ -109,7 +122,7 @@ func decorationOverlay(decos []Decoration, lines []string, tabSize int) *DiffOve
 				}
 				col = d.StartCol
 			}
-			o.GhostText[d.StartLine] = ghostText{col: col, text: d.GhostText}
+			o.GhostText[d.StartLine] = insertGhost(o.GhostText[d.StartLine], ghostText{col: col, text: d.GhostText})
 			continue
 		}
 		if d.Note != "" {
@@ -197,8 +210,10 @@ func (g *EditorGroupWidget) mergedDecorations(path string, buf *buffer.Buffer, t
 		for line, spans := range part.Spans {
 			merged.Spans[line] = append(merged.Spans[line], spans...)
 		}
-		for line, text := range part.GhostText {
-			merged.GhostText[line] = text
+		// A later source replaces the line's previews, so the sources cannot
+		// overlap their text at the same anchors.
+		for line, ghosts := range part.GhostText {
+			merged.GhostText[line] = ghosts
 		}
 		for line, notes := range part.NoteTexts {
 			merged.NoteTexts[line] = append(merged.NoteTexts[line], notes...)
