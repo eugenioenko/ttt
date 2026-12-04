@@ -5,6 +5,7 @@ import (
 
 	"github.com/eugenioenko/ttt/internal/anim"
 	"github.com/eugenioenko/ttt/internal/config"
+	"github.com/eugenioenko/ttt/internal/ui"
 
 	"github.com/gdamore/tcell/v3"
 )
@@ -50,6 +51,10 @@ func (a *App) applyAnimationSettings(s config.Settings) {
 
 func (a *App) animationDuration() time.Duration {
 	return time.Duration(a.Settings.Appearance.AnimationDurationMs()) * time.Millisecond
+}
+
+func (a *App) unrollMenu(menu *ui.ContextMenuWidget) {
+	menu.AnimateOpen(a.anim.engine, a.animationDuration())
 }
 
 func (a *App) beginAnimationFrame() { a.anim.engine.BeginFrame() }

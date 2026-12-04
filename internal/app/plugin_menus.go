@@ -63,6 +63,7 @@ func (a *App) ShowPluginRowMenu(name string, enabled bool, x, y int) {
 	menu := ui.NewContextMenuWidget(items, x, y)
 	menu.Borders = a.Borders
 	menu.Icons = a.Settings.Appearance.Icons
+	a.unrollMenu(menu)
 	restoreFocus := func() {
 		a.Root.PopOverlay()
 		if a.PluginsPanel != nil {
@@ -108,6 +109,7 @@ func (a *App) showWidgetMenu(entries []widgets.MenuEntry, x, y int, onCommand fu
 	menu := ui.NewContextMenuWidget(items, x, y)
 	menu.Borders = a.Borders
 	menu.Icons = a.Settings.Appearance.Icons
+	a.unrollMenu(menu)
 	menu.OnExec = func(cmd string) {
 		a.Root.PopOverlay()
 		a.restoreMenuFocus()

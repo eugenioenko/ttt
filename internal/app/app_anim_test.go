@@ -88,3 +88,19 @@ func TestMenuBarDropdownUnrollsOnlyFromAClosedBar(t *testing.T) {
 		t.Fatal("switching dropdowns along the bar unrolled again")
 	}
 }
+
+func TestContextMenuUnrolls(t *testing.T) {
+	config.OverrideConfigDir = t.TempDir()
+	t.Cleanup(func() { config.OverrideConfigDir = "" })
+
+	a := buildTestApp(t, config.DefaultSettings())
+	a.Reg = command.NewRegistry()
+	a.anim.framesReady = true
+	a.ApplySettings(*a.Settings)
+
+	openContextMenu(a, []ui.ContextMenuItem{{Label: "Copy", Command: "editor.copy"}}, 5, 5)
+	menu, ok := a.Root.TopOverlayWidget().(*ui.ContextMenuWidget)
+	if !ok || !menu.Animating() {
+		t.Fatal("right-click menu did not unroll")
+	}
+}
