@@ -292,7 +292,6 @@ func openMenuBarDropdown(app *App, index int) {
 		return
 	}
 	reg := app.Reg
-	_, switching := app.Root.Focused.(*ui.ContextMenuWidget)
 	app.captureMenuFocus()
 	app.MenuBar.Selected = index
 	anchorX := app.MenuBar.ItemAnchorX(index)
@@ -309,11 +308,7 @@ func openMenuBarDropdown(app *App, index int) {
 	menu := ui.NewContextMenuWidget(resolveShortcuts(reg, items), anchorX, anchorY)
 	menu.Borders = app.Borders
 	menu.Icons = app.Settings.Appearance.Icons
-	// Moving across the bar with a menu open swaps menus at once, as native
-	// menu bars do; only opening from a closed bar unrolls.
-	if !switching {
-		app.unrollMenu(menu)
-	}
+	app.unrollMenu(menu)
 	menu.OnExec = func(cmd string) {
 		app.Root.PopOverlay()
 		app.MenuBar.Selected = -1

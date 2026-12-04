@@ -64,7 +64,7 @@ func TestAnimationDurationSetting(t *testing.T) {
 	}
 }
 
-func TestMenuBarDropdownUnrollsOnlyFromAClosedBar(t *testing.T) {
+func TestMenuBarDropdownUnrollsOnOpenAndSwitch(t *testing.T) {
 	config.OverrideConfigDir = t.TempDir()
 	t.Cleanup(func() { config.OverrideConfigDir = "" })
 
@@ -84,8 +84,8 @@ func TestMenuBarDropdownUnrollsOnlyFromAClosedBar(t *testing.T) {
 	if !ok || next == first {
 		t.Fatal("navigating right did not open the next dropdown")
 	}
-	if next.Animating() {
-		t.Fatal("switching dropdowns along the bar unrolled again")
+	if !next.Animating() {
+		t.Fatal("dropdown switched to along the bar did not unroll")
 	}
 }
 
