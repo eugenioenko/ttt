@@ -264,9 +264,37 @@ func (a *App) moveActivePanelTerminalToEditor() {
 	}
 }
 
-func (a *App) appendMoveToPanelMenuItem(items []ui.ContextMenuItem) []ui.ContextMenuItem {
+func (a *App) RenameActiveEditorTerminal() {
+	id := a.activeEditorTerminalID()
+	if id == "" || a.Root.HasModalOverlay() {
+		return
+	}
+	a.ShowInputDialogEx(i18n.Text("general.rename"), i18n.Text("general.newName"), a.terminalByID(id).editorTitle, i18n.Text("general.rename"), func(name string) {
+		a.renameEditorTerminal(id, name)
+	})
+}
+
+// Label is the panel badge, so a rename changes only editorTitle: panel tabs
+// stay numbered.
+func (a *App) renameEditorTerminal(id, name string) bool {
+	name = strings.TrimSpace(name)
+	tt := a.terminalByID(id)
+	if name == "" || tt == nil {
+		return false
+	}
+	tt.editorTitle = name
+	if g := a.editorTerminalGroup(id); g != nil {
+		g.SetPluginTabTitle(editorTerminalKey(id), name)
+	}
+	return true
+}
+
+func (a *App) appendEditorTerminalMenuItems(items []ui.ContextMenuItem) []ui.ContextMenuItem {
 	if a.activeEditorTerminalID() != "" {
-		return append(items, ui.ContextMenuItem{Label: i18n.Text("menu.moveToSidepanel"), Command: "terminal.moveToPanel"})
+		return append(items,
+			ui.ContextMenuItem{Label: i18n.Text("menu.renameTerminal"), Command: "terminal.rename"},
+			ui.ContextMenuItem{Label: i18n.Text("menu.moveToSidepanel"), Command: "terminal.moveToPanel"},
+		)
 	}
 	return items
 }

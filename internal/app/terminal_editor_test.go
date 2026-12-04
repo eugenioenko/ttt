@@ -244,3 +244,75 @@ func TestActiveTerminalFollowsTheLastFocusedArea(t *testing.T) {
 	a.EditorGroup.NewFile()
 	assertActive("editor terminal replaced by a file", "")
 }
+
+func TestRenameEditorTerminalKeepsSessionAndName(t *testing.T) {
+	a := spawnTestApp(t)
+	a.Renderer = &render.Renderer{}
+	a.Root.SetSize(120, 40)
+	a.Root.Render(a.Renderer.NextFrame(120, 40))
+	left := a.EditorGroup
+	a.SplitEditor()
+	right := a.EditorGroup
+	spawn := func() string {
+		t.Helper()
+		id, err := a.SpawnTerminalSpec(TerminalSpec{Shell: "/bin/cat", InEditor: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { a.CloseTerminal(id) })
+		return id
+	}
+	id := spawn()
+	a.activateEditorGroup(left)
+	otherID := spawn()
+	original := *a.terminalByID(id)
+	tabTitle := func(g *ui.EditorGroupWidget, id string) string {
+		t.Helper()
+		for i, tab := range g.TabBar.Tabs {
+			if g.PluginTabKey(i) == editorTerminalKey(id) {
+				return tab.Name
+			}
+		}
+		t.Fatalf("terminal %s has no tab in its group", id)
+		return ""
+	}
+
+	if !a.renameEditorTerminal(id, "  build  ") {
+		t.Fatal("renameEditorTerminal returned false for a valid name")
+	}
+	tt := a.terminalByID(id)
+	if tt.editorTitle != "build" || tabTitle(right, id) != "build" {
+		t.Fatalf("title = %q, tab = %q, want trimmed %q", tt.editorTitle, tabTitle(right, id), "build")
+	}
+	if tt.Term != original.Term || tt.Widget != original.Widget || tt.Tab != original.Tab || tt.Label != "" {
+		t.Fatal("rename must keep the terminal session, widget, tab, and panel label")
+	}
+	if got := a.terminalByID(otherID).editorTitle; got != "cat" || tabTitle(left, otherID) != "cat" {
+		t.Fatalf("rename changed another terminal: %q", got)
+	}
+
+	for _, blank := range []string{"", "   ", "\t"} {
+		if a.renameEditorTerminal(id, blank) || a.terminalByID(id).editorTitle != "build" || tabTitle(right, id) != "build" {
+			t.Fatalf("blank name %q replaced the title", blank)
+		}
+	}
+
+	a.activateEditorGroup(right)
+	right.FocusPluginTab(editorTerminalKey(id))
+	right.MoveActiveTabTo(left)
+	if a.editorTerminalGroup(id) != left || tabTitle(left, id) != "build" {
+		t.Fatal("moving the tab to another group lost the name")
+	}
+
+	if !a.MoveTerminalToPanel(id) {
+		t.Fatal("MoveTerminalToPanel failed")
+	}
+	for _, label := range a.TerminalPanel.TabBar.Labels {
+		if label != "" {
+			t.Fatalf("panel tab has label %q, want numbered tabs only", label)
+		}
+	}
+	if !a.MoveTerminalToEditor(id) || tabTitle(a.editorTerminalGroup(id), id) != "build" {
+		t.Fatal("round trip through the panel lost the name")
+	}
+}

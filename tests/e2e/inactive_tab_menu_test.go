@@ -159,3 +159,91 @@ func TestMoveTerminalFromInactiveSplitAndBackThroughMenus(t *testing.T) {
 		h.app.CloseTerminal(id)
 	}
 }
+
+func TestRenameTerminalFromInactiveSplitTabMenu(t *testing.T) {
+	h := newTestHarness(t, 140, 32)
+	defer h.stop()
+	h.app.Settings.Terminal.Shell = "/bin/cat"
+	left := h.app.EditorGroup
+	h.openFile(filepath.Join(h.dir, "alpha.txt"))
+	h.exec("editor.split")
+	right := h.app.EditorGroup
+	h.exec("terminal.newInEditor")
+	if len(h.app.EditorTerminals) != 1 {
+		t.Fatal("expected one editor terminal")
+	}
+	id := h.app.EditorTerminals[0].ID
+	t.Cleanup(func() { h.app.CloseTerminal(id) })
+	right.CloseOtherTabs()
+	term := h.app.EditorTerminals[0].Term
+
+	tabMenu := func(g *ui.EditorGroupWidget) *ui.ContextMenuWidget {
+		t.Helper()
+		h.app.Root.SetFocus(left)
+		if g == left {
+			h.app.Root.SetFocus(right)
+		}
+		h.redraw()
+		r := g.TabBar.GetRect()
+		h.rightClick(r.X+4, r.Y+1)
+		return focusedContextMenu(t, h)
+	}
+	openRename := func() *widgets.InputWidget {
+		t.Helper()
+		menu := tabMenu(right)
+		menu.Selected = slices.IndexFunc(menu.Items, func(item ui.ContextMenuItem) bool {
+			return item.Command == "terminal.rename"
+		})
+		if menu.Selected < 0 {
+			t.Fatal("terminal tab menu is missing Rename Terminal")
+		}
+		h.pressKey(tcell.KeyEnter, tcell.ModNone)
+		adapter, ok := h.app.Root.TopOverlayWidget().(*ui.WidgetAdapter)
+		if !ok {
+			t.Fatal("Rename Terminal did not open a dialog")
+		}
+		return adapter.Inner().(*widgets.DialogWidget).Content.(*widgets.InputWidget)
+	}
+	title := func() string {
+		t.Helper()
+		if len(right.TabBar.Tabs) != 1 || right.PluginTabKey(0) != "terminal:"+id {
+			t.Fatal("terminal tab left the clicked split")
+		}
+		return right.TabBar.Tabs[0].Name
+	}
+
+	if _, found := findMenuCommand(tabMenu(left).Items, "terminal.rename"); found {
+		t.Fatal("file tab menu must not offer Rename Terminal")
+	}
+	h.pressKey(tcell.KeyEscape, tcell.ModNone)
+
+	input := openRename()
+	if input.Text() != "cat" {
+		t.Fatalf("rename input = %q, want the current name %q", input.Text(), "cat")
+	}
+	h.pressKey(tcell.KeyEscape, tcell.ModNone)
+	if h.app.Root.HasOverlay() || title() != "cat" {
+		t.Fatalf("Escape changed the name to %q", title())
+	}
+
+	input = openRename()
+	input.SetText("   ")
+	h.pressKey(tcell.KeyEnter, tcell.ModNone)
+	if title() != "cat" {
+		t.Fatalf("blank name changed the title to %q", title())
+	}
+
+	input = openRename()
+	input.SetText("")
+	for _, r := range "  build  " {
+		h.pressRune(r)
+	}
+	h.pressKey(tcell.KeyEnter, tcell.ModNone)
+	if h.app.Root.HasOverlay() || title() != "build" || h.app.EditorGroup != right {
+		t.Fatalf("rename set %q in the clicked split, want %q", title(), "build")
+	}
+	if len(h.app.EditorTerminals) != 1 || h.app.EditorTerminals[0].ID != id || h.app.EditorTerminals[0].Term != term {
+		t.Fatal("rename must keep the same terminal session")
+	}
+	h.assertContains("build")
+}

@@ -491,6 +491,20 @@ func (g *EditorGroupWidget) OpenPluginTab(key, title string, content Widget) {
 	g.SwitchTab(len(g.tabs) - 1)
 }
 
+func (g *EditorGroupWidget) SetPluginTabTitle(key, title string) bool {
+	if key == "" {
+		return false
+	}
+	for i := range g.tabs {
+		if g.tabs[i].PluginKey == key {
+			g.tabs[i].Title = title
+			g.syncTabs()
+			return true
+		}
+	}
+	return false
+}
+
 // PluginTabKey returns the key of the plugin tab at index, or "" for any other tab.
 func (g *EditorGroupWidget) PluginTabKey(index int) string {
 	if index < 0 || index >= len(g.tabs) {
