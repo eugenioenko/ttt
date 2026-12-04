@@ -2,6 +2,7 @@
   "lsp": {
     "bash-language-server": {
       "label": "Bash",
+      "docs": "https://github.com/bash-lsp/bash-language-server",
       "language": "bash",
       "server": {
         "command": ["bash-language-server", "start"],
@@ -10,6 +11,7 @@
     },
     "clangd": {
       "label": "C/C++",
+      "docs": "https://clangd.llvm.org/installation",
       "language": "c",
       "server": {
         "command": ["clangd"],
@@ -18,6 +20,7 @@
     },
     "vscode-css-language-server": {
       "label": "CSS",
+      "docs": "https://github.com/hrsh7th/vscode-langservers-extracted",
       "language": "css",
       "server": {
         "command": ["vscode-css-language-server", "--stdio"],
@@ -26,26 +29,31 @@
     },
     "dart": {
       "label": "Dart",
+      "docs": "https://dart.dev/get-dart",
       "language": "dart",
       "server": {"command": ["dart", "language-server", "--protocol=lsp"]}
     },
     "docker-langserver": {
       "label": "Dockerfile",
+      "docs": "https://github.com/rcjsuen/dockerfile-language-server",
       "language": "dockerfile",
       "server": {"command": ["docker-langserver", "--stdio"]}
     },
     "elixir-ls": {
       "label": "Elixir",
+      "docs": "https://github.com/elixir-lsp/elixir-ls",
       "language": "elixir",
       "server": {"command": ["elixir-ls"]}
     },
     "gopls": {
       "label": "Go",
+      "docs": "https://go.dev/gopls/",
       "language": "go",
       "server": {"command": ["gopls"]}
     },
     "haskell-language-server": {
       "label": "Haskell",
+      "docs": "https://haskell-language-server.readthedocs.io/en/latest/installation.html",
       "language": "haskell",
       "server": {
         "command": ["haskell-language-server-wrapper", "--lsp"],
@@ -54,16 +62,19 @@
     },
     "vscode-html-language-server": {
       "label": "HTML",
+      "docs": "https://github.com/hrsh7th/vscode-langservers-extracted",
       "language": "html",
       "server": {"command": ["vscode-html-language-server", "--stdio"]}
     },
     "jdtls": {
       "label": "Java",
+      "docs": "https://github.com/eclipse-jdtls/eclipse.jdt.ls",
       "language": "java",
       "server": {"command": ["jdtls"]}
     },
     "vscode-json-language-server": {
       "label": "JSON",
+      "docs": "https://github.com/hrsh7th/vscode-langservers-extracted",
       "language": "json",
       "server": {
         "command": ["vscode-json-language-server", "--stdio"],
@@ -72,48 +83,57 @@
     },
     "kotlin-language-server": {
       "label": "Kotlin",
+      "docs": "https://github.com/fwcd/kotlin-language-server",
       "language": "kotlin",
       "server": {"command": ["kotlin-language-server"]}
     },
     "lua-language-server": {
       "label": "Lua",
+      "docs": "https://luals.github.io/#install",
       "language": "lua",
       "server": {"command": ["lua-language-server"]}
     },
     "marksman": {
       "label": "Markdown",
+      "docs": "https://github.com/artempyanykh/marksman",
       "language": "markdown",
       "server": {"command": ["marksman", "server"]}
     },
     "phpactor": {
       "label": "PHP",
+      "docs": "https://phpactor.readthedocs.io/en/master/usage/standalone.html",
       "language": "php",
       "server": {"command": ["phpactor", "language-server"]}
     },
     "pyright": {
       "label": "Python",
+      "docs": "https://microsoft.github.io/pyright/#/installation",
       "language": "python",
       "priority": 1,
       "server": {"command": ["pyright-langserver", "--stdio"]}
     },
     "ruff": {
       "label": "Python",
+      "docs": "https://docs.astral.sh/ruff/installation/",
       "language": "python",
       "priority": 2,
       "server": {"command": ["ruff", "server"]}
     },
     "ruby-lsp": {
       "label": "Ruby",
+      "docs": "https://shopify.github.io/ruby-lsp/",
       "language": "ruby",
       "server": {"command": ["ruby-lsp"]}
     },
     "rust-analyzer": {
       "label": "Rust",
+      "docs": "https://rust-analyzer.github.io/book/installation.html",
       "language": "rust",
       "server": {"command": ["rust-analyzer"]}
     },
     "svelteserver": {
       "label": "Svelte",
+      "docs": "https://www.npmjs.com/package/svelte-language-server",
       "language": "svelte",
       "server": {
         "command": ["svelteserver", "--stdio"],
@@ -122,6 +142,7 @@
     },
     "terraform-ls": {
       "label": "Terraform",
+      "docs": "https://github.com/hashicorp/terraform-ls/blob/main/docs/installation.md",
       "language": "terraform",
       "server": {
         "command": ["terraform-ls", "serve"],
@@ -130,6 +151,7 @@
     },
     "typescript-language-server": {
       "label": "TypeScript/JavaScript 6",
+      "docs": "https://github.com/typescript-language-server/typescript-language-server",
       "language": "typescript",
       "priority": 1,
       "server": {
@@ -139,6 +161,7 @@
     },
     "tsc": {
       "label": "TypeScript/JavaScript 7",
+      "docs": "https://github.com/microsoft/typescript-go",
       "language": "typescript",
       "priority": 2,
       "server": {
@@ -148,6 +171,7 @@
     },
     "vue-language-server": {
       "label": "Vue",
+      "docs": "https://github.com/vuejs/language-tools/tree/master/packages/language-server",
       "language": "vue",
       "server": {
         "command": ["vue-language-server", "--stdio"],
@@ -156,11 +180,13 @@
     },
     "yaml-language-server": {
       "label": "YAML",
+      "docs": "https://github.com/redhat-developer/yaml-language-server",
       "language": "yaml",
       "server": {"command": ["yaml-language-server", "--stdio"]}
     },
     "zls": {
       "label": "Zig",
+      "docs": "https://zigtools.org/zls/install/",
       "language": "zig",
       "server": {"command": ["zls"]}
     }
@@ -168,6 +194,7 @@
   "debug": {
     "codelldb": {
       "label": "C/C++/Rust",
+      "docs": "https://github.com/vadimcn/codelldb/releases",
       "adapter": "lldb",
       "config": {
         "command": ["codelldb", "--port", "${port}"],
@@ -181,6 +208,7 @@
     },
     "debugpy": {
       "label": "Python",
+      "docs": "https://pypi.org/project/debugpy/",
       "adapter": "debugpy",
       "detect": ["${python}", "-c", "import debugpy"],
       "config": {
@@ -197,6 +225,7 @@
     },
     "dlv": {
       "label": "Go",
+      "docs": "https://github.com/go-delve/delve/tree/master/Documentation/installation",
       "adapter": "go",
       "config": {
         "provider": "delve",
@@ -217,6 +246,7 @@
     },
     "gdb": {
       "label": "C/C++",
+      "docs": "https://www.sourceware.org/gdb/download/",
       "adapter": "gdb",
       "config": {
         "command": ["gdb", "-q", "-nx", "-i", "dap"],
@@ -231,6 +261,7 @@
     },
     "lldb-dap": {
       "label": "C",
+      "docs": "https://lldb.llvm.org/use/lldbdap.html#procuring-the-lldb-dap-binary",
       "adapter": "lldb-dap",
       "config": {
         "command": ["lldb-dap"],
@@ -244,6 +275,7 @@
     },
     "netcoredbg": {
       "label": "C#",
+      "docs": "https://github.com/Samsung/netcoredbg",
       "adapter": "coreclr",
       "config": {
         "command": ["netcoredbg", "--interpreter=vscode"],
@@ -259,6 +291,7 @@
     },
     "php-debug-adapter": {
       "label": "PHP",
+      "docs": "https://github.com/xdebug/vscode-php-debug",
       "adapter": "php",
       "config": {
         "command": ["php-debug-adapter"],

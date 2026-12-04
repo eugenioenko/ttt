@@ -84,7 +84,7 @@ func TestMarkdownPreviewPreservesDocument(t *testing.T) {
 }
 
 func TestMarkdownPreviewEligibilityAndIndependentSplits(t *testing.T) {
-	for _, name := range []string{"readme.md", "readme.markdown", "notes.txt"} {
+	for _, name := range []string{"readme.md", "readme.markdown", "readme.mdx", "notes.txt"} {
 		t.Run(name, func(t *testing.T) {
 			g := newRenameGroup(t, filepath.Join(t.TempDir(), name), "**text**")
 			defer g.CloseAllTabs()

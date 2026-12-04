@@ -11,6 +11,7 @@ import (
 	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/config/langtools"
 	"github.com/eugenioenko/ttt/internal/core/clipboard"
+	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/gdamore/tcell/v3"
 )
 
@@ -173,5 +174,64 @@ func TestLanguageToolsDragSelectsTextToCopy(t *testing.T) {
 	h.pressCtrl(tcell.KeyCtrlC)
 	if got := clipboard.Get(); got != "bash-language-server" {
 		t.Fatalf("Ctrl+C copied %q, want the dragged text", got)
+	}
+}
+
+func TestLanguageToolsLinksTheInstallPagesOfMissingTools(t *testing.T) {
+	installFakeTools(t, "gopls")
+	h := newTestHarness(t, 140, 50)
+	var opened string
+	h.app.EditorGroup.OnOpenURL = func(url string) { opened = url }
+	h.exec("languageTools.show")
+
+	h.toggleTool("gopls")
+	h.toggleTool("zls")
+	h.toggleTool("marksman")
+
+	h.assertContains("Not found: 2")
+	tools, _ := langtools.Tools()
+	zls, marksman := tools[toolRow(t, "zls")], tools[toolRow(t, "marksman")]
+	h.assertContains("zls: " + zls.Docs)
+	h.assertContains("marksman: " + marksman.Docs)
+	h.assertNotContains("gopls: ")
+
+	h.clickText(zls.Docs)
+	if opened != zls.Docs {
+		t.Fatalf("clicking the link opened %q, want %q", opened, zls.Docs)
+	}
+
+	h.toggleTool("zls")
+	h.assertNotContains(zls.Docs)
+}
+
+func TestLanguageToolsShowsTheHandOverCheckboxesAndLinks(t *testing.T) {
+	installFakeTools(t)
+	h := newTestHarness(t, 140, 50)
+	h.exec("languageTools.show")
+	h.toggleTool("zls")
+
+	tools, _ := langtools.Tools()
+	zls := tools[toolRow(t, "zls")]
+	checked := 0
+	for y, line := range strings.Split(h.screenText(), "\n") {
+		if strings.Contains(line, "zls") && strings.Contains(line, "Not found") {
+			checked++
+			check := displayColumnOf(line, "☑")
+			if got := h.app.Root.PointerShapeAt(check, y); got != term.PointerHand {
+				t.Errorf("pointer over the checkbox = %q, want the hand", got)
+			}
+			if got := h.app.Root.PointerShapeAt(displayColumnOf(line, "Not found"), y); got == term.PointerHand {
+				t.Error("the status cell is not clickable")
+			}
+		}
+		if strings.Contains(line, zls.Docs) {
+			checked++
+			if got := h.app.Root.PointerShapeAt(displayColumnOf(line, zls.Docs), y); got != term.PointerHand {
+				t.Errorf("pointer over the install link = %q, want the hand", got)
+			}
+		}
+	}
+	if checked != 2 {
+		t.Fatalf("found %d of the zls row and its link on screen:\n%s", checked, h.screenText())
 	}
 }

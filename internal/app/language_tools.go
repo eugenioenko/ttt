@@ -43,6 +43,7 @@ type languageToolsView struct {
 
 	table    *widgets.TableWidget
 	footer   *widgets.VStackWidget
+	body     []widgets.Widget
 	message  *widgets.LabelWidget
 	progress *widgets.ProgressWidget
 	root     *widgets.VStackWidget
@@ -77,11 +78,8 @@ func (a *App) newLanguageToolsView(settings func() *config.Settings, changed fun
 	buttons.Box.PaddingLeft = 1
 	buttons.Box.PaddingRight = 1
 
-	v.root = widgets.NewVStackWidget(
-		v.table,
-		widgets.NewDividerWidget(widgets.DividerConfig{}),
-		buttons,
-	)
+	v.body = []widgets.Widget{v.table, widgets.NewDividerWidget(widgets.DividerConfig{}), buttons}
+	v.root = widgets.NewVStackWidget(v.body...)
 	v.refresh()
 	return v
 }
@@ -103,7 +101,7 @@ func (v *languageToolsView) columns() []widgets.TableColumn {
 	kind := i18n.Text("languageTools.type")
 	status := i18n.Text("languageTools.status")
 	return []widgets.TableColumn{
-		{Width: 1},
+		{Width: 1, Clickable: true},
 		{Label: language, MinWidth: languageW},
 		{Label: kind, Width: widest(kind, i18n.Text("languageTools.languageServer"), i18n.Text("languageTools.debugger"))},
 		{Label: tool, MinWidth: toolW},
@@ -269,7 +267,7 @@ func (v *languageToolsView) status(t langtools.Tool, enabled bool) string {
 func (v *languageToolsView) refresh() {
 	s := v.settings()
 	rows := make([][]string, len(v.tools))
-	missing := 0
+	var missing []langtools.Tool
 	for i, t := range v.tools {
 		enabled := langtools.Enabled(s, t)
 		check := icons.MergeUnchecked
@@ -281,11 +279,12 @@ func (v *languageToolsView) refresh() {
 			kind = i18n.Text("languageTools.debugger")
 		}
 		if enabled && v.detector.status[t.ID] == toolMissing {
-			missing++
+			missing = append(missing, t)
 		}
 		rows[i] = []string{string(icons.Rune(check)), t.Label, kind, t.ID, v.status(t, enabled)}
 	}
 	v.table.Config.Rows = rows
+	v.root.Children = append(slices.Clone(v.body), v.installLinks(missing)...)
 	if len(v.checking) > 0 {
 		v.footer.Children = []widgets.Widget{v.progress}
 		v.progress.Config.Value = float64(v.checked) / float64(v.checked+len(v.checking))
@@ -295,11 +294,27 @@ func (v *languageToolsView) refresh() {
 	switch {
 	case v.notice != "":
 		v.message.Config.Text = v.notice
-	case missing > 0:
-		v.message.Config.Text = i18n.Format("languageTools.missingCount", i18n.Args{"count": strconv.Itoa(missing)})
+	case len(missing) > 0:
+		v.message.Config.Text = i18n.Format("languageTools.missingCount", i18n.Args{"count": strconv.Itoa(len(missing))})
 	default:
 		v.message.Config.Text = ""
 	}
+}
+
+func (v *languageToolsView) openURL(url string) {
+	if open := v.app.EditorGroup.OnOpenURL; open != nil {
+		open(url)
+	}
+}
+
+func (v *languageToolsView) installLinks(missing []langtools.Tool) []widgets.Widget {
+	links := make([]widgets.Widget, 0, len(missing))
+	for _, t := range missing {
+		link := widgets.NewLinkWidget(t.ID+":", t.Docs, v.openURL)
+		link.Box.PaddingLeft, link.Box.PaddingRight = 1, 1
+		links = append(links, link)
+	}
+	return links
 }
 
 func (v *languageToolsView) selectActiveFile() {
@@ -403,7 +418,7 @@ func (c *languageToolsContent) CancelPointerCapture() bool {
 func (a *App) ShowLanguageTools() {
 	if t := a.languageTools; t != nil {
 		if !a.EditorGroup.SwitchToTabByPath(languageToolsTabID) {
-			a.EditorGroup.OpenPluginTab(languageToolsTabID, i18n.Text("settings.languages"), t.adapter)
+			a.EditorGroup.OpenPluginTab(languageToolsTabID, i18n.Text("command.languageTools"), t.adapter)
 		}
 		a.FocusEditor()
 		t.adapter.SetFocused(true)
@@ -413,7 +428,7 @@ func (a *App) ShowLanguageTools() {
 	v.selectActiveFile()
 	t := &languageToolsTab{view: v, adapter: &languageToolsContent{WidgetAdapter: ui.NewWidgetAdapter(v.root), table: v.table}}
 	a.languageTools = t
-	a.EditorGroup.OpenPluginTab(languageToolsTabID, i18n.Text("settings.languages"), t.adapter)
+	a.EditorGroup.OpenPluginTab(languageToolsTabID, i18n.Text("command.languageTools"), t.adapter)
 	a.FocusEditor()
 	t.adapter.SetFocused(true)
 	v.checkEnabled()

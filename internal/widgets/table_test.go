@@ -941,3 +941,24 @@ func TestTableFullwidthRuneNotDrawnInLastVisibleColumn(t *testing.T) {
 		t.Fatalf("last visible column holds %q, want a space instead of a fullwidth rune", s.cells[2][9].Ch)
 	}
 }
+
+func TestTableShowsTheHandOverClickableCells(t *testing.T) {
+	tbl := NewTableWidget(TableConfig{
+		Columns: []TableColumn{{Label: "A", Width: 3, Clickable: true}, {Label: "B", Width: 5}},
+		Rows:    [][]string{{"a0", "b0"}, {"a1", "b1"}},
+	})
+	renderWidget(tbl, 0, 0, 20, 10)
+
+	if got := tbl.PointerShapeAt(0, 2); got != term.PointerHand {
+		t.Errorf("pointer over a clickable cell = %q, want the hand", got)
+	}
+	if got := tbl.PointerShapeAt(6, 2); got != "" {
+		t.Errorf("pointer over a plain cell = %q, want none", got)
+	}
+	if got := tbl.PointerShapeAt(0, 0); got != "" {
+		t.Errorf("pointer over the header = %q, want none", got)
+	}
+	if got := tbl.PointerShapeAt(0, 5); got != "" {
+		t.Errorf("pointer below the last row = %q, want none", got)
+	}
+}

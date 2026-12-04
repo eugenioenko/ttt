@@ -100,6 +100,19 @@ func TestHighlightMarkdown(t *testing.T) {
 	}
 }
 
+func TestHighlightMDX(t *testing.T) {
+	h := New("docs/page.mdx")
+	if h == nil {
+		t.Fatal("expected highlighter for .mdx files")
+	}
+	defer h.Close()
+	if h.Language() != "Markdown" {
+		t.Fatalf("language = %q, want Markdown", h.Language())
+	}
+	assertSpanStyle(t, h, "# Heading", term.StyleSyntaxHeading)
+	assertSpanStyle(t, h, "some **bold** text", term.StyleSyntaxBold)
+}
+
 func TestHighlightDiff(t *testing.T) {
 	h := New("changes.diff")
 	if h == nil {

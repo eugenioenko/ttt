@@ -1352,7 +1352,7 @@
   "apps.remove": "Remove App",
   "apps.removeFailed": "Could not remove {name}: {error}",
   "apps.removed": "Removed app {name}",
-  "settings.languages": "Languages",
+  "settings.languages": "Tooling",
   "languageTools.language": "Language",
   "languageTools.type": "Type",
   "languageTools.tool": "Requires",
