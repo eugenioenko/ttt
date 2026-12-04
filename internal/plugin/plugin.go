@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/term"
@@ -90,6 +91,8 @@ type Plugin struct {
 	CloseTab           func(key string) bool
 	OpenDialog         func(*PluginDialogWidget, func()) bool
 	CloseDialog        func()
+	OpenToast          func(*widgets.ToastWidget, time.Duration) bool
+	CloseToast         func()
 	OpenChanges        func(ChangesOptions) (string, error)
 	RenderMarkdown     func(text string) []MarkdownLine
 	Graphics           func() GraphicsInfo
@@ -333,6 +336,8 @@ func (p *Plugin) Destroy() {
 	p.CloseTab = nil
 	p.OpenDialog = nil
 	p.CloseDialog = nil
+	p.OpenToast = nil
+	p.CloseToast = nil
 	p.OpenChanges = nil
 	p.RenderMarkdown = nil
 	p.Graphics = nil

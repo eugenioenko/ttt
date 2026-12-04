@@ -45,6 +45,8 @@ type Root struct {
 	MergeToolbar     *MergeToolbar
 	toolbarPress     bool
 	Overlays         []Overlay
+	Toast            *widgets.ToastWidget
+	toastPress       bool
 	Focused          Widget
 	Width            int
 	Height           int
@@ -294,6 +296,21 @@ func (r *Root) HandleEvent(ev tcell.Event) EventResult {
 		r.focusClaimed = false
 	}
 	r.button1Held = held
+	// Keep the release with the toast even if it expired during the press.
+	if r.toastPress {
+		if released {
+			r.toastPress = false
+		}
+		return EventConsumed
+	}
+	if r.Toast != nil && !r.HasModalOverlay() && !r.PointerCaptureActive() && !linkPress && !r.toolbarPress && (!held || pressed) && !released {
+		x, y := mev.Position()
+		if r.Toast.GetRect().Contains(x, y) {
+			r.ClearEditorLinkHover()
+			r.toastPress = pressed
+			return EventConsumed
+		}
+	}
 	if r.toolbarPress {
 		if released {
 			r.toolbarPress = false
@@ -637,7 +654,7 @@ func (r *Root) Render(cells [][]term.Cell) {
 	surface := NewRenderSurface(cells, Rect{X: 0, Y: 0, W: r.Width, H: r.Height})
 	surface.frame = &r.frame
 	// A modal overlay suppresses placements so images don't cover dialogs; unlocking first lets dialog text paint in the same frame.
-	if !r.HasOverlay() {
+	if !r.HasOverlay() && r.Toast == nil {
 		surface.SetImageLayer(r.ImageLayer)
 	} else if r.ImageLayer != nil {
 		r.ImageLayer.UnlockAll()
@@ -671,6 +688,9 @@ func (r *Root) Render(cells [][]term.Cell) {
 
 	if r.ButtonHover != nil && !r.HasOverlay() {
 		r.ButtonHover.Render(surface)
+	}
+	if r.Toast != nil {
+		r.Toast.Render(surface)
 	}
 
 	for _, overlay := range r.Overlays {

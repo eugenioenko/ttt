@@ -32,6 +32,7 @@ func (a *App) WirePlugin(p *plugin.Plugin) {
 	a.installPluginThemes(p)
 	a.installPluginLanguages(p)
 	a.wirePluginDialogs(p)
+	a.wirePluginToasts(p)
 	a.wirePluginChanges(p)
 	id := "plugin." + p.Name
 	var sidebar, bottom *plugin.PluginPanelWidget

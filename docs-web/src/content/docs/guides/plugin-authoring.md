@@ -802,6 +802,43 @@ Both terminal permissions grant broad capabilities that interact directly with t
 - **Independence from `system.exec` and `fs.*`**: Unlike `ttt.system.exec`, `terminal.control` is **not** restricted to an allowlist of permitted binary names in the plugin manifest. Similarly, child processes launched in the terminal operate directly at the OS level and are **not** constrained by `ttt.fs.read` or `ttt.fs.write` sandbox path restrictions.
 - **Access to User-Created Terminals**: Both `terminal.control` and `terminal.read` apply to **all** open terminal tabs in the editor, including tabs opened manually by the user or by other plugins. `terminal.control` can send input to or close user terminals, and `terminal.read` can list and read the contents of user terminals.
 
+### `ttt.open_toast(config)` / `ttt.close_toast()`
+
+Show a non-blocking toast at the bottom right, above the status bar. It never
+takes keyboard focus: typing, shortcuts, and terminal input continue normally.
+Dialogs and menus draw above it. No special permission is required. Call it
+from a command or callback after the plugin is wired.
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `title` | string | `""` | Optional heading in the border. |
+| `width` | number | `38` | Total width in columns; integer from 8 to 10000, clipped to the screen. |
+| `height` | number | `2` | Content rows; integer from 1 to 10000, clipped to the screen. |
+| `duration_ms` | number | `4000` | Auto-dismiss delay; integer from 1 to 3600000 milliseconds. |
+| `render` | function | required | Receives the same panel proxy as plugin panels; widget state survives redraws. |
+
+Returns `true` when opened, or `false` if the host is not wired or is shutting
+down. There is one visible toast across all plugins: a new call replaces it and
+restarts the timeout. `close_toast()` closes only the calling plugin's toast.
+Disabling, reloading, or uninstalling its plugin also closes it.
+
+Toast contents are display-only: widgets and raw cell drawing work, but mouse
+and keyboard events are not sent to them. Mouse events inside the toast are
+consumed so clicks do not reach the editor underneath. For interactive content,
+use a panel or dialog. Very small terminals hide the toast until there is room;
+its timeout still runs. `ttt.notify` continues to show status-bar messages.
+
+```lua
+ttt.open_toast({
+  title = "Build",
+  duration_ms = 4000,
+  render = function(panel)
+    panel:label("Build completed successfully")
+    panel:label({text = "12 files compiled", style = "muted"})
+  end,
+})
+```
+
 ### `ttt.open_dialog(config)` / `ttt.close_dialog()`
 
 Open a modal dialog built with the same widgets as plugin panels. No special permission is required, as with `ttt.confirm`. Call it from a command or callback after the plugin is wired.
