@@ -15,14 +15,22 @@ export function copyTarget(dir, fixture) {
 }
 
 export function startEditor(dir, file, spec, target) {
+  const expandTools = value => JSON.parse(JSON.stringify(value), (_, item) => {
+    if (typeof item !== "string" || !item.includes("${tools}")) return item;
+    if (!process.env.DAP_TOOLS) throw new Error("Set DAP_TOOLS to the installed debugger directory");
+    return item.replaceAll("${tools}", process.env.DAP_TOOLS);
+  });
   mkdirSync(join(dir, ".ttt"));
   writeFileSync(join(dir, ".ttt/launch.json"), JSON.stringify({configurations: [
-    {type: spec.launch.type, ...target},
+    expandTools({type: spec.launch.type, ...target}),
   ]}));
   const config = join(dir, "config");
   mkdirSync(config);
-  writeFileSync(join(config, "settings.json"), JSON.stringify(spec.settings));
+  writeFileSync(join(config, "settings.json"), JSON.stringify(expandTools(spec.settings)));
   const workspace = spec.workspacePath || dir;
+  if (spec.watches) writeFileSync(join(config, "state.json"), JSON.stringify({
+    watchExpressions: {[JSON.stringify([workspace])]: spec.watches},
+  }));
   tui.start(workspace, join(workspace, file));
   if (spec.workspacePath) tui.setCwd(dir);
   tui.setEnv({TTT_CONFIG_DIR: config});
