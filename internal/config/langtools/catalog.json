@@ -133,7 +133,7 @@
     },
     "svelteserver": {
       "label": "Svelte",
-      "docs": "https://github.com/sveltejs/language-tools/tree/master/packages/language-server",
+      "docs": "https://www.npmjs.com/package/svelte-language-server",
       "language": "svelte",
       "server": {
         "command": ["svelteserver", "--stdio"],
@@ -171,7 +171,7 @@
     },
     "vue-language-server": {
       "label": "Vue",
-      "docs": "https://github.com/vuejs/language-tools",
+      "docs": "https://github.com/vuejs/language-tools/tree/master/packages/language-server",
       "language": "vue",
       "server": {
         "command": ["vue-language-server", "--stdio"],
@@ -194,7 +194,7 @@
   "debug": {
     "codelldb": {
       "label": "C/C++/Rust",
-      "docs": "https://github.com/vadimcn/codelldb",
+      "docs": "https://github.com/vadimcn/codelldb/releases",
       "adapter": "lldb",
       "config": {
         "command": ["codelldb", "--port", "${port}"],
@@ -208,7 +208,7 @@
     },
     "debugpy": {
       "label": "Python",
-      "docs": "https://github.com/microsoft/debugpy",
+      "docs": "https://pypi.org/project/debugpy/",
       "adapter": "debugpy",
       "detect": ["${python}", "-c", "import debugpy"],
       "config": {
@@ -261,7 +261,7 @@
     },
     "lldb-dap": {
       "label": "C",
-      "docs": "https://lldb.llvm.org/use/lldbdap.html",
+      "docs": "https://lldb.llvm.org/use/lldbdap.html#procuring-the-lldb-dap-binary",
       "adapter": "lldb-dap",
       "config": {
         "command": ["lldb-dap"],
