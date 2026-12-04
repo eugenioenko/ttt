@@ -45,6 +45,8 @@ type Root struct {
 	MergeToolbar     *MergeToolbar
 	toolbarPress     bool
 	Overlays         []Overlay
+	Toast            *widgets.ToastWidget
+	toastPress       bool
 	Focused          Widget
 	Width            int
 	Height           int
@@ -294,6 +296,21 @@ func (r *Root) HandleEvent(ev tcell.Event) EventResult {
 		r.focusClaimed = false
 	}
 	r.button1Held = held
+	// Keep the release with the toast even if it expired during the press.
+	if r.toastPress {
+		if released {
+			r.toastPress = false
+		}
+		return EventConsumed
+	}
+	if !r.PointerCaptureActive() && !linkPress && !r.toolbarPress && (!held || pressed) && !released {
+		x, y := mev.Position()
+		if r.toastAt(x, y) {
+			r.ClearEditorLinkHover()
+			r.toastPress = pressed
+			return EventConsumed
+		}
+	}
 	if r.toolbarPress {
 		if released {
 			r.toolbarPress = false
@@ -346,6 +363,19 @@ func (r *Root) HandleEvent(ev tcell.Event) EventResult {
 		}
 	}
 	return result
+}
+
+func (r *Root) toastAt(x, y int) bool {
+	if r.Toast == nil || !r.Toast.GetRect().Contains(x, y) || r.HasModalOverlay() {
+		return false
+	}
+	switch bar := r.TopOverlayWidget().(type) {
+	case *FindBarWidget:
+		return !bar.barRect.Contains(x, y)
+	case *ReplaceBarWidget:
+		return !bar.barRect.Contains(x, y)
+	}
+	return true
 }
 
 func (r *Root) pointerTarget() (Widget, bool) {
@@ -672,10 +702,20 @@ func (r *Root) Render(cells [][]term.Cell) {
 	if r.ButtonHover != nil && !r.HasOverlay() {
 		r.ButtonHover.Render(surface)
 	}
+	if r.Toast != nil {
+		r.Toast.Layout(r.Width, r.Height)
+		if r.ImageLayer != nil {
+			r.ImageLayer.Occlude(tttimage.Rect(r.Toast.GetRect()))
+		}
+		r.Toast.Render(surface)
+	}
 
 	for _, overlay := range r.Overlays {
 		overlay.Widget.SetRect(Rect{X: 0, Y: 0, W: r.Width, H: r.Height})
 		overlay.Widget.Render(surface)
+	}
+	if r.ImageLayer != nil {
+		r.ImageLayer.UnlockChanged()
 	}
 }
 

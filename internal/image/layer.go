@@ -3,6 +3,7 @@ package image
 import (
 	"bytes"
 	"io"
+	"slices"
 )
 
 // Layer diffs each frame against the previous one: an unchanged frame writes zero bytes and never re-transmits image data.
@@ -161,6 +162,36 @@ func (l *Layer) UnlockAll() {
 	l.ensureInit()
 	for _, id := range l.prevOrder {
 		l.lock(l.prev[id].Cell, false)
+	}
+}
+
+// Occlude removes earlier placements that would cover an opaque surface drawn above them.
+func (l *Layer) Occlude(r Rect) {
+	if r.W <= 0 || r.H <= 0 {
+		return
+	}
+	overlaps := func(c Rect) bool {
+		return c.X < r.X+r.W && r.X < c.X+c.W && c.Y < r.Y+r.H && r.Y < c.Y+c.H
+	}
+	l.order = slices.DeleteFunc(l.order, func(id uint32) bool {
+		if overlaps(l.cur[id].Cell) {
+			delete(l.cur, id)
+			return true
+		}
+		return false
+	})
+}
+
+// UnlockChanged releases old image cells before the text renderer paints the completed frame.
+func (l *Layer) UnlockChanged() {
+	if l.lock == nil {
+		return
+	}
+	for _, id := range l.prevOrder {
+		previous := l.prev[id]
+		if current, ok := l.cur[id]; !ok || !Equal(previous, current) {
+			l.lock(previous.Cell, false)
+		}
 	}
 }
 

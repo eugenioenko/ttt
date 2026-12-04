@@ -12,6 +12,8 @@ func (r *Root) PointerShapeAt(mx, my int) string {
 	target := r.Main
 	if top := r.TopOverlayWidget(); top != nil {
 		target = top
+	} else if r.toastAt(mx, my) && !r.PointerCaptureActive() {
+		return term.PointerDefault
 	} else if r.MergeToolbar.Contains(mx, my) && !r.PointerCaptureActive() {
 		if hint, _ := r.MergeToolbar.HintAt(mx, my); hint != "" {
 			return term.PointerHand
