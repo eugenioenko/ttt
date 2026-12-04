@@ -60,6 +60,7 @@ type TableConfig struct {
 	Rows        [][]string
 	OnSelect    func(rowIndex int)
 	OnActivate  func(rowIndex int)
+	OnCellClick func(rowIndex, colIndex int)
 	OnCommand   func(command string, rowIndex int)
 	OnMenu      func(entries []MenuEntry, rowIndex int, screenX, screenY int)
 	NodeMenu    []MenuEntry
@@ -742,6 +743,9 @@ func (t *TableWidget) handleMouse(ev *tcell.EventMouse) EventResult {
 			return EventConsumed
 		}
 		col := t.columnAt(mx - ox)
+		if col >= 0 && t.Config.OnCellClick != nil {
+			t.Config.OnCellClick(idx, col)
+		}
 		now := t.clock().UnixMilli()
 		if col >= 0 && idx == t.clickRow && col == t.clickCol && now-t.clickAt < tableDoubleClickMs {
 			t.clickAt = 0

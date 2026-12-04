@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/eugenioenko/ttt/internal/config"
+	"github.com/eugenioenko/ttt/internal/config/langtools"
 	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/eugenioenko/ttt/internal/textwidth"
@@ -56,6 +57,7 @@ type settingField struct {
 type settingsCategory struct {
 	Title  string
 	Fields []settingField
+	Pane   func(v *settingsView) widgets.Widget
 }
 
 func boolPtr(b bool) *bool { return &b }
@@ -66,8 +68,8 @@ func fixedOptions(items func() []widgets.SelectItem) func(*config.Settings) []wi
 
 func section(title string) settingField { return settingField{Label: title, Kind: settingSection} }
 
-// LSP servers and the formatters map are deliberately absent: both are
-// structured config that a form handles badly, and stay JSON-only.
+// LSP servers and debug adapters are edited as whole catalog entries in the
+// Language Tools pane; the formatters map stays JSON-only.
 func settingsCategories() []settingsCategory {
 	return []settingsCategory{
 		{Title: i18n.Text("settings.general"), Fields: []settingField{
@@ -233,6 +235,7 @@ func settingsCategories() []settingsCategory {
 				GetBool: func(s *config.Settings) bool { return s.Editor.FocusOnOpen },
 				SetBool: func(s *config.Settings, v bool) { s.Editor.FocusOnOpen = v }},
 		}},
+		{Title: i18n.Text("settings.languages"), Pane: (*settingsView).languageToolsPane},
 		{Title: i18n.Text("settings.markdown"), Fields: []settingField{
 			{Label: i18n.Text("settings.wordWrap"), Kind: settingEnum, Options: fixedOptions(markdownWordWrapItems),
 				GetString: markdownWordWrap, SetString: setMarkdownWordWrap},
@@ -489,11 +492,52 @@ type settingsView struct {
 	selects    []*widgets.SelectWidget
 	shortcuts  []func()
 	refresh    []func()
+	tools      *languageToolsView
+}
+
+func (v *settingsView) languageToolsPane() widgets.Widget {
+	v.tools = v.app.newLanguageToolsView(func() *config.Settings { return &v.working }, func() {})
+	v.tools.checkEnabled()
+	v.refresh = append(v.refresh, v.tools.refresh)
+	return v.tools.root
+}
+
+// detachToolMaps gives working and baseline their own servers and adapters
+// maps. The struct copies share them with the live settings, so a toggle in
+// the pane would apply before Apply, and a change made from the Language Tools
+// drawer would read as a pane edit and be reverted on Apply.
+func (v *settingsView) detachToolMaps() {
+	for _, s := range []*config.Settings{&v.working, &v.baseline} {
+		s.LSP.Servers = maps.Clone(s.LSP.Servers)
+		s.Debug.Adapters = maps.Clone(s.Debug.Adapters)
+	}
+}
+
+func (v *settingsView) commitLanguageTools(s *config.Settings) {
+	if v.tools == nil {
+		return
+	}
+	for _, t := range v.tools.tools {
+		switch enabled := langtools.Enabled(&v.working, t); {
+		case enabled == langtools.Enabled(&v.baseline, t):
+		case enabled:
+			langtools.Enable(s, t)
+		default:
+			langtools.Disable(s, t)
+		}
+	}
+}
+
+func (v *settingsView) closeLanguageTools() {
+	if v.tools != nil {
+		v.tools.close()
+	}
 }
 
 // Only changed form values override live settings; untouched fields may have
 // changed through an Options toggle, theme selection, or settings reload.
 func (v *settingsView) commitTo(s *config.Settings) {
+	v.commitLanguageTools(s)
 	for _, cat := range v.categories {
 		for _, f := range cat.Fields {
 			switch f.Kind {
@@ -535,6 +579,7 @@ func (a *App) ShowSettings() {
 	}
 
 	v := &settingsView{app: a, working: *a.Settings, baseline: *a.Settings, categories: settingsCategories()}
+	v.detachToolMaps()
 	a.settingsView = v
 
 	tabItems := make([]widgets.TabItem, 0, len(v.categories))
@@ -572,6 +617,9 @@ func (a *App) ShowSettings() {
 }
 
 func (v *settingsView) buildPane(cat settingsCategory) widgets.Widget {
+	if cat.Pane != nil {
+		return widgets.NewVStackWidget(widgets.NewDividerWidget(widgets.DividerConfig{}), cat.Pane(v))
+	}
 	rows := make([]widgets.Widget, 0, len(cat.Fields))
 	indent := 0
 	for i, f := range cat.Fields {
@@ -748,6 +796,7 @@ func (v *settingsView) apply() {
 	}
 	v.working = *v.app.Settings
 	v.baseline = v.working
+	v.detachToolMaps()
 	for _, refresh := range v.refresh {
 		refresh()
 	}
@@ -758,6 +807,7 @@ func (v *settingsView) apply() {
 // wait on OnContentTabClose: that hook only exists once App.Init has run, and
 // clearing it here is idempotent with it.
 func (v *settingsView) cancel() {
+	v.closeLanguageTools()
 	v.app.settingsView = nil
 	v.app.EditorGroup.ClosePluginTab(settingsTabID)
 }
@@ -785,7 +835,8 @@ func (a *App) CancelSettingsView() {
 }
 
 func (a *App) cleanupSettingsTab(id string) {
-	if id == settingsTabID {
+	if id == settingsTabID && a.settingsView != nil {
+		a.settingsView.closeLanguageTools()
 		a.settingsView = nil
 	}
 }
