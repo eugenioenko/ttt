@@ -152,3 +152,26 @@ func TestLanguageToolsCopiesADoubleClickedCell(t *testing.T) {
 		t.Fatalf("Ctrl+C copied %q, want the double-clicked cell", got)
 	}
 }
+
+func TestLanguageToolsDragSelectsTextToCopy(t *testing.T) {
+	installFakeTools(t)
+	h := newTestHarness(t, 140, 50)
+	h.exec("languageTools.show")
+
+	var x, y int
+	for row, line := range strings.Split(h.screenText(), "\n") {
+		if strings.Contains(line, "bash-language-server") {
+			x, y = displayColumnOf(line, "bash-language-server"), row
+			break
+		}
+	}
+	end := x + len("bash-language-server") - 1
+	h.app.Root.HandleEvent(tcell.NewEventMouse(x, y, tcell.Button1, 0))
+	h.app.Root.HandleEvent(tcell.NewEventMouse(end, y, tcell.Button1, 0))
+	h.app.Root.HandleEvent(tcell.NewEventMouse(end, y, tcell.ButtonNone, 0))
+	h.redraw()
+	h.pressCtrl(tcell.KeyCtrlC)
+	if got := clipboard.Get(); got != "bash-language-server" {
+		t.Fatalf("Ctrl+C copied %q, want the dragged text", got)
+	}
+}

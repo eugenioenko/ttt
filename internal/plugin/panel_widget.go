@@ -21,7 +21,7 @@ type PluginPanelWidget struct {
 	autofocus bool
 	// OnClose runs once, when the editor tab holding the panel closes.
 	OnClose func()
-	sel     panelSelection
+	sel     widgets.TextSelection
 	fileKey string
 }
 
@@ -49,8 +49,8 @@ func (pw *PluginPanelWidget) Render(surface widgets.Surface) {
 	if err := pw.plugin.CallRenderWith(pw.renderFunc, proxy); err != nil {
 		msg := "Plugin error: " + err.Error()
 		surface.DrawText(0, 0, msg, w, term.StyleDanger)
-		pw.sel.snapshot(surface)
-		pw.sel.highlight(surface)
+		pw.sel.Snapshot(surface)
+		pw.sel.Highlight(surface, term.StylePluginSelection)
 		return
 	}
 
@@ -68,8 +68,8 @@ func (pw *PluginPanelWidget) Render(surface widgets.Surface) {
 		usePluginSelection(surface)
 	}
 
-	pw.sel.snapshot(surface)
-	pw.sel.highlight(surface)
+	pw.sel.Snapshot(surface)
+	pw.sel.Highlight(surface, term.StylePluginSelection)
 }
 
 // The shared widgets draw selections in the editor's style; a plugin panel
@@ -103,16 +103,16 @@ func (pw *PluginPanelWidget) HandleEvent(ev tcell.Event) widgets.EventResult {
 	switch e := ev.(type) {
 	case *tcell.EventMouse:
 		mx, my := e.Position()
-		if e.Buttons()&tcell.Button1 != 0 && !pw.sel.pressed {
+		if e.Buttons()&tcell.Button1 != 0 && !pw.sel.Pressed() {
 			pw.clearTableCells()
 		}
-		owns := pw.state != nil && pw.state.root != nil && ownsDragAt(pw.state.root, mx, my)
-		if result, ok := pw.sel.track(e, pw.GetRect(), owns); ok {
+		owns := pw.state != nil && pw.state.root != nil && widgets.OwnsDragAt(pw.state.root, mx, my)
+		if result, ok := pw.sel.Track(e, pw.GetRect(), owns); ok {
 			return result
 		}
 		result := pw.dispatch(ev)
 		if result == widgets.EventCaptured {
-			pw.sel.blocked = true
+			pw.sel.Block()
 		}
 		return result
 	case *tcell.EventKey:
@@ -120,7 +120,7 @@ func (pw *PluginPanelWidget) HandleEvent(ev tcell.Event) widgets.EventResult {
 			return widgets.EventConsumed
 		}
 		if e.Key() == tcell.KeyEscape {
-			cleared := pw.sel.clear()
+			cleared := pw.sel.Clear()
 			if pw.clearTableCells() || cleared {
 				return widgets.EventConsumed
 			}
@@ -140,11 +140,11 @@ func (pw *PluginPanelWidget) CopyTextSelection() bool {
 		clipboard.Set(text)
 		return true
 	}
-	if !pw.sel.active {
+	if !pw.sel.Active() {
 		return false
 	}
-	clipboard.Set(pw.sel.text())
-	pw.sel.clear()
+	clipboard.Set(pw.sel.Text())
+	pw.sel.Clear()
 	return true
 }
 
@@ -155,7 +155,7 @@ func (pw *PluginPanelWidget) SelectAllText() {
 		inp.SelectAll()
 		return
 	}
-	pw.sel.selectAll()
+	pw.sel.SelectAll()
 }
 
 func (pw *PluginPanelWidget) tableCellText() (string, bool) {
@@ -198,7 +198,7 @@ func eachTable(w widgets.Widget, fn func(*widgets.TableWidget)) {
 }
 
 func (pw *PluginPanelWidget) CancelPointerCapture() bool {
-	canceled := pw.sel.release()
+	canceled := pw.sel.Release()
 	if pw.state != nil && pw.state.root != nil {
 		canceled = widgets.CancelPointerCapture(pw.state.root) || canceled
 	}
@@ -254,7 +254,7 @@ func (pw *PluginPanelWidget) SetFocused(focused bool) {
 	pw.focused = focused
 	if !focused {
 		pw.autofocus = false
-		pw.sel.release()
+		pw.sel.Release()
 	}
 	if pw.state != nil && pw.state.focus != nil {
 		pw.state.focus.SetActive(focused)

@@ -16,6 +16,7 @@ import (
 	"github.com/eugenioenko/ttt/internal/textwidth"
 	"github.com/eugenioenko/ttt/internal/ui"
 	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/gdamore/tcell/v3"
 )
 
 const (
@@ -334,17 +335,70 @@ type languageToolsTab struct {
 type languageToolsContent struct {
 	*ui.WidgetAdapter
 	table *widgets.TableWidget
+	sel   widgets.TextSelection
+}
+
+func (c *languageToolsContent) Render(surface ui.Surface) {
+	c.WidgetAdapter.Render(surface)
+	c.sel.Snapshot(surface)
+	c.sel.Highlight(surface, term.StyleSelection)
+}
+
+func (c *languageToolsContent) HandleEvent(ev tcell.Event) widgets.EventResult {
+	switch e := ev.(type) {
+	case *tcell.EventMouse:
+		if e.Buttons()&tcell.Button1 != 0 && !c.sel.Pressed() {
+			c.table.ClearCellSelection()
+		}
+		mx, my := e.Position()
+		if result, ok := c.sel.Track(e, c.GetRect(), widgets.OwnsDragAt(c.W, mx, my)); ok {
+			return result
+		}
+		result := c.WidgetAdapter.HandleEvent(ev)
+		if result == widgets.EventCaptured {
+			c.sel.Block()
+		}
+		return result
+	case *tcell.EventKey:
+		if e.Key() == tcell.KeyEscape {
+			cleared := c.sel.Clear()
+			if c.table.ClearCellSelection() || cleared {
+				return widgets.EventConsumed
+			}
+		}
+	}
+	return c.WidgetAdapter.HandleEvent(ev)
 }
 
 func (c *languageToolsContent) CopyTextSelection() bool {
-	text, ok := c.table.SelectedCellText()
-	if ok {
+	if text, ok := c.table.SelectedCellText(); ok {
 		clipboard.Set(text)
+		return true
 	}
-	return ok
+	if !c.sel.Active() {
+		return false
+	}
+	clipboard.Set(c.sel.Text())
+	c.sel.Clear()
+	return true
 }
 
-func (c *languageToolsContent) SelectAllText() {}
+func (c *languageToolsContent) SelectAllText() {
+	c.table.ClearCellSelection()
+	c.sel.SelectAll()
+}
+
+func (c *languageToolsContent) SetFocused(focused bool) {
+	if !focused {
+		c.sel.Release()
+	}
+	c.WidgetAdapter.SetFocused(focused)
+}
+
+func (c *languageToolsContent) CancelPointerCapture() bool {
+	canceled := c.sel.Release()
+	return c.WidgetAdapter.CancelPointerCapture() || canceled
+}
 
 func (a *App) ShowLanguageTools() {
 	if t := a.languageTools; t != nil {

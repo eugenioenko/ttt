@@ -5,6 +5,10 @@ import (
 	"github.com/gdamore/tcell/v3"
 )
 
+type controlModifierSetter interface {
+	SetControlModifiers(modifiers *tcell.ModMask)
+}
+
 type WidgetAdapter struct {
 	BaseWidget
 	controlModifiers          *tcell.ModMask
