@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/eugenioenko/ttt/internal/anim"
+	"github.com/gdamore/tcell/v3"
 )
 
 func newRevealMenu() *ContextMenuWidget {
@@ -62,5 +63,32 @@ func TestMenuWithoutEnabledEngineOpensAtOnce(t *testing.T) {
 	renderContextMenu(menu, 40, 20)
 	if menu.Animating() || menu.GetRect().H != 6 {
 		t.Fatalf("menu = %+v, want full height at once", menu.GetRect())
+	}
+}
+
+func TestMenuInputFinishesUnrollBeforeActing(t *testing.T) {
+	for name, ev := range map[string]tcell.Event{
+		"right key": tcell.NewEventKey(tcell.KeyRight, "", tcell.ModNone),
+		"hover":     tcell.NewEventMouse(5, 2, tcell.ButtonNone, tcell.ModNone),
+	} {
+		c := newRevealClock()
+		items := []ContextMenuItem{{Label: "More", Submenu: []ContextMenuItem{{Label: "Hidden", Command: "x"}}}, {Label: "Two"}}
+		menu := NewContextMenuWidget(items, 2, 1)
+		menu.firstEvent = false
+		menu.AnimateOpen(c.engine, revealTestDuration)
+		c.advance(revealTestDuration / 4)
+		renderContextMenu(menu, 40, 20)
+
+		menu.HandleEvent(ev)
+		if menu.Submenu == nil {
+			t.Fatalf("%s: submenu did not open", name)
+		}
+		if menu.Animating() {
+			t.Fatalf("%s: submenu opened while its parent was still unrolling", name)
+		}
+		renderContextMenu(menu, 40, 20)
+		if menu.Submenu.GetRect().W == 0 {
+			t.Fatalf("%s: open submenu was not drawn", name)
+		}
 	}
 }

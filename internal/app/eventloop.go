@@ -257,9 +257,14 @@ func RunEventLoop(
 						break
 					}
 					if interrupt, ok := pev.(*tcell.EventInterrupt); ok {
-						if _, shutdown := interrupt.Data().(eventLoopShutdown); shutdown {
+						switch interrupt.Data().(type) {
+						case eventLoopShutdown:
 							*running = false
 							return
+						case *animFrame:
+							// Else the frame timer counts as pending forever and no
+							// animation gets another frame.
+							app.handleAnimFrame()
 						}
 					}
 					if pe, ok := pev.(*tcell.EventPaste); ok && !pe.Start() {

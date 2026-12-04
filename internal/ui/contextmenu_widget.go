@@ -291,6 +291,8 @@ func (c *ContextMenuWidget) PointerShapeAt(mx, my int) string {
 func (c *ContextMenuWidget) HandleEvent(ev tcell.Event) EventResult {
 	switch tev := ev.(type) {
 	case *tcell.EventKey:
+		// Keys act on rows the user cannot see yet while the menu unrolls.
+		c.reveal.stop()
 		active := c.activeMenu()
 		switch tev.Key() {
 		case tcell.KeyEscape:
@@ -437,6 +439,9 @@ func (c *ContextMenuWidget) openSelectedSubmenu() bool {
 	if c.Submenu != nil && c.submenuIndex == c.Selected {
 		return true
 	}
+	// An unrolling menu does not draw its submenu, which must never be live
+	// while hidden.
+	c.reveal.stop()
 	child := NewContextMenuWidget(items, 0, 0)
 	child.Borders = c.Borders
 	child.Icons = c.Icons
