@@ -18,8 +18,7 @@ func NewToastWidget(width, height int) *ToastWidget {
 func (t *ToastWidget) Width() int  { return t.BoxWidth }
 func (t *ToastWidget) Height() int { return t.ContentHeight + 2 }
 
-func (t *ToastWidget) Render(surface Surface) {
-	sw, sh := surface.Size()
+func (t *ToastWidget) Layout(sw, sh int) {
 	w, h := min(t.Width(), sw-1), min(t.Height(), sh-2)
 	t.SetRect(Rect{})
 	if w < 4 || h < 3 {
@@ -27,6 +26,15 @@ func (t *ToastWidget) Render(surface Surface) {
 	}
 	x, y := sw-w-1, sh-h-1
 	t.SetRect(Rect{X: x, Y: y, W: w, H: h})
+}
+
+func (t *ToastWidget) Render(surface Surface) {
+	t.Layout(surface.Size())
+	r := t.GetRect()
+	if r.W == 0 || r.H == 0 {
+		return
+	}
+	x, y, w, h := r.X, r.Y, r.W, r.H
 	surface.ClearRect(x, y, w, h, term.StylePaletteItem)
 	surface.DrawBorder(x, y, w, h, t.Borders, term.StyleBorder)
 	if t.Title != "" {

@@ -667,7 +667,7 @@ func (r *Root) Render(cells [][]term.Cell) {
 	surface := NewRenderSurface(cells, Rect{X: 0, Y: 0, W: r.Width, H: r.Height})
 	surface.frame = &r.frame
 	// A modal overlay suppresses placements so images don't cover dialogs; unlocking first lets dialog text paint in the same frame.
-	if !r.HasOverlay() && r.Toast == nil {
+	if !r.HasOverlay() {
 		surface.SetImageLayer(r.ImageLayer)
 	} else if r.ImageLayer != nil {
 		r.ImageLayer.UnlockAll()
@@ -703,12 +703,19 @@ func (r *Root) Render(cells [][]term.Cell) {
 		r.ButtonHover.Render(surface)
 	}
 	if r.Toast != nil {
+		r.Toast.Layout(r.Width, r.Height)
+		if r.ImageLayer != nil {
+			r.ImageLayer.Occlude(tttimage.Rect(r.Toast.GetRect()))
+		}
 		r.Toast.Render(surface)
 	}
 
 	for _, overlay := range r.Overlays {
 		overlay.Widget.SetRect(Rect{X: 0, Y: 0, W: r.Width, H: r.Height})
 		overlay.Widget.Render(surface)
+	}
+	if r.ImageLayer != nil {
+		r.ImageLayer.UnlockChanged()
 	}
 }
 

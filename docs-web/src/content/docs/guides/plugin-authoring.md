@@ -825,7 +825,8 @@ Disabling, reloading, or uninstalling its plugin also closes it.
 Toast contents are display-only: widgets and raw cell drawing work, but mouse
 and keyboard events are not sent to them. Mouse events inside the toast are
 consumed so clicks do not reach the editor underneath. For interactive content,
-use a panel or dialog. Very small terminals hide the toast until there is room;
+use a panel or dialog. Images behind the toast are hidden while their bounds overlap.
+Very small terminals hide the toast until there is room;
 its timeout still runs. `ttt.notify` continues to show status-bar messages.
 
 ```lua
