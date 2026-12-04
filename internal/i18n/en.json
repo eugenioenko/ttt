@@ -1364,7 +1364,6 @@
   "languageTools.notFound": "Not found",
   "languageTools.available": "Available",
   "languageTools.missingCount": "Not found: {count}",
-  "languageTools.moreMissing": "+{count} more",
   "languageTools.autoDetect": "Auto-detect",
   "languageTools.enabled": "Tools enabled: {count}",
   "languageTools.nothingNew": "Nothing new found",

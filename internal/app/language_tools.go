@@ -301,8 +301,6 @@ func (v *languageToolsView) refresh() {
 	}
 }
 
-const maxInstallLinks = 5
-
 func (v *languageToolsView) openURL(url string) {
 	if open := v.app.EditorGroup.OnOpenURL; open != nil {
 		open(url)
@@ -310,17 +308,8 @@ func (v *languageToolsView) openURL(url string) {
 }
 
 func (v *languageToolsView) installLinks(missing []langtools.Tool) []widgets.Widget {
-	links := make([]widgets.Widget, 0, min(len(missing), maxInstallLinks)+1)
-	for i, t := range missing {
-		if i == maxInstallLinks {
-			more := widgets.NewLabelWidget(widgets.LabelConfig{
-				Text:  i18n.Format("languageTools.moreMissing", i18n.Args{"count": strconv.Itoa(len(missing) - i)}),
-				Style: term.StyleMuted,
-			})
-			more.Box.PaddingLeft, more.Box.PaddingRight = 1, 1
-			links = append(links, more)
-			break
-		}
+	links := make([]widgets.Widget, 0, len(missing))
+	for _, t := range missing {
 		link := widgets.NewLinkWidget(t.ID+":", t.Docs, v.openURL)
 		link.Box.PaddingLeft, link.Box.PaddingRight = 1, 1
 		links = append(links, link)

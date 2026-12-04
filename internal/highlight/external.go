@@ -3,6 +3,7 @@ package highlight
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -207,7 +208,11 @@ func (c *grammarCatalog) forFilename(name string) (grammarRef, bool) {
 		if info, ok := grammars.InfoForFilename(name); ok {
 			return refFromInfo(info), true
 		}
-		if id, ok := extraFilenames[strings.ToLower(name)]; ok {
+		id := extraFilenames[strings.ToLower(name)]
+		if id == "" {
+			id = extraExtensions[strings.ToLower(filepath.Ext(name))]
+		}
+		if id != "" {
 			info, ok := grammars.InfoForID(id)
 			return refFromInfo(info), ok
 		}
