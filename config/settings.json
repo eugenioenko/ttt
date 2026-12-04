@@ -12,7 +12,9 @@
     "scrollbarGlyphs": "blocks",
     "pointerShapes": true,
     "highlightActiveGroupBorder": true,
-    "highlightDividers": true
+    "highlightDividers": true,
+    "animations": true,
+    "animationDuration": 150
   },
   "editor": {
     "autoClosing": {

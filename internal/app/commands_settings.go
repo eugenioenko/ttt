@@ -143,6 +143,7 @@ func (a *App) ApplySettings(s config.Settings) {
 	a.refreshDebugControls()
 	a.Root.SetControlModifiers(controlModifiers(s.Keyboard.ModifierKey))
 	a.Root.HighlightDividers = s.Appearance.HighlightDividers
+	a.applyAnimationSettings(s)
 	if prev.Terminal.ForwardShortcuts != s.Terminal.ForwardShortcuts {
 		a.Root.SetForwardShortcuts(s.Terminal.ForwardShortcuts)
 	}

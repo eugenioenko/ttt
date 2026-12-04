@@ -63,6 +63,8 @@
   "command.openEditorToSide": "Split: Open to the Side",
   "settings.highlightActiveGroupBorder": "Highlight active split",
   "settings.highlightDividers": "Highlight dividers on hover",
+  "settings.animations": "Animate panels",
+  "settings.animationDuration": "Animation duration (ms)",
   "menu.closeSplit": "Close Split",
   "menu.splitDown": "Split Down",
   "menu.splitRight": "Split Right",

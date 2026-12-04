@@ -168,6 +168,7 @@ func RunEventLoop(
 		if app.ImageLayer != nil {
 			app.ImageLayer.Begin()
 		}
+		app.beginAnimationFrame()
 		app.Root.Render(cells)
 		if cx, cy, visible := app.Root.CursorPosition(); visible {
 			screen.ShowCursor(cx, cy)
@@ -180,10 +181,13 @@ func RunEventLoop(
 		}
 		// Must run after Render/CursorPosition, else content and cursor read different Term states mid-frame.
 		resizeTerminals(app)
+		app.endAnimationFrame()
 		if app.Screen != nil && mouseX >= 0 && app.Screen.PointerShapesEnabled() {
 			app.Screen.SetPointerShape(app.Root.PointerShapeAt(mouseX, mouseY))
 		}
 	}
+
+	app.enableAnimationFrames()
 
 	// Populate the status bar and register file watches for any files opened at
 	// launch, before the first user interaction.
@@ -302,6 +306,8 @@ func RunEventLoop(
 			case eventLoopShutdown:
 				*running = false
 				return
+			case *animFrame:
+				app.handleAnimFrame()
 			case *taskDelivery:
 				line, col := cursorPosition()
 				v.run()

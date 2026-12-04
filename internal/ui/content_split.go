@@ -1,6 +1,9 @@
 package ui
 
 import (
+	"time"
+
+	"github.com/eugenioenko/ttt/internal/anim"
 	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/eugenioenko/ttt/internal/widgets"
 
@@ -22,7 +25,11 @@ type ContentSplitWidget struct {
 	Position                  SplitPosition
 	FullHeightRight           bool
 	HideBottomDivider         bool
+	// ShowBottom is the state the panel is in or heading to; while it
+	// animates, bottomShown and shownBottomRect say what is drawn.
 	ShowBottom                bool
+	Anim                      *anim.Engine
+	reveal                    panelReveal
 	BottomH                   int
 	RightW                    int
 	BottomRatio               float64
@@ -75,8 +82,53 @@ func NewContentSplitWidget() *ContentSplitWidget {
 
 func (cs *ContentSplitWidget) Focusable() bool { return false }
 
+// AnimateBottom shows or hides the panel, sliding it when Anim is enabled.
+func (cs *ContentSplitWidget) AnimateBottom(show bool, duration time.Duration) {
+	cs.reveal.start(cs.Anim, cs.bottomShown(), show, duration)
+	cs.ShowBottom = show
+}
+
+// StopAnimation jumps a running slide to its end, as a drag must.
+func (cs *ContentSplitWidget) StopAnimation() { cs.reveal.stop() }
+
+func (cs *ContentSplitWidget) Animating() bool {
+	_, ok := cs.reveal.progress()
+	return ok
+}
+
+func (cs *ContentSplitWidget) bottomShown() bool {
+	if cs.Bottom == nil {
+		return false
+	}
+	if _, ok := cs.reveal.progress(); ok {
+		r := cs.shownBottomRect(cs.GetRect())
+		return r.W > 0 && r.H > 0
+	}
+	return cs.ShowBottom
+}
+
+// shownBottomRect is the panel's rectangle as drawn this frame: bottomRect
+// while it rests, and a slice of it at the outer edge while it slides.
+func (cs *ContentSplitWidget) shownBottomRect(r Rect) Rect {
+	full := cs.bottomRect(r)
+	p, ok := cs.reveal.progress()
+	if !ok {
+		return full
+	}
+	if cs.Position == SplitRight {
+		w := revealSize(p, full.W)
+		full.X += full.W - w
+		full.W = w
+		return full
+	}
+	h := revealSize(p, full.H)
+	full.Y += full.H - h
+	full.H = h
+	return full
+}
+
 func (cs *ContentSplitWidget) TopBorder() (int, bool) {
-	if cs.ShowBottom && cs.Bottom != nil && cs.Position == SplitRight {
+	if cs.bottomShown() && cs.Position == SplitRight {
 		return 0, true
 	}
 	return cs.LeftTopBorder()
@@ -144,6 +196,7 @@ func (cs *ContentSplitWidget) bottomRect(r Rect) Rect {
 }
 
 func (cs *ContentSplitWidget) ResizePanel(delta int) {
+	cs.reveal.stop()
 	r := cs.GetRect()
 	if cs.Position == SplitRight {
 		size := cs.requestedRightWidth(r.W)
@@ -172,7 +225,7 @@ func (cs *ContentSplitWidget) Render(surface Surface) {
 		return
 	}
 
-	if !cs.ShowBottom || cs.Bottom == nil {
+	if !cs.bottomShown() {
 		widgets.InvalidatePointerInteraction(cs.Bottom)
 		if cs.capturedChild == cs.Bottom {
 			cs.capturedChild = nil
@@ -198,7 +251,7 @@ func (cs *ContentSplitWidget) Render(surface Surface) {
 		return
 	}
 
-	bottomRect := cs.bottomRect(Rect{X: r.X, Y: r.Y, W: w, H: h})
+	bottomRect := cs.shownBottomRect(Rect{X: r.X, Y: r.Y, W: w, H: h})
 	bottomH := bottomRect.H
 	divY := h - bottomH - 1
 	topH := divY
@@ -246,7 +299,7 @@ func (cs *ContentSplitWidget) Render(surface Surface) {
 }
 
 func (cs *ContentSplitWidget) renderRight(surface Surface, r Rect, w, h int, b term.BorderSet, bs term.Style) {
-	bottomRect := cs.bottomRect(Rect{X: r.X, Y: r.Y, W: w, H: h})
+	bottomRect := cs.shownBottomRect(Rect{X: r.X, Y: r.Y, W: w, H: h})
 	rightW := bottomRect.W
 	divX := w - rightW - 1
 	topW := divX
@@ -304,6 +357,7 @@ func (cs *ContentSplitWidget) HandleEvent(ev tcell.Event) EventResult {
 	cs.wasPressed = pressed
 
 	if cs.dragging {
+		cs.reveal.stop()
 		if pressed {
 			var size int
 			if cs.Position == SplitRight {
@@ -338,8 +392,9 @@ func (cs *ContentSplitWidget) HandleEvent(ev tcell.Event) EventResult {
 		return EventConsumed
 	}
 
-	if cs.ShowBottom && cs.Position == SplitRight {
-		divX := cs.BottomRect().X - 1
+	shown := cs.shownBottomRect(r)
+	if cs.bottomShown() && cs.Position == SplitRight {
+		divX := shown.X - 1
 
 		if mx == divX {
 			if freshClick && cs.OverDivider(mx, my) {
@@ -363,11 +418,11 @@ func (cs *ContentSplitWidget) HandleEvent(ev tcell.Event) EventResult {
 			}
 			return result
 		}
-	} else if cs.ShowBottom {
-		divY := cs.BottomRect().Y - 1
+	} else if cs.bottomShown() {
+		divY := shown.Y - 1
 		if freshClick && cs.HideBottomDivider && cs.OverDivider(mx, my) {
 			cs.dragging = true
-			cs.dragOffset = my - cs.BottomRect().Y
+			cs.dragOffset = my - shown.Y
 			return EventCaptured
 		}
 
@@ -442,7 +497,7 @@ func (cs *ContentSplitWidget) HandleEvent(ev tcell.Event) EventResult {
 // OverDivider reports whether the pointer is on the panel's divider: a row
 // when the panel is docked at the bottom, a column when it is docked right.
 func (cs *ContentSplitWidget) OverDivider(mx, my int) bool {
-	if !cs.ShowBottom || cs.Bottom == nil {
+	if !cs.bottomShown() {
 		return false
 	}
 	if cs.DividerHitTest != nil {
@@ -450,7 +505,7 @@ func (cs *ContentSplitWidget) OverDivider(mx, my int) bool {
 	}
 	r := cs.GetRect()
 	if cs.Position == SplitRight {
-		if !cs.ShowBottom || cs.Bottom == nil || my < r.Y || my >= r.Y+r.H {
+		if my < r.Y || my >= r.Y+r.H {
 			return false
 		}
 		return mx == cs.DividerScreenX()
@@ -472,25 +527,26 @@ func (cs *ContentSplitWidget) ResizeShape() string {
 func (cs *ContentSplitWidget) Dragging() bool { return cs.dragging }
 
 func (cs *ContentSplitWidget) DividerScreenY() int {
-	if !cs.ShowBottom || cs.Bottom == nil || cs.Position == SplitRight {
+	if !cs.bottomShown() || cs.Position == SplitRight {
 		return -1
 	}
+	y := cs.shownBottomRect(cs.GetRect()).Y
 	if cs.HideBottomDivider {
-		return cs.BottomRect().Y + cs.bottomDividerOffset
+		return y + cs.bottomDividerOffset
 	}
-	return cs.BottomRect().Y - 1
+	return y - 1
 }
 
 func (cs *ContentSplitWidget) DividerScreenX() int {
-	if !cs.ShowBottom || cs.Bottom == nil || cs.Position != SplitRight {
+	if !cs.bottomShown() || cs.Position != SplitRight {
 		return -1
 	}
-	return cs.BottomRect().X - 1
+	return cs.shownBottomRect(cs.GetRect()).X - 1
 }
 
 func (cs *ContentSplitWidget) BorderJunctions() borderJunctions {
 	junctions := borderJunctions{BottomX: [4]int{-1, -1, -1, -1}, RightY: [4]int{-1, -1, -1, -1}}
-	if !cs.ShowBottom || cs.Bottom == nil {
+	if !cs.bottomShown() {
 		if provider, ok := cs.Top.(borderJunctionProvider); ok {
 			return provider.BorderJunctions()
 		}
@@ -524,10 +580,10 @@ func (cs *ContentSplitWidget) TopContentHeight() int {
 	if r.W <= 0 || r.H <= 0 {
 		return 0
 	}
-	if !cs.ShowBottom || cs.Bottom == nil || cs.Position == SplitRight {
+	if !cs.bottomShown() || cs.Position == SplitRight {
 		return r.H
 	}
-	height := cs.BottomRect().Y - r.Y
+	height := cs.shownBottomRect(r).Y - r.Y
 	if !cs.HideBottomDivider {
 		height--
 	}
