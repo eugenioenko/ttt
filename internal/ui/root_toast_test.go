@@ -84,3 +84,39 @@ func TestToastRendersBelowModalAndDoesNotInterceptIt(t *testing.T) {
 		t.Fatal("toast intercepted a modal click")
 	}
 }
+
+func TestToastDoesNotInterceptOverlappingSearchBar(t *testing.T) {
+	find, replace := NewFindBarWidget(), NewReplaceBarWidget()
+	for _, tc := range []struct {
+		name  string
+		bar   Widget
+		input *widgets.InputWidget
+	}{
+		{"find", find, find.Input},
+		{"replace", replace, replace.SearchInput},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := NewRoot(&mockWidget{})
+			r.SetSize(80, 9)
+			r.Toast = widgets.NewToastWidget(38, 6)
+			r.PushOverlay(Overlay{Widget: tc.bar})
+			grid := make([][]term.Cell, 9)
+			for y := range grid {
+				grid[y] = make([]term.Cell, 80)
+			}
+			r.Render(grid)
+			input := tc.input.GetRect()
+			if !r.Toast.GetRect().Contains(input.X, input.Y) {
+				t.Fatal("test requires overlapping toast and search input")
+			}
+			r.HandleEvent(tcell.NewEventMouse(input.X, input.Y, tcell.Button1, 0))
+			if r.toastPress || !r.PointerCaptureActive() {
+				t.Fatal("toast intercepted the search input press")
+			}
+			r.HandleEvent(tcell.NewEventMouse(input.X, input.Y, tcell.ButtonNone, 0))
+			if r.PointerCaptureActive() {
+				t.Fatal("search input did not receive its release")
+			}
+		})
+	}
+}

@@ -303,9 +303,9 @@ func (r *Root) HandleEvent(ev tcell.Event) EventResult {
 		}
 		return EventConsumed
 	}
-	if r.Toast != nil && !r.HasModalOverlay() && !r.PointerCaptureActive() && !linkPress && !r.toolbarPress && (!held || pressed) && !released {
+	if !r.PointerCaptureActive() && !linkPress && !r.toolbarPress && (!held || pressed) && !released {
 		x, y := mev.Position()
-		if r.Toast.GetRect().Contains(x, y) {
+		if r.toastAt(x, y) {
 			r.ClearEditorLinkHover()
 			r.toastPress = pressed
 			return EventConsumed
@@ -363,6 +363,19 @@ func (r *Root) HandleEvent(ev tcell.Event) EventResult {
 		}
 	}
 	return result
+}
+
+func (r *Root) toastAt(x, y int) bool {
+	if r.Toast == nil || !r.Toast.GetRect().Contains(x, y) || r.HasModalOverlay() {
+		return false
+	}
+	switch bar := r.TopOverlayWidget().(type) {
+	case *FindBarWidget:
+		return !bar.barRect.Contains(x, y)
+	case *ReplaceBarWidget:
+		return !bar.barRect.Contains(x, y)
+	}
+	return true
 }
 
 func (r *Root) pointerTarget() (Widget, bool) {
