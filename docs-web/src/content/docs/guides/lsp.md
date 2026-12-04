@@ -5,9 +5,21 @@ description: Language Server Protocol support in TTT.
 
 TTT has built-in LSP support for language-aware editing features. Language servers run as external processes and communicate over JSON-RPC 2.0 via stdio.
 
+## Language Tools
+
+Open **View > Language Tools** or **Options > Code Assist > Language Tools**, or run **Language Tools** from the command palette. The **Languages** tab lists the language servers and debug adapters TTT knows how to configure. The settings editor has the same list on its own **Languages** tab.
+
+- Check a tool to add it to `lsp.servers` or `debug.adapters`. TTT then looks for its executable and shows **Installed** or **Not found**. A missing tool stays configured and starts once you install it.
+- A language uses one server, so checking an alternative such as `ruff` replaces `pyright`.
+- **Auto-detect** looks up every tool and checks the ones it finds. It never replaces a server or debug adapter you already configured.
+- TTT only looks tools up while this list is open, starting with the tools you already checked. A progress bar shows while lookups run. Tools found by an earlier lookup but not checked show as **Available**.
+- If a server failed to start because its executable was missing, opening the list after you install it restarts the server.
+
+The commands below install each server.
+
 ## Built-in Language Support
 
-TTT ships with 25 built-in language server configurations. You just need to install the server binary and TTT will detect and use it automatically. If a server isn't installed, TTT shows a brief notification when you open a file of that language (disable this with `lsp.notifyAvailability: false`).
+If a configured server isn't installed, TTT shows a brief notification when you open a file of that language (disable this with `lsp.notifyAvailability: false`).
 
 To disable LSP entirely, set `lsp.enabled` to `false` in your settings:
 

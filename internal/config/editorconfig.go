@@ -129,20 +129,45 @@ func parseKV(line string) (string, string) {
 
 func applyProps(result *EditorConfigProps, props map[string]string) {
 	if v, ok := props["indent_style"]; ok {
-		result.IndentStyle = strings.ToLower(v)
+		switch strings.ToLower(v) {
+		case "tab", "space":
+			result.IndentStyle = strings.ToLower(v)
+		case "unset":
+			result.IndentStyle = ""
+		}
 	}
 	if v, ok := props["indent_size"]; ok {
-		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+		if strings.EqualFold(v, "unset") {
+			result.IndentSize = 0
+		} else if n, err := strconv.Atoi(v); err == nil && n > 0 {
 			result.IndentSize = n
 		}
 	}
 	if v, ok := props["trim_trailing_whitespace"]; ok {
-		result.TrimTrailingWS = strings.ToLower(v) == "true"
-		result.TrimTrailingWSSet = true
+		switch strings.ToLower(v) {
+		case "true":
+			result.TrimTrailingWS = true
+			result.TrimTrailingWSSet = true
+		case "false":
+			result.TrimTrailingWS = false
+			result.TrimTrailingWSSet = true
+		case "unset":
+			result.TrimTrailingWS = false
+			result.TrimTrailingWSSet = false
+		}
 	}
 	if v, ok := props["insert_final_newline"]; ok {
-		result.InsertFinalNewline = strings.ToLower(v) == "true"
-		result.InsertFinalNLSet = true
+		switch strings.ToLower(v) {
+		case "true":
+			result.InsertFinalNewline = true
+			result.InsertFinalNLSet = true
+		case "false":
+			result.InsertFinalNewline = false
+			result.InsertFinalNLSet = true
+		case "unset":
+			result.InsertFinalNewline = false
+			result.InsertFinalNLSet = false
+		}
 	}
 }
 

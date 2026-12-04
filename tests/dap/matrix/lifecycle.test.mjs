@@ -19,6 +19,10 @@ for (const spec of cases.filter(spec => spec.lifecycle)) {
         for (let i = 1; i < spec.service.line; i++) tui.press("down");
         tui.exec("Toggle Breakpoint");
         tui.exec("Start Debugging");
+        if (spec.service.entryLine) {
+          tui.waitFor(executionMarker(dir, file)(spec.service.entryLine), 90000);
+          tui.exec("Debug: Continue");
+        }
         tui.waitFor(executionMarker(dir, file)(spec.service.line), 90000);
         if (action === "stop") {
           tui.exec("Stop Debugging");

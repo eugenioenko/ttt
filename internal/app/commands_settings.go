@@ -10,7 +10,9 @@ import (
 	"github.com/eugenioenko/ttt/internal/ui"
 	"github.com/eugenioenko/ttt/internal/widgets"
 	"github.com/gdamore/tcell/v3"
+	"maps"
 	"reflect"
+	"slices"
 	"time"
 )
 
@@ -125,6 +127,9 @@ func (a *App) ApplySettings(s config.Settings) {
 	// before calling in, so reading it here would always compare s against itself.
 	prev := a.appliedSettings
 	a.appliedSettings = s
+	// Toggles edit *a.Settings in place, so without a copy prev would share the
+	// servers map with s and never see a server change.
+	a.appliedSettings.LSP.Servers = maps.Clone(s.LSP.Servers)
 	if s.Language.Locale != a.language.requested {
 		a.language.requested = s.Language.Locale
 		if locale, _ := i18n.NormalizeLocale(s.Language.Locale); locale != a.language.locale {
@@ -215,6 +220,9 @@ func (a *App) ApplySettings(s config.Settings) {
 			a.inlayRefreshes.stopAll()
 			a.ClearAllInlayHints()
 		}
+	}
+	for _, key := range changedLSPServers(prev.LSP.Servers, s.LSP.Servers) {
+		a.reloadLSPServer(key)
 	}
 
 	if s.Editor.IsGitGutterEnabled() != prev.Editor.IsGitGutterEnabled() {
@@ -344,4 +352,20 @@ func applyEditorGroupSettings(group *ui.EditorGroupWidget, s, prev config.Settin
 			group.Editor.InvalidateBracketColors()
 		}
 	}
+}
+
+func changedLSPServers(prev, next map[string]config.LSPServerConfig) []string {
+	var changed []string
+	for key, cfg := range next {
+		if old, ok := prev[key]; !ok || !reflect.DeepEqual(old, cfg) {
+			changed = append(changed, key)
+		}
+	}
+	for key := range prev {
+		if _, ok := next[key]; !ok {
+			changed = append(changed, key)
+		}
+	}
+	slices.Sort(changed)
+	return changed
 }

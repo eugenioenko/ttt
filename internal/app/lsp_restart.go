@@ -17,11 +17,13 @@ type LSPServerStopped struct {
 	// Epoch is the restart generation that stopped the server. A later restart
 	// bumps the epoch and reopens the documents itself, so this event must not.
 	Epoch int
+	Quiet bool
 }
 
 type LSPServerRestarted struct {
 	Server string
 	Err    error
+	Quiet  bool
 }
 
 func lspDiagnosticsSource(server string) string {
@@ -42,17 +44,29 @@ func (a *App) RestartLSPServer() {
 		a.StatusWarn(i18n.Text("status.noLanguageServerForTheActiveFile"))
 		return
 	}
-	workDir := a.lspWorkDirFor(path, lang)
+	a.StatusNotify(i18n.Format("status.restarting", i18n.Args{"serverKey": serverKey}))
+	a.restartLSPServer(serverKey, a.lspWorkDirFor(path, lang), false)
+}
+
+// reloadLSPServer applies a changed lsp.servers entry: the old process stops
+// and every open document it serves reopens on the new configuration.
+func (a *App) reloadLSPServer(serverKey string) {
+	if a.LspManager == nil || a.Screen == nil {
+		return
+	}
+	a.restartLSPServer(serverKey, "", true)
+}
+
+func (a *App) restartLSPServer(serverKey, workDir string, quiet bool) {
 	// Raised before the old server stops, since a change made while it stops
 	// would otherwise start the new server and reach it before the reopen.
 	a.DocVersionsMu.Lock()
 	a.lspEpochs[serverKey]++
 	epoch := a.lspEpochs[serverKey]
 	a.DocVersionsMu.Unlock()
-	a.StatusNotify(i18n.Format("status.restarting", i18n.Args{"serverKey": serverKey}))
 	go func() {
 		a.LspManager.Stop(serverKey)
-		_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&LSPServerStopped{Server: serverKey, WorkDir: workDir, Epoch: epoch}))
+		_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&LSPServerStopped{Server: serverKey, WorkDir: workDir, Epoch: epoch, Quiet: quiet}))
 	}()
 }
 
@@ -166,16 +180,18 @@ func (a *App) handleLSPServerStopped(ev *LSPServerStopped) {
 			}
 		}
 		close(sent)
-		_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&LSPServerRestarted{Server: ev.Server, Err: firstErr}))
+		_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&LSPServerRestarted{Server: ev.Server, Err: firstErr, Quiet: ev.Quiet}))
 	}()
 }
 
 // A failed root does not stop the refresh: other roots may have restarted, and
 // a failed one answers at once with its cached startup error.
 func (a *App) handleLSPServerRestarted(ev *LSPServerRestarted) {
-	if ev.Err != nil {
+	switch {
+	case ev.Quiet:
+	case ev.Err != nil:
 		a.StatusWarn(i18n.Format("status.failedToRestart", i18n.Args{"server": ev.Server, "err": ev.Err}))
-	} else {
+	default:
 		a.StatusNotify(i18n.Format("status.restarted", i18n.Args{"server": ev.Server}))
 	}
 	a.SyncLanguageSegment()

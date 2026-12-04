@@ -558,6 +558,8 @@ func (a *App) BuildOptionsMenu() []ui.ContextMenuItem {
 			{Label: i18n.Text("menu.lSPCodeAssist"), Command: "options.toggleLSP", Checked: lspChecked},
 			{Label: i18n.Text("menu.lSPHover"), Command: "options.toggleLSPHover", Checked: menuChecked(a.Settings.LSP.IsHoverEnabled())},
 			{Label: i18n.Text("menu.inlayHints"), Command: "options.toggleLSPInlayHints", Checked: menuChecked(a.Settings.LSP.IsInlayHintsEnabled())},
+			ui.MenuSep(),
+			{Label: i18n.Text("menu.languageTools"), Command: "languageTools.show"},
 		}},
 		{Label: i18n.Text("menu.diffViews"), Submenu: a.BuildDiffViewOptions()},
 		{Label: i18n.Text("menu.gitFiles"), Submenu: a.BuildGitFileOptions()},
@@ -843,6 +845,12 @@ func registerOptionsCommands(app *App) {
 		ID: "options.toggleLSPInlayHints", Title: i18n.Text("command.toggleLSPInlayHints"),
 		Keywords: []string{"preferences", "settings", "language", "server", "inlay", "hints", "types", "annotations"},
 		Handler:  app.ToggleLSPInlayHints,
+	})
+
+	reg.Register(command.Command{
+		ID: "languageTools.show", Title: i18n.Text("command.languageTools"),
+		Keywords: []string{"language", "server", "lsp", "debugger", "dap", "install", "detect", "binary"},
+		Handler:  app.ShowLanguageTools,
 	})
 
 	reg.Register(command.Command{

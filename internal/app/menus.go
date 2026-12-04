@@ -85,6 +85,7 @@ func initMenuText() {
 			{Label: i18n.Text("menu.newTerminal"), Command: "terminal.new"},
 			{Label: i18n.Text("menu.newEditorTerminal"), Command: "terminal.newInEditor"},
 			ui.MenuSep(),
+			{Label: i18n.Text("menu.languageTools"), Command: "languageTools.show"},
 			{Label: i18n.Text("menu.keybindings"), Command: "view.keybindings"},
 			{Label: i18n.Text("general.settings"), Command: "settings.openUI"},
 		},
@@ -435,6 +436,42 @@ func (a *App) terminalStripContains(mx, my int) bool {
 	return a.TerminalPanel.TabBar.GetRect().Contains(mx, my)
 }
 
+var lspContextMenuCommands = map[string]bool{
+	"editor.goToDefinition":     true,
+	"editor.goToTypeDefinition": true,
+	"editor.goToImplementation": true,
+	"editor.findReferences":     true,
+	"editor.rename":             true,
+	"editor.codeActions":        true,
+	"editor.formatDocument":     true,
+	"editor.formatSelection":    true,
+}
+
+// editorContextMenuItems drops the language server entries when no server is
+// configured for the file, then removes separators left empty by that.
+func editorContextMenuItems(hasServer bool) []ui.ContextMenuItem {
+	items := make([]ui.ContextMenuItem, 0, len(editorContextMenu))
+	for _, item := range editorContextMenu {
+		if hasServer || !lspContextMenuCommands[item.Command] {
+			items = append(items, item)
+		}
+	}
+	if hasServer {
+		return items
+	}
+	cleaned := items[:0]
+	for _, item := range items {
+		if item.IsSep && (len(cleaned) == 0 || cleaned[len(cleaned)-1].IsSep) {
+			continue
+		}
+		cleaned = append(cleaned, item)
+	}
+	if n := len(cleaned); n > 0 && cleaned[n-1].IsSep {
+		cleaned = cleaned[:n-1]
+	}
+	return cleaned
+}
+
 // openEditorContextMenu shows the editor right-click menu, appending any items
 // contributed by enabled plugins. Plugin item selections are dispatched through
 // their own OnSelect callbacks (not the global command registry) using
@@ -442,8 +479,9 @@ func (a *App) terminalStripContains(mx, my int) bool {
 func openEditorContextMenu(app *App, mx, my int) {
 	line, col, word, ok := app.EditorGroup.PositionAt(mx, my)
 
-	items := make([]ui.ContextMenuItem, len(editorContextMenu))
-	copy(items, editorContextMenu)
+	path, lang := app.editorPathLang()
+	_, _, hasServer := app.lspResolve(path, lang)
+	items := editorContextMenuItems(hasServer)
 	if app.EditorGroup.HasTextMerge() && app.EditorGroup.CanSwitchMergeView() {
 		items = append(items, ui.ContextMenuItem{Label: i18n.Text("merge.open"), Command: "merge.openEditor"})
 	}

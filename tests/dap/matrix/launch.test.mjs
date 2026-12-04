@@ -32,12 +32,16 @@ for (const spec of cases) {
         const breakpoint = execution.replace("▶", "⦁");
         tui.waitFor(breakpoint);
         tui.exec("Start Debugging");
+        if (spec.entryLine) {
+          tui.waitFor(executionMarker(dir, file)(spec.entryLine), 90000);
+          tui.exec("Debug: Continue");
+        }
         tui.waitFor(execution, 90000);
         const stopped = tui.snapshot();
         for (const {key, line: expected, variable} of spec.inspection) {
           if (key) tui.press(key);
           tui.waitFor(executionMarker(dir, file)(expected), 10000);
-          tui.waitFor(`│  ${variable} `, 10000);
+          tui.waitFor(`│${spec.watches ? " " : "  "}${variable} `, 10000);
         }
         if (external) {
           tui.exec("Stop Debugging");

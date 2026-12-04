@@ -101,8 +101,8 @@ Remaining work:
 
 Packages: `internal/term`, `internal/render`, `internal/view`,
 `internal/textwidth`, `internal/widgets`, `internal/markdown`,
-`internal/highlight`, `internal/i18n`, `internal/asynctask`, `internal/image`,
-`internal/icons`, and `internal/fileicons`.
+`internal/highlight`, `internal/i18n`, `internal/asynctask`, `internal/anim`,
+`internal/image`, `internal/icons`, and `internal/fileicons`.
 
 Owns screen cells, styles, width measurement, rendering, layout, focus,
 scrolling, reusable interaction primitives, and syntax-to-style projection.
@@ -117,6 +117,11 @@ and commit-pinned catalog downloads, which never execute Lua.
 `internal/asynctask` provides terminal-independent scheduling with injected
 execution and delivery. Widgets may use it directly; the application owns
 service coordination and task shutdown.
+
+`internal/anim` is the tweening engine: easings and time-based animations on
+an injected clock, with no terminal or widget dependencies. Its owner drives frames
+(`BeginFrame`, `Step`, `NextFrame`) and wakes only while an animation runs. Animation values and `OnEnd` callbacks are read and run on the
+UI goroutine.
 
 ### Product presentation
 

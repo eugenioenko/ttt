@@ -38,6 +38,7 @@ type State struct {
 	RecentFolders          []string                                `json:"recentFolders,omitempty"`
 	RecentCommands         []string                                `json:"recentCommands,omitempty"`
 	LastUpdateCheckAt      string                                  `json:"lastUpdateCheckAt,omitempty"`
+	LanguageToolsFound     []string                                `json:"languageToolsFound,omitempty"`
 }
 
 func LoadState() State {

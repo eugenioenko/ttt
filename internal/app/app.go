@@ -50,6 +50,7 @@ type App struct {
 	settingsFile   string
 	State          config.State
 	settingsView   *settingsView
+	languageTools  *languageToolsTab
 	language       languageState
 	loadedGrammars []config.GrammarSetting
 	// Last applied snapshot. Callers may mutate Settings before ApplySettings.
@@ -347,6 +348,7 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 	a.EditorGroup.OnContentTabClose = func(id string) {
 		a.cleanupPluginDetailTab(id)
 		a.cleanupSettingsTab(id)
+		a.cleanupLanguageToolsTab(id)
 		a.closeFileHandlerTab(id)
 	}
 	if path := a.EditorGroup.ActiveFilePath(); path != "" {

@@ -300,6 +300,26 @@ func TestTableMouseClickSelectsRow(t *testing.T) {
 	}
 }
 
+func TestTableMouseClickReportsCell(t *testing.T) {
+	row, col := -1, -1
+	tbl := NewTableWidget(TableConfig{
+		Columns:     []TableColumn{{Label: "A", Width: 3}, {Label: "B", Width: 5}},
+		Rows:        [][]string{{"a0", "b0"}, {"a1", "b1"}},
+		OnCellClick: func(r, c int) { row, col = r, c },
+	})
+	renderWidget(tbl, 0, 0, 20, 10)
+
+	tbl.HandleEvent(mouseClick(6, 3))
+	if row != 1 || col != 1 {
+		t.Fatalf("click on row 1, column B reported (%d, %d)", row, col)
+	}
+	tbl.HandleEvent(mouseRelease(6, 3))
+	tbl.HandleEvent(mouseClick(0, 2))
+	if row != 0 || col != 0 {
+		t.Fatalf("click on row 0, column A reported (%d, %d)", row, col)
+	}
+}
+
 func TestTableMouseClickOutsideBounds(t *testing.T) {
 	tbl := newBasicTable()
 	renderWidget(tbl, 5, 5, 15, 10)
