@@ -10,7 +10,7 @@ import (
 type SidebarWidget struct {
 	BaseWidget
 	TabbedPanel
-	Visible                   bool
+	Visible bool
 	// Sliding keeps a hidden sidebar drawn while its parent slides it closed.
 	Sliding                   func() bool
 	Borders                   *term.BorderSet

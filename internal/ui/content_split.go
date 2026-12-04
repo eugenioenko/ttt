@@ -20,11 +20,11 @@ const (
 
 type ContentSplitWidget struct {
 	BaseWidget
-	Top                       Widget
-	Bottom                    Widget
-	Position                  SplitPosition
-	FullHeightRight           bool
-	HideBottomDivider         bool
+	Top               Widget
+	Bottom            Widget
+	Position          SplitPosition
+	FullHeightRight   bool
+	HideBottomDivider bool
 	// ShowBottom is the state the panel is in or heading to; while it
 	// animates, bottomShown and shownBottomRect say what is drawn.
 	ShowBottom                bool

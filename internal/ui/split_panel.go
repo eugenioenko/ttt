@@ -28,10 +28,10 @@ type leftTopBorderProvider interface {
 
 type SplitPanelWidget struct {
 	BaseWidget
-	Left                      Widget
-	Right                     Widget
-	DividerPos                int
-	Borders                   *term.BorderSet
+	Left       Widget
+	Right      Widget
+	DividerPos int
+	Borders    *term.BorderSet
 	// ShowLeft is the state the sidebar is in or heading to; while it
 	// animates, leftShown and dividerPos say what is drawn.
 	ShowLeft                  bool
