@@ -394,14 +394,16 @@ func readHover(ctx context.Context, key hoverKey) (string, error) {
 	return joinHoverText(key.Debug.evaluate(ctx, key.Path, key.Line), joinHoverText(key.Diagnostic, text)), nil
 }
 
+// stopHoverTask cancels a pending tooltip resolve, including an inlay hint's.
+// Callers stop it before navigation so no reply can open at a stale position.
 func (a *App) stopHoverTask() {
 	if a.hover.task != nil {
 		a.hover.task.Stop()
 	}
+	a.inlayHints.DismissHover()
 }
 
 func (a *App) DismissHover() {
-	a.inlayHints.DismissHover()
 	a.hoverEditorGroup().Hover = nil
 	a.hover.debug = false
 	a.hover.tab = tabHoverKey{}
