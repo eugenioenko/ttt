@@ -236,6 +236,7 @@ func (h *inlayHintOwner) ShowTooltip(path string, anchor [2]int, hint lsp.InlayH
 			if !ok || current.generation != generation ||
 				h.app.EditorGroup == nil || h.app.EditorGroup.ActiveFilePath() != path ||
 				!h.app.inlayKeyCurrent(key, server) {
+				h.tooltip.Invalidate()
 				h.hover = nil
 				return
 			}
