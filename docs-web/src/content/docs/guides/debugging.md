@@ -76,4 +76,4 @@ Add a target with `"request": "attach"`. GDB accepts `"pid": "${command:pickProc
 
 ## Debug TTT itself
 
-Install Delve and configure the `go` adapter with the `delve` provider. Open this repository and choose **Run & Debug → Launch ttt**. The checked-in target starts a separate interactive editor in an external terminal, using `.config/ttt-debug` in the workspace for its settings.
+Install Delve and configure the `go` adapter with the `delve` provider. Open this repository and choose **Run & Debug → Launch ttt**. The checked-in target starts a separate interactive editor in an external terminal, using `.config/ttt-debug` in the workspace for its settings. To run that editor in ttt’s integrated terminal, set `"console": "integratedTerminal"` in the launch configuration.

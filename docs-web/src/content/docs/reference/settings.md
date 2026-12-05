@@ -409,7 +409,7 @@ Local stdio adapters and adapters using a ttt-owned private socket can use DAP `
 
 Adapters can request a child session with `startDebugging`. Each child reconnects to the same adapter endpoint or starts another instance of the configured stdio command. Breakpoints are shared, while stepping and variable inspection use the session that stopped.
 
-The `delve` provider supports local PID attach, headless server attach, and Go launches with `console: "externalTerminal"`. The `jsdebug` provider supports Node and source-mapped TypeScript. To attach by PID, start Node with a loopback inspector and set `port` if it differs from 9229. The `debugpy` provider uses the workspace’s `.venv` interpreter when available and accepts a `python` override. Use `${python}` in the adapter command to run debugpy with that interpreter.
+The `delve` provider supports local PID attach, headless server attach, and Go launches with `console` set to `"integratedTerminal"` or `"externalTerminal"`. The `jsdebug` provider supports Node and source-mapped TypeScript. To attach by PID, start Node with a loopback inspector and set `port` if it differs from 9229. The `debugpy` provider uses the workspace’s `.venv` interpreter when available and accepts a `python` override. Use `${python}` in the adapter command to run debugpy with that interpreter.
 
 ## Search
 
