@@ -82,12 +82,48 @@ func TestEditorContextMenuHidesLSPActionsWithoutServer(t *testing.T) {
 			t.Errorf("menu for a file without a server still has %s", id)
 		}
 	}
-	for _, id := range []string{"editor.formatExternal", "editor.undo", "editor.cut", "editor.selectAll", "search.find", "editor.goToLine"} {
+	for _, id := range []string{"editor.undo", "editor.cut", "editor.selectAll", "search.find", "editor.goToLine"} {
 		if !slices.Contains(got, id) {
 			t.Errorf("menu for a file without a server lost %s", id)
 		}
 	}
 	assertCleanSeparators(t, items)
+}
+
+func TestEditorContextMenuExternalFormatterAvailability(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		formatters map[string]string
+		wantGo     bool
+		wantText   bool
+	}{
+		{name: "none"},
+		{name: "another extension", formatters: map[string]string{"js": "missing-formatter"}},
+		{name: "empty commands", formatters: map[string]string{"go": "", "txt": ""}},
+		{name: "with LSP", formatters: map[string]string{"go": "missing-formatter"}, wantGo: true},
+		{name: "without LSP", formatters: map[string]string{"txt": "missing-formatter"}, wantText: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := lspMenuTestApp(t)
+			a.Settings.Formatters = tc.formatters
+			for _, file := range []struct {
+				name string
+				want bool
+			}{
+				{"main.go", tc.wantGo},
+				{"notes.txt", tc.wantText},
+				{"README", false},
+			} {
+				items := openMenuForFile(t, a, file.name)
+				if got := slices.Contains(menuCommands(items), "editor.formatExternal"); got != file.want {
+					t.Errorf("%s: external formatter visible = %v, want %v", file.name, got, file.want)
+				}
+				assertCleanSeparators(t, items)
+				a.Root.PopOverlay()
+				a.restoreMenuFocus()
+			}
+		})
+	}
 }
 
 func TestEditorContextMenuKeepsLSPActionsWhenServerIsNotRunning(t *testing.T) {
@@ -123,9 +159,9 @@ func TestEditorContextMenuKeepsLSPActionsWhenServerIsNotRunning(t *testing.T) {
 	}
 }
 
-func TestEditorContextMenuItemsKeepsEveryItemWithServer(t *testing.T) {
+func TestEditorContextMenuItemsKeepsEveryItemWithServerAndFormatter(t *testing.T) {
 	initMenuText()
-	if got := editorContextMenuItems(true); len(got) != len(editorContextMenu) {
-		t.Fatalf("with a server got %d items, want %d", len(got), len(editorContextMenu))
+	if got := editorContextMenuItems(true, true); len(got) != len(editorContextMenu) {
+		t.Fatalf("with a server and formatter got %d items, want %d", len(got), len(editorContextMenu))
 	}
 }
