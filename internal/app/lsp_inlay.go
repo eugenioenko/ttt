@@ -14,8 +14,9 @@ import (
 )
 
 const (
-	inlayHintsDelay  = 350 * time.Millisecond
-	inlayTooltipWait = 200 * time.Millisecond
+	inlayHintsDelay     = 350 * time.Millisecond
+	inlayTooltipWait    = 200 * time.Millisecond
+	inlayResolveTimeout = 500 * time.Millisecond
 )
 
 // inlayHintsSource keeps hints apart from plugin decorations on the same
@@ -412,7 +413,11 @@ func (a *App) scheduleInlayHints(task *asynctask.Task[inlayHintsReply], path, la
 		if ctx.Err() != nil {
 			return inlayHintsReply{}, ctx.Err()
 		}
-		return inlayHintsReply{hints: resolveInlayHintLabels(ctx, client, hints)}, nil
+		// Bound label resolution so hints the server returned ready to draw are
+		// not held back by a server that is slow to resolve the rest.
+		resolveCtx, cancel := context.WithTimeout(ctx, inlayResolveTimeout)
+		defer cancel()
+		return inlayHintsReply{hints: resolveInlayHintLabels(resolveCtx, client, hints)}, nil
 	}, func(reply inlayHintsReply, err error) {
 		a.applyInlayHints(key, serverKey, reply, err)
 	})
