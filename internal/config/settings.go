@@ -122,18 +122,23 @@ type LSPServerConfig struct {
 }
 
 type LSPSettings struct {
-	Enabled            *bool                      `json:"enabled,omitempty"`
-	Hover              *bool                      `json:"hover,omitempty"`
-	InlayHints         *bool                      `json:"inlayHints,omitempty"`
-	Servers            map[string]LSPServerConfig `json:"servers,omitempty"`
-	SaveOnRename       bool                       `json:"saveOnRename"`
-	CodeActionsOnSave  []string                   `json:"codeActionsOnSave,omitempty"`
-	HoverDelay         int                        `json:"hoverDelay,omitempty"`
-	NotifyAvailability *bool                      `json:"notifyAvailability,omitempty"`
+	Enabled             *bool                      `json:"enabled,omitempty"`
+	Hover               *bool                      `json:"hover,omitempty"`
+	InlayHints          *bool                      `json:"inlayHints,omitempty"`
+	Servers             map[string]LSPServerConfig `json:"servers,omitempty"`
+	SaveOnRename        bool                       `json:"saveOnRename"`
+	CodeActionsOnSave   []string                   `json:"codeActionsOnSave,omitempty"`
+	HoverDelay          int                        `json:"hoverDelay,omitempty"`
+	NotifyMissingServer *bool                      `json:"notifyMissingServer,omitempty"`
+	NotifyAvailability  *bool                      `json:"notifyAvailability,omitempty"`
 }
 
 func (l LSPSettings) ShouldNotifyAvailability() bool {
 	return l.NotifyAvailability == nil || *l.NotifyAvailability
+}
+
+func (l LSPSettings) ShouldNotifyMissingServer() bool {
+	return l.NotifyMissingServer == nil || *l.NotifyMissingServer
 }
 
 func (l LSPSettings) IsEnabled() bool {

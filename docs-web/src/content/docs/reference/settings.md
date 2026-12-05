@@ -358,7 +358,8 @@ The last attempt is stored as `lastUpdateCheckAt` in `state.json`, not in `setti
 | `lsp.hoverDelay` | int | `500` | Milliseconds to wait before showing hover information |
 | `lsp.saveOnRename` | bool | `false` | Auto-save files affected by a rename operation |
 | `lsp.codeActionsOnSave` | string[] | `[]` | Code actions to run before save (e.g. `"source.organizeImports"`) |
-| `lsp.notifyAvailability` | bool | `true` | Show a notification when a language server binary is not installed |
+| `lsp.notifyAvailability` | bool | `true` | Suggest setting up a language server when one is available |
+| `lsp.notifyMissingServer` | bool | `true` | Warn when a configured language server executable is missing |
 | `lsp.servers` | object | `{}` | Map of server key to `{ "command": [...], "languages": {...} }`. Configured from [Language Tools](/guides/lsp/#language-tools) or by LSP plugins (e.g. `lsp-go`, `lsp-typescript`). The optional `languages` field maps file extensions to language IDs for servers handling multiple file types. The optional `rootMarkers` field lists files or globs, in priority order, that mark a project root; each root gets its own server ([Project roots](/guides/lsp/#project-roots-the-rootmarkers-field)). The optional `initializationOptions` object is sent with the `initialize` request and the optional `settings` object with `workspace/didChangeConfiguration`; `settings` also answers the server's `workspace/configuration` requests ([Server options](/guides/lsp/#server-options-initializationoptions-and-settings)). |
 
 ## Debug adapters
@@ -634,6 +635,7 @@ When `editor.formatOnSave` is `true`, external formatters take priority over LSP
     "hoverDelay": 500,
     "saveOnRename": false,
     "notifyAvailability": true,
+    "notifyMissingServer": true,
     "codeActionsOnSave": [
       "source.organizeImports",
       "source.fixAll"

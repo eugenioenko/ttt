@@ -752,3 +752,13 @@ func TestPanelRestoreVisibilitySurvivesRoundTrip(t *testing.T) {
 		t.Fatal("panel.restoreVisibility should default to false")
 	}
 }
+
+func TestLSPSettingsShouldNotifyMissingServer(t *testing.T) {
+	yes, no := true, false
+	for _, value := range []*bool{nil, &yes, &no} {
+		s := LSPSettings{NotifyMissingServer: value, NotifyAvailability: &no}
+		if got, want := s.ShouldNotifyMissingServer(), value == nil || *value; got != want {
+			t.Fatalf("ShouldNotifyMissingServer() = %v, want %v", got, want)
+		}
+	}
+}

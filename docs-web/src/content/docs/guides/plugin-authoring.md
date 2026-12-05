@@ -818,7 +818,7 @@ from a command or callback after the plugin is wired.
 | `render` | function | required | Receives the same panel proxy as plugin panels; widget state survives redraws. |
 
 Returns `true` when opened, or `false` if the host is not wired or is shutting
-down. There is one visible toast across all plugins: a new call replaces it and
+down. There is one visible toast shared by the app and plugins: a new call replaces it and
 restarts the timeout. `close_toast()` closes only the calling plugin's toast.
 Disabling, reloading, or uninstalling its plugin also closes it.
 

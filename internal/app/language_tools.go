@@ -417,6 +417,8 @@ func (c *languageToolsContent) CancelPointerCapture() bool {
 
 func (a *App) ShowLanguageTools() {
 	if t := a.languageTools; t != nil {
+		t.view.selectActiveFile()
+		t.view.checkEnabled()
 		if !a.EditorGroup.SwitchToTabByPath(languageToolsTabID) {
 			a.EditorGroup.OpenPluginTab(languageToolsTabID, i18n.Text("command.languageTools"), t.adapter)
 		}

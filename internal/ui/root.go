@@ -308,6 +308,7 @@ func (r *Root) HandleEvent(ev tcell.Event) EventResult {
 		if r.toastAt(x, y) {
 			r.ClearEditorLinkHover()
 			r.toastPress = pressed
+			r.Toast.HandleEvent(mev)
 			return EventConsumed
 		}
 	}

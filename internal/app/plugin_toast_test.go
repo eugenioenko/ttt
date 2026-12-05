@@ -34,7 +34,7 @@ end
 	}
 	delivery := func() func() {
 		t.Helper()
-		a.pluginToast.task.Flush()
+		a.toast.task.Flush()
 		select {
 		case fn := <-posted:
 			return fn
@@ -74,19 +74,19 @@ end
 		t.Fatal("another plugin closed the toast")
 	}
 	delivery()()
-	if a.Root.Toast != nil || a.pluginToast != nil || len(a.tasks.tasks) != registered {
+	if a.Root.Toast != nil || a.toast != nil || len(a.tasks.tasks) != registered {
 		t.Fatal("expiry did not clear the toast and release its task")
 	}
 	show()
 	stale = delivery()
 	a.RemovePluginPanels(p.Name)
 	stale()
-	if a.Root.Toast != nil || a.pluginToast != nil {
+	if a.Root.Toast != nil || a.toast != nil {
 		t.Fatal("teardown left a toast or accepted its queued expiry")
 	}
 	show()
 	a.CloseTasks()
-	if a.Root.Toast != nil || a.pluginToast != nil {
+	if a.Root.Toast != nil || a.toast != nil {
 		t.Fatal("shutdown left the toast open")
 	}
 	if err := p.State.DoString(`assert(not show())`); err != nil {
