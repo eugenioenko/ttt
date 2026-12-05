@@ -35,6 +35,9 @@ type inlayKey struct {
 
 type inlayHintsReply struct {
 	hints []lsp.InlayHint
+	// resolvePending marks hints left unresolved when the display deadline
+	// expired, so a continuation can finish them and apply them later.
+	resolvePending bool
 }
 
 // LSPInlayHintRefresh reports that a server asked for its hints to be
@@ -51,7 +54,10 @@ type inlayHintOwner struct {
 	app       *App
 	active    *asynctask.Task[inlayHintsReply]
 	refreshes map[string]*asynctask.Task[inlayHintsReply]
-	tooltip   *asynctask.Task[inlayTooltipReply]
+	// resolves continues label resolution past the display deadline, one task
+	// per document so a slow server cannot delay hints that are ready to draw.
+	resolves map[string]*asynctask.Task[inlayHintsReply]
+	tooltip  *asynctask.Task[inlayTooltipReply]
 	// hover is the hint whose tooltip is showing or still resolving, so pointer
 	// motion within that hint keeps the resolve instead of restarting it.
 	hover *inlayTooltipHover
@@ -137,6 +143,7 @@ func newInlayHintOwner(a *App) *inlayHintOwner {
 		app:       a,
 		active:    NewTask[inlayHintsReply](a, asynctask.TaskOptions{Delay: inlayHintsDelay}),
 		refreshes: map[string]*asynctask.Task[inlayHintsReply]{},
+		resolves:  map[string]*asynctask.Task[inlayHintsReply]{},
 		tooltip:   NewTask[inlayTooltipReply](a, asynctask.TaskOptions{Delay: inlayTooltipWait}),
 		byFile:    map[string]inlayHintCache{},
 	}
@@ -328,6 +335,10 @@ func (h *inlayHintOwner) Clear(path string) {
 		delete(h.refreshes, path)
 		h.app.releaseTask(task)
 	}
+	if task, ok := h.resolves[path]; ok {
+		delete(h.resolves, path)
+		h.app.releaseTask(task)
+	}
 	delete(h.byFile, path)
 	h.DismissHover()
 	for _, group := range h.app.editorGroups() {
@@ -358,6 +369,10 @@ func (h *inlayHintOwner) Shutdown() {
 	clear(h.byFile)
 	for path, task := range h.refreshes {
 		delete(h.refreshes, path)
+		h.app.releaseTask(task)
+	}
+	for path, task := range h.resolves {
+		delete(h.resolves, path)
 		h.app.releaseTask(task)
 	}
 }
@@ -414,12 +429,17 @@ func (a *App) scheduleInlayHints(task *asynctask.Task[inlayHintsReply], path, la
 			return inlayHintsReply{}, ctx.Err()
 		}
 		// Bound label resolution so hints the server returned ready to draw are
-		// not held back by a server that is slow to resolve the rest.
+		// not held back by a server that is slow to resolve the rest. The rest
+		// continue in continueInlayHintResolution and apply when they finish.
 		resolveCtx, cancel := context.WithTimeout(ctx, inlayResolveTimeout)
-		defer cancel()
-		return inlayHintsReply{hints: resolveInlayHintLabels(resolveCtx, client, hints)}, nil
+		resolved := resolveInlayHintLabels(resolveCtx, client, hints)
+		pending := resolveCtx.Err() != nil && client.SupportsInlayHintResolve() && hasUnresolvedInlayLabel(resolved)
+		cancel()
+		return inlayHintsReply{hints: resolved, resolvePending: pending}, nil
 	}, func(reply inlayHintsReply, err error) {
-		a.applyInlayHints(key, serverKey, reply, err)
+		if _, ok := a.applyInlayHints(key, serverKey, reply, err); ok && reply.resolvePending {
+			a.continueInlayHintResolution(key, serverKey, reply)
+		}
 	})
 	if immediate {
 		task.Flush()
@@ -474,20 +494,65 @@ func resolveInlayHintLabels(ctx context.Context, client *lsp.Client, hints []lsp
 	return hints
 }
 
-func (a *App) applyInlayHints(key inlayKey, serverKey string, reply inlayHintsReply, err error) {
+func hasUnresolvedInlayLabel(hints []lsp.InlayHint) bool {
+	for _, hint := range hints {
+		if hint.Label.Value == "" && len(hint.Data) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// continueInlayHintResolution finishes the label resolves that outlived the
+// display deadline. The reply goes through applyInlayHints like any other pull,
+// so a hint resolved for document state that has since changed is dropped.
+func (a *App) continueInlayHintResolution(key inlayKey, serverKey string, reply inlayHintsReply) {
+	h := a.inlayHints
+	if h == nil || !hasUnresolvedInlayLabel(reply.hints) {
+		return
+	}
+	generation := h.byFile[key.path].generation
+	task := h.resolves[key.path]
+	if task == nil {
+		task = NewTask[inlayHintsReply](a, asynctask.TaskOptions{})
+		h.resolves[key.path] = task
+	}
+	hints := reply.hints
+	task.Schedule(func(ctx context.Context) (inlayHintsReply, error) {
+		client, err := a.LspManager.ClientForLanguage(serverKey, key.root)
+		if err != nil {
+			return inlayHintsReply{}, err
+		}
+		return inlayHintsReply{hints: resolveInlayHintLabels(ctx, client, hints)}, nil
+	}, func(reply inlayHintsReply, err error) {
+		// A newer hint set has already been applied, so these labels are for a
+		// preview that is no longer on screen.
+		if err != nil || h.byFile[key.path].generation != generation {
+			return
+		}
+		a.applyInlayHints(key, serverKey, reply, nil)
+	})
+	task.Flush()
+}
+
+// applyInlayHints applies a pull, and reports the generation stamped on it so a
+// late resolution can tell whether its hint set is still the one on screen.
+func (a *App) applyInlayHints(key inlayKey, serverKey string, reply inlayHintsReply, err error) (uint64, bool) {
 	if err != nil {
 		slog.Debug("lsp inlay hints failed", "path", key.path, "err", err)
-		return
+		return 0, false
 	}
 	if !a.inlayKeyCurrent(key, serverKey) {
-		return
+		return 0, false
 	}
 	decos, spans := inlayHintDecorations(reply.hints, a.lspLines(key.path))
+	var generation uint64
 	if a.inlayHints != nil {
 		h := a.inlayHints
 		previous := h.byFile[key.path]
 		h.generation++
-		h.byFile[key.path] = inlayHintCache{key: key, server: serverKey, generation: h.generation, spans: spans}
+		generation = h.generation
+		h.byFile[key.path] = inlayHintCache{key: key, server: serverKey, generation: generation, spans: spans}
 		// keepInlayHover compares only a part's identity, so an unchanged
 		// anchor and offset would otherwise keep a popup for a replaced hint.
 		if shown := h.shown; shown != nil && shown.path == key.path &&
@@ -503,6 +568,7 @@ func (a *App) applyInlayHints(key inlayKey, serverKey string, reply inlayHintsRe
 	if a.EditorGroup != nil && a.EditorGroup.ActiveFilePath() == key.path {
 		a.EditorGroup.RevealCursorIfNeeded()
 	}
+	return generation, true
 }
 
 // inlayHintDecorations turns a server's hints into inline previews. A hint
