@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/eugenioenko/ttt/internal/jsonrpc"
 )
@@ -137,6 +138,65 @@ func TestClientAnswersConfigurationFromSettings(t *testing.T) {
 	want := `[{"inlayHints":{"includeInlayParameterNameHints":"all"}},{"includeInlayParameterNameHints":"all"},"all",null,null,true,{"flat":true,"typescript":{"inlayHints":{"includeInlayParameterNameHints":"all"}}}]`
 	if string(resp.Result) != want {
 		t.Errorf("configuration result = %s, want %s", resp.Result, want)
+	}
+}
+
+func TestConfigurationRequestAfterCapabilityNegotiation(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		settings any
+		want     string
+	}{
+		{"configured", map[string]any{"typescript": map[string]any{"inlayHints": true}}, `[{"inlayHints":true},null]`},
+		{"unconfigured", nil, `[null,null]`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			c, server := pipeClient(t)
+			c.configure(nil, tt.settings)
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			initialized := make(chan error, 1)
+			go func() { initialized <- c.initialize(ctx, "file:///work") }()
+
+			req := receiveWithin(t, server)
+			if req.Method != "initialize" {
+				t.Fatalf("first request = %q, want initialize", req.Method)
+			}
+			var params InitializeParams
+			if err := json.Unmarshal(req.Params, &params); err != nil {
+				t.Fatal(err)
+			}
+			if params.Capabilities.Workspace == nil || !params.Capabilities.Workspace.Configuration {
+				t.Fatal("server cannot request configuration: workspace.configuration was not advertised")
+			}
+			if err := server.Send(jsonrpc.Reply{JSONRPC: "2.0", ID: req.ID, Result: json.RawMessage(`{"capabilities":{}}`)}); err != nil {
+				t.Fatal(err)
+			}
+			if msg := receiveWithin(t, server); msg.Method != "initialized" {
+				t.Fatalf("notification = %q, want initialized", msg.Method)
+			}
+			if tt.settings != nil {
+				if msg := receiveWithin(t, server); msg.Method != "workspace/didChangeConfiguration" {
+					t.Fatalf("notification = %q, want workspace/didChangeConfiguration", msg.Method)
+				}
+			}
+			select {
+			case err := <-initialized:
+				if err != nil {
+					t.Fatal(err)
+				}
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+
+			request := `{"jsonrpc":"2.0","id":"cfg","method":"workspace/configuration","params":{"items":[{"section":"typescript"},{"section":"missing"}]}}`
+			if err := server.Send(json.RawMessage(request)); err != nil {
+				t.Fatal(err)
+			}
+			if got := string(receiveWithin(t, server).Result); got != tt.want {
+				t.Errorf("configuration result = %s, want %s", got, tt.want)
+			}
+		})
 	}
 }
 

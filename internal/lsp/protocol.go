@@ -51,6 +51,7 @@ type ClientCapabilities struct {
 
 type WorkspaceClientCapabilities struct {
 	ApplyEdit      bool                                   `json:"applyEdit,omitempty"`
+	Configuration  bool                                   `json:"configuration,omitempty"`
 	ExecuteCommand *ExecuteCommandClientCapabilities      `json:"executeCommand,omitempty"`
 	Diagnostics    *DiagnosticWorkspaceClientCapabilities `json:"diagnostics,omitempty"`
 	InlayHint      *InlayHintWorkspaceClientCapabilities  `json:"inlayHint,omitempty"`

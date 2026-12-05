@@ -303,7 +303,8 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 				InlayHint:  &InlayHintClientCapabilities{},
 			},
 			Workspace: &WorkspaceClientCapabilities{
-				ApplyEdit: true,
+				ApplyEdit:     true,
+				Configuration: true,
 				ExecuteCommand: &ExecuteCommandClientCapabilities{
 					DynamicRegistration: false,
 				},

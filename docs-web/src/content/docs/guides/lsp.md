@@ -354,6 +354,13 @@ This turns on parameter-name inlay hints in `typescript-language-server`, which 
     "servers": {
       "typescript": {
         "command": ["typescript-language-server", "--stdio"],
+        "languages": {
+          ".ts": "typescript",
+          ".tsx": "typescriptreact",
+          ".js": "javascript",
+          ".jsx": "javascriptreact",
+          ".mjs": "javascript"
+        },
         "initializationOptions": {
           "preferences": { "includeInlayParameterNameHints": "all" }
         },
