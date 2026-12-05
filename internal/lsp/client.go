@@ -35,6 +35,8 @@ type Client struct {
 	signatureRetriggers []string
 	diagnosticProvider  *DiagnosticOptions
 	inlayHints          bool
+	formatting          bool
+	rangeFormatting     bool
 
 	hooks ClientHooks
 
@@ -332,6 +334,8 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 	}
 	c.diagnosticProvider = caps.DiagnosticProvider
 	c.inlayHints = bool(caps.InlayHintProvider)
+	c.formatting = bool(caps.DocumentFormattingProvider)
+	c.rangeFormatting = bool(caps.DocumentRangeFormattingProvider)
 
 	if err := c.notify("initialized", struct{}{}); err != nil {
 		return err
@@ -400,6 +404,14 @@ func (c *Client) InterFileDependencies() bool {
 
 func (c *Client) SupportsInlayHints() bool {
 	return c.inlayHints
+}
+
+func (c *Client) SupportsFormatting() bool {
+	return c.formatting
+}
+
+func (c *Client) SupportsRangeFormatting() bool {
+	return c.rangeFormatting
 }
 
 // InlayHints asks for the annotations the server draws inside r. A server that

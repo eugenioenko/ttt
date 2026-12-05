@@ -458,7 +458,7 @@ You can also run **LSP: Show Server Log** from the command palette. It opens the
 | Find References | Ctrl+L R | Find all references (results in bottom panel) |
 | Rename Symbol | F2 | Rename across all files in the workspace |
 | Hover | Ctrl+K I | Show type information and documentation |
-| Format Document | Ctrl+L F | Format the entire document |
+| Format Document | Ctrl+L E | Format the entire document |
 | Format Selection | Ctrl+L S | Format the selected range |
 | Organize Imports | Ctrl+L O | Organize imports via code action |
 | Fix All | Ctrl+L X | Apply all available fixes |
@@ -498,7 +498,9 @@ Some servers, such as TypeScript 7, send diagnostics only when asked. TTT asks f
 
 ## Formatting
 
-- **Format Document** (Ctrl+L F) formats the entire file
+Formatting support depends on the language server. Once the server initializes, the editor right-click menu hides document and selection formatting independently when the server does not support them. Before initialization, these actions remain available to start the configured server.
+
+- **Format Document** (Ctrl+L E) formats the entire file
 - **Format Selection** (Ctrl+L S) formats only the selected range
 - **Format on Save** can be enabled in settings
 

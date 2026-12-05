@@ -547,7 +547,7 @@ When `editor.formatOnSave` is `true`, external formatters take priority over LSP
 }
 ```
 
-**Keybinding:** `Ctrl+L E` runs the external formatter. `Ctrl+L F` runs the LSP formatter.
+**Keybinding:** `Ctrl+L F` runs the external formatter. `Ctrl+L E` runs the LSP formatter.
 
 ## Full Example
 

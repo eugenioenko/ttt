@@ -124,7 +124,7 @@ Once installed, bind it to a key (e.g. `Ctrl+b e`) to launch TTT in the active w
 - **Auto-completion** — LSP-powered completions with live filtering, debounce, and auto-import support
 - **Signature help** — parameter hints shown automatically on `(` and `,`
 - **Diagnostics** — inline curly underline squiggles, problems panel, hover popup, and status bar counts
-- **Document formatting** — format document, format selection, and format-on-save via LSP or external formatters
+- **Document formatting** — format document, format selection, and format-on-save via LSP or external formatters. Ctrl+L F runs the external formatter; Ctrl+L E runs the LSP formatter.
 - **Git blame** — inline blame info for the current line shown in the status bar (author, relative time, summary)
 - **Line numbers** with current-line highlighting
 - **Diff-based renderer** for efficient terminal updates (double-buffered cell grid)
