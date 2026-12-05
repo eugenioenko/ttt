@@ -86,7 +86,6 @@ type inlayHintSpan struct {
 type inlayTooltipReply struct {
 	anchor [2]int
 	start  int
-	offset int
 	hint   lsp.InlayHint
 	// resolved distinguishes a server answer from a resolve the client
 	// skipped or could not complete.
@@ -94,11 +93,20 @@ type inlayTooltipReply struct {
 }
 
 // inlayTooltipHover identifies a hint under the pointer independent of the
-// exact cell, so movement within one hint keeps its tooltip resolve.
+// exact cell, so movement within one hint keeps its tooltip resolve. Offset and
+// anchor track the latest cell so a pending reply applies where the pointer is.
 type inlayTooltipHover struct {
-	path   string
-	anchor [2]int
-	start  int
+	path             string
+	anchor           [2]int
+	start            int
+	offset           int
+	anchorX, anchorY int
+}
+
+// sameHint reports whether the tracked hover is the same hint, regardless of
+// the pointer cell last recorded for it.
+func (h inlayTooltipHover) sameHint(path string, anchor [2]int, start int) bool {
+	return h.path == path && h.anchor == anchor && h.start == start
 }
 
 // inlayHoverPart identifies the label part an inlay tooltip belongs to; part is
@@ -190,7 +198,8 @@ func (h *inlayHintOwner) ShowTooltip(path string, anchor [2]int, hint lsp.InlayH
 	if !ok || !h.app.inlayKeyCurrent(cached.key, cached.server) {
 		return
 	}
-	if h.hover != nil && *h.hover == (inlayTooltipHover{path: path, anchor: anchor, start: start}) {
+	if h.hover != nil && h.hover.sameHint(path, anchor, start) {
+		h.hover.offset, h.hover.anchorX, h.hover.anchorY = offset, anchorX, anchorY
 		return
 	}
 	for _, span := range cached.spans[anchor] {
@@ -198,7 +207,8 @@ func (h *inlayHintOwner) ShowTooltip(path string, anchor [2]int, hint lsp.InlayH
 			return
 		}
 	}
-	h.hover = &inlayTooltipHover{path: path, anchor: anchor, start: start}
+	h.hover = &inlayTooltipHover{path: path, anchor: anchor, start: start,
+		offset: offset, anchorX: anchorX, anchorY: anchorY}
 	server, key, generation := cached.server, cached.key, cached.generation
 	h.tooltip.ScheduleKey(inlayTooltipKey{path: path, anchor: anchor, version: key.version, epoch: key.epoch, anchorX: anchorX, anchorY: anchorY},
 		func(ctx context.Context) (inlayTooltipReply, error) {
@@ -213,14 +223,17 @@ func (h *inlayHintOwner) ShowTooltip(path string, anchor [2]int, hint lsp.InlayH
 			if err != nil || resolved == nil {
 				return inlayTooltipReply{}, err
 			}
-			return inlayTooltipReply{anchor: anchor, start: start, offset: offset, hint: *resolved, resolved: true}, nil
+			return inlayTooltipReply{anchor: anchor, start: start, hint: *resolved, resolved: true}, nil
 		}, func(reply inlayTooltipReply, err error) {
 			current, ok := h.byFile[path]
-			if err != nil || !reply.resolved || !ok || current.generation != generation ||
+			hover := h.hover
+			if err != nil || !reply.resolved || hover == nil || !hover.sameHint(path, reply.anchor, reply.start) ||
+				!ok || current.generation != generation ||
 				h.app.EditorGroup == nil || h.app.EditorGroup.ActiveFilePath() != path ||
 				!h.app.inlayKeyCurrent(key, server) {
 				return
 			}
+			offset, anchorX, anchorY := hover.offset, hover.anchorX, hover.anchorY
 			spans := current.spans[reply.anchor]
 			for i := range spans {
 				if spans[i].start != reply.start {
@@ -235,10 +248,10 @@ func (h *inlayHintOwner) ShowTooltip(path string, anchor [2]int, hint lsp.InlayH
 					spans[i].hint.Tooltip = reply.hint.Tooltip
 				}
 				spans[i].resolved = true
-				if text := hintTooltip(spans[i].hint, reply.offset); text != "" {
+				if text := hintTooltip(spans[i].hint, offset); text != "" {
 					h.app.ShowHover(text, anchorX, anchorY)
 					h.showPart(inlayHoverPart{path: path, anchor: reply.anchor, start: reply.start,
-						part: hintPart(spans[i].hint, reply.offset)})
+						part: hintPart(spans[i].hint, offset)})
 				}
 				return
 			}
