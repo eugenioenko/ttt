@@ -13,7 +13,7 @@
     "pointerShapes": true,
     "highlightActiveGroupBorder": true,
     "highlightDividers": true,
-    "animations": true,
+    "animations": false,
     "animationDuration": 150
   },
   "editor": {

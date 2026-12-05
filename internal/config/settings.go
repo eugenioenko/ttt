@@ -409,7 +409,7 @@ const (
 )
 
 func (a AppearanceSettings) IsAnimationsEnabled() bool {
-	return a.Animations == nil || *a.Animations
+	return a.Animations != nil && *a.Animations
 }
 
 // AnimationDurationMs falls back to the default for unset or invalid values,
@@ -428,7 +428,7 @@ func DefaultAppearanceSettings() AppearanceSettings {
 		PointerShapes:              boolPtr(true),
 		HighlightActiveGroupBorder: true,
 		HighlightDividers:          true,
-		Animations:                 boolPtr(true),
+		Animations:                 boolPtr(false),
 		AnimationDuration:          DefaultAnimationDuration,
 	}
 }

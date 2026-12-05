@@ -8,11 +8,29 @@ import (
 	"github.com/eugenioenko/ttt/internal/ui"
 )
 
-func TestAnimationsWaitForTerminalFramesAndFollowSettings(t *testing.T) {
+func animatedSettings() config.Settings {
+	s := config.DefaultSettings()
+	s.Appearance.Animations = boolPtr(true)
+	return s
+}
+
+func TestAnimationsOffByDefault(t *testing.T) {
 	config.OverrideConfigDir = t.TempDir()
 	t.Cleanup(func() { config.OverrideConfigDir = "" })
 
 	a := buildTestApp(t, config.DefaultSettings())
+	a.anim.framesReady = true
+	a.ApplySettings(*a.Settings)
+	if a.anim.engine.Enabled() {
+		t.Fatal("animations enabled without appearance.animations set")
+	}
+}
+
+func TestAnimationsWaitForTerminalFramesAndFollowSettings(t *testing.T) {
+	config.OverrideConfigDir = t.TempDir()
+	t.Cleanup(func() { config.OverrideConfigDir = "" })
+
+	a := buildTestApp(t, animatedSettings())
 	if a.anim.engine.Enabled() {
 		t.Fatal("animations enabled before an event loop draws frames")
 	}
@@ -68,7 +86,7 @@ func TestMenuBarDropdownUnrollsOnOpenAndSwitch(t *testing.T) {
 	config.OverrideConfigDir = t.TempDir()
 	t.Cleanup(func() { config.OverrideConfigDir = "" })
 
-	a := buildTestApp(t, config.DefaultSettings())
+	a := buildTestApp(t, animatedSettings())
 	a.Reg = command.NewRegistry()
 	a.anim.framesReady = true
 	a.ApplySettings(*a.Settings)
@@ -93,7 +111,7 @@ func TestContextMenuUnrolls(t *testing.T) {
 	config.OverrideConfigDir = t.TempDir()
 	t.Cleanup(func() { config.OverrideConfigDir = "" })
 
-	a := buildTestApp(t, config.DefaultSettings())
+	a := buildTestApp(t, animatedSettings())
 	a.Reg = command.NewRegistry()
 	a.anim.framesReady = true
 	a.ApplySettings(*a.Settings)
