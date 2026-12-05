@@ -26,7 +26,10 @@ export function startEditor(dir, file, spec, target) {
   ]}));
   const config = join(dir, "config");
   mkdirSync(config);
-  writeFileSync(join(config, "settings.json"), JSON.stringify(expandTools(spec.settings)));
+  const settings = expandTools(spec.settings);
+  // Setup suggestions can cover output the debugger tests wait for.
+  settings.lsp = {...settings.lsp, notifyAvailability: false};
+  writeFileSync(join(config, "settings.json"), JSON.stringify(settings));
   const workspace = spec.workspacePath || dir;
   if (spec.watches) writeFileSync(join(config, "state.json"), JSON.stringify({
     watchExpressions: {[JSON.stringify([workspace])]: spec.watches},
