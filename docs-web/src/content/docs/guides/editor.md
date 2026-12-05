@@ -31,6 +31,8 @@ For a Markdown file, click the preview icon beside the tab bar’s **⋮** menu 
 
 The preview includes unsaved edits and supports scrolling, text selection, copying, and collapsible details. Returning to source preserves your cursor, editor scroll position, selection, and undo history. Saving in preview saves the Markdown source. Rendered prose uses `markdown.wrapWidth`; source wrapping keeps its separate editor settings.
 
+**Remember View State** is on by default in **Settings > Markdown** and **Options > Markdown** (`markdown.rememberViewState`). Your last preview/source choice becomes the default for all subsequently opened Markdown files, including after restarting TTT. Already-open tabs keep their current view. Turn the option off to open files in source view without updating the saved choice.
+
 ## Tab bar styles
 
 Choose **Tab Bar Style** under **Settings > Appearance > Window** or **Options > Appearance**. The setting applies immediately to every editor group, with or without splits:

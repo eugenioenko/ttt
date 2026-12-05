@@ -572,6 +572,7 @@ func (a *App) BuildOptionsMenu() []ui.ContextMenuItem {
 		{Label: i18n.Text("settings.markdown"), Submenu: []ui.ContextMenuItem{
 			{Label: i18n.Text("markdown.wordWrapMenu"), Command: "options.markdownWordWrap"},
 			{Label: i18n.Text("markdown.wrapWidthMenu"), Command: "options.markdownWrapWidth"},
+			{Label: i18n.Text("markdown.rememberViewState"), Command: "options.toggleMarkdownRememberViewState", Checked: menuChecked(a.Settings.Markdown.RememberViewState)},
 		}},
 		{Label: i18n.Text("settings.terminal"), Submenu: []ui.ContextMenuItem{
 			{Label: i18n.Text("menu.forwardShortcuts"), Command: "options.toggleTerminalForwardShortcuts", Checked: menuChecked(a.Root.ForwardShortcuts)},
@@ -669,6 +670,11 @@ func registerOptionsCommands(app *App) {
 		Handler:  app.ToggleExplorerDimStagedGitColors,
 	})
 
+	reg.Register(command.Command{
+		ID: "options.toggleMarkdownRememberViewState", Title: i18n.Text("markdown.toggleRememberViewState"),
+		Keywords: []string{"preferences", "settings", "preview", "source"},
+		Handler:  app.ToggleMarkdownRememberViewState,
+	})
 	reg.Register(command.Command{
 		ID: "options.markdownWordWrap", Title: i18n.Text("markdown.wordWrapTitle"),
 		Keywords: []string{"preferences", "settings", "editor", "override"},

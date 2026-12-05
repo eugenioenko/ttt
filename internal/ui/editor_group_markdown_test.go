@@ -25,6 +25,23 @@ func renderMarkdownGroup(g *EditorGroupWidget, w, h int) string {
 	return text.String()
 }
 
+func TestRestoredMarkdownPreviewUsesLateBoundModifiers(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "readme.md")
+	g := newRenameGroup(t, path, "**text**")
+	g.MarkdownPreviewDefault = func() bool { return true }
+	g.CloseTab()
+	if err := g.OpenFile(path); err != nil {
+		t.Fatal(err)
+	}
+	modifiers := tcell.ModMeta
+	g.ControlModifiers = &modifiers
+	renderMarkdownGroup(g, 60, 15)
+	p := g.activeTab().previewView
+	if p == nil || p.markdown.ControlModifiers != &modifiers {
+		t.Fatal("startup preview did not acquire the configured shortcut modifiers")
+	}
+}
+
 func TestMarkdownPreviewPreservesDocument(t *testing.T) {
 	clipboard.DisableSystem()
 	g := newRenameGroup(t, filepath.Join(t.TempDir(), "readme.md"), "**original**\nsecond line")

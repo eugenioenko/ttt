@@ -235,6 +235,9 @@ func settingsCategories() []settingsCategory {
 		}},
 		{Title: i18n.Text("settings.languages"), Pane: (*settingsView).languageToolsPane},
 		{Title: i18n.Text("settings.markdown"), Fields: []settingField{
+			{Label: i18n.Text("markdown.rememberViewState"), Kind: settingBool,
+				GetBool: func(s *config.Settings) bool { return s.Markdown.RememberViewState },
+				SetBool: func(s *config.Settings, v bool) { s.Markdown.RememberViewState = v }},
 			{Label: i18n.Text("settings.wordWrap"), Kind: settingEnum, Options: fixedOptions(markdownWordWrapItems),
 				GetString: markdownWordWrap, SetString: setMarkdownWordWrap},
 			{Label: i18n.Text("settings.wrapWidth"), Kind: settingMarkdownWrapWidth,

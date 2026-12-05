@@ -244,7 +244,11 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	bracketStyles := ResolveBracketColorStyles(cfg.Theme.Editor.BracketColors)
 
 	highlight.SetTimeLimit(time.Duration(cfg.Settings.Editor.HighlightTimeLimit) * time.Millisecond)
+	state, stateErr := config.ReadState()
 	editorGroup := newEditorGroup(&cfg.Settings, borders, bracketStyles)
+	editorGroup.MarkdownPreviewDefault = func() bool {
+		return cfg.Settings.Markdown.RememberViewState && state.MarkdownPreview
+	}
 	grammarErrs := loadGrammarSettings(cfg.Settings.Editor.Grammars)
 	_, _ = openFileTargets(editorGroup, openFiles)
 
@@ -286,7 +290,6 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	changes := NewChangesPanel(ws.Paths()...)
 	changes.SetFileView(cfg.Settings.Git.FileView)
 	changes.SetIcons(cfg.Settings.Appearance.Icons)
-	state, stateErr := config.ReadState()
 	if h := state.CommitHistoryHeight; h > 0 {
 		changes.SetHistoryHeight(h)
 	} else if h := cfg.Settings.Sidebar.CommitHistoryHeight; h > 0 {
@@ -397,6 +400,7 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 		LspNotified:         make(map[string]bool),
 		pluginDetailWidgets: make(map[string]*pluginDetailState),
 	}
+	app.wireMarkdownViewState(editorGroup)
 	app.wireAnimations()
 	root.MergeToolbar = &ui.MergeToolbar{Group: func() *ui.EditorGroupWidget { return app.EditorGroup }, Position: app.mergeToolbarCorner, OnAction: app.mergeToolbarAction}
 	root.OnMouseMove = app.updateAutoHiddenTabs

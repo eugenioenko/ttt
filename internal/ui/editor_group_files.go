@@ -124,6 +124,7 @@ func (g *EditorGroupWidget) OpenFile(path string) error {
 		Preview:  g.PreviewTabs,
 	}
 	g.rebuildHighlighter(&newTab)
+	g.restoreMarkdownPreview(&newTab)
 	newTab.Annotations = g.mergedDecorations(path, newBuf, tabSize)
 	if t := g.activeTab(); g.canReplaceTab(t) && (isFileViewerTab(t) || (t.Content == nil && t.Buf != nil && !t.Buf.Dirty)) {
 		g.notifyContentTabClose(*t)
