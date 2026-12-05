@@ -99,12 +99,12 @@ func (a *App) showLSPToast(message, server string, missing bool) bool {
 }
 
 func (a *App) openLSPLanguageTools(server string) {
-	a.ShowLanguageTools()
-	v := a.languageTools.view
-	for i, tool := range v.tools {
-		if tool.Kind == langtools.KindLSP && tool.Key == server {
-			v.table.SetSelectedIndex(i)
-			return
+	a.showLanguageTools(func(v *languageToolsView) {
+		for i, tool := range v.tools {
+			if tool.Kind == langtools.KindLSP && tool.Key == server {
+				v.table.SetSelectedIndex(i)
+				return
+			}
 		}
-	}
+	})
 }

@@ -188,3 +188,38 @@ func TestPluginCannotDismissCoreToast(t *testing.T) {
 		t.Fatal("plugin dismissed core toast")
 	}
 }
+
+func TestLSPToastCustomServerPreservesLanguageToolsSelection(t *testing.T) {
+	for _, existing := range []bool{false, true} {
+		t.Run(map[bool]string{false: "new tab", true: "existing tab"}[existing], func(t *testing.T) {
+			a := lspToastApp(t)
+			expected := 0
+			if existing {
+				a.openLSPLanguageTools("go")
+				expected = a.languageTools.view.table.SelectedIndex()
+			}
+			dir := t.TempDir()
+			goFile, pythonFile := filepath.Join(dir, "main.go"), filepath.Join(dir, "other.py")
+			requireNoError(t, os.WriteFile(goFile, []byte("package main\n"), 0600))
+			requireNoError(t, os.WriteFile(pythonFile, []byte("print('hello')\n"), 0600))
+			a.Settings.LSP.Servers["custom-go"] = config.LSPServerConfig{
+				Command: []string{filepath.Join(dir, "missing-server")}, Languages: map[string]string{".go": "go"},
+			}
+			requireNoError(t, a.EditorGroup.OpenFile(goFile))
+			a.NotifyLSPOpen(goFile, "go", nil)
+			if a.Root.Toast == nil {
+				t.Fatal("no missing-server toast")
+			}
+			requireNoError(t, a.EditorGroup.OpenFile(pythonFile))
+			renderLSPToast(a, 80)
+			button := lspToastButton(a, 1)
+			clickLSPToast(a, button.X, button.Y)
+			if a.Root.Toast != nil || a.languageTools == nil {
+				t.Fatal("toast action did not open Language Tools")
+			}
+			if got := a.languageTools.view.table.SelectedIndex(); got != expected {
+				t.Fatalf("custom server changed selection to %s; index = %d, want %d", a.languageTools.view.tools[got].Key, got, expected)
+			}
+		})
+	}
+}
