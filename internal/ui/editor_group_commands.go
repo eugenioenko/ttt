@@ -24,6 +24,7 @@ func (g *EditorGroupWidget) undoRedoPostProcess(version uint64, reveal bool) {
 		g.Editor.refreshFolds()
 		g.Editor.ExpandFoldContaining(g.Editor.Cursor.Line)
 	}
+	g.Editor.remapBookmarks(version)
 	g.Editor.bufferDirty = true
 	if reveal {
 		g.Editor.scrollViewport()
@@ -56,6 +57,7 @@ func (g *EditorGroupWidget) Undo() {
 	}
 	if t.Undo != nil {
 		version := t.Buf.Version()
+		defer t.Buf.PinChanges(version).Release()
 		pos, sel := t.Undo.UndoWithSelection(t.Buf)
 		g.Editor.applyUndoCursor(pos, sel)
 		if t.Undo.AtSavePoint() && !t.Buf.LineEndingChanged() {
@@ -78,6 +80,7 @@ func (g *EditorGroupWidget) Redo() {
 	}
 	if t.Undo != nil {
 		version := t.Buf.Version()
+		defer t.Buf.PinChanges(version).Release()
 		pos, sel := t.Undo.RedoWithSelection(t.Buf)
 		g.Editor.applyUndoCursor(pos, sel)
 		if t.Undo.AtSavePoint() && !t.Buf.LineEndingChanged() {
@@ -262,6 +265,24 @@ func (g *EditorGroupWidget) TrimTrailingWhitespaceLines() {
 	if e := g.editableKeyEditor(); e != nil {
 		e.TrimTrailingWhitespaceLines()
 	}
+}
+
+// Bookmarks are view state, not buffer content, so read-only panes accept
+// them exactly like editable ones.
+func (g *EditorGroupWidget) ToggleBookmark() {
+	if e := g.keyEditor(); e != nil {
+		e.ToggleBookmark()
+	}
+}
+
+func (g *EditorGroupWidget) JumpBookmark(delta int) bool {
+	if e := g.keyEditor(); e != nil {
+		jumped := e.JumpBookmark(delta)
+		g.saveMultiState()
+		g.syncMergeNavigation()
+		return jumped
+	}
+	return false
 }
 
 func (g *EditorGroupWidget) MoveToFileEdge(end, shift bool) {
