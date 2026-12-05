@@ -242,13 +242,14 @@ func (a *App) showInlayHintHover(mx, my int) bool {
 	if !ok {
 		return false
 	}
-	a.DismissHover()
 	path := a.EditorGroup.ActiveFilePath()
 	hint, hintOffset, ok := a.inlayHints.HintAt(path, line, col, offset)
 	if !ok {
+		a.DismissHover()
 		return true
 	}
 	if text := hintTooltip(hint, hintOffset); text != "" {
+		a.DismissHover()
 		a.ShowHover(text, mx, my)
 		return true
 	}

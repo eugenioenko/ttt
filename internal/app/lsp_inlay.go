@@ -50,6 +50,9 @@ type inlayHintOwner struct {
 	active    *asynctask.Task[inlayHintsReply]
 	refreshes map[string]*asynctask.Task[inlayHintsReply]
 	tooltip   *asynctask.Task[inlayTooltipReply]
+	// hover is the hint whose tooltip is showing or still resolving, so pointer
+	// motion within that hint keeps the resolve instead of restarting it.
+	hover *inlayTooltipHover
 	// byFile keeps each document's hints keyed by the preview anchor they draw
 	// at, so a hover can find the hint it is over without asking again.
 	byFile map[string]inlayHintCache
@@ -75,6 +78,14 @@ type inlayTooltipReply struct {
 	start  int
 	offset int
 	hint   lsp.InlayHint
+}
+
+// inlayTooltipHover identifies a hint under the pointer independent of the
+// exact cell, so movement within one hint keeps its tooltip resolve.
+type inlayTooltipHover struct {
+	path   string
+	anchor [2]int
+	start  int
 }
 
 // inlayTooltipKey identifies a hover that resolves one hint. The anchor is part
@@ -104,6 +115,7 @@ func (h *inlayHintOwner) DismissHover() {
 	if h == nil || h.tooltip == nil {
 		return
 	}
+	h.hover = nil
 	h.tooltip.Stop()
 }
 
@@ -136,6 +148,10 @@ func (h *inlayHintOwner) ShowTooltip(path string, anchor [2]int, hint lsp.InlayH
 	if !ok || !h.app.inlayKeyCurrent(cached.key, cached.server) {
 		return
 	}
+	if h.hover != nil && *h.hover == (inlayTooltipHover{path: path, anchor: anchor, start: start}) {
+		return
+	}
+	h.hover = &inlayTooltipHover{path: path, anchor: anchor, start: start}
 	server, key := cached.server, cached.key
 	h.tooltip.ScheduleKey(inlayTooltipKey{path: path, anchor: anchor, version: key.version, epoch: key.epoch, anchorX: anchorX, anchorY: anchorY},
 		func(ctx context.Context) (inlayTooltipReply, error) {
