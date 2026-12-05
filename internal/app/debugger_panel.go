@@ -513,11 +513,15 @@ func (a *App) selectDebugThread(tid int) {
 			}
 		}
 		r.frames = result.StackFrames
-		a.showDebugStop(r, tid, r.frames)
+		a.presentDebugStop(r, tid, r.frames, false)
 	})
 }
 
 func (a *App) showDebugStop(r *debugRun, tid int, frames []debugFrame) {
+	a.presentDebugStop(r, tid, frames, !r.stepping)
+}
+
+func (a *App) presentDebugStop(r *debugRun, tid int, frames []debugFrame, announce bool) {
 	r.generation++
 	r.busy = false
 	r.stepping = false
@@ -538,7 +542,7 @@ func (a *App) showDebugStop(r *debugRun, tid int, frames []debugFrame) {
 	}
 	f := frames[0]
 	a.debugger.file, a.debugger.line = f.Source.Path, f.Line
-	if exception == nil && f.Source.Path != "" && f.Line > 0 {
+	if announce && exception == nil && f.Source.Path != "" && f.Line > 0 {
 		a.StatusNotify(i18n.Format("debug.stoppedAt", i18n.Args{"file": filepath.Base(f.Source.Path), "line": f.Line}))
 	}
 	a.loadDebugFrame(r, next, f)

@@ -218,3 +218,24 @@ func TestContinueSelectsAnotherPausedPeer(t *testing.T) {
 		t.Fatal("resuming root lost the paused child")
 	}
 }
+
+func TestStepStopDoesNotAnnounceLocation(t *testing.T) {
+	a := buildTestApp(t, config.DefaultSettings())
+	_, r, _, queued := inspectionTestPeer(t)
+	a.debugger.run = r
+	a.tasks.post = func(fn func()) error { queued <- fn; return nil }
+	a.ensureDebugPanel()
+	frames := []debugFrame{{ID: 1, Line: 7}}
+	frames[0].Source.Path = "/src/main.go"
+	a.showDebugStop(r, 1, frames)
+	if a.Status.Notification != "Debugger stopped at main.go:7" {
+		t.Fatalf("breakpoint stop notice = %q", a.Status.Notification)
+	}
+	a.Status.Notification = ""
+	r.stepping = true
+	a.debugResumed(r)
+	a.showDebugStop(r, 1, frames)
+	if a.Status.Notification != "" {
+		t.Fatalf("step stop announced %q", a.Status.Notification)
+	}
+}
