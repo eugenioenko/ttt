@@ -216,8 +216,18 @@ func (a *App) TrackMouseHover(ev *tcell.EventMouse) {
 		if btn == 0 {
 			a.checkMouseHover(mx, my)
 		}
-	} else if !a.isMouseOverHover(mx, my) && !hover.IsDragging() {
-		a.DismissHover()
+	} else if !hover.IsDragging() {
+		if a.keepInlayHover(mx, my) {
+			return
+		}
+		if a.inlayHints.tooltipOpen() && btn == 0 && a.onInlayPreview(mx, my) {
+			a.DismissHover()
+			a.showInlayHintHover(mx, my)
+			return
+		}
+		if !a.isMouseOverHover(mx, my) {
+			a.DismissHover()
+		}
 	}
 }
 
@@ -251,10 +261,47 @@ func (a *App) showInlayHintHover(mx, my int) bool {
 	if text := hintTooltip(hint, hintOffset); text != "" {
 		a.DismissHover()
 		a.ShowHover(text, mx, my)
+		a.inlayHints.showPart(inlayHoverPart{path: path, anchor: [2]int{line, col},
+			start: offset - hintOffset, part: hintPart(hint, hintOffset)})
 		return true
 	}
 	a.inlayHints.ShowTooltip(path, [2]int{line, col}, hint, offset-hintOffset, hintOffset, mx, my)
 	return true
+}
+
+// inlayPartAt returns the preview part under a screen point, identifying the
+// tooltip that belongs to it.
+func (a *App) inlayPartAt(mx, my int) (inlayHoverPart, bool) {
+	if a.EditorGroup == nil || a.EditorGroup.Editor == nil {
+		return inlayHoverPart{}, false
+	}
+	line, col, offset, ok := a.EditorGroup.Editor.PreviewAt(mx, my)
+	if !ok {
+		return inlayHoverPart{}, false
+	}
+	path := a.EditorGroup.ActiveFilePath()
+	hint, hintOffset, ok := a.inlayHints.HintAt(path, line, col, offset)
+	if !ok {
+		return inlayHoverPart{}, false
+	}
+	return inlayHoverPart{path: path, anchor: [2]int{line, col},
+		start: offset - hintOffset, part: hintPart(hint, hintOffset)}, true
+}
+
+// keepInlayHover reports whether the open tooltip already belongs to the
+// preview part under the pointer.
+func (a *App) keepInlayHover(mx, my int) bool {
+	part, ok := a.inlayPartAt(mx, my)
+	return ok && a.inlayHints.hoveringPart(part)
+}
+
+// onInlayPreview reports whether the pointer is on inline preview text.
+func (a *App) onInlayPreview(mx, my int) bool {
+	if a.EditorGroup == nil || a.EditorGroup.Editor == nil {
+		return false
+	}
+	_, _, _, ok := a.EditorGroup.Editor.PreviewAt(mx, my)
+	return ok
 }
 
 func (a *App) checkMouseHover(mx, my int) {

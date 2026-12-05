@@ -53,6 +53,9 @@ type inlayHintOwner struct {
 	// hover is the hint whose tooltip is showing or still resolving, so pointer
 	// motion within that hint keeps the resolve instead of restarting it.
 	hover *inlayTooltipHover
+	// shown is the preview part whose tooltip is open, so motion onto another
+	// part replaces that popup instead of keeping it.
+	shown *inlayHoverPart
 	// byFile keeps each document's hints keyed by the preview anchor they draw
 	// at, so a hover can find the hint it is over without asking again.
 	byFile map[string]inlayHintCache
@@ -98,6 +101,16 @@ type inlayTooltipHover struct {
 	start  int
 }
 
+// inlayHoverPart identifies the label part an inlay tooltip belongs to; part is
+// -1 when the tooltip is the hint's own. The anchor, hint start, and part are
+// distinct so each part of a preview is tracked on its own.
+type inlayHoverPart struct {
+	path   string
+	anchor [2]int
+	start  int
+	part   int
+}
+
 // inlayTooltipKey identifies a hover that resolves one hint. The anchor is part
 // of the key so moving to another hint starts a new resolve.
 type inlayTooltipKey struct {
@@ -126,7 +139,26 @@ func (h *inlayHintOwner) DismissHover() {
 		return
 	}
 	h.hover = nil
+	h.shown = nil
 	h.tooltip.Stop()
+}
+
+// showPart records the preview part whose tooltip is open.
+func (h *inlayHintOwner) showPart(part inlayHoverPart) {
+	if h == nil {
+		return
+	}
+	h.shown = &part
+}
+
+// hoveringPart reports whether the open tooltip belongs to part.
+func (h *inlayHintOwner) hoveringPart(part inlayHoverPart) bool {
+	return h != nil && h.shown != nil && *h.shown == part
+}
+
+// tooltipOpen reports whether an inlay tooltip popup is open.
+func (h *inlayHintOwner) tooltipOpen() bool {
+	return h != nil && h.shown != nil
 }
 
 // HintAt returns the hint drawn at an offset inside the preview text anchored
@@ -205,6 +237,8 @@ func (h *inlayHintOwner) ShowTooltip(path string, anchor [2]int, hint lsp.InlayH
 				spans[i].resolved = true
 				if text := hintTooltip(spans[i].hint, reply.offset); text != "" {
 					h.app.ShowHover(text, anchorX, anchorY)
+					h.showPart(inlayHoverPart{path: path, anchor: reply.anchor, start: reply.start,
+						part: hintPart(spans[i].hint, reply.offset)})
 				}
 				return
 			}
@@ -486,22 +520,28 @@ func sameInlayLabel(drawn, resolved lsp.InlayHint) bool {
 		drawn.PaddingLeft == resolved.PaddingLeft && drawn.PaddingRight == resolved.PaddingRight
 }
 
-// hintTooltip is the tooltip to show at an offset inside the hint's drawn text:
-// the label part's own tooltip when the pointer is over one, else the hint's.
-func hintTooltip(hint lsp.InlayHint, offset int) string {
+// hintPart is the index of the label part at an offset inside the hint's drawn
+// text, or -1 when the offset is not over a part.
+func hintPart(hint lsp.InlayHint, offset int) int {
 	if hint.PaddingLeft {
 		offset--
 	}
 	pos := 0
-	for _, part := range hint.Label.Parts {
+	for i, part := range hint.Label.Parts {
 		width := textwidth.String(part.Value)
 		if offset >= pos && offset < pos+width {
-			if part.Tooltip != nil {
-				return part.Tooltip.Value
-			}
-			break
+			return i
 		}
 		pos += width
+	}
+	return -1
+}
+
+// hintTooltip is the tooltip to show at an offset inside the hint's drawn text:
+// the label part's own tooltip when the pointer is over one, else the hint's.
+func hintTooltip(hint lsp.InlayHint, offset int) string {
+	if i := hintPart(hint, offset); i >= 0 && hint.Label.Parts[i].Tooltip != nil {
+		return hint.Label.Parts[i].Tooltip.Value
 	}
 	if hint.Tooltip != nil {
 		return hint.Tooltip.Value
