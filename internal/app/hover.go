@@ -265,6 +265,11 @@ func (a *App) showInlayHintHover(mx, my int) bool {
 			start: offset - hintOffset, part: hintPart(hint, hintOffset)})
 		return true
 	}
+	// A pending buffer hover must not replace the preview while its tooltip is
+	// resolving; the hint's own tooltip task keeps running for this hint.
+	if a.hover.task != nil {
+		a.hover.task.Stop()
+	}
 	a.inlayHints.ShowTooltip(path, [2]int{line, col}, hint, offset-hintOffset, hintOffset, mx, my)
 	return true
 }
