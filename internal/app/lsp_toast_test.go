@@ -94,7 +94,7 @@ func TestLSPToastDismissAndOpenLanguageTools(t *testing.T) {
 		t.Fatal("no catalog suggestion")
 	}
 	box := a.Root.Toast.GetRect()
-	clickLSPToast(a, box.X+box.W-3, box.Y)
+	clickLSPToast(a, box.X+box.W-3, box.Y+1)
 	if a.Root.Toast != nil || !a.Settings.LSP.ShouldNotifyAvailability() {
 		t.Fatal("X changed preference or did not dismiss")
 	}

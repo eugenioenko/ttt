@@ -6,6 +6,7 @@ type WrapStackWidget struct {
 	BaseWidget
 	Children []Widget
 	Gap      int
+	Align    string
 }
 
 func (s *WrapStackWidget) WidgetChildren() []Widget { return s.Children }
@@ -51,13 +52,35 @@ func (s *WrapStackWidget) Render(surface Surface) {
 	inner := s.RenderBox(surface)
 	w, _ := inner.Size()
 	ox, oy := s.contentOrigin()
+	type placement struct {
+		child Widget
+		rect  Rect
+	}
+	var row []placement
+	renderRow := func() {
+		shift := 0
+		if s.Align == "right" && len(row) > 0 {
+			last := row[len(row)-1].rect
+			shift = w - last.X - last.W
+		}
+		for _, item := range row {
+			r := item.rect
+			r.X += shift
+			sub := inner.Sub(r)
+			r.X += ox
+			r.Y += oy
+			item.child.SetRect(r)
+			item.child.Render(sub)
+		}
+		row = row[:0]
+	}
 	s.layout(w, func(child Widget, r Rect) {
-		sub := inner.Sub(r)
-		r.X += ox
-		r.Y += oy
-		child.SetRect(r)
-		child.Render(sub)
+		if len(row) > 0 && row[0].rect.Y != r.Y {
+			renderRow()
+		}
+		row = append(row, placement{child, r})
 	})
+	renderRow()
 }
 func (s *WrapStackWidget) HandleEvent(ev tcell.Event) EventResult {
 	for _, child := range s.Children {

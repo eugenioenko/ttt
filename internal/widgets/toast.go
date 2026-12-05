@@ -23,13 +23,20 @@ func NewToastWidget(width, height int) *ToastWidget {
 }
 
 func (t *ToastWidget) Width() int  { return t.BoxWidth }
-func (t *ToastWidget) Height() int { return t.ContentHeight + 2 }
+func (t *ToastWidget) Height() int { return t.ContentHeight + 2 + t.closeHeaderHeight() }
+
+func (t *ToastWidget) closeHeaderHeight() int {
+	if t.OnClose != nil {
+		return 1
+	}
+	return 0
+}
 
 func (t *ToastWidget) Layout(sw, sh int) {
 	w, h := min(t.Width(), sw-1), min(t.Height(), sh-2)
 	if t.Interactive {
 		if content, ok := t.Content.(HeightForWidther); ok {
-			h = min(content.HeightForWidth(max(1, w-2)), sh-4) + 2
+			h = min(content.HeightForWidth(max(1, w-2))+t.closeHeaderHeight()+2, sh-2)
 		}
 	}
 	t.SetRect(Rect{})
@@ -40,7 +47,7 @@ func (t *ToastWidget) Layout(sw, sh int) {
 	x, y := sw-w-1, sh-h-1
 	t.SetRect(Rect{X: x, Y: y, W: w, H: h})
 	if t.OnClose != nil {
-		t.closeRect = Rect{X: x + w - 3, Y: y, W: 2, H: 1}
+		t.closeRect = Rect{X: x + w - 3, Y: y + 1, W: 2, H: 1}
 	}
 }
 
@@ -54,17 +61,14 @@ func (t *ToastWidget) Render(surface Surface) {
 	surface.ClearRect(x, y, w, h, term.StylePaletteItem)
 	surface.DrawBorder(x, y, w, h, t.Borders, term.StyleBorder)
 	titleEnd := x + w - 1
-	if t.OnClose != nil {
-		titleEnd = t.closeRect.X
-	}
 	if t.Title != "" {
 		surface.DrawText(x+1, y, " "+t.Title+" ", titleEnd, term.StyleBorder)
 	}
 	if t.OnClose != nil {
-		surface.DrawText(t.closeRect.X, y, icons.Active(icons.Close), x+w-1, term.StyleButton)
+		surface.DrawText(t.closeRect.X, t.closeRect.Y, icons.Active(icons.Close), x+w-1, term.StyleButton)
 	}
 	if t.Content != nil {
-		r := Rect{X: x + 1, Y: y + 1, W: w - 2, H: h - 2}
+		r := Rect{X: x + 1, Y: y + 1 + t.closeHeaderHeight(), W: w - 2, H: max(0, h-2-t.closeHeaderHeight())}
 		t.Content.SetRect(r)
 		t.Content.Render(surface.Sub(r))
 	}

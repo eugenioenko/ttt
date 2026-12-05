@@ -46,7 +46,7 @@ func TestToastActionsAreOptInAndCloseStaysInsideBorder(t *testing.T) {
 		toast.OnClose = func() { calls++ }
 		toast.Render(s)
 		r := toast.GetRect()
-		if s.cells[r.Y][r.X+r.W-1].Ch != toast.Borders.TopRight || !r.Contains(toast.closeRect.X, toast.closeRect.Y) {
+		if s.cells[r.Y][r.X+r.W-1].Ch != toast.Borders.TopRight || toast.closeRect.Y != r.Y+1 || toast.Content.GetRect().Y <= toast.closeRect.Y {
 			t.Fatal("close button or title crossed the border")
 		}
 	}

@@ -59,7 +59,6 @@ func (a *App) notifyMissingLSP(server, command string) {
 
 func (a *App) showLSPToast(message, server string, missing bool) bool {
 	toast := widgets.NewToastWidget(60, 5)
-	toast.Title = i18n.Text("command.languageTools")
 	toast.Interactive = true
 	dismiss := func() {
 		if a.Root.Toast == toast {
@@ -72,7 +71,7 @@ func (a *App) showLSPToast(message, server string, missing bool) bool {
 		body.Style = term.StyleWarning
 	}
 	optOut := widgets.NewButtonWidget(widgets.ButtonConfig{
-		Label: i18n.Text("lsp.donTShowAgain"), OnClick: func() {
+		Label: i18n.Text("lsp.donTShowAgain"), Variant: widgets.ButtonFilled, OnClick: func() {
 			setting := &a.Settings.LSP.NotifyAvailability
 			if missing {
 				setting = &a.Settings.LSP.NotifyMissingServer
@@ -89,9 +88,9 @@ func (a *App) showLSPToast(message, server string, missing bool) bool {
 	})
 	buttons := []widgets.Widget{optOut}
 	buttons = append(buttons, widgets.NewButtonWidget(widgets.ButtonConfig{
-		Label: i18n.Text("command.languageTools"), OnClick: func() { dismiss(); a.openLSPLanguageTools(server) },
+		Label: i18n.Text("command.languageTools"), Variant: widgets.ButtonFilled, OnClick: func() { dismiss(); a.openLSPLanguageTools(server) },
 	}))
-	actions := &widgets.WrapStackWidget{Children: buttons, Gap: 1}
+	actions := &widgets.WrapStackWidget{Children: buttons, Gap: 1, Align: "right"}
 	content := widgets.NewVStackWidget(body, actions)
 	content.Gap = 1
 	body.Box.PaddingLeft, body.Box.PaddingRight = 1, 1
