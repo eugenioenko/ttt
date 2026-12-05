@@ -3,9 +3,11 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/eugenioenko/ttt/internal/config"
+	"github.com/eugenioenko/ttt/internal/lsp"
 	"github.com/eugenioenko/ttt/internal/ui"
 	"github.com/eugenioenko/ttt/internal/workspace"
 )
@@ -90,4 +92,70 @@ func TestMarkdownViewStateSharedAcrossFilesAndRestarts(t *testing.T) {
 	}
 	disabled.EditorGroup.CloseTab()
 	open(disabled.EditorGroup, first, true)
+}
+
+func TestMarkdownPreviewSourceNavigationAndSessionRestore(t *testing.T) {
+	config.OverrideConfigDir = t.TempDir()
+	t.Cleanup(func() { config.OverrideConfigDir = "" })
+	dir := t.TempDir()
+	path := filepath.Join(dir, "readme.md")
+	requireNoError(t, os.WriteFile(path, []byte(strings.Repeat("text line\n", 80)), 0600))
+	requireNoError(t, config.SaveState(config.State{MarkdownPreview: true}))
+	target := FileTarget{Path: path, Line: 40, Col: 3}
+	a := sessionTestApp(t, dir, true, target)
+	a.ApplyFileTargets([]FileTarget{target})
+	if line, col := a.EditorGroup.ActiveCursor(); !a.EditorGroup.IsEditorActive() || line != 39 || col != 2 {
+		t.Fatalf("explicit target: source=%v cursor=%d:%d", a.EditorGroup.IsEditorActive(), line, col)
+	}
+	a.EditorGroup.ToggleMarkdownPreview()
+	a.NavigateToSearchMatch(path, 20, 4)
+	if line, col := a.EditorGroup.ActiveCursor(); !a.EditorGroup.IsEditorActive() || line != 19 || col != 4 {
+		t.Fatalf("search navigation: source=%v cursor=%d:%d", a.EditorGroup.IsEditorActive(), line, col)
+	}
+	if !config.LoadState().MarkdownPreview {
+		t.Fatal("source navigation overwrote the preview default")
+	}
+	a.persistEditorSession()
+	restored := sessionTestApp(t, dir, true)
+	if restored.EditorGroup.IsEditorActive() {
+		t.Fatal("restoring the session cursor switched preview to source")
+	}
+	if line, col := restored.EditorGroup.ActiveCursor(); line != 19 || col != 4 {
+		t.Fatalf("restored cursor = %d:%d", line, col)
+	}
+	restored.EditorGroup.CloseTab()
+	if !restored.EditorGroup.ReopenClosedTab() || restored.EditorGroup.IsEditorActive() {
+		t.Fatal("reopening a closed tab did not retain the preview default")
+	}
+}
+
+func TestWorkspaceEditsApplyToRestoredMarkdownPreview(t *testing.T) {
+	config.OverrideConfigDir = t.TempDir()
+	t.Cleanup(func() { config.OverrideConfigDir = "" })
+	requireNoError(t, config.SaveState(config.State{MarkdownPreview: true}))
+	a, dir := workspaceEditTestApp(t, map[string]string{"main.go": "old\n", "readme.md": "old\n"})
+	mainPath, mdPath := filepath.Join(dir, "main.go"), filepath.Join(dir, "readme.md")
+	requireNoError(t, a.EditorGroup.OpenFile(mainPath))
+	a.EditorGroup.CommitActiveTab()
+	count, applied := a.applyWorkspaceEditBatches([]lsp.FileEdits{
+		{URI: FileURI(mainPath), Edits: []lsp.TextEdit{utf16Edit(0, 0, 3, "new")}},
+		{URI: FileURI(mdPath), Edits: []lsp.TextEdit{utf16Edit(0, 0, 3, "new")}},
+	}, false)
+	if count != 2 || !applied {
+		t.Fatalf("workspace edit result = %d/%v", count, applied)
+	}
+	for _, path := range []string{mainPath, mdPath} {
+		if buf := a.EditorGroup.BufferForPath(path); buf == nil || buf.Lines[0] != "new" {
+			t.Fatalf("workspace edit did not update %s", path)
+		}
+	}
+	a.EditorGroup.SwitchToTabByPath(mdPath)
+	if a.EditorGroup.IsEditorActive() || !config.LoadState().MarkdownPreview {
+		t.Fatal("programmatic edits changed the preview or its remembered default")
+	}
+	a.EditorGroup.ShowMarkdownSource()
+	a.EditorGroup.Undo()
+	if got := a.EditorGroup.ActiveBuffer().Lines[0]; got != "old" {
+		t.Fatalf("undo = %q, want old", got)
+	}
 }

@@ -35,6 +35,16 @@ func canPreviewMarkdownTab(t *editorTab) bool {
 		!t.Virtual && highlight.DetectLanguageID(t.FilePath, nil) == "markdown"
 }
 
+func (g *EditorGroupWidget) ShowMarkdownSource() {
+	if t := g.activeTab(); t != nil && t.previewView != nil {
+		g.CancelPointerCapture()
+		t.previewView.SetFocused(false)
+		t.previewView = nil
+		g.syncTabs()
+		g.focusActiveContent()
+	}
+}
+
 func (g *EditorGroupWidget) ToggleMarkdownPreview() {
 	if !g.canPreviewMarkdown() {
 		return

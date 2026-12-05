@@ -130,6 +130,7 @@ func (g *EditorGroupWidget) OpenFile(path string) error {
 		g.notifyContentTabClose(*t)
 		g.tabs[g.active] = newTab
 		g.syncTabs()
+		g.focusActiveContent()
 	} else {
 		g.tabs = append(g.tabs, newTab)
 		g.SwitchTab(len(g.tabs) - 1)
@@ -390,6 +391,7 @@ func (g *EditorGroupWidget) OpenFileReadOnly(path, title string) error {
 		ReadOnly: true,
 	}
 	g.rebuildHighlighter(&newTab)
+	g.restoreMarkdownPreview(&newTab)
 	g.tabs = append(g.tabs, newTab)
 	g.SwitchTab(len(g.tabs) - 1)
 	return nil
@@ -429,6 +431,7 @@ func (g *EditorGroupWidget) OpenBufferReadOnly(title, filePath string, lines []s
 		ReadOnly: true,
 	}
 	g.rebuildHighlighter(&newTab)
+	g.restoreMarkdownPreview(&newTab)
 	g.tabs = append(g.tabs, newTab)
 	g.SwitchTab(len(g.tabs) - 1)
 }

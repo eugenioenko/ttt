@@ -483,6 +483,7 @@ func openFileTargets(g *ui.EditorGroupWidget, targets []FileTarget) ([]FileTarge
 		// the viewport has no height yet, and ApplyFileTargets frames the file
 		// left active once the first render has run.
 		if f.Line > 0 {
+			g.ShowMarkdownSource()
 			g.PlaceCursor(f.Line, f.Col)
 		}
 	}

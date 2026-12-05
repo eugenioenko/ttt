@@ -42,6 +42,57 @@ func TestRestoredMarkdownPreviewUsesLateBoundModifiers(t *testing.T) {
 	}
 }
 
+func TestRestoredMarkdownPreviewFocusAfterTabReplacement(t *testing.T) {
+	dir := t.TempDir()
+	g := newRenameGroup(t, filepath.Join(dir, "first.md"), "first")
+	g.PreviewTabs = true
+	g.MarkdownPreviewDefault = func() bool { return true }
+	g.SetFocused(true)
+	for _, name := range []string{"second.md", "third.md"} {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("<details><summary>More</summary>\n\nHidden text\n\n</details>"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := g.OpenFile(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := g.activeTab().previewView
+	if p == nil || !p.markdown.IsFocused() || p.markdown.FocusedDetailID() == 0 {
+		t.Fatal("replacement preview did not focus its first detail")
+	}
+	g.HandleEvent(tcell.NewEventKey(tcell.KeyEnter, "", tcell.ModNone))
+	if text := renderMarkdownGroup(g, 60, 15); !strings.Contains(text, "Hidden text") {
+		t.Fatalf("Enter did not expand the focused detail:\n%s", text)
+	}
+}
+
+func TestReadOnlyMarkdownOpensUsePreviewDefault(t *testing.T) {
+	for _, fromBuffer := range []bool{false, true} {
+		t.Run(map[bool]string{false: "file", true: "buffer"}[fromBuffer], func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "readme.md")
+			g := newRenameGroup(t, path, "**text**")
+			g.MarkdownPreviewDefault = func() bool { return true }
+			open := func() {
+				if fromBuffer {
+					g.OpenBufferReadOnly("Readme", path, []string{"**text**"})
+				} else if err := g.OpenFileReadOnly(path, "Readme"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			open()
+			if g.activeTab().previewView == nil {
+				t.Fatal("read-only Markdown did not restore preview")
+			}
+			g.ShowMarkdownSource()
+			open()
+			if !g.IsEditorActive() {
+				t.Fatal("reopening an existing read-only tab changed its view")
+			}
+		})
+	}
+}
+
 func TestMarkdownPreviewPreservesDocument(t *testing.T) {
 	clipboard.DisableSystem()
 	g := newRenameGroup(t, filepath.Join(t.TempDir(), "readme.md"), "**original**\nsecond line")
