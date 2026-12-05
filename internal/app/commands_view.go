@@ -562,6 +562,12 @@ func registerViewCommands(app *App) {
 	})
 
 	reg.Register(command.Command{
+		ID: "view.borderAnimation", Title: i18n.Text("general.borderAnimation"),
+		Keywords: []string{"view", "border", "frame", "animation", "rgb"},
+		Handler:  app.ShowBorderAnimation,
+	})
+
+	reg.Register(command.Command{
 		ID: "view.keybindings", Title: i18n.Text("command.keyboardShortcuts"),
 		Keywords: []string{"view", "keybindings", "shortcuts", "remap", "rebind", "hotkeys"},
 		Handler:  app.ShowKeybindings,

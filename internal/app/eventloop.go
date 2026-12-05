@@ -42,6 +42,7 @@ func RunEventLoop(
 		defer app.Repository.Close()
 	}
 	defer app.CloseTasks()
+	defer app.stopBorderTracer()
 	defer app.persistEditorSession()
 
 	lastGutterFile := ""
@@ -170,6 +171,9 @@ func RunEventLoop(
 		}
 		app.beginAnimationFrame()
 		app.Root.Render(cells)
+		if app.borderTracer != nil {
+			app.borderTracer.paintFrame(cells)
+		}
 		if cx, cy, visible := app.Root.CursorPosition(); visible {
 			screen.ShowCursor(cx, cy)
 		} else {
@@ -266,6 +270,9 @@ func RunEventLoop(
 							// animation gets another frame.
 							app.handleAnimFrame()
 						}
+						if tick, ok := interrupt.Data().(*borderTracerTick); ok && tick.tracer == app.borderTracer {
+							tick.tracer.schedule(screen)
+						}
 					}
 					if pe, ok := pev.(*tcell.EventPaste); ok && !pe.Start() {
 						break
@@ -320,6 +327,12 @@ func RunEventLoop(
 				if l, c := cursorPosition(); l != line || c != col {
 					syncStatus()
 				}
+			case *borderTracerTick:
+				if v.tracer == app.borderTracer {
+					v.tracer.tick(renderer, screen)
+					v.tracer.schedule(screen)
+				}
+				skipRedraw = true
 			case *highlightStep:
 				// Short steps keep input responsive while a large file catches up;
 				// the frame is redrawn once the deferred lines are ready.
