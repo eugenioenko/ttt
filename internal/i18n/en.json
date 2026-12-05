@@ -1382,7 +1382,7 @@
   "borderAnimation.delay": "Delay (ms)",
   "borderAnimation.invalidNumber": "{field} must be a number from {min} to {max}",
   "borderAnimation.length": "Length",
-  "borderAnimation.rgb": "Think in color",
+  "borderAnimation.rgb": "I need to think in RGB",
   "borderAnimation.start": "&Think",
   "borderAnimation.text": "I need to think extra hard",
   "borderAnimation.turnOff": "&Enough thinking"
