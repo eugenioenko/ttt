@@ -147,7 +147,7 @@ type App struct {
 	pluginDrawer           ui.Widget
 	pluginDrawerPanel      *plugin.PluginPanelWidget
 	pluginDialog           *pluginDialogState
-	pluginToast            *pluginToastState
+	toast                  *toastState
 	fileHandlerTabs        map[string]*plugin.Plugin
 	// Set on the first registry request, usually when the Plugins panel opens.
 	registryRequested bool

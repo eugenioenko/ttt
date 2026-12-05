@@ -23,3 +23,22 @@ func TestWrapStackResizesAtExactFit(t *testing.T) {
 		}
 	}
 }
+
+func TestWrapStackRightAlignsEachRow(t *testing.T) {
+	a := NewButtonWidget(ButtonConfig{Label: "First"})
+	b := NewButtonWidget(ButtonConfig{Label: "Second"})
+	stack := &WrapStackWidget{Children: []Widget{a, b}, Gap: 1, Align: "right"}
+	for _, width := range []int{30, 10} {
+		renderWidget(stack, 3, 2, width, 3)
+		ar, br := a.GetRect(), b.GetRect()
+		if br.X+br.W != 3+width {
+			t.Fatalf("last button not right aligned: %+v", br)
+		}
+		if width == 10 && (ar.X+ar.W != 3+width || ar.Y == br.Y) {
+			t.Fatalf("wrapped rows not right aligned: %+v %+v", ar, br)
+		}
+		if width == 30 && ar.X+ar.W+stack.Gap != br.X {
+			t.Fatal("button spacing changed")
+		}
+	}
+}

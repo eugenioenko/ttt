@@ -21,7 +21,9 @@ The commands below install each server.
 
 ## Built-in Language Support
 
-If a configured server isn't installed, TTT shows a brief notification when you open a file of that language (disable this with `lsp.notifyAvailability: false`).
+When you open a file with a language server available in the catalog but none configured, TTT shows a toast with **Don’t show again** and **Language Tools** actions. **Don’t show again** saves `lsp.notifyAvailability: false` for all setup suggestions. The **×** dismisses only the current toast.
+
+If a configured server's executable is missing (including after uninstalling it), TTT shows a separate warning toast with **Don’t show again** and **Language Tools** actions. This is controlled independently by `lsp.notifyMissingServer` (default `true`); its **Don’t show again** action saves `lsp.notifyMissingServer: false`. Notices appear once per server per session; detecting the executable again resets the missing-server warning so a later removal can be reported. TTT checks when opening a matching file, rather than watching installed binaries. Previously, `lsp.notifyAvailability` controlled the missing-binary notice; use `lsp.notifyMissingServer` to suppress that warning now. Toasts dismiss automatically after 15 seconds.
 
 To disable LSP entirely, set `lsp.enabled` to `false` in your settings:
 
@@ -555,5 +557,6 @@ All LSP settings are nested under `lsp.*` in `settings.json`. Autocomplete setti
 | `lsp.hoverDelay` | number | `500` | Delay in milliseconds before showing hover info |
 | `lsp.saveOnRename` | boolean | `false` | Auto-save files affected by a rename |
 | `lsp.codeActionsOnSave` | string[] | `[]` | Code actions to run before each save |
-| `lsp.notifyAvailability` | boolean | `true` | Show a notification when a language server is not installed |
+| `lsp.notifyAvailability` | boolean | `true` | Suggest setting up a language server when one is available |
+| `lsp.notifyMissingServer` | boolean | `true` | Warn when a configured language server executable is missing |
 | `lsp.servers` | object | *(25 built-in)* | Custom or overridden language server configurations |

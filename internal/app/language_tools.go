@@ -468,7 +468,13 @@ func (c *languageToolsContent) CancelPointerCapture() bool {
 }
 
 func (a *App) ShowLanguageTools() {
+	a.showLanguageTools((*languageToolsView).selectActiveFile)
+}
+
+func (a *App) showLanguageTools(selectTool func(*languageToolsView)) {
 	if t := a.languageTools; t != nil {
+		selectTool(t.view)
+		t.view.checkEnabled()
 		if !a.EditorGroup.SwitchToTabByPath(languageToolsTabID) {
 			a.EditorGroup.OpenPluginTab(languageToolsTabID, i18n.Text("command.languageTools"), t.adapter)
 		}
@@ -477,7 +483,7 @@ func (a *App) ShowLanguageTools() {
 		return
 	}
 	v := a.newLanguageToolsView(func() *config.Settings { return a.Settings }, func() { a.SaveAndApplySettings() })
-	v.selectActiveFile()
+	selectTool(v)
 	t := &languageToolsTab{view: v, adapter: &languageToolsContent{WidgetAdapter: ui.NewWidgetAdapter(v.root), table: v.table}}
 	a.languageTools = t
 	a.EditorGroup.OpenPluginTab(languageToolsTabID, i18n.Text("command.languageTools"), t.adapter)
