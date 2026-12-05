@@ -334,6 +334,50 @@ func TestInlayHintContinuationKeepsReplyLabelPartTooltips(t *testing.T) {
 	}
 }
 
+// A label that was resolved once can later come back drawn only as a string,
+// with no parts, so the continuation must still carry the parts and their
+// tooltips that the cache resolved; a tooltip on the reply's own label wins.
+func TestInlayHintContinuationKeepsResolvedPartsWhenReplyHasNoParts(t *testing.T) {
+	a, paths := fakePullServersApp(t, false, "a.go")
+	enabled := true
+	a.Settings.LSP.InlayHints = &enabled
+	path := paths[0]
+	key := inlayKey{path: path, version: a.DocVersions[path], epoch: a.lspEpochs["go"], root: a.lspWorkDirFor(path, "go"), languageID: "go"}
+	anchor := [2]int{0, 0}
+	partsLabel := lsp.InlayHintLabel{Value: "n: int", Parts: []lsp.InlayHintLabelPart{
+		{Value: "n"},
+		{Value: ": int", Tooltip: &lsp.MarkupContent{Kind: "plaintext", Value: "cached part tooltip"}},
+	}}
+	stringLabel := lsp.InlayHintLabel{Value: "n: int"}
+	if _, ok := a.applyInlayHints(key, "go", inlayHintsReply{hints: []lsp.InlayHint{
+		{Position: lsp.Position{Line: 0, Character: 0}, Label: partsLabel},
+	}, resolvePending: true}, nil); !ok {
+		t.Fatal("first hint set was not applied")
+	}
+	span := &a.inlayHints.byFile[path].spans[anchor][0]
+	span.resolved = true
+	span.hint.Tooltip = &lsp.MarkupContent{Kind: "plaintext", Value: "cached tooltip"}
+
+	// The continuation drops the parts, so the label can only be the resolved
+	// string; the parts must still be there with their cached tooltip.
+	reply := lsp.InlayHint{Position: lsp.Position{Line: 0, Character: 0}, Label: stringLabel}
+	reply.Tooltip = &lsp.MarkupContent{Kind: "plaintext", Value: "reply tooltip"}
+	if _, ok := a.applyInlayHints(key, "go", inlayHintsReply{hints: []lsp.InlayHint{reply}, continuation: true}, nil); !ok {
+		t.Fatal("continuation was not applied")
+	}
+	got := a.inlayHints.byFile[path].spans[anchor][0]
+	if !got.resolved || got.hint.Tooltip != reply.Tooltip {
+		t.Errorf("hint tooltip was not authoritative: %+v", got.hint.Tooltip)
+	}
+	if got.hint.Label.Value != "n: int" {
+		t.Errorf("label = %q, want the reply's string label", got.hint.Label.Value)
+	}
+	if len(got.hint.Label.Parts) != 2 || got.hint.Label.Parts[0].Value != "n" ||
+		got.hint.Label.Parts[1].Tooltip == nil || got.hint.Label.Parts[1].Tooltip.Value != "cached part tooltip" {
+		t.Errorf("cached parts were dropped: %+v", got.hint.Label.Parts)
+	}
+}
+
 // Two hints at one anchor can draw the same label; a continuation must carry a
 // resolved answer to the hint it was resolved for, not to the first hint that
 // happens to match its label.

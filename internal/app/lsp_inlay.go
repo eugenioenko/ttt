@@ -662,10 +662,18 @@ func keepResolvedInlaySpans(previous, next map[[2]int][]inlayHintSpan) {
 
 // keepInlayTooltips fills in tooltip answers a resolve gave the cached hint that
 // this reply does not carry. The reply stays authoritative for its label and
-// label parts, including any tooltip they now have of their own.
+// label parts, including any tooltip they now have of their own. A label that
+// was once resolved can be drawn only as a string, with no parts, so the parts
+// resolved earlier are kept when the reply has none: a cached part is carried
+// over when the reply has no part there, or when it kept the cached value, and
+// the part's own tooltip still wins when it has one.
 func keepInlayTooltips(next *lsp.InlayHint, cached lsp.InlayHint) {
 	if next.Tooltip == nil {
 		next.Tooltip = cached.Tooltip
+	}
+	if len(next.Label.Parts) == 0 {
+		next.Label.Parts = append([]lsp.InlayHintLabelPart(nil), cached.Label.Parts...)
+		return
 	}
 	for i := range next.Label.Parts {
 		if i >= len(cached.Label.Parts) || next.Label.Parts[i].Value != cached.Label.Parts[i].Value {
