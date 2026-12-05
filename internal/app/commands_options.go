@@ -245,7 +245,7 @@ func (a *App) ToggleLSPHover() {
 }
 
 func (a *App) ToggleLSPInlayHints() {
-	enabled := !a.Settings.LSP.IsInlayHintsEnabled()
+	enabled := !a.activeInlayHintsEnabled()
 	a.Settings.LSP.InlayHints = &enabled
 	a.SaveAndApplySettings()
 }
@@ -557,7 +557,7 @@ func (a *App) BuildOptionsMenu() []ui.ContextMenuItem {
 		{Label: i18n.Text("menu.codeAssist"), Submenu: []ui.ContextMenuItem{
 			{Label: i18n.Text("menu.lSPCodeAssist"), Command: "options.toggleLSP", Checked: lspChecked},
 			{Label: i18n.Text("menu.lSPHover"), Command: "options.toggleLSPHover", Checked: menuChecked(a.Settings.LSP.IsHoverEnabled())},
-			{Label: i18n.Text("menu.inlayHints"), Command: "options.toggleLSPInlayHints", Checked: menuChecked(a.Settings.LSP.IsInlayHintsEnabled())},
+			{Label: i18n.Text("menu.inlayHints"), Command: "options.toggleLSPInlayHints", Checked: menuChecked(a.activeInlayHintsEnabled())},
 			ui.MenuSep(),
 			{Label: i18n.Text("menu.languageTools"), Command: "languageTools.show"},
 		}},

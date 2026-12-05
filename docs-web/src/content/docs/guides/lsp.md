@@ -318,6 +318,51 @@ Matching by highlighter name depends on which grammar highlights the file, and t
 }
 ```
 
+### Inlay hints
+
+Inlay hints are **off by default**: TTT sends no hint requests until you opt in, even if the server advertises support. Enable them for a whole server with `inlayHints`, or choose individual LSP language IDs with `inlayHintsByLanguage`:
+
+```json
+{
+  "lsp": {
+    "servers": {
+      "rust": {
+        "command": ["rust-analyzer"],
+        "inlayHints": true
+      },
+      "typescript": {
+        "command": ["typescript-language-server", "--stdio"],
+        "languages": {
+          ".ts": "typescript",
+          ".tsx": "typescriptreact",
+          ".js": "javascript",
+          ".jsx": "javascriptreact"
+        },
+        "inlayHintsByLanguage": {
+          "typescript": true,
+          "typescriptreact": true
+        }
+      }
+    }
+  }
+}
+```
+
+This enables Rust and TypeScript hints while leaving JavaScript and other languages off. Server entries replace the built-in entry, so preserve its command and extension mappings when customizing one.
+
+Precedence, from highest to lowest:
+
+1. An explicit global `lsp.inlayHints` value (`true` or `false`).
+2. The matching server's `inlayHintsByLanguage` entry for the file's LSP language ID.
+3. The server's `inlayHints` value.
+4. Off.
+
+A language-specific `false` disables hints even if its server has `inlayHints: true`. **Options → Code Assist → Inlay Hints** and **Toggle Inlay Hints** in the command palette show/toggle the active file's effective setting and save an explicit **global** override. Global off immediately clears hints from all files and cancels pending requests; late replies cannot restore them. Existing saved global values keep their meaning.
+
+To return to per-language behavior, remove the top-level `inlayHints` field inside `lsp` from `settings.json` (or set it to `null`), then save it in TTT or run **Reload Settings**. Keep the fields inside `lsp.servers`.
+
+These settings control TTT's requests and display. The server's own hint preferences still determine which annotations it returns.
+
 ### Project roots: the `rootMarkers` field
 
 By default a server starts in the workspace folder that contains the file. In a multi-folder workspace, each folder gets its own server.
@@ -354,6 +399,7 @@ This turns on parameter-name inlay hints in `typescript-language-server`, which 
     "servers": {
       "typescript": {
         "command": ["typescript-language-server", "--stdio"],
+        "inlayHints": true,
         "languages": {
           ".ts": "typescript",
           ".tsx": "typescriptreact",
