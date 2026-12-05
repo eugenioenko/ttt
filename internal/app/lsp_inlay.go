@@ -191,13 +191,22 @@ func (h *inlayHintOwner) ShowTooltip(path string, anchor [2]int, hint lsp.InlayH
 			}
 			spans := current.spans[reply.anchor]
 			for i := range spans {
-				if spans[i].start == reply.start {
-					spans[i].hint = reply.hint
-					spans[i].resolved = true
+				if spans[i].start != reply.start {
+					continue
 				}
-			}
-			if text := hintTooltip(reply.hint, reply.offset); text != "" {
-				h.app.ShowHover(text, anchorX, anchorY)
+				// A changed label would leave the drawn preview and this span's
+				// width stale, so keep drawing that label and take only a
+				// tooltip that does not depend on the resolved one.
+				if sameInlayLabel(spans[i].hint, reply.hint) {
+					spans[i].hint = reply.hint
+				} else if reply.hint.Tooltip != nil {
+					spans[i].hint.Tooltip = reply.hint.Tooltip
+				}
+				spans[i].resolved = true
+				if text := hintTooltip(spans[i].hint, reply.offset); text != "" {
+					h.app.ShowHover(text, anchorX, anchorY)
+				}
+				return
 			}
 		})
 }
@@ -468,6 +477,13 @@ func inlayHintDecorations(hints []lsp.InlayHint, lines []string) ([]ui.Decoratio
 		})
 	}
 	return decos, spans
+}
+
+// sameInlayLabel reports whether a resolved hint draws the same preview text,
+// padding included, as the hint already on screen.
+func sameInlayLabel(drawn, resolved lsp.InlayHint) bool {
+	return drawn.Label.Value == resolved.Label.Value &&
+		drawn.PaddingLeft == resolved.PaddingLeft && drawn.PaddingRight == resolved.PaddingRight
 }
 
 // hintTooltip is the tooltip to show at an offset inside the hint's drawn text:
