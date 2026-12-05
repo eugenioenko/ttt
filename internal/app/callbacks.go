@@ -143,7 +143,7 @@ func registerWidgetCallbacks(app *App) {
 		if app.EditorGroup.CanMoveActiveTab(1) {
 			tabContextMenu = append(tabContextMenu, ui.ContextMenuItem{Label: i18n.Text("menu.moveTabRight"), Command: "tab.moveRight"})
 		}
-		tabContextMenu = app.appendMoveToPanelMenuItem(tabContextMenu)
+		tabContextMenu = app.appendEditorTerminalMenuItems(tabContextMenu)
 		if app.EditorGroup.ActiveTabHasFilePath() {
 			tabContextMenu = append(tabContextMenu,
 				ui.MenuSep(),
