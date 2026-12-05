@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/eugenioenko/ttt/internal/core/clipboard"
 	"github.com/eugenioenko/ttt/internal/git"
 	"github.com/eugenioenko/ttt/internal/lsp"
 	"github.com/eugenioenko/ttt/internal/plugin"
@@ -358,6 +359,7 @@ func RunEventLoop(
 				target.HandleDragAutoScrollTick(v.Generation)
 			case *execInputRequest:
 				if v.Lifecycle.claim() {
+					seqBefore := clipboard.Seq()
 					switch event := v.Event.(type) {
 					case *tcell.EventKey:
 						handleKey(event)
@@ -366,6 +368,9 @@ func RunEventLoop(
 					default:
 						execErr = failedExec(i18n.Text("status.unsupportedInputEventT"), v.Event)
 					}
+					if clipboard.Seq() != seqBefore {
+						v.WriteDone = clipboard.WriteDone()
+					}
 					execRequest = v.Lifecycle
 				}
 			case *pluginInput:
@@ -373,6 +378,7 @@ func RunEventLoop(
 					break
 				}
 				execRequest = v.Lifecycle
+				seqBefore := clipboard.Seq()
 				for _, ev := range v.Events {
 					if !app.acceptsPluginInput() || (v.Allowed != nil && !v.Allowed()) {
 						execErr = failedExec("plugin input unavailable while permissions are pending or plugin is unloaded")
@@ -385,10 +391,17 @@ func RunEventLoop(
 						handleMouse(event)
 					}
 				}
+				if v.Lifecycle != nil && clipboard.Seq() != seqBefore {
+					v.WriteDone = clipboard.WriteDone()
+				}
 			case *execMainRequest:
 				if v.Lifecycle.claim() {
+					seqBefore := clipboard.Seq()
 					execErr = v.Run()
 					syncStatus()
+					if clipboard.Seq() != seqBefore {
+						v.WriteDone = clipboard.WriteDone()
+					}
 					execRequest = v.Lifecycle
 				}
 			case *LocationResult:

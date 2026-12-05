@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"io"
 	"log/slog"
@@ -9,6 +10,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // ListenAddr is the bind address for the --listen HTTP command server.
@@ -16,7 +18,10 @@ import (
 // running editor, so this must never be reachable off the local machine.
 const ListenAddr = "127.0.0.1:4242"
 
-const maxExecBodySize = 1 << 20 // 1MB
+const (
+	maxExecBodySize       = 1 << 20 // 1MB
+	listenShutdownTimeout = 1500 * time.Millisecond
+)
 
 func ListenAddress() string {
 	port := os.Getenv("TTT_LISTEN_PORT")
@@ -110,7 +115,11 @@ func serveExec(a *App, ln net.Listener) func() {
 		}
 	}()
 	return func() {
+		ctx, cancel := context.WithTimeout(context.Background(), listenShutdownTimeout)
+		defer cancel()
+		if err := server.Shutdown(ctx); err != nil {
+			_ = server.Close()
+		}
 		_ = ln.Close()
-		_ = server.Close()
 	}
 }
