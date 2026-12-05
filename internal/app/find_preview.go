@@ -82,6 +82,14 @@ func (a *App) startFindPreview(query string, opts ui.SearchOptions, slow func(),
 	a.stopFindPreview()
 	a.clearFindRefresh()
 	group := a.EditorGroup
+	if md := group.ActiveMarkdownPreview(); md != nil {
+		result, err := ui.ScanFindBatch(context.Background(), md.SearchLines(), 0, 0, query, opts)
+		if err != nil {
+			a.StatusWarn(i18n.Format("status.invalidRegex", i18n.Args{"error": err.Error()}))
+		}
+		apply(result, true)
+		return
+	}
 	if query == "" || !group.IsEditorActive() {
 		apply(ui.FindResults{}, true)
 		return

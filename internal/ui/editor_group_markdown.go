@@ -94,6 +94,16 @@ func (g *EditorGroupWidget) syncMarkdownPreview() {
 	}
 }
 
+func (g *EditorGroupWidget) ActiveMarkdownPreview() *widgets.MarkdownWidget {
+	if t := g.activeTab(); t != nil && t.previewView != nil {
+		g.syncMarkdownPreview()
+		if t.previewView != nil {
+			return t.previewView.markdown
+		}
+	}
+	return nil
+}
+
 func (g *EditorGroupWidget) restoreMarkdownPreview(t *editorTab) {
 	if canPreviewMarkdownTab(t) && g.MarkdownPreviewDefault != nil && g.MarkdownPreviewDefault() {
 		g.createMarkdownPreview(t)
