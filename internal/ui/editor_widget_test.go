@@ -79,6 +79,32 @@ func TestEditorIndentGuidesFollowIndentationStops(t *testing.T) {
 	}
 }
 
+func TestEditorIndentGuidesDisableFirstIndentGuideHighlight(t *testing.T) {
+	e := NewEditorPaneWidget(
+		&buffer.Buffer{Lines: []string{"    first", "        second"}},
+		&cursor.Cursor{Line: 1, Col: 8},
+		&view.Viewport{TopLine: 0, LeftCol: 0, Width: 20, Height: 2},
+	)
+	e.TabSize = 4
+	e.IndentGuides = true
+	e.DisableFirstIndentGuideHighlight = true
+	e.SetRect(Rect{W: 20, H: 2})
+
+	grid := makeGrid(20, 2)
+	e.Render(NewRenderSurface(grid, Rect{W: 20, H: 2}))
+
+	g := e.GutterWidth()
+	if got := grid[0][g+0]; got.Ch != '│' || got.Style != term.StyleIndentGuide {
+		t.Errorf("row 0 col 0 = %+v, want non-active StyleIndentGuide", got)
+	}
+	if got := grid[1][g+0]; got.Ch != '│' || got.Style != term.StyleIndentGuide {
+		t.Errorf("row 1 col 0 = %+v, want non-active StyleIndentGuide", got)
+	}
+	if got := grid[1][g+4]; got.Ch != '│' || got.Style != term.StyleIndentGuideActive {
+		t.Errorf("row 1 col 4 = %+v, want active StyleIndentGuideActive", got)
+	}
+}
+
 func TestEditorIndentGuidesStayConnectedAcrossBlankLines(t *testing.T) {
 	e := NewEditorPaneWidget(
 		&buffer.Buffer{Lines: []string{"        outer", "", "  ", "    inner", "", "        tail"}},
