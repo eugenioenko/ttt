@@ -2,6 +2,7 @@ package langtools
 
 import (
 	"net/url"
+	"strconv"
 	"testing"
 
 	"github.com/eugenioenko/ttt/internal/config"
@@ -42,13 +43,14 @@ func TestCatalogAlternativesAreOrdered(t *testing.T) {
 			adapters[tool.Key] = tool.ID
 			continue
 		}
-		if priorities[tool.Key] == nil {
-			priorities[tool.Key] = map[int]string{}
+		key := strconv.Itoa(int(tool.Kind)) + ":" + tool.Key
+		if priorities[key] == nil {
+			priorities[key] = map[int]string{}
 		}
-		if other, ok := priorities[tool.Key][tool.Priority]; ok {
+		if other, ok := priorities[key][tool.Priority]; ok {
 			t.Errorf("%s and %s are alternatives for %q with the same priority", tool.ID, other, tool.Key)
 		}
-		priorities[tool.Key][tool.Priority] = tool.ID
+		priorities[key][tool.Priority] = tool.ID
 		for ext := range tool.Server.Languages {
 			if key, ok := extensions[ext]; ok && key != tool.Key {
 				t.Errorf("%s claims %s, already served by %q", tool.ID, ext, key)
@@ -167,5 +169,43 @@ func TestEnabledIgnoresExecutablesThatOnlyShareAPrefix(t *testing.T) {
 	s.LSP.Servers["go"] = config.LSPServerConfig{Command: []string{"/tools/gopls.EXE"}}
 	if !Enabled(&s, gopls) {
 		t.Error("gopls.exe is gopls")
+	}
+}
+
+func TestFormatterSettingsAndDetection(t *testing.T) {
+	s := config.DefaultSettings()
+	black, ruff := catalogTool(t, "black"), catalogTool(t, "ruff-format")
+	Enable(&s, black)
+	if got := s.FormatterForExt("py"); got != black.Formatter || !black.Serves(".py", "Python", "python") {
+		t.Fatalf("Python formatter not configured: %q", got)
+	}
+	Enable(&s, ruff)
+	Disable(&s, black)
+	if !Enabled(&s, ruff) || Enabled(&s, black) {
+		t.Fatal("switching formatters must replace the previous choice")
+	}
+	s.Formatters["py"] = "/opt/tools/ruff format --line-length 100 -"
+	if got := ruff.DetectCommand(&s); len(got) != 1 || got[0] != "/opt/tools/ruff" {
+		t.Fatalf("detection did not use configured executable: %v", got)
+	}
+	s.Formatters["pyi"] = "custom-formatter -"
+	Disable(&s, ruff)
+	if s.Formatters["pyi"] != "custom-formatter -" || s.Formatters["py"] != "" {
+		t.Fatalf("disable should remove only matching commands: %v", s.Formatters)
+	}
+}
+
+func TestFormatterAutoDetectPreservesCustomAndDisabledExtensions(t *testing.T) {
+	s := config.DefaultSettings()
+	s.Formatters = map[string]string{"js": "custom-prettier -", "jsx": ""}
+	prettier := catalogTool(t, "prettier-js")
+	if !EnableMissingFormatter(&s, prettier) {
+		t.Fatal("auto-detect should configure unclaimed extensions")
+	}
+	if s.Formatters["js"] != "custom-prettier -" || s.Formatters["jsx"] != "" || s.Formatters["ts"] != prettier.Formatter {
+		t.Fatalf("unexpected formatter commands: %v", s.Formatters)
+	}
+	if EnableMissingFormatter(&s, prettier) {
+		t.Fatal("repeated auto-detect should leave settings alone")
 	}
 }

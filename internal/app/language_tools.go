@@ -31,6 +31,8 @@ type languageToolsView struct {
 	settings func() *config.Settings
 	changed  func()
 
+	visible  []langtools.Tool
+	search   *widgets.InputWidget
 	tools    []langtools.Tool
 	detector *toolDetector
 	// checking holds the lookups in flight and checked counts the finished
@@ -71,14 +73,22 @@ func (a *App) newLanguageToolsView(settings func() *config.Settings, changed fun
 	v.progress = widgets.NewProgressWidget(widgets.ProgressConfig{Neutral: true})
 	v.footer = widgets.NewVStackWidget(v.message)
 
-	detect := widgets.NewButtonWidget(widgets.ButtonConfig{Label: i18n.Text("languageTools.autoDetect"), OnClick: v.autoDetect})
+	detect := widgets.NewButtonWidget(widgets.ButtonConfig{Label: i18n.Text("languageTools.autoDetect"), Variant: widgets.ButtonFilled, OnClick: v.autoDetect})
 	buttons := widgets.NewHStackWidget(v.footer, detect)
 	buttons.Gap = 1
 	buttons.FixedHeight = 1
 	buttons.Box.PaddingLeft = 1
 	buttons.Box.PaddingRight = 1
 
-	v.body = []widgets.Widget{v.table, widgets.NewDividerWidget(widgets.DividerConfig{}), buttons}
+	v.search = widgets.NewInputWidget(widgets.InputConfig{
+		Placeholder: i18n.Text("languageTools.search"),
+		OnChange: func(string) {
+			v.table.ClearCellSelection()
+			v.refresh()
+		},
+	})
+	v.search.Box.PaddingLeft, v.search.Box.PaddingRight = 1, 1
+	v.body = []widgets.Widget{v.search, widgets.NewDividerWidget(widgets.DividerConfig{}), v.table, widgets.NewDividerWidget(widgets.DividerConfig{}), buttons}
 	v.root = widgets.NewVStackWidget(v.body...)
 	v.refresh()
 	return v
@@ -96,18 +106,25 @@ func (v *languageToolsView) columns() []widgets.TableColumn {
 	languageW, toolW := widest(language), widest(tool)
 	for _, t := range v.tools {
 		languageW = max(languageW, textwidth.String(t.Label))
-		toolW = max(toolW, textwidth.String(t.ID))
+		toolW = max(toolW, textwidth.String(toolName(t)))
 	}
 	kind := i18n.Text("languageTools.type")
 	status := i18n.Text("languageTools.status")
 	return []widgets.TableColumn{
 		{Width: 1, Clickable: true},
 		{Label: language, MinWidth: languageW},
-		{Label: kind, Width: widest(kind, i18n.Text("languageTools.languageServer"), i18n.Text("languageTools.debugger"))},
+		{Label: kind, Width: widest(kind, i18n.Text("languageTools.languageServer"), i18n.Text("languageTools.debugger"), i18n.Text("languageTools.formatter"))},
 		{Label: tool, MinWidth: toolW},
 		// One extra column keeps the longest status off the scrollbar.
 		{Label: status, Width: 1 + widest(status, toolStatusText(toolChecking), toolStatusText(toolFound), toolStatusText(toolMissing), i18n.Text("languageTools.available"))},
 	}
+}
+
+func toolName(t langtools.Tool) string {
+	if t.Kind == langtools.KindFormatter {
+		return t.Command()[0]
+	}
+	return t.ID
 }
 
 func toolStatusText(st toolStatus) string {
@@ -152,10 +169,10 @@ func (v *languageToolsView) cellClicked(row, col int) {
 }
 
 func (v *languageToolsView) toggle(row int) {
-	if row < 0 || row >= len(v.tools) {
+	if row < 0 || row >= len(v.visible) {
 		return
 	}
-	t := v.tools[row]
+	t := v.visible[row]
 	s := v.settings()
 	v.notice = ""
 	if langtools.Enabled(s, t) {
@@ -239,7 +256,16 @@ func (v *languageToolsView) enableDetected(results map[string]bool) int {
 	s := v.settings()
 	enabled := 0
 	for _, t := range v.tools {
-		if !results[t.ID] || langtools.Enabled(s, t) {
+		if !results[t.ID] {
+			continue
+		}
+		if t.Kind == langtools.KindFormatter {
+			if langtools.EnableMissingFormatter(s, t) {
+				enabled++
+			}
+			continue
+		}
+		if langtools.Enabled(s, t) {
 			continue
 		}
 		if _, taken := s.LSP.Servers[t.Key]; t.Kind == langtools.KindLSP && taken {
@@ -266,9 +292,15 @@ func (v *languageToolsView) status(t langtools.Tool, enabled bool) string {
 
 func (v *languageToolsView) refresh() {
 	s := v.settings()
-	rows := make([][]string, len(v.tools))
+	selected := ""
+	if i := v.table.SelectedIndex(); i >= 0 && i < len(v.visible) {
+		selected = v.visible[i].ID
+	}
+	v.visible = nil
+	var rows [][]string
+	query := strings.Fields(strings.ToLower(v.search.Text()))
 	var missing []langtools.Tool
-	for i, t := range v.tools {
+	for _, t := range v.tools {
 		enabled := langtools.Enabled(s, t)
 		check := icons.MergeUnchecked
 		if enabled {
@@ -277,13 +309,25 @@ func (v *languageToolsView) refresh() {
 		kind := i18n.Text("languageTools.languageServer")
 		if t.Kind == langtools.KindDebug {
 			kind = i18n.Text("languageTools.debugger")
+		} else if t.Kind == langtools.KindFormatter {
+			kind = i18n.Text("languageTools.formatter")
+		}
+		searchable := strings.ToLower(strings.Join([]string{t.Label, kind, t.ID, strings.Join(t.Extensions, " ")}, " "))
+		if slices.ContainsFunc(query, func(word string) bool { return !strings.Contains(searchable, word) }) {
+			continue
 		}
 		if enabled && v.detector.status[t.ID] == toolMissing {
 			missing = append(missing, t)
 		}
-		rows[i] = []string{string(icons.Rune(check)), t.Label, kind, t.ID, v.status(t, enabled)}
+		v.visible = append(v.visible, t)
+		rows = append(rows, []string{string(icons.Rune(check)), t.Label, kind, toolName(t), v.status(t, enabled)})
 	}
 	v.table.Config.Rows = rows
+	v.table.Config.EmptyText = i18n.Text("languageTools.empty")
+	if len(query) > 0 {
+		v.table.Config.EmptyText = i18n.Text("languageTools.noMatches")
+	}
+	v.table.SetSelectedIndex(max(0, slices.IndexFunc(v.visible, func(t langtools.Tool) bool { return t.ID == selected })))
 	v.root.Children = append(slices.Clone(v.body), v.installLinks(missing)...)
 	if len(v.checking) > 0 {
 		v.footer.Children = []widgets.Widget{v.progress}
@@ -310,7 +354,7 @@ func (v *languageToolsView) openURL(url string) {
 func (v *languageToolsView) installLinks(missing []langtools.Tool) []widgets.Widget {
 	links := make([]widgets.Widget, 0, len(missing))
 	for _, t := range missing {
-		link := widgets.NewLinkWidget(t.ID+":", t.Docs, v.openURL)
+		link := widgets.NewLinkWidget(toolName(t)+":", t.Docs, v.openURL)
 		link.Box.PaddingLeft, link.Box.PaddingRight = 1, 1
 		links = append(links, link)
 	}
@@ -325,7 +369,7 @@ func (v *languageToolsView) selectActiveFile() {
 	}
 	ext := strings.ToLower(filepath.Ext(a.EditorGroup.ActiveFilePath()))
 	match := -1
-	for i, t := range v.tools {
+	for i, t := range v.visible {
 		if !t.Serves(ext, h.Language(), h.LanguageID()) {
 			continue
 		}
@@ -386,6 +430,10 @@ func (c *languageToolsContent) HandleEvent(ev tcell.Event) widgets.EventResult {
 }
 
 func (c *languageToolsContent) CopyTextSelection() bool {
+	if input, ok := c.FocusedWidget().(*widgets.InputWidget); ok {
+		input.CopySelection()
+		return true
+	}
 	if text, ok := c.table.SelectedCellText(); ok {
 		clipboard.Set(text)
 		return true
@@ -399,6 +447,10 @@ func (c *languageToolsContent) CopyTextSelection() bool {
 }
 
 func (c *languageToolsContent) SelectAllText() {
+	if input, ok := c.FocusedWidget().(*widgets.InputWidget); ok {
+		input.SelectAll()
+		return
+	}
 	c.table.ClearCellSelection()
 	c.sel.SelectAll()
 }

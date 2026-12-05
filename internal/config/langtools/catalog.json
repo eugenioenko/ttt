@@ -191,6 +191,92 @@
       "server": {"command": ["zls"]}
     }
   },
+  "formatters": {
+    "shfmt": {
+      "label": "Bash",
+      "extensions": ["sh", "bash"],
+      "priority": 0,
+      "docs": "https://github.com/mvdan/sh",
+      "command": "shfmt -filename {file}"
+    },
+    "clang-format": {
+      "label": "C/C++",
+      "extensions": ["c", "h", "cpp", "hpp", "cc", "cxx"],
+      "priority": 0,
+      "docs": "https://clang.llvm.org/docs/ClangFormat.html",
+      "command": "clang-format --assume-filename={file}"
+    },
+    "gofmt": {
+      "label": "Go",
+      "extensions": ["go"],
+      "priority": 0,
+      "docs": "https://pkg.go.dev/cmd/gofmt",
+      "command": "gofmt"
+    },
+    "stylua": {
+      "label": "Lua",
+      "extensions": ["lua"],
+      "priority": 0,
+      "docs": "https://github.com/JohnnyMorganz/StyLua",
+      "command": "stylua --stdin-filepath {file} -"
+    },
+    "black": {
+      "label": "Python",
+      "extensions": ["py", "pyi"],
+      "priority": 1,
+      "docs": "https://black.readthedocs.io/en/stable/getting_started.html",
+      "command": "black --stdin-filename {file} -"
+    },
+    "ruff-format": {
+      "label": "Python",
+      "extensions": ["py", "pyi"],
+      "priority": 2,
+      "docs": "https://docs.astral.sh/ruff/installation/",
+      "command": "ruff format --stdin-filename {file} -"
+    },
+    "prettier-js": {
+      "label": "JavaScript/TypeScript",
+      "extensions": ["js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts"],
+      "priority": 0,
+      "docs": "https://prettier.io/docs/install",
+      "command": "prettier --stdin-filepath {file}"
+    },
+    "prettier-css": {
+      "label": "CSS",
+      "extensions": ["css", "scss", "less"],
+      "priority": 0,
+      "docs": "https://prettier.io/docs/install",
+      "command": "prettier --stdin-filepath {file}"
+    },
+    "prettier-html": {
+      "label": "HTML",
+      "extensions": ["html", "htm"],
+      "priority": 0,
+      "docs": "https://prettier.io/docs/install",
+      "command": "prettier --stdin-filepath {file}"
+    },
+    "prettier-json": {
+      "label": "JSON",
+      "extensions": ["json", "jsonc"],
+      "priority": 0,
+      "docs": "https://prettier.io/docs/install",
+      "command": "prettier --stdin-filepath {file}"
+    },
+    "prettier-md": {
+      "label": "Markdown",
+      "extensions": ["md", "mdx"],
+      "priority": 0,
+      "docs": "https://prettier.io/docs/install",
+      "command": "prettier --stdin-filepath {file}"
+    },
+    "prettier-yaml": {
+      "label": "YAML",
+      "extensions": ["yaml", "yml"],
+      "priority": 0,
+      "docs": "https://prettier.io/docs/install",
+      "command": "prettier --stdin-filepath {file}"
+    }
+  },
   "debug": {
     "codelldb": {
       "label": "C/C++/Rust",
