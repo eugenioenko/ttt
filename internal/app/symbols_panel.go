@@ -9,6 +9,7 @@ import (
 	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/icons"
 	"github.com/eugenioenko/ttt/internal/lsp"
+	"github.com/eugenioenko/ttt/internal/markdown"
 	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/eugenioenko/ttt/internal/ui"
 	"github.com/eugenioenko/ttt/internal/widgets"
@@ -203,59 +204,20 @@ func isMarkdown(path, lang string) bool {
 	return ext == ".md" || ext == ".markdown"
 }
 
-type mdHeading struct {
-	level int
-	title string
-	line  int
-}
-
-// markdownSymbols builds an outline from ATX headings for markdown buffers
-// when no language server is available. Headings nest by level.
 func markdownSymbols(lines []string) []lsp.DocumentSymbol {
-	var headings []mdHeading
-	inFence := false
-	var fenceChar byte
-	for i, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
-			// A fence only closes on the same marker character it opened with.
-			if !inFence {
-				inFence = true
-				fenceChar = trimmed[0]
-			} else if trimmed[0] == fenceChar {
-				inFence = false
-			}
-			continue
-		}
-		if inFence || !strings.HasPrefix(trimmed, "#") {
-			continue
-		}
-		level := 0
-		for level < len(trimmed) && trimmed[level] == '#' {
-			level++
-		}
-		if level > 6 || level >= len(trimmed) || trimmed[level] != ' ' {
-			continue
-		}
-		title := strings.TrimSpace(trimmed[level:])
-		if title == "" {
-			continue
-		}
-		headings = append(headings, mdHeading{level: level, title: title, line: i})
-	}
-	symbols, _ := headingTree(headings, 0, 0)
+	symbols, _ := headingTree(markdown.Headings(lines), 0, 0)
 	return symbols
 }
 
-func headingTree(headings []mdHeading, start, minLevel int) ([]lsp.DocumentSymbol, int) {
+func headingTree(headings []markdown.Heading, start, minLevel int) ([]lsp.DocumentSymbol, int) {
 	var out []lsp.DocumentSymbol
 	i := start
-	for i < len(headings) && headings[i].level >= minLevel {
+	for i < len(headings) && headings[i].Level >= minLevel {
 		h := headings[i]
-		children, next := headingTree(headings, i+1, h.level+1)
-		pos := lsp.Position{Line: h.line, Character: 0}
+		children, next := headingTree(headings, i+1, h.Level+1)
+		pos := lsp.Position{Line: h.Line, Character: 0}
 		out = append(out, lsp.DocumentSymbol{
-			Name:           h.title,
+			Name:           h.Title,
 			Kind:           lsp.SKString,
 			Range:          lsp.Range{Start: pos, End: pos},
 			SelectionRange: lsp.Range{Start: pos, End: pos},
