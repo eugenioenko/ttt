@@ -713,7 +713,7 @@ func TestGhostTextPreservesIndentGuides(t *testing.T) {
 	if row[0].Ch != '界' || row[0].Style != term.StyleMuted || row[1].Ch != ' ' {
 		t.Fatalf("indent guide overlaps ghost text: %+v", row[:2])
 	}
-	if x := 2 + e.resolveTabSize(); row[x].Style != term.StyleIndentGuide {
-		t.Fatalf("expected indent guide at column %d after ghost text: %+v", x, row[x])
+	if x := 2 + e.resolveTabSize(); row[x].Style != term.StyleIndentGuideActive {
+		t.Fatalf("expected active indent guide at column %d after ghost text: %+v", x, row[x])
 	}
 }

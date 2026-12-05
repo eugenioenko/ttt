@@ -122,6 +122,11 @@ func buildThemeStyles(theme config.ThemeConfig, opts ...StyleMapOption) (term.St
 		indentGuide.Fg = theme.Editor.LineNumber.Fg
 	}
 	applyStyleDef(&m, term.StyleIndentGuide, indentGuide)
+	indentGuideActive := theme.Editor.IndentGuideActive
+	if indentGuideActive.Fg == "" {
+		indentGuideActive.Fg = indentGuide.Fg
+	}
+	applyStyleDef(&m, term.StyleIndentGuideActive, indentGuideActive)
 	applyStyleDef(&m, term.StyleMenuBar, theme.Menu.Item)
 	applyStyleDef(&m, term.StyleMenuBarActive, theme.Menu.Active)
 	applyStyleDef(&m, term.StyleBorder, theme.Border)
