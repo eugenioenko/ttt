@@ -204,6 +204,8 @@ func (h *inlayHintOwner) ShowTooltip(path string, anchor [2]int, hint lsp.InlayH
 	}
 	for _, span := range cached.spans[anchor] {
 		if span.start == start && span.resolved {
+			h.tooltip.Stop()
+			h.hover = nil
 			return
 		}
 	}
