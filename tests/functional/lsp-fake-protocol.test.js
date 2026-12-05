@@ -126,6 +126,7 @@ function expectedInitialize(root) {
       },
       workspace: {
         applyEdit: true,
+        configuration: true,
         executeCommand: {},
         diagnostics: { refreshSupport: true },
         inlayHint: { refreshSupport: true },

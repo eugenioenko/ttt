@@ -34,9 +34,14 @@ type TextDocumentPositionParams struct {
 }
 
 type InitializeParams struct {
-	ProcessID    int                `json:"processId"`
-	RootURI      string             `json:"rootUri"`
-	Capabilities ClientCapabilities `json:"capabilities"`
+	ProcessID             int                `json:"processId"`
+	RootURI               string             `json:"rootUri"`
+	Capabilities          ClientCapabilities `json:"capabilities"`
+	InitializationOptions any                `json:"initializationOptions,omitempty"`
+}
+
+type DidChangeConfigurationParams struct {
+	Settings any `json:"settings"`
 }
 
 type ClientCapabilities struct {
@@ -46,6 +51,7 @@ type ClientCapabilities struct {
 
 type WorkspaceClientCapabilities struct {
 	ApplyEdit      bool                                   `json:"applyEdit,omitempty"`
+	Configuration  bool                                   `json:"configuration,omitempty"`
 	ExecuteCommand *ExecuteCommandClientCapabilities      `json:"executeCommand,omitempty"`
 	Diagnostics    *DiagnosticWorkspaceClientCapabilities `json:"diagnostics,omitempty"`
 	InlayHint      *InlayHintWorkspaceClientCapabilities  `json:"inlayHint,omitempty"`
