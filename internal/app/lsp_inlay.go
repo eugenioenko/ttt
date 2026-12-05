@@ -71,6 +71,9 @@ type inlayHintSpan struct {
 	start int
 	width int
 	hint  lsp.InlayHint
+	// resolved records that the server answered inlayHint/resolve for this
+	// hint, even when the answer carried no tooltip to display.
+	resolved bool
 }
 
 type inlayTooltipReply struct {
@@ -78,6 +81,9 @@ type inlayTooltipReply struct {
 	start  int
 	offset int
 	hint   lsp.InlayHint
+	// resolved distinguishes a server answer from a resolve the client
+	// skipped or could not complete.
+	resolved bool
 }
 
 // inlayTooltipHover identifies a hint under the pointer independent of the
@@ -151,6 +157,11 @@ func (h *inlayHintOwner) ShowTooltip(path string, anchor [2]int, hint lsp.InlayH
 	if h.hover != nil && *h.hover == (inlayTooltipHover{path: path, anchor: anchor, start: start}) {
 		return
 	}
+	for _, span := range cached.spans[anchor] {
+		if span.start == start && span.resolved {
+			return
+		}
+	}
 	h.hover = &inlayTooltipHover{path: path, anchor: anchor, start: start}
 	server, key := cached.server, cached.key
 	h.tooltip.ScheduleKey(inlayTooltipKey{path: path, anchor: anchor, version: key.version, epoch: key.epoch, anchorX: anchorX, anchorY: anchorY},
@@ -166,10 +177,9 @@ func (h *inlayHintOwner) ShowTooltip(path string, anchor [2]int, hint lsp.InlayH
 			if err != nil || resolved == nil {
 				return inlayTooltipReply{}, err
 			}
-			return inlayTooltipReply{anchor: anchor, start: start, offset: offset, hint: *resolved}, nil
+			return inlayTooltipReply{anchor: anchor, start: start, offset: offset, hint: *resolved, resolved: true}, nil
 		}, func(reply inlayTooltipReply, err error) {
-			text := hintTooltip(reply.hint, reply.offset)
-			if err != nil || text == "" || h.app.EditorGroup == nil ||
+			if err != nil || !reply.resolved || h.app.EditorGroup == nil ||
 				h.app.EditorGroup.ActiveFilePath() != path || !h.app.inlayKeyCurrent(key, server) {
 				return
 			}
@@ -178,10 +188,13 @@ func (h *inlayHintOwner) ShowTooltip(path string, anchor [2]int, hint lsp.InlayH
 				for i := range spans {
 					if spans[i].start == reply.start {
 						spans[i].hint = reply.hint
+						spans[i].resolved = true
 					}
 				}
 			}
-			h.app.ShowHover(text, anchorX, anchorY)
+			if text := hintTooltip(reply.hint, reply.offset); text != "" {
+				h.app.ShowHover(text, anchorX, anchorY)
+			}
 		})
 }
 
