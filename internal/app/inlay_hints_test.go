@@ -334,6 +334,45 @@ func TestInlayHintContinuationKeepsReplyLabelPartTooltips(t *testing.T) {
 	}
 }
 
+// Two hints at one anchor can draw the same label; a continuation must carry a
+// resolved answer to the hint it was resolved for, not to the first hint that
+// happens to match its label.
+func TestInlayHintContinuationMatchesHintIdentity(t *testing.T) {
+	a, paths := fakePullServersApp(t, false, "a.go")
+	enabled := true
+	a.Settings.LSP.InlayHints = &enabled
+	path := paths[0]
+	key := inlayKey{path: path, version: a.DocVersions[path], epoch: a.lspEpochs["go"], root: a.lspWorkDirFor(path, "go"), languageID: "go"}
+	anchor := [2]int{0, 0}
+	first := lsp.InlayHint{Position: lsp.Position{Line: 0, Character: 0}, Label: lsp.InlayHintLabel{Value: "x"}}
+	second := lsp.InlayHint{Position: lsp.Position{Line: 0, Character: 0}, Label: lsp.InlayHintLabel{Value: "x"}}
+	if _, ok := a.applyInlayHints(key, "go", inlayHintsReply{hints: []lsp.InlayHint{first, second}, resolvePending: true}, nil); !ok {
+		t.Fatal("first hint set was not applied")
+	}
+	h := a.inlayHints
+	spans := h.byFile[path].spans[anchor]
+	if len(spans) != 2 {
+		t.Fatalf("expected two hints at the anchor, got %+v", spans)
+	}
+	// Only the second hint was resolved while the popup opened.
+	spans[1].hint.Tooltip = &lsp.MarkupContent{Kind: "plaintext", Value: "second's tooltip"}
+	spans[1].resolved = true
+
+	if _, ok := a.applyInlayHints(key, "go", inlayHintsReply{hints: []lsp.InlayHint{first, second}, continuation: true}, nil); !ok {
+		t.Fatal("continuation was not applied")
+	}
+	spans = h.byFile[path].spans[anchor]
+	if len(spans) != 2 {
+		t.Fatalf("expected two hints after the continuation, got %+v", spans)
+	}
+	if spans[0].resolved || spans[0].hint.Tooltip != nil {
+		t.Errorf("the first hint took the second hint's resolved state: %+v", spans[0])
+	}
+	if !spans[1].resolved || hintTooltip(spans[1].hint, 0) != "second's tooltip" {
+		t.Errorf("the second hint lost its resolved tooltip: %+v", spans[1])
+	}
+}
+
 func TestInlayHintDisableDropsQueuedRepliesAndClearsAllFiles(t *testing.T) {
 	a, paths := fakePullServersApp(t, false, "b.go", "a.go")
 	a.settingsFile = filepath.Join(t.TempDir(), "settings.json")

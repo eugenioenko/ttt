@@ -89,6 +89,10 @@ type inlayHintSpan struct {
 	start int
 	width int
 	hint  lsp.InlayHint
+	// origin is the hint's index in the fetched set, so a continuation can
+	// match the same hint even when another hint at the anchor draws the same
+	// label.
+	origin int
 	// resolved records that the server answered inlayHint/resolve for this
 	// hint, even when the answer carried no tooltip to display.
 	resolved bool
@@ -591,7 +595,7 @@ func inlayHintDecorations(hints []lsp.InlayHint, lines []string) ([]ui.Decoratio
 	var decos []ui.Decoration
 	spans := map[[2]int][]inlayHintSpan{}
 	at := map[[2]int]int{}
-	for _, hint := range hints {
+	for index, hint := range hints {
 		text := hint.Label.Value
 		if text == "" || len(hint.TextEdits) > 0 ||
 			hint.Position.Line < 0 || hint.Position.Line >= len(lines) ||
@@ -612,7 +616,7 @@ func inlayHintDecorations(hints []lsp.InlayHint, lines []string) ([]ui.Decoratio
 			last := prev[len(prev)-1]
 			start = last.start + last.width
 		}
-		spans[anchor] = append(spans[anchor], inlayHintSpan{start: start, width: textwidth.String(text), hint: hint})
+		spans[anchor] = append(spans[anchor], inlayHintSpan{start: start, width: textwidth.String(text), hint: hint, origin: index})
 		if i, ok := at[anchor]; ok {
 			decos[i].GhostText += text
 			continue
@@ -630,17 +634,21 @@ func inlayHintDecorations(hints []lsp.InlayHint, lines []string) ([]ui.Decoratio
 }
 
 // keepResolvedInlaySpans carries each already-resolved hint's tooltip and
-// resolved state onto the same hint in a continuation. The reply only finishes
-// the hints that were left unresolved, so the others must keep the answer a
-// tooltip resolve already gave: rebuilding them from the reply would drop that
-// answer and, with it, an open tooltip for a hint that did not change.
+// resolved state onto the same hint in a continuation. Hints are matched by
+// their place in the fetched set, never by label: two hints at one anchor can
+// draw the same label, and transferring an answer between them would show the
+// wrong tooltip. The reply only finishes the hints that were left unresolved,
+// so the others must keep the answer a tooltip resolve already gave:
+// rebuilding them from the reply would drop that answer and, with it, an open
+// tooltip for a hint that did not change.
 func keepResolvedInlaySpans(previous, next map[[2]int][]inlayHintSpan) {
 	for anchor, spans := range next {
 		old := previous[anchor]
 		used := make([]bool, len(old))
 		for i := range spans {
 			for j := range old {
-				if used[j] || !old[j].resolved || !sameInlayLabel(old[j].hint, spans[i].hint) {
+				if used[j] || !old[j].resolved || old[j].origin != spans[i].origin ||
+					!sameInlayLabel(old[j].hint, spans[i].hint) {
 					continue
 				}
 				used[j] = true
