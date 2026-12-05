@@ -31,103 +31,104 @@ type Bookmark struct {
 
 type EditorPaneWidget struct {
 	BaseWidget
-	lineScratch             []screenCell
-	Buf                     *buffer.Buffer
-	Cursor                  *cursor.Cursor
-	Viewport                *view.Viewport
-	hScrollPending          bool
-	Undo                    *undo.UndoStack
-	Selection               *selection.Selection
-	CursorX                 int
-	CursorY                 int
-	TabSize                 int
-	UseTabs                 bool
-	LineNumbers             bool
-	IndentGuides            bool
-	FullLineSelection       bool
-	GutterStyle             string
-	markerGutterPadding     int
-	LegacyScrollbarGlyphs   bool
-	ScrollbarGitMarks       bool
-	FoldChevronCollapsed    rune
-	FoldChevronExpanded     rune
-	WordWrap                bool
-	WordWrapColumn          int
-	WrapWords               bool
-	AutoDedent              bool
-	AutoClosing             config.AutoClosingSettings
-	AutoSurround            config.AutoSurroundSettings
-	autoClosing             *autoClosingState
-	autoClosingPath         string
-	plainText               bool
-	AutoIndent              bool
-	BracketPairColorization bool
-	BracketColorStyles      []term.Style
-	Highlighter             *highlight.Highlighter
-	SearchQuery             string
-	SearchOptions           SearchOptions
-	SearchMatches           []FindMatch
-	SearchActive            int
-	lastClickTime           int64
-	lastClickLine           int
-	lastClickCol            int
-	clickCount              int
-	mouseDown               bool
-	scrollbar               Scrollbar
-	hscrollbar              HScrollbar
-	Diagnostics             []Diagnostic
-	Folds                   *fold.State
-	OnChange                func()
-	bufferDirty             bool
-	Multi                   *multicursor.MultiCursor
-	gutterHover             bool
-	gutterHoverLine         int
-	mouseDownX, mouseDownY  int
-	PostDragAutoScrollTick  func(generation uint64)
-	dragPointerX            int
-	dragPointerY            int
-	autoScrollTimer         *time.Timer
-	autoScrollGeneration    uint64
-	maxWidthSeen            int
-	searchByLine            map[int][]int
-	diagByLine              map[int][]int
-	LineChanges             []diff.LineChangeKind
-	BookmarkOverlay         func(int) (Bookmark, bool)
-	Bookmarks               map[int]Bookmark
-	OnBookmarkChange        func(line int, action string, b Bookmark)
-	OnGutterClick           func(line int) bool
-	mergeTextEdit           func(mergeConflict, int, []string) undo.EditCommand
-	ReadOnly                bool
-	bracketColorCache       bracketColorMap
-	bracketColorDirty       bool
-	bracketMatchCache       bracketMatch
-	bracketGen              int
-	rowMap                  []editorRow
-	rowMapTop               int
-	rowMapOffset            int
-	links                   editorLinks
-	LinkWorkDir             string
-	ControlModifiers        *tcell.ModMask
-	NativeLinks             bool
-	OnOpenURL               func(string)
-	OnOpenFile              func(string, int, int)
-	OnLinkHover             func(*EditorPaneWidget)
-	ResolveFileLinks        FileLinkResolver
-	topRowOffset            int
-	topOffsetLine           int
-	goalContext             cursorGoalContext
-	phantoms                map[int]int
-	phantomGen              uint64
-	conflicts               map[int]mergeConflict
-	conflictValid           bool
-	conflictIncomplete      bool
-	conflictVer             uint64
-	conflictData            *string
-	conflictGen             uint64
-	conflictHover           [2]int
-	conflictPress           bool
-	DiffOverlay             *DiffOverlay
-	diffNumDigits           int
+	lineScratch                      []screenCell
+	Buf                              *buffer.Buffer
+	Cursor                           *cursor.Cursor
+	Viewport                         *view.Viewport
+	hScrollPending                   bool
+	Undo                             *undo.UndoStack
+	Selection                        *selection.Selection
+	CursorX                          int
+	CursorY                          int
+	TabSize                          int
+	UseTabs                          bool
+	LineNumbers                      bool
+	IndentGuides                     bool
+	DisableFirstIndentGuideHighlight bool
+	FullLineSelection                bool
+	GutterStyle                      string
+	markerGutterPadding              int
+	LegacyScrollbarGlyphs            bool
+	ScrollbarGitMarks                bool
+	FoldChevronCollapsed             rune
+	FoldChevronExpanded              rune
+	WordWrap                         bool
+	WordWrapColumn                   int
+	WrapWords                        bool
+	AutoDedent                       bool
+	AutoClosing                      config.AutoClosingSettings
+	AutoSurround                     config.AutoSurroundSettings
+	autoClosing                      *autoClosingState
+	autoClosingPath                  string
+	plainText                        bool
+	AutoIndent                       bool
+	BracketPairColorization          bool
+	BracketColorStyles               []term.Style
+	Highlighter                      *highlight.Highlighter
+	SearchQuery                      string
+	SearchOptions                    SearchOptions
+	SearchMatches                    []FindMatch
+	SearchActive                     int
+	lastClickTime                    int64
+	lastClickLine                    int
+	lastClickCol                     int
+	clickCount                       int
+	mouseDown                        bool
+	scrollbar                        Scrollbar
+	hscrollbar                       HScrollbar
+	Diagnostics                      []Diagnostic
+	Folds                            *fold.State
+	OnChange                         func()
+	bufferDirty                      bool
+	Multi                            *multicursor.MultiCursor
+	gutterHover                      bool
+	gutterHoverLine                  int
+	mouseDownX, mouseDownY           int
+	PostDragAutoScrollTick           func(generation uint64)
+	dragPointerX                     int
+	dragPointerY                     int
+	autoScrollTimer                  *time.Timer
+	autoScrollGeneration             uint64
+	maxWidthSeen                     int
+	searchByLine                     map[int][]int
+	diagByLine                       map[int][]int
+	LineChanges                      []diff.LineChangeKind
+	BookmarkOverlay                  func(int) (Bookmark, bool)
+	Bookmarks                        map[int]Bookmark
+	OnBookmarkChange                 func(line int, action string, b Bookmark)
+	OnGutterClick                    func(line int) bool
+	mergeTextEdit                    func(mergeConflict, int, []string) undo.EditCommand
+	ReadOnly                         bool
+	bracketColorCache                bracketColorMap
+	bracketColorDirty                bool
+	bracketMatchCache                bracketMatch
+	bracketGen                       int
+	rowMap                           []editorRow
+	rowMapTop                        int
+	rowMapOffset                     int
+	links                            editorLinks
+	LinkWorkDir                      string
+	ControlModifiers                 *tcell.ModMask
+	NativeLinks                      bool
+	OnOpenURL                        func(string)
+	OnOpenFile                       func(string, int, int)
+	OnLinkHover                      func(*EditorPaneWidget)
+	ResolveFileLinks                 FileLinkResolver
+	topRowOffset                     int
+	topOffsetLine                    int
+	goalContext                      cursorGoalContext
+	phantoms                         map[int]int
+	phantomGen                       uint64
+	conflicts                        map[int]mergeConflict
+	conflictValid                    bool
+	conflictIncomplete               bool
+	conflictVer                      uint64
+	conflictData                     *string
+	conflictGen                      uint64
+	conflictHover                    [2]int
+	conflictPress                    bool
+	DiffOverlay                      *DiffOverlay
+	diffNumDigits                    int
 	// Passive panes draw no active line or bracket match: a diff pane that
 	// does not have the keys.
 	Passive bool
