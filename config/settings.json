@@ -114,7 +114,8 @@
     "signatureHelp": true
   },
   "markdown": {
-    "wrapWidth": 80
+    "wrapWidth": 80,
+    "rememberViewState": true
   },
   "image": {
     "protocol": "auto"

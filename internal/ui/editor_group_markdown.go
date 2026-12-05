@@ -27,9 +27,22 @@ func (p *markdownPreviewWidget) CopyTextSelection() bool {
 func (p *markdownPreviewWidget) SelectAllText() { p.markdown.SelectAllText() }
 
 func (g *EditorGroupWidget) canPreviewMarkdown() bool {
-	t := g.activeTab()
+	return canPreviewMarkdownTab(g.activeTab())
+}
+
+func canPreviewMarkdownTab(t *editorTab) bool {
 	return t != nil && t.Buf != nil && t.Content == nil && t.Diff == nil && t.Merge == nil &&
 		!t.Virtual && highlight.DetectLanguageID(t.FilePath, nil) == "markdown"
+}
+
+func (g *EditorGroupWidget) ShowMarkdownSource() {
+	if t := g.activeTab(); t != nil && t.previewView != nil {
+		g.CancelPointerCapture()
+		t.previewView.SetFocused(false)
+		t.previewView = nil
+		g.syncTabs()
+		g.focusActiveContent()
+	}
 }
 
 func (g *EditorGroupWidget) ToggleMarkdownPreview() {
@@ -43,18 +56,14 @@ func (g *EditorGroupWidget) ToggleMarkdownPreview() {
 		t.previewView.SetFocused(false)
 		t.previewView = nil
 	} else {
-		md := widgets.NewMarkdownWidget()
-		md.ControlModifiers = g.Editor.ControlModifiers
-		md.Box.PaddingLeft = 2
-		md.SetContent(strings.Join(t.Buf.Lines, "\n"))
-		sv := widgets.NewScrollViewWidget(md)
-		sv.KeyScroll = true
-		md.SetScrollParent(sv)
-		t.previewView = &markdownPreviewWidget{ScrollViewWidget: sv, markdown: md, version: t.Buf.Version()}
+		g.createMarkdownPreview(t)
 	}
 	g.Autocomplete, g.Hover, g.SignatureHelp = nil, nil, nil
 	g.syncTabs()
 	g.focusActiveContent()
+	if g.OnMarkdownPreviewChange != nil {
+		g.OnMarkdownPreviewChange(t.previewView != nil)
+	}
 }
 
 func (g *EditorGroupWidget) syncMarkdownPreview() {
@@ -76,6 +85,7 @@ func (g *EditorGroupWidget) syncMarkdownPreview() {
 	if p := g.activeTab().previewView; p != nil {
 		button.Icon = icons.Source
 		g.TabBar.PreviewHint = i18n.Text("tabbar.showMarkdownSource")
+		p.markdown.ControlModifiers = g.ControlModifiers
 		p.markdown.SetMaxWidth(g.MarkdownMaxWidth)
 		if t := g.activeTab(); p.version != t.Buf.Version() {
 			p.markdown.SetContent(strings.Join(t.Buf.Lines, "\n"))
@@ -92,4 +102,21 @@ func (g *EditorGroupWidget) ActiveMarkdownPreview() *widgets.MarkdownWidget {
 		}
 	}
 	return nil
+}
+
+func (g *EditorGroupWidget) restoreMarkdownPreview(t *editorTab) {
+	if canPreviewMarkdownTab(t) && g.MarkdownPreviewDefault != nil && g.MarkdownPreviewDefault() {
+		g.createMarkdownPreview(t)
+	}
+}
+
+func (g *EditorGroupWidget) createMarkdownPreview(t *editorTab) {
+	md := widgets.NewMarkdownWidget()
+	md.ControlModifiers = g.ControlModifiers
+	md.Box.PaddingLeft = 2
+	md.SetContent(strings.Join(t.Buf.Lines, "\n"))
+	sv := widgets.NewScrollViewWidget(md)
+	sv.KeyScroll = true
+	md.SetScrollParent(sv)
+	t.previewView = &markdownPreviewWidget{ScrollViewWidget: sv, markdown: md, version: t.Buf.Version()}
 }

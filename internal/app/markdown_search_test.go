@@ -13,6 +13,9 @@ import (
 )
 
 func TestMarkdownPreviewFind(t *testing.T) {
+	previous := config.OverrideConfigDir
+	config.OverrideConfigDir = t.TempDir()
+	t.Cleanup(func() { config.OverrideConfigDir = previous })
 	h := newSearchRefreshHarness(t)
 	a := h.app
 	a.Keybindings = config.DefaultKeybindings()

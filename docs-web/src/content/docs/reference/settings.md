@@ -430,6 +430,7 @@ The `delve` provider supports local PID attach, headless server attach, and Go l
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `markdown.wrapWidth` | int | `80` | Column width at which prose wraps in rendered markdown (hover popups and plugin markdown widgets) |
+| `markdown.rememberViewState` | bool | `true` | Remember the last preview/source choice across restarts and use it for all newly opened Markdown files. Available in Settings > Markdown and Options > Markdown. When disabled, files open in source view and the saved choice is left unchanged |
 
 ## Autocomplete
 

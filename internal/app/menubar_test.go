@@ -92,7 +92,7 @@ func TestOptionsMenuGroupsControls(t *testing.T) {
 		0: {"options.toggleFontIcons", menuBarToggleCommand, "options.toggleTransparentBackground", "options.toggleAnimations", "", "options.gutterStyle", "options.tabBarStyle", "options.borderStyle"},
 		3: {"options.toggleLSP", "options.toggleLSPHover", "options.toggleLSPInlayHints", "", "languageTools.show"},
 		1: {"options.toggleWordWrap", "options.toggleLineNumbers", "options.toggleIndentGuides", "options.toggleSyntaxHighlight", "options.toggleBracketColors", "", "options.toggleAutoIndent", "options.toggleAutoDedent", "", "options.indentation", "", "options.toggleGitGutter", "options.toggleScrollbarGitMarks"},
-		6: {"options.markdownWordWrap", "options.markdownWrapWidth"},
+		6: {"options.markdownWordWrap", "options.markdownWrapWidth", "options.toggleMarkdownRememberViewState"},
 		7: {"options.toggleTerminalForwardShortcuts", "", "options.terminalSelectionStyle"},
 	}
 	for i, want := range wantCommands {

@@ -524,12 +524,14 @@ func (p PluginSettings) IsEnabled() bool {
 }
 
 type MarkdownSettings struct {
-	WrapWidth int `json:"wrapWidth,omitempty"`
+	WrapWidth         int  `json:"wrapWidth,omitempty"`
+	RememberViewState bool `json:"rememberViewState"`
 }
 
 func DefaultMarkdownSettings() MarkdownSettings {
 	return MarkdownSettings{
-		WrapWidth: 80,
+		WrapWidth:         80,
+		RememberViewState: true,
 	}
 }
 

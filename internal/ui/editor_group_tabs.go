@@ -322,7 +322,11 @@ func (g *EditorGroupWidget) ReopenClosedTab() bool {
 			t.Preview = false
 			g.syncTabs()
 		}
-		g.GoToLineCol(c.line+1, c.col+1)
+		if g.IsEditorActive() {
+			g.GoToLineCol(c.line+1, c.col+1)
+		} else {
+			g.PlaceCursor(c.line+1, c.col+1)
+		}
 		return true
 	}
 	return false

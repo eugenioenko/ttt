@@ -165,6 +165,7 @@ func (a *App) focusEditorDirection(dx, dy int) {
 
 func (a *App) newEditorGroupLike(left *ui.EditorGroupWidget) *ui.EditorGroupWidget {
 	right := newEditorGroup(a.Settings, a.Borders, left.BracketColorStyles)
+	a.wireMarkdownViewState(right)
 	right.FoldTask = NewTask[[]fold.Range](a, asynctask.TaskOptions{})
 	right.FoldDelay = NewTask[struct{}](a, asynctask.TaskOptions{Delay: ui.FoldRecomputeDelay})
 	right.InheritDocumentSources(left)

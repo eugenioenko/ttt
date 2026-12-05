@@ -80,6 +80,7 @@ func (g *EditorGroupWidget) cloneTabTo(index int, target *EditorGroupWidget) boo
 	clone.Folds = fold.NewState()
 	clone.Folds.SetPending(func() []fold.Range { return fold.ComputeIndentRanges(clone.Buf.Lines) })
 	target.rebuildHighlighter(&clone)
+	target.restoreMarkdownPreview(&clone)
 	clone.rememberView()
 	placeholder := target.activeTab()
 	if len(target.tabs) == 1 && !target.IsActiveTabPinned() && target.isUntouchedPlaceholder(placeholder) && placeholder.Buf.Version() == 0 {
