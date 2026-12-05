@@ -237,6 +237,7 @@ func (m *Manager) startClient(ctx context.Context, server, key, lang, workDir st
 		return nil, fmt.Errorf("start LSP for %s: %w", lang, err)
 	}
 	start.starting.Store(client)
+	client.configure(serverCfg.InitializationOptions, serverCfg.Settings)
 	client.OnDiagnostics = func(params PublishDiagnosticsParams) {
 		if m.OnDiagnostics != nil {
 			m.OnDiagnostics(server, workDir, params)
