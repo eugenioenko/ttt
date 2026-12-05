@@ -1,6 +1,9 @@
 package ui
 
 import (
+	"time"
+
+	"github.com/eugenioenko/ttt/internal/anim"
 	"github.com/eugenioenko/ttt/internal/icons"
 	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/eugenioenko/ttt/internal/textwidth"
@@ -49,6 +52,7 @@ type ContextMenuWidget struct {
 	mouseButton1Down bool
 	pressedMenu      *ContextMenuWidget
 	pressedItem      int
+	reveal           panelReveal
 }
 
 var _ widgets.PointerShaper = (*ContextMenuWidget)(nil)
@@ -72,6 +76,17 @@ func NewContextMenuWidget(items []ContextMenuItem, x, y int) *ContextMenuWidget 
 }
 
 func (c *ContextMenuWidget) Focusable() bool { return true }
+
+// AnimateOpen unrolls the menu downward from its top border. Closing stays
+// instant, so a dismissed menu never takes the next click.
+func (c *ContextMenuWidget) AnimateOpen(engine *anim.Engine, duration time.Duration) {
+	c.reveal.start(engine, false, true, duration)
+}
+
+func (c *ContextMenuWidget) Animating() bool {
+	_, ok := c.reveal.progress()
+	return ok
+}
 
 func (c *ContextMenuWidget) hasCheckedItems() bool {
 	for _, it := range c.Items {
@@ -155,6 +170,13 @@ func (c *ContextMenuWidget) renderAt(surface Surface, x, y, sw, sh int) {
 	if y < 0 {
 		y = 0
 	}
+	// The full height places the menu, so it unrolls in place rather than
+	// sliding up as it grows near the bottom edge.
+	unrolling := false
+	if p, ok := c.reveal.progress(); ok {
+		unrolling = true
+		menuH = max(revealSize(p, menuH), min(menuH, 2))
+	}
 	c.storeRect(x, y, menuW, menuH)
 	if menuW < 2 || menuH < 2 {
 		return
@@ -223,7 +245,7 @@ func (c *ContextMenuWidget) renderAt(surface Surface, x, y, sw, sh int) {
 		}
 	}
 
-	if c.Submenu == nil {
+	if c.Submenu == nil || unrolling {
 		return
 	}
 	childW := c.Submenu.menuWidth()
@@ -269,6 +291,8 @@ func (c *ContextMenuWidget) PointerShapeAt(mx, my int) string {
 func (c *ContextMenuWidget) HandleEvent(ev tcell.Event) EventResult {
 	switch tev := ev.(type) {
 	case *tcell.EventKey:
+		// Keys act on rows the user cannot see yet while the menu unrolls.
+		c.reveal.stop()
 		active := c.activeMenu()
 		switch tev.Key() {
 		case tcell.KeyEscape:
@@ -415,6 +439,9 @@ func (c *ContextMenuWidget) openSelectedSubmenu() bool {
 	if c.Submenu != nil && c.submenuIndex == c.Selected {
 		return true
 	}
+	// An unrolling menu does not draw its submenu, which must never be live
+	// while hidden.
+	c.reveal.stop()
 	child := NewContextMenuWidget(items, 0, 0)
 	child.Borders = c.Borders
 	child.Icons = c.Icons

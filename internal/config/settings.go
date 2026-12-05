@@ -419,6 +419,26 @@ type AppearanceSettings struct {
 	PointerShapes              *bool             `json:"pointerShapes,omitempty"`
 	HighlightActiveGroupBorder bool              `json:"highlightActiveGroupBorder"`
 	HighlightDividers          bool              `json:"highlightDividers"`
+	Animations                 *bool             `json:"animations,omitempty"`
+	AnimationDuration          int               `json:"animationDuration,omitempty"`
+}
+
+const (
+	DefaultAnimationDuration = 150
+	MaxAnimationDuration     = 2000
+)
+
+func (a AppearanceSettings) IsAnimationsEnabled() bool {
+	return a.Animations != nil && *a.Animations
+}
+
+// AnimationDurationMs falls back to the default for unset or invalid values,
+// so a hand-edited 0 never makes animations instant while still enabled.
+func (a AppearanceSettings) AnimationDurationMs() int {
+	if a.AnimationDuration <= 0 {
+		return DefaultAnimationDuration
+	}
+	return min(a.AnimationDuration, MaxAnimationDuration)
 }
 
 func DefaultAppearanceSettings() AppearanceSettings {
@@ -428,6 +448,8 @@ func DefaultAppearanceSettings() AppearanceSettings {
 		PointerShapes:              boolPtr(true),
 		HighlightActiveGroupBorder: true,
 		HighlightDividers:          true,
+		Animations:                 boolPtr(false),
+		AnimationDuration:          DefaultAnimationDuration,
 	}
 }
 

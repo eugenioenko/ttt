@@ -59,6 +59,7 @@ type App struct {
 	Sidebar               *ui.SidebarWidget
 	SplitPanel            *ui.SplitPanelWidget
 	ContentSplit          *ui.ContentSplitWidget
+	anim                  animationState
 	BottomPanel           *ui.BottomPanelWidget
 	panelResizing         bool
 	panelResizeFromClosed bool

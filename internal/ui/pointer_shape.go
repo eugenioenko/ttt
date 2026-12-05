@@ -74,7 +74,7 @@ func (cs *ContentSplitWidget) PointerShapeAt(mx, my int) string {
 	if cs.OverDivider(mx, my) {
 		return cs.ResizeShape()
 	}
-	if cs.ShowBottom && cs.Bottom != nil && cs.Bottom.GetRect().Contains(mx, my) {
+	if cs.bottomShown() && cs.Bottom.GetRect().Contains(mx, my) {
 		return widgets.PointerShapeAt(cs.Bottom, mx, my)
 	}
 	return widgets.PointerShapeAt(cs.Top, mx, my)

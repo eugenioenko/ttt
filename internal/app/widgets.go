@@ -364,6 +364,7 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	root.SetFocus(editorGroup)
 
 	app := &App{
+		anim:                newAnimationState(),
 		Root:                root,
 		RootBox:             rootBox,
 		EditorGroup:         editorGroup,
@@ -396,6 +397,7 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 		LspNotified:         make(map[string]bool),
 		pluginDetailWidgets: make(map[string]*pluginDetailState),
 	}
+	app.wireAnimations()
 	root.MergeToolbar = &ui.MergeToolbar{Group: func() *ui.EditorGroupWidget { return app.EditorGroup }, Position: app.mergeToolbarCorner, OnAction: app.mergeToolbarAction}
 	root.OnMouseMove = app.updateAutoHiddenTabs
 	app.wireEditorTabAutoHide(editorGroup)

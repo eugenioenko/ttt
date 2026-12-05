@@ -168,6 +168,7 @@ func RunEventLoop(
 		if app.ImageLayer != nil {
 			app.ImageLayer.Begin()
 		}
+		app.beginAnimationFrame()
 		app.Root.Render(cells)
 		if cx, cy, visible := app.Root.CursorPosition(); visible {
 			screen.ShowCursor(cx, cy)
@@ -180,10 +181,13 @@ func RunEventLoop(
 		}
 		// Must run after Render/CursorPosition, else content and cursor read different Term states mid-frame.
 		resizeTerminals(app)
+		app.endAnimationFrame()
 		if app.Screen != nil && mouseX >= 0 && app.Screen.PointerShapesEnabled() {
 			app.Screen.SetPointerShape(app.Root.PointerShapeAt(mouseX, mouseY))
 		}
 	}
+
+	app.enableAnimationFrames()
 
 	// Populate the status bar and register file watches for any files opened at
 	// launch, before the first user interaction.
@@ -253,9 +257,14 @@ func RunEventLoop(
 						break
 					}
 					if interrupt, ok := pev.(*tcell.EventInterrupt); ok {
-						if _, shutdown := interrupt.Data().(eventLoopShutdown); shutdown {
+						switch interrupt.Data().(type) {
+						case eventLoopShutdown:
 							*running = false
 							return
+						case *animFrame:
+							// Else the frame timer counts as pending forever and no
+							// animation gets another frame.
+							app.handleAnimFrame()
 						}
 					}
 					if pe, ok := pev.(*tcell.EventPaste); ok && !pe.Start() {
@@ -270,8 +279,9 @@ func RunEventLoop(
 					app.PasteText(text)
 					app.FlushEditorOnChange()
 					syncStatus()
-					redraw()
 				}
+				// Even an empty paste redraws: a frame it swallowed must be replaced.
+				redraw()
 			}
 
 		case *tcell.EventKey:
@@ -302,6 +312,8 @@ func RunEventLoop(
 			case eventLoopShutdown:
 				*running = false
 				return
+			case *animFrame:
+				app.handleAnimFrame()
 			case *taskDelivery:
 				line, col := cursorPosition()
 				v.run()
