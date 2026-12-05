@@ -56,13 +56,17 @@ type inlayHintOwner struct {
 	// byFile keeps each document's hints keyed by the preview anchor they draw
 	// at, so a hover can find the hint it is over without asking again.
 	byFile map[string]inlayHintCache
+	// generation stamps each applied hint set, so a tooltip resolve started
+	// before a replacement cannot update the hint now drawn at its anchor.
+	generation uint64
 }
 
 // inlayHintCache is the last applied hint set for one document.
 type inlayHintCache struct {
-	key    inlayKey
-	server string
-	spans  map[[2]int][]inlayHintSpan
+	key        inlayKey
+	server     string
+	generation uint64
+	spans      map[[2]int][]inlayHintSpan
 }
 
 // inlayHintSpan is one hint's slice of the preview text drawn at an anchor, so
@@ -163,7 +167,7 @@ func (h *inlayHintOwner) ShowTooltip(path string, anchor [2]int, hint lsp.InlayH
 		}
 	}
 	h.hover = &inlayTooltipHover{path: path, anchor: anchor, start: start}
-	server, key := cached.server, cached.key
+	server, key, generation := cached.server, cached.key, cached.generation
 	h.tooltip.ScheduleKey(inlayTooltipKey{path: path, anchor: anchor, version: key.version, epoch: key.epoch, anchorX: anchorX, anchorY: anchorY},
 		func(ctx context.Context) (inlayTooltipReply, error) {
 			client, err := h.app.LspManager.ClientForLanguage(server, key.root)
@@ -179,17 +183,17 @@ func (h *inlayHintOwner) ShowTooltip(path string, anchor [2]int, hint lsp.InlayH
 			}
 			return inlayTooltipReply{anchor: anchor, start: start, offset: offset, hint: *resolved, resolved: true}, nil
 		}, func(reply inlayTooltipReply, err error) {
-			if err != nil || !reply.resolved || h.app.EditorGroup == nil ||
-				h.app.EditorGroup.ActiveFilePath() != path || !h.app.inlayKeyCurrent(key, server) {
+			current, ok := h.byFile[path]
+			if err != nil || !reply.resolved || !ok || current.generation != generation ||
+				h.app.EditorGroup == nil || h.app.EditorGroup.ActiveFilePath() != path ||
+				!h.app.inlayKeyCurrent(key, server) {
 				return
 			}
-			if current, ok := h.byFile[path]; ok {
-				spans := current.spans[reply.anchor]
-				for i := range spans {
-					if spans[i].start == reply.start {
-						spans[i].hint = reply.hint
-						spans[i].resolved = true
-					}
+			spans := current.spans[reply.anchor]
+			for i := range spans {
+				if spans[i].start == reply.start {
+					spans[i].hint = reply.hint
+					spans[i].resolved = true
 				}
 			}
 			if text := hintTooltip(reply.hint, reply.offset); text != "" {
@@ -404,7 +408,8 @@ func (a *App) applyInlayHints(key inlayKey, serverKey string, reply inlayHintsRe
 	}
 	decos, spans := inlayHintDecorations(reply.hints, a.lspLines(key.path))
 	if a.inlayHints != nil {
-		a.inlayHints.byFile[key.path] = inlayHintCache{key: key, server: serverKey, spans: spans}
+		a.inlayHints.generation++
+		a.inlayHints.byFile[key.path] = inlayHintCache{key: key, server: serverKey, generation: a.inlayHints.generation, spans: spans}
 	}
 	for _, group := range a.editorGroups() {
 		group.SetDecorations(inlayHintsSource, key.path, decos)
