@@ -240,6 +240,11 @@ func (h *inlayHintOwner) ShowTooltip(path string, anchor [2]int, hint lsp.InlayH
 				!h.app.inlayKeyCurrent(key, server) {
 				h.tooltip.Invalidate()
 				h.hover = nil
+				// The stale reply may have been for a hint set that changed under a
+				// stationary pointer, so resolve whatever is under it now.
+				if h.app.EditorGroup != nil && h.app.EditorGroup.Editor != nil {
+					h.app.showInlayHintHover(hover.anchorX, hover.anchorY)
+				}
 				return
 			}
 			offset, anchorX, anchorY := hover.offset, hover.anchorX, hover.anchorY
