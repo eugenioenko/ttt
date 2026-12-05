@@ -216,8 +216,18 @@ func (a *App) TrackMouseHover(ev *tcell.EventMouse) {
 		if btn == 0 {
 			a.checkMouseHover(mx, my)
 		}
-	} else if !a.isMouseOverHover(mx, my) && !hover.IsDragging() {
-		a.DismissHover()
+	} else if !hover.IsDragging() {
+		if a.keepInlayHover(mx, my) {
+			return
+		}
+		if a.inlayHints.tooltipOpen() && btn == 0 && a.onInlayPreview(mx, my) {
+			a.DismissHover()
+			a.showInlayHintHover(mx, my)
+			return
+		}
+		if !a.isMouseOverHover(mx, my) {
+			a.DismissHover()
+		}
 	}
 }
 
@@ -234,12 +244,81 @@ func (a *App) debugButtonAt(x, y int) *widgets.ButtonWidget {
 	return nil
 }
 
+// showInlayHintHover shows the tooltip of the inline preview under the pointer,
+// resolving it first when the server left it for inlayHint/resolve. It reports
+// whether the pointer is on a preview, which has no buffer position to hover.
+func (a *App) showInlayHintHover(mx, my int) bool {
+	line, col, offset, ok := a.EditorGroup.Editor.PreviewAt(mx, my)
+	if !ok {
+		return false
+	}
+	path := a.EditorGroup.ActiveFilePath()
+	hint, hintOffset, ok := a.inlayHints.HintAt(path, line, col, offset)
+	if !ok {
+		a.DismissHover()
+		return true
+	}
+	if text := hintTooltip(hint, hintOffset); text != "" {
+		a.DismissHover()
+		a.ShowHover(text, mx, my)
+		a.inlayHints.showPart(inlayHoverPart{path: path, anchor: [2]int{line, col},
+			start: offset - hintOffset, part: hintPart(hint, hintOffset)})
+		return true
+	}
+	// A pending buffer hover must not replace the preview while its tooltip is
+	// resolving; the hint's own tooltip task keeps running for this hint.
+	if a.hover.task != nil {
+		a.hover.task.Stop()
+	}
+	a.inlayHints.ShowTooltip(path, [2]int{line, col}, hint, offset-hintOffset, hintOffset, mx, my)
+	return true
+}
+
+// inlayPartAt returns the preview part under a screen point, identifying the
+// tooltip that belongs to it.
+func (a *App) inlayPartAt(mx, my int) (inlayHoverPart, bool) {
+	if a.EditorGroup == nil || a.EditorGroup.Editor == nil {
+		return inlayHoverPart{}, false
+	}
+	line, col, offset, ok := a.EditorGroup.Editor.PreviewAt(mx, my)
+	if !ok {
+		return inlayHoverPart{}, false
+	}
+	path := a.EditorGroup.ActiveFilePath()
+	hint, hintOffset, ok := a.inlayHints.HintAt(path, line, col, offset)
+	if !ok {
+		return inlayHoverPart{}, false
+	}
+	return inlayHoverPart{path: path, anchor: [2]int{line, col},
+		start: offset - hintOffset, part: hintPart(hint, hintOffset)}, true
+}
+
+// keepInlayHover reports whether the open tooltip already belongs to the
+// preview part under the pointer.
+func (a *App) keepInlayHover(mx, my int) bool {
+	part, ok := a.inlayPartAt(mx, my)
+	return ok && a.inlayHints.hoveringPart(part)
+}
+
+// onInlayPreview reports whether the pointer is on inline preview text.
+func (a *App) onInlayPreview(mx, my int) bool {
+	if a.EditorGroup == nil || a.EditorGroup.Editor == nil {
+		return false
+	}
+	_, _, _, ok := a.EditorGroup.Editor.PreviewAt(mx, my)
+	return ok
+}
+
 func (a *App) checkMouseHover(mx, my int) {
 	includeLSP := a.Settings.LSP.IsHoverEnabled()
 	if a.EditorGroup.Editor == nil || (!includeLSP && a.activeDebugPeer() == nil) {
 		a.DismissHover()
 		return
 	}
+	if a.showInlayHintHover(mx, my) {
+		return
+	}
+	a.inlayHints.DismissHover()
 	line, col, ok := a.EditorGroup.Editor.TextPosAt(mx, my)
 	if !ok {
 		a.DismissHover()
@@ -367,10 +446,13 @@ func readHover(ctx context.Context, key hoverKey) (string, error) {
 	return joinHoverText(key.Debug.evaluate(ctx, key.Path, key.Line), joinHoverText(key.Diagnostic, text)), nil
 }
 
+// stopHoverTask cancels a pending tooltip resolve, including an inlay hint's.
+// Callers stop it before navigation so no reply can open at a stale position.
 func (a *App) stopHoverTask() {
 	if a.hover.task != nil {
 		a.hover.task.Stop()
 	}
+	a.inlayHints.DismissHover()
 }
 
 func (a *App) DismissHover() {
