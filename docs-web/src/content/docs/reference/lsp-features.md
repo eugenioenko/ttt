@@ -29,6 +29,9 @@ TTT implements a subset of the Language Server Protocol. The LSP client uses JSO
 | `textDocument/formatting` | Format entire document |
 | `textDocument/rangeFormatting` | Format selected range |
 | `textDocument/codeAction` | Source actions (organize imports, fix all) on save and via command palette |
+| `textDocument/inlayHint` | Inline type and parameter annotations |
+| `inlayHint/resolve` | Fills in labels and tooltips (hint or label part) the server leaves unresolved |
+| `workspace/inlayHint/refresh` | Re-requests hints when the server asks |
 
 ## Not Implemented
 
@@ -47,5 +50,4 @@ TTT implements a subset of the Language Server Protocol. The LSP client uses JSO
 |--------|-------------|
 | `textDocument/selectionRange` | Smart expand/shrink selection |
 | `textDocument/codeLens` | Inline actions above functions |
-| `textDocument/inlayHint` | Inline type annotations |
 | `textDocument/linkedEditingRange` | Linked editing (e.g. rename HTML tag pairs) |

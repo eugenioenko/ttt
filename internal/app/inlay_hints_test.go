@@ -56,7 +56,7 @@ func TestInlayHintDecorations(t *testing.T) {
 		{Position: lsp.Position{Line: 1, Character: 2}, Label: lsp.InlayHintLabel{Value: ": int"}, PaddingLeft: true},
 		{Position: lsp.Position{Line: 0, Character: 5}, Label: lsp.InlayHintLabel{Value: "n:"}, PaddingRight: true},
 	}
-	decos := inlayHintDecorations(hints, lines)
+	decos, spans := inlayHintDecorations(hints, lines)
 	if len(decos) != 2 {
 		t.Fatalf("decorations = %d, want 2", len(decos))
 	}
@@ -65,6 +65,9 @@ func TestInlayHintDecorations(t *testing.T) {
 	}
 	if d := decos[1]; d.StartLine != 0 || d.StartCol != 5 || !d.GhostAtCol || d.GhostText != "n: " {
 		t.Errorf("second decoration = %+v", d)
+	}
+	if got := spans[[2]int{1, 1}]; len(got) != 1 || got[0].start != 0 || got[0].width != 6 || got[0].hint.Label.Value != ": int" {
+		t.Errorf("spans for the first hint = %+v", got)
 	}
 }
 
@@ -78,7 +81,7 @@ func TestInlayHintDecorationsCombineSameAnchor(t *testing.T) {
 		{Position: lsp.Position{Line: 0, Character: 99}, Label: lsp.InlayHintLabel{Value: "tail"}},
 		{Position: lsp.Position{Line: 0, Character: 99}, Label: lsp.InlayHintLabel{Value: "end"}, PaddingLeft: true},
 	}
-	decos := inlayHintDecorations(hints, lines)
+	decos, spans := inlayHintDecorations(hints, lines)
 	if len(decos) != 3 {
 		t.Fatalf("decorations = %+v, want 3", decos)
 	}
@@ -92,6 +95,11 @@ func TestInlayHintDecorationsCombineSameAnchor(t *testing.T) {
 	if d := decos[2]; d.StartLine != 0 || d.StartCol != 6 || d.GhostText != "tail end" {
 		t.Errorf("clamped combined decoration = %+v", d)
 	}
+	// Merged previews keep a span per hint, so a hover can pick the right one.
+	got := spans[[2]int{0, 1}]
+	if len(got) != 2 || got[0].start != 0 || got[0].width != 7 || got[1].start != 7 || got[1].hint.Label.Value != "b: int" {
+		t.Errorf("spans for the merged preview = %+v", got)
+	}
 }
 
 func TestInlayHintDecorationsDropUnrenderableHints(t *testing.T) {
@@ -104,7 +112,7 @@ func TestInlayHintDecorationsDropUnrenderableHints(t *testing.T) {
 			TextEdits: []lsp.TextEdit{{Range: lsp.Range{}, NewText: "x"}}},
 		{Position: lsp.Position{Line: 1, Character: 99}, Label: lsp.InlayHintLabel{Value: "clamped"}},
 	}
-	decos := inlayHintDecorations(hints, lines)
+	decos, _ := inlayHintDecorations(hints, lines)
 	if len(decos) != 1 {
 		t.Fatalf("decorations = %+v, want only the clamped hint", decos)
 	}
@@ -114,8 +122,41 @@ func TestInlayHintDecorationsDropUnrenderableHints(t *testing.T) {
 }
 
 func TestInlayHintDecorationsNone(t *testing.T) {
-	if decos := inlayHintDecorations(nil, []string{"x"}); decos != nil {
+	if decos, _ := inlayHintDecorations(nil, []string{"x"}); decos != nil {
 		t.Fatalf("decorations = %+v, want none", decos)
+	}
+}
+
+func TestHintTooltipFollowsTheLabelPartUnderThePointer(t *testing.T) {
+	part := func(value, tooltip string) lsp.InlayHintLabelPart {
+		p := lsp.InlayHintLabelPart{Value: value}
+		if tooltip != "" {
+			p.Tooltip = &lsp.MarkupContent{Kind: "plaintext", Value: tooltip}
+		}
+		return p
+	}
+	hint := lsp.InlayHint{
+		Label: lsp.InlayHintLabel{Value: ": int", Parts: []lsp.InlayHintLabelPart{
+			part(":", "colon"),
+			part(" int", "type"),
+		}},
+		Tooltip:     &lsp.MarkupContent{Kind: "plaintext", Value: "hint"},
+		PaddingLeft: true,
+	}
+	// The padding shifts the label parts one column right.
+	for _, c := range []struct {
+		offset int
+		want   string
+	}{
+		{0, "hint"},
+		{1, "colon"},
+		{2, "type"},
+		{5, "type"},
+		{6, "hint"},
+	} {
+		if got := hintTooltip(hint, c.offset); got != c.want {
+			t.Errorf("hintTooltip(%d) = %q, want %q", c.offset, got, c.want)
+		}
 	}
 }
 

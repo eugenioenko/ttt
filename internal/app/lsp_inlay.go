@@ -8,10 +8,14 @@ import (
 
 	"github.com/eugenioenko/ttt/internal/asynctask"
 	"github.com/eugenioenko/ttt/internal/lsp"
+	"github.com/eugenioenko/ttt/internal/textwidth"
 	"github.com/eugenioenko/ttt/internal/ui"
 )
 
-const inlayHintsDelay = 350 * time.Millisecond
+const (
+	inlayHintsDelay  = 350 * time.Millisecond
+	inlayTooltipWait = 200 * time.Millisecond
+)
 
 // inlayHintsSource keeps hints apart from plugin decorations on the same
 // lines, so either can be cleared without touching the other.
@@ -45,6 +49,43 @@ type inlayHintOwner struct {
 	app       *App
 	active    *asynctask.Task[inlayHintsReply]
 	refreshes map[string]*asynctask.Task[inlayHintsReply]
+	tooltip   *asynctask.Task[inlayTooltipReply]
+	// byFile keeps each document's hints keyed by the preview anchor they draw
+	// at, so a hover can find the hint it is over without asking again.
+	byFile map[string]inlayHintCache
+}
+
+// inlayHintCache is the last applied hint set for one document.
+type inlayHintCache struct {
+	key    inlayKey
+	server string
+	spans  map[[2]int][]inlayHintSpan
+}
+
+// inlayHintSpan is one hint's slice of the preview text drawn at an anchor, so
+// a hover can tell which hint, and which label part, is under the pointer.
+type inlayHintSpan struct {
+	start int
+	width int
+	hint  lsp.InlayHint
+}
+
+type inlayTooltipReply struct {
+	anchor [2]int
+	start  int
+	offset int
+	hint   lsp.InlayHint
+}
+
+// inlayTooltipKey identifies a hover that resolves one hint. The anchor is part
+// of the key so moving to another hint starts a new resolve.
+type inlayTooltipKey struct {
+	path    string
+	anchor  [2]int
+	version int
+	epoch   int
+	anchorX int
+	anchorY int
 }
 
 func newInlayHintOwner(a *App) *inlayHintOwner {
@@ -52,7 +93,80 @@ func newInlayHintOwner(a *App) *inlayHintOwner {
 		app:       a,
 		active:    NewTask[inlayHintsReply](a, asynctask.TaskOptions{Delay: inlayHintsDelay}),
 		refreshes: map[string]*asynctask.Task[inlayHintsReply]{},
+		tooltip:   NewTask[inlayTooltipReply](a, asynctask.TaskOptions{Delay: inlayTooltipWait}),
+		byFile:    map[string]inlayHintCache{},
 	}
+}
+
+// DismissHover cancels a pending tooltip resolve when the pointer leaves the
+// hint that started it.
+func (h *inlayHintOwner) DismissHover() {
+	if h == nil || h.tooltip == nil {
+		return
+	}
+	h.tooltip.Stop()
+}
+
+// HintAt returns the hint drawn at an offset inside the preview text anchored
+// at a buffer position, and the offset inside that hint's own text. A preview
+// can hold several hints at one anchor, so the offset picks between them.
+func (h *inlayHintOwner) HintAt(path string, line, col, offset int) (lsp.InlayHint, int, bool) {
+	if h == nil {
+		return lsp.InlayHint{}, 0, false
+	}
+	cached, ok := h.byFile[path]
+	if !ok || !h.app.inlayKeyCurrent(cached.key, cached.server) {
+		return lsp.InlayHint{}, 0, false
+	}
+	for _, span := range cached.spans[[2]int{line, col}] {
+		if offset >= span.start && offset < span.start+span.width {
+			return span.hint, offset - span.start, true
+		}
+	}
+	return lsp.InlayHint{}, 0, false
+}
+
+// ShowTooltip shows the tooltip at a preview offset, asking the server for it
+// when the hint was returned without one and the server resolves hints.
+func (h *inlayHintOwner) ShowTooltip(path string, anchor [2]int, hint lsp.InlayHint, start, offset, anchorX, anchorY int) {
+	if h == nil || h.tooltip == nil {
+		return
+	}
+	cached, ok := h.byFile[path]
+	if !ok || !h.app.inlayKeyCurrent(cached.key, cached.server) {
+		return
+	}
+	server, key := cached.server, cached.key
+	h.tooltip.ScheduleKey(inlayTooltipKey{path: path, anchor: anchor, version: key.version, epoch: key.epoch, anchorX: anchorX, anchorY: anchorY},
+		func(ctx context.Context) (inlayTooltipReply, error) {
+			client, err := h.app.LspManager.ClientForLanguage(server, key.root)
+			if err != nil {
+				return inlayTooltipReply{}, err
+			}
+			if !client.SupportsInlayHintResolve() {
+				return inlayTooltipReply{}, nil
+			}
+			resolved, err := client.ResolveInlayHint(ctx, hint)
+			if err != nil || resolved == nil {
+				return inlayTooltipReply{}, err
+			}
+			return inlayTooltipReply{anchor: anchor, start: start, offset: offset, hint: *resolved}, nil
+		}, func(reply inlayTooltipReply, err error) {
+			text := hintTooltip(reply.hint, reply.offset)
+			if err != nil || text == "" || h.app.EditorGroup == nil ||
+				h.app.EditorGroup.ActiveFilePath() != path || !h.app.inlayKeyCurrent(key, server) {
+				return
+			}
+			if current, ok := h.byFile[path]; ok {
+				spans := current.spans[reply.anchor]
+				for i := range spans {
+					if spans[i].start == reply.start {
+						spans[i].hint = reply.hint
+					}
+				}
+			}
+			h.app.ShowHover(text, anchorX, anchorY)
+		})
 }
 
 // Schedule asks the active document's server for its hints, after a keystroke
@@ -109,6 +223,8 @@ func (h *inlayHintOwner) Clear(path string) {
 		delete(h.refreshes, path)
 		h.app.releaseTask(task)
 	}
+	delete(h.byFile, path)
+	h.DismissHover()
 	for _, group := range h.app.editorGroups() {
 		group.SetDecorations(inlayHintsSource, path, nil)
 	}
@@ -119,6 +235,8 @@ func (h *inlayHintOwner) ClearAll() {
 	if h == nil {
 		return
 	}
+	clear(h.byFile)
+	h.DismissHover()
 	for _, group := range h.app.editorGroups() {
 		group.ClearDecorationsSource(inlayHintsSource)
 	}
@@ -131,6 +249,8 @@ func (h *inlayHintOwner) Shutdown() {
 		return
 	}
 	h.active.Stop()
+	h.DismissHover()
+	clear(h.byFile)
 	for path, task := range h.refreshes {
 		delete(h.refreshes, path)
 		h.app.releaseTask(task)
@@ -182,10 +302,13 @@ func (a *App) scheduleInlayHints(task *asynctask.Task[inlayHintsReply], path, la
 			return inlayHintsReply{}, err
 		}
 		hints, err := client.InlayHints(ctx, FileURI(path), docRange)
+		if err != nil {
+			return inlayHintsReply{}, err
+		}
 		if ctx.Err() != nil {
 			return inlayHintsReply{}, ctx.Err()
 		}
-		return inlayHintsReply{hints: hints}, err
+		return inlayHintsReply{hints: resolveInlayHintLabels(ctx, client, hints)}, nil
 	}, func(reply inlayHintsReply, err error) {
 		a.applyInlayHints(key, serverKey, reply, err)
 	})
@@ -209,20 +332,51 @@ func (a *App) documentRange(path string) lsp.Range {
 	}
 }
 
+// inlayKeyCurrent reports whether a hint request's document state still holds.
+func (a *App) inlayKeyCurrent(key inlayKey, server string) bool {
+	a.DocVersionsMu.Lock()
+	version, open := a.DocVersions[key.path]
+	a.DocVersionsMu.Unlock()
+	return a.Settings.LSP.IsEnabled() && a.Settings.LSP.IsInlayHintsEnabled(server, key.languageID) &&
+		open && version == key.version && a.lspEpochIsCurrent(server, key.epoch) &&
+		a.lspDiagnosticsStillCurrent(key.path, key.root)
+}
+
+// resolveInlayHintLabels asks the server to finish hints it returned without a
+// label, which it leaves for inlayHint/resolve. A hint still without one is
+// not drawable and the decoration builder drops it.
+func resolveInlayHintLabels(ctx context.Context, client *lsp.Client, hints []lsp.InlayHint) []lsp.InlayHint {
+	if !client.SupportsInlayHintResolve() {
+		return hints
+	}
+	for i := range hints {
+		if hints[i].Label.Value != "" || len(hints[i].Data) == 0 {
+			continue
+		}
+		resolved, err := client.ResolveInlayHint(ctx, hints[i])
+		if err != nil || resolved == nil {
+			if ctx.Err() != nil {
+				return hints
+			}
+			continue
+		}
+		hints[i] = *resolved
+	}
+	return hints
+}
+
 func (a *App) applyInlayHints(key inlayKey, serverKey string, reply inlayHintsReply, err error) {
 	if err != nil {
 		slog.Debug("lsp inlay hints failed", "path", key.path, "err", err)
 		return
 	}
-	a.DocVersionsMu.Lock()
-	version, open := a.DocVersions[key.path]
-	a.DocVersionsMu.Unlock()
-	if !a.Settings.LSP.IsEnabled() || !a.Settings.LSP.IsInlayHintsEnabled(serverKey, key.languageID) ||
-		!open || version != key.version || !a.lspEpochIsCurrent(serverKey, key.epoch) ||
-		!a.lspDiagnosticsStillCurrent(key.path, key.root) {
+	if !a.inlayKeyCurrent(key, serverKey) {
 		return
 	}
-	decos := inlayHintDecorations(reply.hints, a.lspLines(key.path))
+	decos, spans := inlayHintDecorations(reply.hints, a.lspLines(key.path))
+	if a.inlayHints != nil {
+		a.inlayHints.byFile[key.path] = inlayHintCache{key: key, server: serverKey, spans: spans}
+	}
 	for _, group := range a.editorGroups() {
 		group.SetDecorations(inlayHintsSource, key.path, decos)
 	}
@@ -238,9 +392,11 @@ func (a *App) applyInlayHints(key inlayKey, serverKey string, reply inlayHintsRe
 // applied, is dropped rather than drawn where it does not belong. Hints that
 // share an anchor become one preview, in response order: the decoration API
 // replaces a second ghost text at the same column, which would drop all but
-// the last hint.
-func inlayHintDecorations(hints []lsp.InlayHint, lines []string) []ui.Decoration {
+// the last hint. The returned spans place each hint inside the preview text it
+// was merged into, for showing its tooltip on hover.
+func inlayHintDecorations(hints []lsp.InlayHint, lines []string) ([]ui.Decoration, map[[2]int][]inlayHintSpan) {
 	var decos []ui.Decoration
+	spans := map[[2]int][]inlayHintSpan{}
 	at := map[[2]int]int{}
 	for _, hint := range hints {
 		text := hint.Label.Value
@@ -258,6 +414,12 @@ func inlayHintDecorations(hints []lsp.InlayHint, lines []string) []ui.Decoration
 		line := hint.Position.Line
 		col := lsp.UTF16ToRune(lines[line], hint.Position.Character)
 		anchor := [2]int{line, col}
+		start := 0
+		if prev := spans[anchor]; len(prev) > 0 {
+			last := prev[len(prev)-1]
+			start = last.start + last.width
+		}
+		spans[anchor] = append(spans[anchor], inlayHintSpan{start: start, width: textwidth.String(text), hint: hint})
 		if i, ok := at[anchor]; ok {
 			decos[i].GhostText += text
 			continue
@@ -271,7 +433,30 @@ func inlayHintDecorations(hints []lsp.InlayHint, lines []string) []ui.Decoration
 			GhostText:  text,
 		})
 	}
-	return decos
+	return decos, spans
+}
+
+// hintTooltip is the tooltip to show at an offset inside the hint's drawn text:
+// the label part's own tooltip when the pointer is over one, else the hint's.
+func hintTooltip(hint lsp.InlayHint, offset int) string {
+	if hint.PaddingLeft {
+		offset--
+	}
+	pos := 0
+	for _, part := range hint.Label.Parts {
+		width := textwidth.String(part.Value)
+		if offset >= pos && offset < pos+width {
+			if part.Tooltip != nil {
+				return part.Tooltip.Value
+			}
+			break
+		}
+		pos += width
+	}
+	if hint.Tooltip != nil {
+		return hint.Tooltip.Value
+	}
+	return ""
 }
 
 func isControlRune(r rune) bool {

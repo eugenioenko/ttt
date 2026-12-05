@@ -367,6 +367,8 @@ To return to per-language behavior, remove the top-level `inlayHints` field insi
 
 These settings control TTT's requests and display. The server's own hint preferences still determine which annotations it returns.
 
+TTT requests hints for the whole document after the active file settles, so hints appear without scrolling. When the server advertises `resolveProvider`, hints returned without a label are resolved with `inlayHint/resolve` before they are drawn, and hovering a hint shows its tooltip (or the tooltip of the label part under the pointer), resolving it on first hover when the tooltip was left out. TTT advertises `label`, `tooltip` and `label.tooltip` as resolvable, so a hint keeps its label parts and their tooltips when it is sent back to the server; a part's `location` and `command` are preserved but not used, as hints have no click target. Hints that carry `textEdits` are not drawn, and a server asking for a refresh with `workspace/inlayHint/refresh` re-requests hints for every open file it serves.
+
 ### Project roots: the `rootMarkers` field
 
 By default a server starts in the workspace folder that contains the file. In a multi-folder workspace, each folder gets its own server.

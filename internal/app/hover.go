@@ -234,12 +234,38 @@ func (a *App) debugButtonAt(x, y int) *widgets.ButtonWidget {
 	return nil
 }
 
+// showInlayHintHover shows the tooltip of the inline preview under the pointer,
+// resolving it first when the server left it for inlayHint/resolve. It reports
+// whether the pointer is on a preview, which has no buffer position to hover.
+func (a *App) showInlayHintHover(mx, my int) bool {
+	line, col, offset, ok := a.EditorGroup.Editor.PreviewAt(mx, my)
+	if !ok {
+		return false
+	}
+	a.DismissHover()
+	path := a.EditorGroup.ActiveFilePath()
+	hint, hintOffset, ok := a.inlayHints.HintAt(path, line, col, offset)
+	if !ok {
+		return true
+	}
+	if text := hintTooltip(hint, hintOffset); text != "" {
+		a.ShowHover(text, mx, my)
+		return true
+	}
+	a.inlayHints.ShowTooltip(path, [2]int{line, col}, hint, offset-hintOffset, hintOffset, mx, my)
+	return true
+}
+
 func (a *App) checkMouseHover(mx, my int) {
 	includeLSP := a.Settings.LSP.IsHoverEnabled()
 	if a.EditorGroup.Editor == nil || (!includeLSP && a.activeDebugPeer() == nil) {
 		a.DismissHover()
 		return
 	}
+	if a.showInlayHintHover(mx, my) {
+		return
+	}
+	a.inlayHints.DismissHover()
 	line, col, ok := a.EditorGroup.Editor.TextPosAt(mx, my)
 	if !ok {
 		a.DismissHover()
@@ -374,6 +400,7 @@ func (a *App) stopHoverTask() {
 }
 
 func (a *App) DismissHover() {
+	a.inlayHints.DismissHover()
 	a.hoverEditorGroup().Hover = nil
 	a.hover.debug = false
 	a.hover.tab = tabHoverKey{}
