@@ -18,7 +18,7 @@
             pname = "ttt";
             inherit version;
             src = self;
-            vendorHash = "sha256-ikJJy6bWmJuOZy5ntd+1Q3bu148+Rnb+n7moKv7haS8=";
+            vendorHash = "sha256-lqC9pMMB3isGP9hRnlFDi0/drLwB/QX384mCdKlGJV8=";
                           
             ldflags = [
               "-s"
