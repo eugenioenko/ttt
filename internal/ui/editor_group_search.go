@@ -160,10 +160,19 @@ func (g *EditorGroupWidget) navigateFind(delta int) {
 			return
 		}
 		active := g.find.activeMatch
+		if md != g.find.markdown {
+			active = -1
+		}
 		result, _ := ScanFindBatch(context.Background(), md.SearchLines(), 0, 0, g.find.query, g.find.options)
 		matches := result.Matches
 		g.SetFindSearch(g.find.query, matches, g.find.options)
 		if len(matches) > 0 {
+			if active < 0 || active >= len(matches) {
+				active = 0
+				if delta > 0 {
+					active = -1
+				}
+			}
 			active = ((active+delta)%len(matches) + len(matches)) % len(matches)
 			g.NavigateSearchMatch(matches[active], active)
 		}

@@ -1,6 +1,11 @@
 package widgets
 
 import (
+	"cmp"
+	"slices"
+	"sort"
+
+	"github.com/eugenioenko/ttt/internal/markdown"
 	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/eugenioenko/ttt/internal/textwidth"
 )
@@ -12,7 +17,9 @@ type MarkdownSearchMatch struct {
 func (m *MarkdownWidget) SearchLines() []string {
 	lines := make([]string, len(m.lines))
 	for i, line := range m.lines {
-		lines[i] = line.Text()
+		if line.Kind != markdown.KindDivider {
+			lines[i] = line.Text()
+		}
 	}
 	return lines
 }
@@ -24,6 +31,9 @@ func (m *MarkdownWidget) SetSearchMatches(matches []MarkdownSearchMatch) {
 	m.searchMatches = make(map[int][]MarkdownSearchMatch)
 	for _, match := range matches {
 		m.searchMatches[match.Line] = append(m.searchMatches[match.Line], match)
+	}
+	for _, line := range m.searchMatches {
+		slices.SortFunc(line, func(a, b MarkdownSearchMatch) int { return cmp.Compare(a.Col, b.Col) })
 	}
 }
 
@@ -65,8 +75,11 @@ func (m *MarkdownWidget) searchStyle(row, col int) term.Style {
 		return 0
 	}
 	col += origin.Col - prefix
-	for _, match := range m.searchMatches[origin.Line] {
-		if col >= match.Col && col < match.Col+match.Len {
+	matches := m.searchMatches[origin.Line]
+	i := sort.Search(len(matches), func(i int) bool { return matches[i].Col > col }) - 1
+	if i >= 0 {
+		match := matches[i]
+		if col < match.Col+match.Len {
 			if match == m.searchActive {
 				return term.StyleSearchActive
 			}

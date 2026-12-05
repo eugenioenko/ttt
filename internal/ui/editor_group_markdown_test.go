@@ -190,3 +190,38 @@ func TestMarkdownPreviewTabSwitchEndsSelectionDrag(t *testing.T) {
 		t.Fatalf("new drag extended stale selection: %q", clipboard.Get())
 	}
 }
+
+func TestMarkdownPreviewFindInitialNavigation(t *testing.T) {
+	for _, newTab := range []bool{false, true} {
+		for _, delta := range []int{-1, 1} {
+			g := newRenameGroup(t, filepath.Join(t.TempDir(), "first.md"), "needle one\n\nneedle two\n\nneedle three")
+			g.PreviewTabs = false
+			g.ToggleMarkdownPreview()
+			g.SetFindSearch("needle", nil, SearchOptions{})
+			if newTab {
+				matches, err := FindInLines(g.ActiveMarkdownPreview().SearchLines(), "needle", SearchOptions{})
+				requireNoError(t, err)
+				g.SetFindSearch("needle", matches, SearchOptions{})
+				g.SetSearchActive(1)
+				path := filepath.Join(t.TempDir(), "second.md")
+				requireNoError(t, os.WriteFile(path, []byte("needle A\n\nneedle B\n\nneedle C"), 0644))
+				requireNoError(t, g.OpenFile(path))
+				g.ToggleMarkdownPreview()
+			}
+			g.ClearFindHighlights()
+			if delta > 0 {
+				g.FindNext()
+			} else {
+				g.FindPrev()
+			}
+			want := 0
+			if delta < 0 {
+				want = 2
+			}
+			if g.find.activeMatch != want {
+				t.Fatalf("newTab=%v delta=%d: active=%d, want %d", newTab, delta, g.find.activeMatch, want)
+			}
+			g.CloseAllTabs()
+		}
+	}
+}
