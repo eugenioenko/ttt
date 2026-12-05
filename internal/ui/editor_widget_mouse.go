@@ -245,7 +245,10 @@ func (e *EditorPaneWidget) gutterLineAt(screenY int) (int, bool) {
 // column: a preview has no buffer column of its own.
 func (e *EditorPaneWidget) PreviewAt(mx, my int) (line, col, offset int, ok bool) {
 	r := e.GetRect()
-	if mx < r.X+e.GutterWidth() || mx >= r.X+r.W || my < r.Y || my >= r.Y+r.H {
+	gutterW := e.GutterWidth()
+	// The text viewport ends before the vertical scrollbar column, so a point
+	// on the scrollbar is never a preview hit.
+	if mx < r.X+gutterW || mx >= r.X+gutterW+e.Viewport.Width || my < r.Y || my >= r.Y+e.Viewport.Height {
 		return 0, 0, 0, false
 	}
 	row := e.rowAt(my - r.Y)
@@ -263,7 +266,7 @@ func (e *EditorPaneWidget) PreviewAt(mx, my int) (line, col, offset int, ok bool
 		leftCol = e.Viewport.LeftCol
 	}
 	segment := e.Buf.Lines[line][runeByteOffset(e.Buf.Lines[line], row.startCol):]
-	x := mx - r.X - e.GutterWidth()
+	x := mx - r.X - gutterW
 	shift := 0
 	for _, ghost := range ghosts {
 		start, end := ghost.screenRange(segment, row.startCol, tabW, leftCol)
