@@ -235,7 +235,7 @@ func TestInlayHintContinuationKeepsResolvedTooltip(t *testing.T) {
 
 	// B finishes resolving and the continuation reaches applyInlayHints.
 	resolvedB := lsp.InlayHint{Position: bHint.Position, Label: lsp.InlayHintLabel{Value: "B: int"}}
-	if _, ok := a.applyInlayHints(key, "go", inlayHintsReply{hints: []lsp.InlayHint{aHint, resolvedB}}, nil); !ok {
+	if _, ok := a.applyInlayHints(key, "go", inlayHintsReply{hints: []lsp.InlayHint{aHint, resolvedB}, continuation: true}, nil); !ok {
 		t.Fatal("continuation was not applied")
 	}
 
@@ -248,6 +248,89 @@ func TestInlayHintContinuationKeepsResolvedTooltip(t *testing.T) {
 	}
 	if got := h.byFile[path].spans[[2]int{0, 7}]; len(got) != 1 || got[0].hint.Label.Value != "B: int" {
 		t.Errorf("hint B's label was not applied: %+v", h.byFile[path].spans[[2]int{0, 7}])
+	}
+}
+
+// Only a continuation of the same fetched set inherits a resolved tooltip. A
+// fresh pull is authoritative, and a new document version starts clean.
+func TestInlayHintResolvedTooltipNotCarriedAcrossPullsOrVersions(t *testing.T) {
+	a, paths := fakePullServersApp(t, false, "a.go")
+	enabled := true
+	a.Settings.LSP.InlayHints = &enabled
+	path := paths[0]
+	key := inlayKey{path: path, version: a.DocVersions[path], epoch: a.lspEpochs["go"], root: a.lspWorkDirFor(path, "go"), languageID: "go"}
+	label := lsp.InlayHintLabel{Value: "A", Parts: []lsp.InlayHintLabelPart{{Value: "A"}}}
+	hint := lsp.InlayHint{Position: lsp.Position{Line: 0, Character: 0}, Label: label}
+	anchor := [2]int{0, 0}
+	openTooltip := func(reply inlayHintsReply) *inlayHintSpan {
+		t.Helper()
+		if _, ok := a.applyInlayHints(key, "go", reply, nil); !ok {
+			t.Fatal("hint set was not applied")
+		}
+		h := a.inlayHints
+		span := &h.byFile[path].spans[anchor][0]
+		span.hint.Tooltip = &lsp.MarkupContent{Kind: "plaintext", Value: "A's tooltip"}
+		span.hint.Label.Parts[0].Tooltip = &lsp.MarkupContent{Kind: "plaintext", Value: "part tooltip"}
+		span.resolved = true
+		return span
+	}
+
+	openTooltip(inlayHintsReply{hints: []lsp.InlayHint{hint}, resolvePending: true})
+	// A fresh pull with the same label replaces that hint set.
+	if _, ok := a.applyInlayHints(key, "go", inlayHintsReply{hints: []lsp.InlayHint{hint}}, nil); !ok {
+		t.Fatal("fresh pull was not applied")
+	}
+	if span := a.inlayHints.byFile[path].spans[anchor][0]; span.resolved || span.hint.Tooltip != nil {
+		t.Errorf("fresh pull kept a resolved tooltip: %+v", span)
+	}
+
+	openTooltip(inlayHintsReply{hints: []lsp.InlayHint{hint}, resolvePending: true})
+	// A continuation for a newer document version must not carry the answer
+	// into text it was not resolved for.
+	a.DocVersionsMu.Lock()
+	a.DocVersions[path]++
+	newKey := key
+	newKey.version = a.DocVersions[path]
+	a.DocVersionsMu.Unlock()
+	if _, ok := a.applyInlayHints(newKey, "go", inlayHintsReply{hints: []lsp.InlayHint{hint}, continuation: true}, nil); !ok {
+		t.Fatal("continuation for the new version was not applied")
+	}
+	if span := a.inlayHints.byFile[path].spans[anchor][0]; span.resolved || span.hint.Tooltip != nil {
+		t.Errorf("new version kept a resolved tooltip: %+v", span)
+	}
+}
+
+// A continuation reply's own label-part tooltips stay authoritative; the cached
+// hint only supplies answers the reply is missing.
+func TestInlayHintContinuationKeepsReplyLabelPartTooltips(t *testing.T) {
+	a, paths := fakePullServersApp(t, false, "a.go")
+	enabled := true
+	a.Settings.LSP.InlayHints = &enabled
+	path := paths[0]
+	key := inlayKey{path: path, version: a.DocVersions[path], epoch: a.lspEpochs["go"], root: a.lspWorkDirFor(path, "go"), languageID: "go"}
+	anchor := [2]int{0, 0}
+	label := lsp.InlayHintLabel{Value: "A", Parts: []lsp.InlayHintLabelPart{{Value: "A"}}}
+	hint := lsp.InlayHint{Position: lsp.Position{Line: 0, Character: 0}, Label: label}
+	if _, ok := a.applyInlayHints(key, "go", inlayHintsReply{hints: []lsp.InlayHint{hint}, resolvePending: true}, nil); !ok {
+		t.Fatal("first hint set was not applied")
+	}
+	span := &a.inlayHints.byFile[path].spans[anchor][0]
+	span.resolved = true
+	span.hint.Tooltip = &lsp.MarkupContent{Kind: "plaintext", Value: "cached tooltip"}
+	span.hint.Label.Parts[0].Tooltip = &lsp.MarkupContent{Kind: "plaintext", Value: "cached part tooltip"}
+
+	freshPart := &lsp.MarkupContent{Kind: "plaintext", Value: "fresh part tooltip"}
+	reply := hint
+	reply.Label.Parts = []lsp.InlayHintLabelPart{{Value: "A", Tooltip: freshPart}}
+	if _, ok := a.applyInlayHints(key, "go", inlayHintsReply{hints: []lsp.InlayHint{reply}, continuation: true}, nil); !ok {
+		t.Fatal("continuation was not applied")
+	}
+	got := a.inlayHints.byFile[path].spans[anchor][0]
+	if got.hint.Label.Parts[0].Tooltip != freshPart {
+		t.Errorf("reply's label-part tooltip was replaced: %+v", got.hint.Label.Parts[0].Tooltip)
+	}
+	if got.hint.Tooltip == nil || got.hint.Tooltip.Value != "cached tooltip" {
+		t.Errorf("cached hint tooltip was lost: %+v", got.hint.Tooltip)
 	}
 }
 

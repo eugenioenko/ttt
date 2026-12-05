@@ -38,6 +38,9 @@ type inlayHintsReply struct {
 	// resolvePending marks hints left unresolved when the display deadline
 	// expired, so a continuation can finish them and apply them later.
 	resolvePending bool
+	// continuation marks a reply that finishes the same fetched hint set, so
+	// hints a tooltip already resolved keep their answer when it is re-applied.
+	continuation bool
 }
 
 // LSPInlayHintRefresh reports that a server asked for its hints to be
@@ -523,7 +526,7 @@ func (a *App) continueInlayHintResolution(key inlayKey, serverKey string, reply 
 		if err != nil {
 			return inlayHintsReply{}, err
 		}
-		return inlayHintsReply{hints: resolveInlayHintLabels(ctx, client, hints)}, nil
+		return inlayHintsReply{hints: resolveInlayHintLabels(ctx, client, hints), continuation: true}, nil
 	}, func(reply inlayHintsReply, err error) {
 		// A newer hint set has already been applied, so these labels are for a
 		// preview that is no longer on screen.
@@ -550,7 +553,12 @@ func (a *App) applyInlayHints(key inlayKey, serverKey string, reply inlayHintsRe
 	if a.inlayHints != nil {
 		h := a.inlayHints
 		previous := h.byFile[key.path]
-		keepResolvedInlaySpans(previous.spans, spans)
+		// Only a continuation of the same fetched set inherits resolved
+		// tooltips. A fresh pull is authoritative, and answers for another
+		// document version must not follow the hints into the new one.
+		if reply.continuation && previous.key == key {
+			keepResolvedInlaySpans(previous.spans, spans)
+		}
 		h.generation++
 		generation = h.generation
 		h.byFile[key.path] = inlayHintCache{key: key, server: serverKey, generation: generation, spans: spans}
@@ -622,7 +630,7 @@ func inlayHintDecorations(hints []lsp.InlayHint, lines []string) ([]ui.Decoratio
 }
 
 // keepResolvedInlaySpans carries each already-resolved hint's tooltip and
-// resolved state onto the same hint in a new set. A continuation only finishes
+// resolved state onto the same hint in a continuation. The reply only finishes
 // the hints that were left unresolved, so the others must keep the answer a
 // tooltip resolve already gave: rebuilding them from the reply would drop that
 // answer and, with it, an open tooltip for a hint that did not change.
@@ -636,14 +644,27 @@ func keepResolvedInlaySpans(previous, next map[[2]int][]inlayHintSpan) {
 					continue
 				}
 				used[j] = true
-				// A hint the server resolved in this reply is fresher than the
-				// cached answer; only take the cached one when this reply has none.
-				if spans[i].hint.Tooltip == nil {
-					spans[i].hint = old[j].hint
-				}
+				keepInlayTooltips(&spans[i].hint, old[j].hint)
 				spans[i].resolved = true
 				break
 			}
+		}
+	}
+}
+
+// keepInlayTooltips fills in tooltip answers a resolve gave the cached hint that
+// this reply does not carry. The reply stays authoritative for its label and
+// label parts, including any tooltip they now have of their own.
+func keepInlayTooltips(next *lsp.InlayHint, cached lsp.InlayHint) {
+	if next.Tooltip == nil {
+		next.Tooltip = cached.Tooltip
+	}
+	for i := range next.Label.Parts {
+		if i >= len(cached.Label.Parts) || next.Label.Parts[i].Value != cached.Label.Parts[i].Value {
+			continue
+		}
+		if next.Label.Parts[i].Tooltip == nil {
+			next.Label.Parts[i].Tooltip = cached.Label.Parts[i].Tooltip
 		}
 	}
 }
