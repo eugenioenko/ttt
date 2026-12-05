@@ -229,6 +229,11 @@ func (a *App) ToggleTransparentBackground() {
 	a.SaveAndApplySettings()
 }
 
+func (a *App) ToggleAnimations() {
+	a.Settings.Appearance.Animations = boolPtr(!a.Settings.Appearance.IsAnimationsEnabled())
+	a.SaveAndApplySettings()
+}
+
 func (a *App) ToggleLSP() {
 	enabled := !a.Settings.LSP.IsEnabled()
 	a.Settings.LSP.Enabled = &enabled
@@ -525,6 +530,7 @@ func (a *App) BuildOptionsMenu() []ui.ContextMenuItem {
 			{Label: i18n.Text("menu.fontIcons"), Command: "options.toggleFontIcons", Checked: fontIconsChecked},
 			{Label: i18n.Text("menu.menuBar"), Command: menuBarToggleCommand, Checked: menuBarChecked},
 			{Label: i18n.Text("menu.transparentBG"), Command: "options.toggleTransparentBackground", Checked: transparentBgChecked},
+			{Label: i18n.Text("menu.animations"), Command: "options.toggleAnimations", Checked: menuChecked(a.Settings.Appearance.IsAnimationsEnabled())},
 			ui.MenuSep(),
 			{Label: i18n.Text("menu.gutterStyle"), Command: "options.gutterStyle"},
 			{Label: i18n.Text("menu.tabBarStyle"), Command: "options.tabBarStyle"},
@@ -827,6 +833,12 @@ func registerOptionsCommands(app *App) {
 		ID: "options.toggleTransparentBackground", Title: i18n.Text("command.toggleTransparentBackground"),
 		Keywords: []string{"preferences", "settings", "editor", "view", "background", "transparent", "terminal"},
 		Handler:  app.ToggleTransparentBackground,
+	})
+
+	reg.Register(command.Command{
+		ID: "options.toggleAnimations", Title: i18n.Text("command.toggleAnimations"),
+		Keywords: []string{"preferences", "settings", "appearance", "animation", "motion", "slide"},
+		Handler:  app.ToggleAnimations,
 	})
 
 	reg.Register(command.Command{

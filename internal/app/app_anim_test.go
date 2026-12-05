@@ -122,3 +122,35 @@ func TestContextMenuUnrolls(t *testing.T) {
 		t.Fatal("right-click menu did not unroll")
 	}
 }
+
+func TestOptionsMenuTogglesAnimations(t *testing.T) {
+	config.OverrideConfigDir = t.TempDir()
+	t.Cleanup(func() { config.OverrideConfigDir = "" })
+
+	a := buildTestApp(t, config.DefaultSettings())
+	a.anim.framesReady = true
+	a.ApplySettings(*a.Settings)
+
+	checked := func() int {
+		for _, group := range a.BuildOptionsMenu() {
+			for _, item := range group.Submenu {
+				if item.Command == "options.toggleAnimations" {
+					return item.Checked
+				}
+			}
+		}
+		t.Fatal("Options menu has no animations toggle")
+		return 0
+	}
+	if checked() != ui.MenuUnchecked {
+		t.Fatal("animations toggle checked by default")
+	}
+	a.ToggleAnimations()
+	if checked() != ui.MenuChecked || !a.anim.engine.Enabled() {
+		t.Fatal("toggling animations on did not check the item and enable the engine")
+	}
+	a.ToggleAnimations()
+	if checked() != ui.MenuUnchecked || a.anim.engine.Enabled() {
+		t.Fatal("toggling animations off did not uncheck the item and disable the engine")
+	}
+}

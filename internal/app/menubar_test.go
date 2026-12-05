@@ -89,7 +89,7 @@ func TestOptionsMenuGroupsControls(t *testing.T) {
 	}
 	wantCommands := map[int][]string{
 		2: {"options.toggleExplorerShowHiddenFiles", "options.toggleExplorerShowGitIgnoredFiles", "options.toggleExplorerCompactFolders", "options.toggleExplorerAutoReveal", "", "options.toggleExplorerGitStatusColors", "options.toggleExplorerDimStagedGitColors"},
-		0: {"options.toggleFontIcons", menuBarToggleCommand, "options.toggleTransparentBackground", "", "options.gutterStyle", "options.tabBarStyle", "options.borderStyle"},
+		0: {"options.toggleFontIcons", menuBarToggleCommand, "options.toggleTransparentBackground", "options.toggleAnimations", "", "options.gutterStyle", "options.tabBarStyle", "options.borderStyle"},
 		3: {"options.toggleLSP", "options.toggleLSPHover", "options.toggleLSPInlayHints", "", "languageTools.show"},
 		1: {"options.toggleWordWrap", "options.toggleLineNumbers", "options.toggleIndentGuides", "options.toggleSyntaxHighlight", "options.toggleBracketColors", "", "options.toggleAutoIndent", "options.toggleAutoDedent", "", "options.indentation", "", "options.toggleGitGutter", "options.toggleScrollbarGitMarks"},
 		6: {"options.markdownWordWrap", "options.markdownWrapWidth"},
