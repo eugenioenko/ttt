@@ -15,6 +15,7 @@ type pluginInput struct {
 	Events    []tcell.Event
 	Lifecycle *execRequestLifecycle
 	Allowed   func() bool
+	WriteDone <-chan struct{}
 }
 
 // postPluginInput sends events as one interrupt: PostEvent falls back to a

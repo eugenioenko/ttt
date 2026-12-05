@@ -28,17 +28,36 @@ func awaitPluginAction(ctx context.Context, lifecycle *execRequestLifecycle) err
 	}
 }
 
+func awaitClipboardWrite(ctx context.Context, done <-chan struct{}) error {
+	if done == nil {
+		return nil
+	}
+	timer := time.NewTimer(execRequestTimeout)
+	defer timer.Stop()
+	select {
+	case <-done:
+		return nil
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 func (a *App) runPluginAutomation(ctx context.Context, p *plugin.Plugin, action, args string) (json.RawMessage, error) {
 	allowed := func() bool { return p.Enabled && p.State != nil }
 	post := func(event tcell.Event) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		lifecycle := newExecRequestLifecycle()
-		if err := a.Screen.PostEvent(tcell.NewEventInterrupt(&pluginInput{Events: []tcell.Event{event}, Lifecycle: lifecycle, Allowed: allowed})); err != nil {
+		req := &pluginInput{Events: []tcell.Event{event}, Lifecycle: newExecRequestLifecycle(), Allowed: allowed}
+		if err := a.Screen.PostEvent(tcell.NewEventInterrupt(req)); err != nil {
 			return err
 		}
-		return awaitPluginAction(ctx, lifecycle)
+		if err := awaitPluginAction(ctx, req.Lifecycle); err != nil {
+			return err
+		}
+		return awaitClipboardWrite(ctx, req.WriteDone)
 	}
 	var result any = map[string]any{"ok": true}
 	var encoded json.RawMessage
@@ -46,8 +65,7 @@ func (a *App) runPluginAutomation(ctx context.Context, p *plugin.Plugin, action,
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		lifecycle := newExecRequestLifecycle()
-		err := a.Screen.PostEvent(tcell.NewEventInterrupt(&execMainRequest{Lifecycle: lifecycle, Run: func() error {
+		req := &execMainRequest{Lifecycle: newExecRequestLifecycle(), Run: func() error {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
@@ -60,11 +78,14 @@ func (a *App) runPluginAutomation(ctx context.Context, p *plugin.Plugin, action,
 			var err error
 			encoded, err = json.Marshal(result)
 			return err
-		}}))
-		if err != nil {
+		}}
+		if err := a.Screen.PostEvent(tcell.NewEventInterrupt(req)); err != nil {
 			return err
 		}
-		return awaitPluginAction(ctx, lifecycle)
+		if err := awaitPluginAction(ctx, req.Lifecycle); err != nil {
+			return err
+		}
+		return awaitClipboardWrite(ctx, req.WriteDone)
 	}
 	var err error
 	switch action {
