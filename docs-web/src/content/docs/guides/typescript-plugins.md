@@ -56,7 +56,8 @@ ttt.register({
 Import `h` in TSX files, plus `Fragment` when using `<>...</>`. Widget props use the
 same names as the [Lua API](/guides/plugin-authoring/#widget-api), including
 `on_click`, `on_change`, and `padding_left`. Containers accept nested widgets;
-leaf widgets take explicit `text` or `label` props. Use a JavaScript expression
+leaf widgets use their own props: for example, `label` takes `text`, `button`
+takes `label`, `progress` takes `value`, and `divider` takes none. Use a JavaScript expression
 for escapes, such as `text={"First line\nSecond line"}`.
 
 `view` produces the host's render callback. On each redraw, the adapter evaluates
@@ -132,7 +133,7 @@ arguments, sidebar interaction, dialog save/cancel, and custom tabs. See
 
 ## A larger example
 
-The separate [PR Review TS plugin](https://github.com/eugenioenko/ttt-plugins/tree/main/pr-review-ts)
+The separate [PR Review TS plugin](https://github.com/eugenioenko/ttt-plugins/tree/f79e527b94e30c6e3e4e7ce2e2d661330de3420c/pr-review-ts)
 uses the same adapter for a GitHub sidebar, native diffs, review and merge dialogs,
 comment threads, CI tabs, and a commit timeline. Its source separates asynchronous
 GitHub operations from JSX components. Its fake-GitHub tests exercise reviews,
