@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"log/slog"
+	"reflect"
 	"strings"
 	"time"
 
@@ -478,8 +479,16 @@ func (a *App) applyInlayHints(key inlayKey, serverKey string, reply inlayHintsRe
 	}
 	decos, spans := inlayHintDecorations(reply.hints, a.lspLines(key.path))
 	if a.inlayHints != nil {
-		a.inlayHints.generation++
-		a.inlayHints.byFile[key.path] = inlayHintCache{key: key, server: serverKey, generation: a.inlayHints.generation, spans: spans}
+		h := a.inlayHints
+		previous := h.byFile[key.path]
+		h.generation++
+		h.byFile[key.path] = inlayHintCache{key: key, server: serverKey, generation: h.generation, spans: spans}
+		// keepInlayHover compares only a part's identity, so an unchanged
+		// anchor and offset would otherwise keep a popup for a replaced hint.
+		if shown := h.shown; shown != nil && shown.path == key.path &&
+			!sameInlaySpanAt(previous.spans, spans, *shown) {
+			a.DismissHover()
+		}
 	}
 	for _, group := range a.editorGroups() {
 		group.SetDecorations(inlayHintsSource, key.path, decos)
@@ -545,6 +554,26 @@ func inlayHintDecorations(hints []lsp.InlayHint, lines []string) ([]ui.Decoratio
 func sameInlayLabel(drawn, resolved lsp.InlayHint) bool {
 	return drawn.Label.Value == resolved.Label.Value &&
 		drawn.PaddingLeft == resolved.PaddingLeft && drawn.PaddingRight == resolved.PaddingRight
+}
+
+// sameInlaySpanAt reports whether a replacement hint set still draws the hint an
+// open tooltip belongs to with the same content at the same place.
+func sameInlaySpanAt(before, after map[[2]int][]inlayHintSpan, shown inlayHoverPart) bool {
+	old, ok := inlaySpanAt(before[shown.anchor], shown.start)
+	if !ok {
+		return false
+	}
+	next, ok := inlaySpanAt(after[shown.anchor], shown.start)
+	return ok && reflect.DeepEqual(old, next)
+}
+
+func inlaySpanAt(spans []inlayHintSpan, start int) (inlayHintSpan, bool) {
+	for _, span := range spans {
+		if span.start == start {
+			return span, true
+		}
+	}
+	return inlayHintSpan{}, false
 }
 
 // hintPart is the index of the label part at an offset inside the hint's drawn
