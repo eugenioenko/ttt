@@ -130,6 +130,10 @@ func (a *App) ApplySettings(s config.Settings) {
 	// Toggles edit *a.Settings in place, so without a copy prev would share the
 	// servers map with s and never see a server change.
 	a.appliedSettings.LSP.Servers = maps.Clone(s.LSP.Servers)
+	for key, server := range a.appliedSettings.LSP.Servers {
+		server.InlayHintsByLanguage = maps.Clone(server.InlayHintsByLanguage)
+		a.appliedSettings.LSP.Servers[key] = server
+	}
 	if s.Language.Locale != a.language.requested {
 		a.language.requested = s.Language.Locale
 		if locale, _ := i18n.NormalizeLocale(s.Language.Locale); locale != a.language.locale {
@@ -214,16 +218,18 @@ func (a *App) ApplySettings(s config.Settings) {
 	if s.LSP.IsHoverEnabled() != prev.LSP.IsHoverEnabled() || s.LSP.IsEnabled() != prev.LSP.IsEnabled() {
 		a.DismissHover()
 	}
-	if s.LSP.IsInlayHintsEnabled() != prev.LSP.IsInlayHintsEnabled() || s.LSP.IsEnabled() != prev.LSP.IsEnabled() {
-		if s.LSP.IsEnabled() && s.LSP.IsInlayHintsEnabled() {
-			a.inlayHints.Schedule(true)
-		} else {
-			a.inlayHints.Shutdown()
-			a.inlayHints.ClearAll()
-		}
+	changedServers := changedLSPServers(prev.LSP.Servers, s.LSP.Servers)
+	inlayChanged := !reflect.DeepEqual(s.LSP.InlayHints, prev.LSP.InlayHints) ||
+		s.LSP.IsEnabled() != prev.LSP.IsEnabled() || len(changedServers) > 0
+	if inlayChanged {
+		a.inlayHints.Shutdown()
+		a.inlayHints.ClearAll()
 	}
-	for _, key := range changedLSPServers(prev.LSP.Servers, s.LSP.Servers) {
+	for _, key := range changedServers {
 		a.reloadLSPServer(key)
+	}
+	if inlayChanged {
+		a.inlayHints.Schedule(true)
 	}
 
 	if s.Editor.IsGitGutterEnabled() != prev.Editor.IsGitGutterEnabled() {

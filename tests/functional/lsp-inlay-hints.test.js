@@ -17,7 +17,7 @@ afterEach(() => {
   dir = null;
 });
 
-function startCase(inlayHints = true) {
+function startCase(inlayHints) {
   dir = createTempDir();
   const file = createTempFile(dir, "hints.js", INITIAL_TEXT);
   const trace = join(dir, "fake-lsp-trace.jsonl");
@@ -57,7 +57,7 @@ function clientMessages(trace) {
 
 describe("inlay hints", () => {
   it("draws the server's hints inline and clears them when toggled off", () => {
-    startCase();
+    startCase(true);
     tui.waitFor("value int := 1 (unused)");
     const shown = tui.snapshot();
     tui.exec("Toggle Inlay Hints");
@@ -68,8 +68,22 @@ describe("inlay hints", () => {
     expect(snapshots[hidden]).not.toContain("int :=");
   });
 
-  it("never asks for hints when they are disabled", () => {
-    const { trace } = startCase(false);
+  it("opts in globally from the default through the command palette", () => {
+    startCase();
+    tui.panel("problems");
+    tui.waitFor("FAKE_LSP_READY");
+    const hidden = tui.snapshot();
+    tui.exec("Toggle Inlay Hints");
+    tui.waitFor("value int := 1 (unused)");
+    const shown = tui.snapshot();
+    const { snapshots } = tui.run();
+
+    expect(snapshots[hidden]).not.toContain("value int :=");
+    expect(snapshots[shown]).toContain("value int := 1 (unused)");
+  });
+
+  it.each([undefined, false])("never asks for hints with global setting %s", (setting) => {
+    const { trace } = startCase(setting);
     tui.panel("problems");
     tui.waitFor("FAKE_LSP_READY");
     const shown = tui.snapshot();

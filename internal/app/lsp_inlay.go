@@ -20,10 +20,11 @@ const inlayHintsSource = "lsp:inlayHints"
 // inlayKey identifies the document state a hint request answers for; see
 // pullKey for why the version alone is not enough.
 type inlayKey struct {
-	path    string
-	version int
-	epoch   int
-	root    string
+	path       string
+	version    int
+	epoch      int
+	root       string
+	languageID string
 }
 
 type inlayHintsReply struct {
@@ -58,7 +59,7 @@ func newInlayHintOwner(a *App) *inlayHintOwner {
 // settles, and replaces the ones on screen once they arrive.
 func (h *inlayHintOwner) Schedule(immediate bool) {
 	if h == nil || h.app.EditorGroup == nil || h.app.LspManager == nil ||
-		!h.app.Settings.LSP.IsEnabled() || !h.app.Settings.LSP.IsInlayHintsEnabled() || h.app.EditorGroup.IsActiveVirtual() {
+		!h.app.Settings.LSP.IsEnabled() || h.app.EditorGroup.IsActiveVirtual() {
 		return
 	}
 	path, lang := h.app.editorPathLang()
@@ -69,7 +70,7 @@ func (h *inlayHintOwner) Schedule(immediate bool) {
 // the active one: a configuration change affects all of them.
 func (h *inlayHintOwner) Refresh(server string) {
 	if h == nil || h.app.EditorGroup == nil || h.app.LspManager == nil ||
-		!h.app.Settings.LSP.IsEnabled() || !h.app.Settings.LSP.IsInlayHintsEnabled() {
+		!h.app.Settings.LSP.IsEnabled() {
 		return
 	}
 	activePath, _ := h.app.editorPathLang()
@@ -136,12 +137,24 @@ func (h *inlayHintOwner) Shutdown() {
 	}
 }
 
+func (a *App) activeInlayHintsEnabled() bool {
+	if a.Settings.LSP.InlayHints != nil {
+		return *a.Settings.LSP.InlayHints
+	}
+	if a.EditorGroup == nil || a.EditorGroup.IsActiveVirtual() {
+		return false
+	}
+	path, lang := a.editorPathLang()
+	server, languageID, ok := a.lspResolve(path, lang)
+	return ok && a.Settings.LSP.IsInlayHintsEnabled(server, languageID)
+}
+
 func (a *App) scheduleInlayHints(task *asynctask.Task[inlayHintsReply], path, lang string, immediate bool) {
 	if task == nil || path == "" {
 		return
 	}
-	serverKey, _, ok := a.lspResolve(path, lang)
-	if !ok {
+	serverKey, languageID, ok := a.lspResolve(path, lang)
+	if !ok || !a.Settings.LSP.IsInlayHintsEnabled(serverKey, languageID) {
 		return
 	}
 	a.DocVersionsMu.Lock()
@@ -154,7 +167,7 @@ func (a *App) scheduleInlayHints(task *asynctask.Task[inlayHintsReply], path, la
 	}
 	workDir := a.lspWorkDirFor(path, lang)
 	docRange := a.documentRange(path)
-	key := inlayKey{path: path, version: version, epoch: epoch, root: workDir}
+	key := inlayKey{path: path, version: version, epoch: epoch, root: workDir, languageID: languageID}
 	task.Schedule(func(ctx context.Context) (inlayHintsReply, error) {
 		// The server must have this version before it is asked about it.
 		if sent != nil {
@@ -204,7 +217,8 @@ func (a *App) applyInlayHints(key inlayKey, serverKey string, reply inlayHintsRe
 	a.DocVersionsMu.Lock()
 	version, open := a.DocVersions[key.path]
 	a.DocVersionsMu.Unlock()
-	if !open || version != key.version || !a.lspEpochIsCurrent(serverKey, key.epoch) ||
+	if !a.Settings.LSP.IsEnabled() || !a.Settings.LSP.IsInlayHintsEnabled(serverKey, key.languageID) ||
+		!open || version != key.version || !a.lspEpochIsCurrent(serverKey, key.epoch) ||
 		!a.lspDiagnosticsStillCurrent(key.path, key.root) {
 		return
 	}

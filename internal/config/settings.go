@@ -110,9 +110,11 @@ func DefaultAutocompleteSettings() AutocompleteSettings {
 }
 
 type LSPServerConfig struct {
-	Command     []string          `json:"command"`
-	Languages   map[string]string `json:"languages,omitempty"`
-	RootMarkers []string          `json:"rootMarkers,omitempty"`
+	InlayHints           *bool             `json:"inlayHints,omitempty"`
+	InlayHintsByLanguage map[string]bool   `json:"inlayHintsByLanguage,omitempty"`
+	Command              []string          `json:"command"`
+	Languages            map[string]string `json:"languages,omitempty"`
+	RootMarkers          []string          `json:"rootMarkers,omitempty"`
 }
 
 type LSPSettings struct {
@@ -138,8 +140,15 @@ func (l LSPSettings) IsHoverEnabled() bool {
 	return l.Hover == nil || *l.Hover
 }
 
-func (l LSPSettings) IsInlayHintsEnabled() bool {
-	return l.InlayHints == nil || *l.InlayHints
+func (l LSPSettings) IsInlayHintsEnabled(server, languageID string) bool {
+	if l.InlayHints != nil {
+		return *l.InlayHints
+	}
+	cfg := l.Servers[server]
+	if enabled, ok := cfg.InlayHintsByLanguage[languageID]; ok {
+		return enabled
+	}
+	return cfg.InlayHints != nil && *cfg.InlayHints
 }
 
 func DefaultLSPSettings() LSPSettings {
