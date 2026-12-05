@@ -130,8 +130,8 @@ Panel taller and Panel shorter remain available in the command palette and can b
 | Shift+F12 | Go to implementation |
 | F2 | Rename symbol |
 | Ctrl+K I | Hover info |
-| Ctrl+L F | Format document (LSP) |
-| Ctrl+L E | Format document (external formatter) |
+| Ctrl+L E | Format document (LSP) |
+| Ctrl+L F | Format document (external formatter) |
 | Ctrl+L S | Format selection |
 | Ctrl+L O | Organize imports |
 | Ctrl+L X | Fix all |

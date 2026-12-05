@@ -161,7 +161,58 @@ func TestEditorContextMenuKeepsLSPActionsWhenServerIsNotRunning(t *testing.T) {
 
 func TestEditorContextMenuItemsKeepsEveryItemWithServerAndFormatter(t *testing.T) {
 	initMenuText()
-	if got := editorContextMenuItems(true, true); len(got) != len(editorContextMenu) {
+	if got := editorContextMenuItems(true, true, nil); len(got) != len(editorContextMenu) {
 		t.Fatalf("with a server and formatter got %d items, want %d", len(got), len(editorContextMenu))
+	}
+}
+
+func TestEditorContextMenuUsesLSPFormattingCapabilities(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		caps                string
+		document, selection bool
+	}{
+		{"omitted", `{}`, false, false},
+		{"disabled", `{"documentFormattingProvider":false,"documentRangeFormattingProvider":false}`, false, false},
+		{"document only", `{"documentFormattingProvider":true}`, true, false},
+		{"selection only", `{"documentRangeFormattingProvider":true}`, false, true},
+		{"both", `{"documentFormattingProvider":true,"documentRangeFormattingProvider":true}`, true, true},
+		{"options objects", `{"documentFormattingProvider":{},"documentRangeFormattingProvider":{}}`, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(fakePullServerEnv, "intrafile")
+			t.Setenv(fakePullCapabilitiesEnv, tc.caps)
+			exe, err := os.Executable()
+			if err != nil {
+				t.Fatal(err)
+			}
+			a := lspMenuTestApp(t)
+			a.Settings.LSP.Servers["go"] = config.LSPServerConfig{
+				Command: []string{exe}, Languages: map[string]string{".go": "go"},
+			}
+			a.Settings.Formatters = map[string]string{"go": "gofmt"}
+			t.Cleanup(a.LspManager.Shutdown)
+			openMenuForFile(t, a, "main.go")
+			a.Root.PopOverlay()
+			a.restoreMenuFocus()
+			path, lang := a.editorPathLang()
+			_, err = a.LspManager.ClientForLanguage("go", a.lspWorkDirFor(path, lang))
+			requireNoError(t, err)
+
+			openEditorContextMenu(a, 0, 0)
+			items := a.Root.TopOverlayWidget().(*ui.ContextMenuWidget).Items
+			got := menuCommands(items)
+			for id, want := range map[string]bool{
+				"editor.formatDocument":  tc.document,
+				"editor.formatSelection": tc.selection,
+				"editor.formatExternal":  true,
+				"editor.goToDefinition":  true,
+			} {
+				if visible := slices.Contains(got, id); visible != want {
+					t.Errorf("%s visible = %v, want %v", id, visible, want)
+				}
+			}
+			assertCleanSeparators(t, items)
+		})
 	}
 }

@@ -5,6 +5,7 @@ import (
 
 	"github.com/eugenioenko/ttt/internal/command"
 	"github.com/eugenioenko/ttt/internal/i18n"
+	"github.com/eugenioenko/ttt/internal/lsp"
 	"github.com/eugenioenko/ttt/internal/ui"
 
 	"github.com/gdamore/tcell/v3"
@@ -447,7 +448,7 @@ var lspContextMenuCommands = map[string]bool{
 	"editor.formatSelection":    true,
 }
 
-func editorContextMenuItems(hasServer, hasFormatter bool) []ui.ContextMenuItem {
+func editorContextMenuItems(hasServer, hasFormatter bool, client *lsp.Client) []ui.ContextMenuItem {
 	items := make([]ui.ContextMenuItem, 0, len(editorContextMenu))
 	for _, item := range editorContextMenu {
 		if !hasServer && lspContextMenuCommands[item.Command] {
@@ -455,6 +456,15 @@ func editorContextMenuItems(hasServer, hasFormatter bool) []ui.ContextMenuItem {
 		}
 		if !hasFormatter && item.Command == "editor.formatExternal" {
 			continue
+		}
+		// Until initialization finishes, keep actions that can lazily start the server.
+		if client != nil {
+			if item.Command == "editor.formatDocument" && !client.SupportsFormatting() {
+				continue
+			}
+			if item.Command == "editor.formatSelection" && !client.SupportsRangeFormatting() {
+				continue
+			}
 		}
 		items = append(items, item)
 	}
@@ -479,8 +489,12 @@ func openEditorContextMenu(app *App, mx, my int) {
 	line, col, word, ok := app.EditorGroup.PositionAt(mx, my)
 
 	path, lang := app.editorPathLang()
-	_, _, hasServer := app.lspResolve(path, lang)
-	items := editorContextMenuItems(hasServer, app.formatterForFile(path) != "")
+	serverKey, _, hasServer := app.lspResolve(path, lang)
+	var client *lsp.Client
+	if hasServer {
+		client = app.LspManager.ReadyClient(serverKey, app.lspWorkDirFor(path, lang))
+	}
+	items := editorContextMenuItems(hasServer, app.formatterForFile(path) != "", client)
 	if app.EditorGroup.HasTextMerge() && app.EditorGroup.CanSwitchMergeView() {
 		items = append(items, ui.ContextMenuItem{Label: i18n.Text("merge.open"), Command: "merge.openEditor"})
 	}

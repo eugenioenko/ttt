@@ -19,8 +19,9 @@ import (
 )
 
 const (
-	fakePullServerEnv  = "TTT_APP_FAKE_PULL_SERVER"
-	fakePullSyncLogEnv = "TTT_APP_FAKE_PULL_SYNC_LOG"
+	fakePullServerEnv       = "TTT_APP_FAKE_PULL_SERVER"
+	fakePullSyncLogEnv      = "TTT_APP_FAKE_PULL_SYNC_LOG"
+	fakePullCapabilitiesEnv = "TTT_APP_FAKE_PULL_CAPABILITIES"
 	// fakePullRetriggerEnv names a file whose first pull the fake server
 	// cancels with retriggerRequest.
 	fakePullRetriggerEnv = "TTT_APP_FAKE_PULL_RETRIGGER"
@@ -80,10 +81,16 @@ func runFakePullServer(interFile bool) error {
 		}
 		switch msg.Method {
 		case "initialize":
-			if err := reply(msg.ID, map[string]any{"capabilities": map[string]any{
+			caps := map[string]any{
 				"diagnosticProvider": map[string]any{"interFileDependencies": interFile},
 				"inlayHintProvider":  true,
-			}}); err != nil {
+			}
+			if extra := os.Getenv(fakePullCapabilitiesEnv); extra != "" {
+				if err := json.Unmarshal([]byte(extra), &caps); err != nil {
+					return err
+				}
+			}
+			if err := reply(msg.ID, map[string]any{"capabilities": caps}); err != nil {
 				return err
 			}
 		case "textDocument/diagnostic":
