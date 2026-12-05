@@ -359,7 +359,10 @@ This turns on parameter-name inlay hints in `typescript-language-server`, which 
           ".tsx": "typescriptreact",
           ".js": "javascript",
           ".jsx": "javascriptreact",
-          ".mjs": "javascript"
+          ".mjs": "javascript",
+          ".mts": "typescript",
+          ".cjs": "javascript",
+          ".cts": "typescript"
         },
         "initializationOptions": {
           "preferences": { "includeInlayParameterNameHints": "all" }
