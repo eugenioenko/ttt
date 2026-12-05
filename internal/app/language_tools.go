@@ -88,7 +88,7 @@ func (a *App) newLanguageToolsView(settings func() *config.Settings, changed fun
 		},
 	})
 	v.search.Box.PaddingLeft, v.search.Box.PaddingRight = 1, 1
-	v.body = []widgets.Widget{v.search, v.table, widgets.NewDividerWidget(widgets.DividerConfig{}), buttons}
+	v.body = []widgets.Widget{v.search, widgets.NewDividerWidget(widgets.DividerConfig{}), v.table, widgets.NewDividerWidget(widgets.DividerConfig{}), buttons}
 	v.root = widgets.NewVStackWidget(v.body...)
 	v.refresh()
 	return v
