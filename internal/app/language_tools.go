@@ -73,7 +73,7 @@ func (a *App) newLanguageToolsView(settings func() *config.Settings, changed fun
 	v.progress = widgets.NewProgressWidget(widgets.ProgressConfig{Neutral: true})
 	v.footer = widgets.NewVStackWidget(v.message)
 
-	detect := widgets.NewButtonWidget(widgets.ButtonConfig{Label: i18n.Text("languageTools.autoDetect"), OnClick: v.autoDetect})
+	detect := widgets.NewButtonWidget(widgets.ButtonConfig{Label: i18n.Text("languageTools.autoDetect"), Variant: widgets.ButtonFilled, OnClick: v.autoDetect})
 	buttons := widgets.NewHStackWidget(v.footer, detect)
 	buttons.Gap = 1
 	buttons.FixedHeight = 1
