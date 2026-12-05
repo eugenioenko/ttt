@@ -225,12 +225,18 @@ func (h *inlayHintOwner) ShowTooltip(path string, anchor [2]int, hint lsp.InlayH
 			}
 			return inlayTooltipReply{anchor: anchor, start: start, hint: *resolved, resolved: true}, nil
 		}, func(reply inlayTooltipReply, err error) {
-			current, ok := h.byFile[path]
+			if err != nil || !reply.resolved {
+				return
+			}
 			hover := h.hover
-			if err != nil || !reply.resolved || hover == nil || !hover.sameHint(path, reply.anchor, reply.start) ||
-				!ok || current.generation != generation ||
+			if hover == nil || !hover.sameHint(path, reply.anchor, reply.start) {
+				return
+			}
+			current, ok := h.byFile[path]
+			if !ok || current.generation != generation ||
 				h.app.EditorGroup == nil || h.app.EditorGroup.ActiveFilePath() != path ||
 				!h.app.inlayKeyCurrent(key, server) {
+				h.hover = nil
 				return
 			}
 			offset, anchorX, anchorY := hover.offset, hover.anchorX, hover.anchorY
