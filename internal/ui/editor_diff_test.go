@@ -139,10 +139,10 @@ func TestSplitDiffGapLinesCarryLabels(t *testing.T) {
 	}
 	want := map[int]string{0: " ⋯ 1 line ⋯", 1: " ⋯ 4 lines ⋯"}
 	if got := byGap(left); !reflect.DeepEqual(got, want) {
-		t.Fatalf("left gaps = %q, want %q", got, want)
+		t.Fatalf("left gaps = %v, want %v", got, want)
 	}
 	if got := byGap(right); !reflect.DeepEqual(got, want) {
-		t.Fatalf("right gaps = %q, want %q", got, want)
+		t.Fatalf("right gaps = %v, want %v", got, want)
 	}
 	if left.Overlay.Fillers[1] != 1 || left.Lines[1] != collapsedDistanceLabel(1) || right.Lines[2] != collapsedDistanceLabel(1) {
 		t.Fatalf("filler before the first gap: left %v %q, right %q", left.Overlay.Fillers, left.Lines, right.Lines)
