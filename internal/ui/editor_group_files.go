@@ -124,11 +124,13 @@ func (g *EditorGroupWidget) OpenFile(path string) error {
 		Preview:  g.PreviewTabs,
 	}
 	g.rebuildHighlighter(&newTab)
+	g.restoreMarkdownPreview(&newTab)
 	newTab.Annotations = g.mergedDecorations(path, newBuf, tabSize)
 	if t := g.activeTab(); g.canReplaceTab(t) && (isFileViewerTab(t) || (t.Content == nil && t.Buf != nil && !t.Buf.Dirty)) {
 		g.notifyContentTabClose(*t)
 		g.tabs[g.active] = newTab
 		g.syncTabs()
+		g.focusActiveContent()
 	} else {
 		g.tabs = append(g.tabs, newTab)
 		g.SwitchTab(len(g.tabs) - 1)
@@ -389,6 +391,7 @@ func (g *EditorGroupWidget) OpenFileReadOnly(path, title string) error {
 		ReadOnly: true,
 	}
 	g.rebuildHighlighter(&newTab)
+	g.restoreMarkdownPreview(&newTab)
 	g.tabs = append(g.tabs, newTab)
 	g.SwitchTab(len(g.tabs) - 1)
 	return nil
@@ -428,6 +431,7 @@ func (g *EditorGroupWidget) OpenBufferReadOnly(title, filePath string, lines []s
 		ReadOnly: true,
 	}
 	g.rebuildHighlighter(&newTab)
+	g.restoreMarkdownPreview(&newTab)
 	g.tabs = append(g.tabs, newTab)
 	g.SwitchTab(len(g.tabs) - 1)
 }

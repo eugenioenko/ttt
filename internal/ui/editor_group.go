@@ -107,6 +107,8 @@ type EditorGroupWidget struct {
 	DiffMode                DiffMode
 	DiffContext             DiffContextMode
 	DiffWordWrap            bool
+	MarkdownPreviewDefault  func() bool
+	OnMarkdownPreviewChange func(preview bool)
 	MarkdownMaxWidth        int
 	DiffHighContrast        bool
 	DiffCollapsedEmphasis   bool

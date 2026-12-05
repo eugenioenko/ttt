@@ -61,7 +61,7 @@ func (a *App) applyWorkspaceEditBatches(batches []lsp.FileEdits, saveOnRename bo
 }
 
 func (a *App) ApplyTextEdits(edits []lsp.TextEdit) {
-	if !a.EditorGroup.IsEditorActive() {
+	if !a.EditorGroup.IsEditorActive() && !a.EditorGroup.IsActiveEditableFile(a.EditorGroup.ActiveFilePath()) {
 		return
 	}
 	a.applyRuneTextEdits(runeTextEdits(a.EditorGroup.Editor.Buf.Lines, edits), nil)
