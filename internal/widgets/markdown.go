@@ -19,6 +19,10 @@ type MarkdownWidget struct {
 	lines             []markdown.Line
 	wrapWidth         int
 	wrapped           []markdown.Line
+	wrappedOrigins    []selection.Position
+	searchMatches     map[int][]MarkdownSearchMatch
+	searchActive      MarkdownSearchMatch
+	searchVersion     uint64
 
 	doc             *markdown.Document
 	focusedDetailID int
@@ -99,6 +103,8 @@ func (m *MarkdownWidget) SetContent(text string) {
 	m.rawText = text
 	m.doc = markdown.Parse(text)
 	m.lines = m.doc.Render()
+	m.searchVersion++
+	m.ClearSearch()
 	m.wrapWidth = 0
 	m.wrapped = nil
 	m.sel.Clear()
@@ -152,12 +158,19 @@ func (m *MarkdownWidget) rewrap(width int) {
 	}
 	m.wrapWidth = width
 	m.wrapped = nil
-	for _, line := range m.lines {
+	m.wrappedOrigins = nil
+	for i, line := range m.lines {
 		if !line.Kind.Wrappable() || textwidth.String(line.Text()) <= width {
 			m.wrapped = append(m.wrapped, line)
+			m.wrappedOrigins = append(m.wrappedOrigins, selection.Position{Line: i})
 			continue
 		}
-		m.wrapped = append(m.wrapped, markdown.WrapLine(line, width)...)
+		col := 0
+		for _, row := range markdown.WrapLine(line, width) {
+			m.wrapped = append(m.wrapped, row)
+			m.wrappedOrigins = append(m.wrappedOrigins, selection.Position{Line: i, Col: col})
+			col += len([]rune(row.Text())) - row.PrefixRunes
+		}
 	}
 }
 
@@ -229,6 +242,9 @@ func (m *MarkdownWidget) Render(surface Surface) {
 				}
 				width := textwidth.Rune(ch)
 				cell := term.Cell{Ch: ch, Style: span.Style}
+				if style := m.searchStyle(y, col); style != 0 {
+					cell.Style = style
+				}
 				if x+width > w {
 					cell.Ch = ' '
 					width = 1
@@ -495,6 +511,8 @@ func (m *MarkdownWidget) toggleDetail(detailID int) {
 	}
 	if m.doc.Toggle(detailID) {
 		m.lines = m.doc.Render()
+		m.searchVersion++
+		m.ClearSearch()
 		m.wrapWidth = 0
 		m.wrapped = nil
 		m.sel.Clear()

@@ -6,25 +6,41 @@ import (
 
 	"github.com/eugenioenko/ttt/internal/core/buffer"
 	"github.com/eugenioenko/ttt/internal/core/undo"
+	"github.com/eugenioenko/ttt/internal/widgets"
 )
 
 // findSession keeps the editor query after its bar closes and tracks which buffer version the matches describe.
 type findSession struct {
-	query          string
-	options        SearchOptions
-	matchesBuffer  *buffer.Buffer
-	matchesVersion uint64
-	matches        []FindMatch
-	activeMatch    int // Match index in matchesBuffer; -1 when no match is selected.
+	markdown        *widgets.MarkdownWidget
+	markdownVersion uint64
+	query           string
+	options         SearchOptions
+	matchesBuffer   *buffer.Buffer
+	matchesVersion  uint64
+	matches         []FindMatch
+	activeMatch     int // Match index in matchesBuffer; -1 when no match is selected.
 }
 
 func (g *EditorGroupWidget) SetSearch(query string, opts SearchOptions, matches []FindMatch) {
+	g.clearSearchState()
 	g.find = findSession{}
 	g.applySearch(query, opts, matches)
 }
 
 func (g *EditorGroupWidget) SetFindSearch(query string, matches []FindMatch, opts SearchOptions) {
+	if g.find.markdown != nil || g.ActiveMarkdownPreview() != nil {
+		g.clearSearchState()
+	}
 	g.find = findSession{query: query, options: opts, matches: matches, activeMatch: -1}
+	if md := g.ActiveMarkdownPreview(); md != nil {
+		g.find.markdown, g.find.markdownVersion = md, md.SearchVersion()
+		converted := make([]widgets.MarkdownSearchMatch, len(matches))
+		for i, match := range matches {
+			converted[i] = widgets.MarkdownSearchMatch(match)
+		}
+		md.SetSearchMatches(converted)
+		return
+	}
 	if !g.IsEditorActive() {
 		return
 	}
@@ -53,6 +69,13 @@ func (g *EditorGroupWidget) applySearch(query string, opts SearchOptions, matche
 }
 
 func (g *EditorGroupWidget) SetSearchActive(idx int) {
+	if md := g.ActiveMarkdownPreview(); md != nil {
+		if md == g.find.markdown && idx >= 0 && idx < len(g.find.matches) {
+			g.find.activeMatch = idx
+			md.SetActiveSearchMatch(widgets.MarkdownSearchMatch(g.find.matches[idx]))
+		}
+		return
+	}
 	if !g.IsEditorActive() {
 		return
 	}
@@ -63,8 +86,8 @@ func (g *EditorGroupWidget) SetSearchActive(idx int) {
 }
 
 func (g *EditorGroupWidget) ClearSearch() {
-	g.find = findSession{}
 	g.clearSearchState()
+	g.find = findSession{}
 }
 
 // F3 must retry a cancelled scan that stopped before publishing its first hit.
@@ -75,6 +98,10 @@ func (g *EditorGroupWidget) CancelFindPreview() {
 }
 
 func (g *EditorGroupWidget) ClearFindHighlights() {
+	if g.find.markdown != nil {
+		g.find.markdown.ClearSearch()
+		return
+	}
 	active := g.SearchPane().SearchActive
 	g.clearSearchState()
 	g.SearchPane().SearchActive = active
@@ -85,6 +112,9 @@ func (g *EditorGroupWidget) ClearFindHighlights() {
 // shared editor keeps the last text tab's highlights and shows them again
 // when that tab comes back.
 func (g *EditorGroupWidget) clearSearchState() {
+	if g.find.markdown != nil {
+		g.find.markdown.ClearSearch()
+	}
 	p := g.searchedPane
 	if p == nil {
 		p = g.SearchPane()
@@ -102,6 +132,13 @@ func (g *EditorGroupWidget) SearchTargetChanged() bool {
 }
 
 func (g *EditorGroupWidget) FindTargetChanged() bool {
+	md := g.ActiveMarkdownPreview()
+	if md != g.find.markdown {
+		return true
+	}
+	if md != nil {
+		return md.SearchVersion() != g.find.markdownVersion
+	}
 	p := g.SearchPane()
 	return g.SearchTargetChanged() || (g.find.query != "" && (p.Buf != g.find.matchesBuffer || p.Buf == nil || p.Buf.Version() != g.find.matchesVersion))
 }
@@ -118,6 +155,20 @@ func (g *EditorGroupWidget) FindNext() { g.navigateFind(1) }
 func (g *EditorGroupWidget) FindPrev() { g.navigateFind(-1) }
 
 func (g *EditorGroupWidget) navigateFind(delta int) {
+	if md := g.ActiveMarkdownPreview(); md != nil {
+		if g.find.query == "" {
+			return
+		}
+		active := g.find.activeMatch
+		result, _ := ScanFindBatch(context.Background(), md.SearchLines(), 0, 0, g.find.query, g.find.options)
+		matches := result.Matches
+		g.SetFindSearch(g.find.query, matches, g.find.options)
+		if len(matches) > 0 {
+			active = ((active+delta)%len(matches) + len(matches)) % len(matches)
+			g.NavigateSearchMatch(matches[active], active)
+		}
+		return
+	}
 	if !g.IsEditorActive() {
 		return
 	}
@@ -224,4 +275,18 @@ func (g *EditorGroupWidget) SearchPane() *EditorPaneWidget {
 		return m.pane(m.focus)
 	}
 	return g.Editor
+}
+
+func (g *EditorGroupWidget) NavigateSearchMatch(match FindMatch, index int) {
+	g.SetSearchActive(index)
+	if md := g.ActiveMarkdownPreview(); md != nil {
+		md.ScrollToSearchMatch(widgets.MarkdownSearchMatch(match))
+		return
+	}
+	p := g.SearchPane()
+	p.ResetCursorGoal()
+	p.Selection.Clear()
+	p.ExpandFoldContaining(match.Line)
+	p.Cursor.Line, p.Cursor.Col = match.Line, match.Col
+	p.EnsureCursorVisible()
 }
