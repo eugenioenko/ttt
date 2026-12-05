@@ -202,6 +202,55 @@ func TestInlayHintSharedServerLanguageIsolation(t *testing.T) {
 	}
 }
 
+// A continuation finishes the labels a slow server left unresolved past the
+// display deadline. Applying it must not rewrite hints that were already
+// resolved, or a tooltip open over an unchanged hint would be dismissed.
+func TestInlayHintContinuationKeepsResolvedTooltip(t *testing.T) {
+	a, paths := fakePullServersApp(t, false, "a.go")
+	enabled := true
+	a.Settings.LSP.InlayHints = &enabled
+	path := paths[0]
+	key := inlayKey{path: path, version: a.DocVersions[path], epoch: a.lspEpochs["go"], root: a.lspWorkDirFor(path, "go"), languageID: "go"}
+	aHint := lsp.InlayHint{Position: lsp.Position{Line: 0, Character: 0}, Label: lsp.InlayHintLabel{Value: "A"}}
+	// B came back without a label, so the bounded resolve left it for later.
+	bHint := lsp.InlayHint{Position: lsp.Position{Line: 0, Character: 7}, Label: lsp.InlayHintLabel{Value: ""}}
+	if _, ok := a.applyInlayHints(key, "go", inlayHintsReply{hints: []lsp.InlayHint{aHint, bHint}, resolvePending: true}, nil); !ok {
+		t.Fatal("first hint set was not applied")
+	}
+	h := a.inlayHints
+	anchor := [2]int{0, 0}
+	spans := h.byFile[path].spans[anchor]
+	shown, ok := inlaySpanAt(spans, 0)
+	if !ok {
+		t.Fatalf("hint A was not placed: %+v", h.byFile[path].spans)
+	}
+
+	// A's tooltip resolve completes and its popup opens while B is still
+	// resolving, the way ShowTooltip records it.
+	spans[0].hint.Tooltip = &lsp.MarkupContent{Kind: "plaintext", Value: "A's tooltip"}
+	spans[0].resolved = true
+	part := inlayHoverPart{path: path, anchor: anchor, start: shown.start, part: -1}
+	a.ShowHover(hintTooltip(spans[0].hint, 0), 4, 2)
+	h.showPart(part)
+
+	// B finishes resolving and the continuation reaches applyInlayHints.
+	resolvedB := lsp.InlayHint{Position: bHint.Position, Label: lsp.InlayHintLabel{Value: "B: int"}}
+	if _, ok := a.applyInlayHints(key, "go", inlayHintsReply{hints: []lsp.InlayHint{aHint, resolvedB}}, nil); !ok {
+		t.Fatal("continuation was not applied")
+	}
+
+	aSpan, ok := inlaySpanAt(h.byFile[path].spans[anchor], part.start)
+	if !ok || !aSpan.resolved || hintTooltip(aSpan.hint, 0) != "A's tooltip" {
+		t.Errorf("hint A lost its resolved tooltip: %+v", h.byFile[path].spans[anchor])
+	}
+	if h.shown == nil || *h.shown != part || a.EditorGroup.Hover == nil {
+		t.Error("hint A's tooltip was dismissed by the continuation")
+	}
+	if got := h.byFile[path].spans[[2]int{0, 7}]; len(got) != 1 || got[0].hint.Label.Value != "B: int" {
+		t.Errorf("hint B's label was not applied: %+v", h.byFile[path].spans[[2]int{0, 7}])
+	}
+}
+
 func TestInlayHintDisableDropsQueuedRepliesAndClearsAllFiles(t *testing.T) {
 	a, paths := fakePullServersApp(t, false, "b.go", "a.go")
 	a.settingsFile = filepath.Join(t.TempDir(), "settings.json")

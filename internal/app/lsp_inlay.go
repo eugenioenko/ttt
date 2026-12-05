@@ -550,6 +550,7 @@ func (a *App) applyInlayHints(key inlayKey, serverKey string, reply inlayHintsRe
 	if a.inlayHints != nil {
 		h := a.inlayHints
 		previous := h.byFile[key.path]
+		keepResolvedInlaySpans(previous.spans, spans)
 		h.generation++
 		generation = h.generation
 		h.byFile[key.path] = inlayHintCache{key: key, server: serverKey, generation: generation, spans: spans}
@@ -618,6 +619,33 @@ func inlayHintDecorations(hints []lsp.InlayHint, lines []string) ([]ui.Decoratio
 		})
 	}
 	return decos, spans
+}
+
+// keepResolvedInlaySpans carries each already-resolved hint's tooltip and
+// resolved state onto the same hint in a new set. A continuation only finishes
+// the hints that were left unresolved, so the others must keep the answer a
+// tooltip resolve already gave: rebuilding them from the reply would drop that
+// answer and, with it, an open tooltip for a hint that did not change.
+func keepResolvedInlaySpans(previous, next map[[2]int][]inlayHintSpan) {
+	for anchor, spans := range next {
+		old := previous[anchor]
+		used := make([]bool, len(old))
+		for i := range spans {
+			for j := range old {
+				if used[j] || !old[j].resolved || !sameInlayLabel(old[j].hint, spans[i].hint) {
+					continue
+				}
+				used[j] = true
+				// A hint the server resolved in this reply is fresher than the
+				// cached answer; only take the cached one when this reply has none.
+				if spans[i].hint.Tooltip == nil {
+					spans[i].hint = old[j].hint
+				}
+				spans[i].resolved = true
+				break
+			}
+		}
+	}
 }
 
 // sameInlayLabel reports whether a resolved hint draws the same preview text,
