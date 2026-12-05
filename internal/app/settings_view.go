@@ -68,8 +68,6 @@ func fixedOptions(items func() []widgets.SelectItem) func(*config.Settings) []wi
 
 func section(title string) settingField { return settingField{Label: title, Kind: settingSection} }
 
-// LSP servers and debug adapters are edited as whole catalog entries in the
-// Language Tools pane; the formatters map stays JSON-only.
 func settingsCategories() []settingsCategory {
 	return []settingsCategory{
 		{Title: i18n.Text("settings.general"), Fields: []settingField{
@@ -510,6 +508,7 @@ func (v *settingsView) detachToolMaps() {
 	for _, s := range []*config.Settings{&v.working, &v.baseline} {
 		s.LSP.Servers = maps.Clone(s.LSP.Servers)
 		s.Debug.Adapters = maps.Clone(s.Debug.Adapters)
+		s.Formatters = maps.Clone(s.Formatters)
 	}
 }
 
@@ -518,12 +517,28 @@ func (v *settingsView) commitLanguageTools(s *config.Settings) {
 		return
 	}
 	for _, t := range v.tools.tools {
+		if t.Kind == langtools.KindFormatter {
+			continue
+		}
 		switch enabled := langtools.Enabled(&v.working, t); {
 		case enabled == langtools.Enabled(&v.baseline, t):
 		case enabled:
 			langtools.Enable(s, t)
 		default:
 			langtools.Disable(s, t)
+		}
+	}
+	for ext, command := range v.working.Formatters {
+		if old, ok := v.baseline.Formatters[ext]; !ok || old != command {
+			if s.Formatters == nil {
+				s.Formatters = map[string]string{}
+			}
+			s.Formatters[ext] = command
+		}
+	}
+	for ext := range v.baseline.Formatters {
+		if _, ok := v.working.Formatters[ext]; !ok {
+			delete(s.Formatters, ext)
 		}
 	}
 }

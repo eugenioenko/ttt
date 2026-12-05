@@ -1,5 +1,4 @@
-// Package langtools is the built-in catalog of language servers and debug
-// adapters that ttt knows how to configure.
+// Package langtools is the built-in catalog of language tools.
 package langtools
 
 import (
@@ -24,6 +23,7 @@ type Kind int
 const (
 	KindLSP Kind = iota
 	KindDebug
+	KindFormatter
 )
 
 type lspEntry struct {
@@ -43,26 +43,40 @@ type debugEntry struct {
 	Config  debugadapter.Config `json:"config"`
 }
 
+type formatterEntry struct {
+	Label      string   `json:"label"`
+	Extensions []string `json:"extensions"`
+	Priority   int      `json:"priority,omitempty"`
+	Docs       string   `json:"docs"`
+	Command    string   `json:"command"`
+}
+
 type catalogFile struct {
-	LSP   map[string]lspEntry   `json:"lsp"`
-	Debug map[string]debugEntry `json:"debug"`
+	Formatters map[string]formatterEntry `json:"formatters"`
+	LSP        map[string]lspEntry       `json:"lsp"`
+	Debug      map[string]debugEntry     `json:"debug"`
 }
 
 // Tool is one catalog entry. Key is where it lives in settings: the language
-// key under lsp.servers, or the adapter name under debug.adapters.
+// key under lsp.servers, the adapter name under debug.adapters, or the first formatter extension.
 type Tool struct {
-	ID       string
-	Label    string
-	Kind     Kind
-	Key      string
-	Priority int
-	Docs     string
-	Detect   []string
-	Server   config.LSPServerConfig
-	Adapter  debugadapter.Config
+	ID         string
+	Label      string
+	Kind       Kind
+	Key        string
+	Priority   int
+	Docs       string
+	Detect     []string
+	Server     config.LSPServerConfig
+	Adapter    debugadapter.Config
+	Formatter  string
+	Extensions []string
 }
 
 func (t Tool) Command() []string {
+	if t.Kind == KindFormatter {
+		return strings.Fields(t.Formatter)
+	}
 	if t.Kind == KindLSP {
 		return t.Server.Command
 	}
@@ -89,6 +103,14 @@ func (t Tool) DetectCommand(s *config.Settings) []string {
 }
 
 func (t Tool) configuredCommand(s *config.Settings) []string {
+	if t.Kind == KindFormatter {
+		for _, ext := range t.Extensions {
+			if cmd := strings.Fields(s.Formatters[ext]); sameExecutable(cmd, t.Command()) {
+				return cmd
+			}
+		}
+		return nil
+	}
 	if t.Kind == KindLSP {
 		if srv, ok := s.LSP.Servers[t.Key]; ok && sameExecutable(srv.Command, t.Command()) {
 			return srv.Command
@@ -106,6 +128,9 @@ func (t Tool) configuredCommand(s *config.Settings) []string {
 // Serves mirrors how ttt picks tools for a file: language servers by file
 // extension and then by language name, debug adapters by language ID.
 func (t Tool) Serves(ext, languageName, languageID string) bool {
+	if t.Kind == KindFormatter {
+		return slices.Contains(t.Extensions, strings.TrimPrefix(ext, "."))
+	}
 	if t.Kind == KindDebug {
 		return languageID != "" && slices.Contains(t.Adapter.Languages, languageID)
 	}
@@ -131,13 +156,20 @@ func parse(data []byte) ([]Tool, error) {
 	if err := json.Unmarshal(data, &f); err != nil {
 		return nil, fmt.Errorf("language tools catalog: %w", err)
 	}
-	tools := make([]Tool, 0, len(f.LSP)+len(f.Debug))
+	tools := make([]Tool, 0, len(f.LSP)+len(f.Debug)+len(f.Formatters))
 	for id, e := range f.LSP {
 		tools = append(tools, Tool{ID: id, Label: e.Label, Kind: KindLSP, Key: e.Language, Priority: e.Priority, Docs: e.Docs, Detect: e.Detect, Server: e.Server})
 	}
 	for id, e := range f.Debug {
 		tools = append(tools, Tool{ID: id, Label: e.Label, Kind: KindDebug, Key: e.Adapter, Docs: e.Docs, Detect: e.Detect, Adapter: e.Config})
 	}
+	for id, e := range f.Formatters {
+		if len(e.Extensions) == 0 || len(strings.Fields(e.Command)) == 0 {
+			return nil, fmt.Errorf("formatter %s needs extensions and a command", id)
+		}
+		tools = append(tools, Tool{ID: id, Label: e.Label, Kind: KindFormatter, Key: e.Extensions[0], Priority: e.Priority, Docs: e.Docs, Formatter: e.Command, Extensions: e.Extensions})
+	}
+
 	slices.SortFunc(tools, func(a, b Tool) int {
 		if c := strings.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)); c != 0 {
 			return c
@@ -156,6 +188,9 @@ func parse(data []byte) ([]Tool, error) {
 // Enabled matches by executable rather than key, so entries written by hand or
 // by the dap-* plugins under other adapter names are recognized.
 func Enabled(s *config.Settings, t Tool) bool {
+	if t.Kind == KindFormatter {
+		return len(t.configuredCommand(s)) > 0
+	}
 	if t.Kind == KindLSP {
 		srv, ok := s.LSP.Servers[t.Key]
 		return ok && sameExecutable(srv.Command, t.Command())
@@ -170,6 +205,10 @@ func Enabled(s *config.Settings, t Tool) bool {
 
 // Enable replaces the language's server: each language resolves to one.
 func Enable(s *config.Settings, t Tool) {
+	if t.Kind == KindFormatter {
+		enableFormatter(s, t, true)
+		return
+	}
 	if t.Kind == KindLSP {
 		if s.LSP.Servers == nil {
 			s.LSP.Servers = map[string]config.LSPServerConfig{}
@@ -198,6 +237,14 @@ func DebugKeyTaken(s *config.Settings, t Tool) bool {
 }
 
 func Disable(s *config.Settings, t Tool) {
+	if t.Kind == KindFormatter {
+		for _, ext := range t.Extensions {
+			if sameExecutable(strings.Fields(s.Formatters[ext]), t.Command()) {
+				delete(s.Formatters, ext)
+			}
+		}
+		return
+	}
 	if t.Kind == KindLSP {
 		if Enabled(s, t) {
 			delete(s.LSP.Servers, t.Key)
@@ -238,4 +285,23 @@ func clone[T any](v T) T {
 		panic(err)
 	}
 	return out
+}
+
+// EnableMissingFormatter fills unconfigured extensions without replacing custom commands.
+func EnableMissingFormatter(s *config.Settings, t Tool) bool {
+	return enableFormatter(s, t, false)
+}
+
+func enableFormatter(s *config.Settings, t Tool, replace bool) bool {
+	if s.Formatters == nil {
+		s.Formatters = map[string]string{}
+	}
+	changed := false
+	for _, ext := range t.Extensions {
+		if _, taken := s.Formatters[ext]; replace || !taken {
+			s.Formatters[ext] = t.Formatter
+			changed = true
+		}
+	}
+	return changed
 }

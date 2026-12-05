@@ -7,11 +7,13 @@ TTT has built-in LSP support for language-aware editing features. Language serve
 
 ## Language Tools
 
-Open **View > Language Tools** or **Options > Code Assist > Language Tools**, or run **Language Tools** from the command palette. The **Language Tools** tab lists the language servers and debug adapters TTT knows how to configure. The settings editor has the same list on its **Tooling** tab. To copy text, such as the name of a tool to install, drag across it or double-click a cell to select its full value, then press `Ctrl+C`.
+Open **View > Language Tools** or **Options > Code Assist > Language Tools**, or run **Language Tools** from the command palette. The **Language Tools** tab lists the language servers, debug adapters, and external formatters TTT knows how to configure. The settings editor has the same list on its **Tooling** tab. To copy text, such as the name of a tool to install, drag across it or double-click a cell to select its full value, then press `Ctrl+C`.
 
-- Check a tool to add it to `lsp.servers` or `debug.adapters`. TTT then looks for its executable and shows **Installed** or **Not found**. A missing tool stays configured and starts once you install it. Below the count of missing tools, the tab links each one's official install page; click a link to open it in your browser.
+- Check a tool to add it to `lsp.servers`, `debug.adapters`, or `formatters`. TTT then looks for its executable and shows **Installed** or **Not found**. A missing tool stays configured and starts once you install it. Below the count of missing tools, the tab links each one's official install page; click a link to open it in your browser.
+- Type in the search field above the table to filter by language, tool name, or type (for example, `python formatter`). Clear it to show all tools. Auto-detect still scans the whole catalog.
+- Formatter choices include gofmt, Black, Ruff, rustfmt, clang-format, shfmt, StyLua, and Prettier. Checking one configures its listed language’s extensions; unchecking it removes only commands for that formatter. Settings changes take effect on **Apply**.
 - A language uses one server, so checking an alternative such as `ruff` replaces `pyright`.
-- **Auto-detect** looks up every tool and checks the ones it finds. It never replaces a server or debug adapter you already configured.
+- **Auto-detect** looks up every tool and checks the ones it finds. It never replaces a server, debug adapter, or formatter command you already configured.
 - TTT only looks tools up while this list is open, starting with the tools you already checked. A progress bar shows while lookups run. Tools found by an earlier lookup but not checked show as **Available**.
 - If a server failed to start because its executable was missing, opening the list after you install it restarts the server.
 

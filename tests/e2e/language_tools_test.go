@@ -62,6 +62,7 @@ func (h *testHarness) clickText(text string) {
 
 func (h *testHarness) toggleTool(id string) {
 	h.t.Helper()
+	h.clickText("Requires")
 	for range toolRow(h.t, id) {
 		h.pressKey(tcell.KeyDown, tcell.ModNone)
 	}
@@ -73,7 +74,7 @@ func (h *testHarness) toggleTool(id string) {
 
 func TestLanguageToolsShowsWhetherCheckedToolsAreInstalled(t *testing.T) {
 	installFakeTools(t, "gopls")
-	h := newTestHarness(t, 140, 50)
+	h := newTestHarness(t, 140, 65)
 	h.exec("languageTools.show")
 
 	h.toggleTool("gopls")
@@ -104,7 +105,7 @@ func TestLanguageToolsShowsWhetherCheckedToolsAreInstalled(t *testing.T) {
 
 func TestLanguageToolsAutoDetectKeepsExistingChoices(t *testing.T) {
 	installFakeTools(t, "pyright-langserver", "ruff", "gopls", "dlv")
-	h := newTestHarness(t, 140, 50)
+	h := newTestHarness(t, 140, 65)
 	h.app.Settings.LSP.Servers["python"] = config.LSPServerConfig{Command: []string{"ruff", "server"}}
 	h.exec("languageTools.show")
 
@@ -119,7 +120,7 @@ func TestLanguageToolsAutoDetectKeepsExistingChoices(t *testing.T) {
 	if _, ok := h.app.Settings.Debug.Adapters["go"]; !ok {
 		t.Error("auto-detect should enable dlv")
 	}
-	h.assertContains("Tools enabled: 2")
+	h.assertContains("Tools enabled: 3")
 	if !slices.Contains(h.app.State.LanguageToolsFound, "pyright") {
 		t.Errorf("found tools should be cached for the status bar, got %v", h.app.State.LanguageToolsFound)
 	}
@@ -127,7 +128,7 @@ func TestLanguageToolsAutoDetectKeepsExistingChoices(t *testing.T) {
 
 func TestSettingsLanguageToolsApplyKeepsChangesMadeElsewhere(t *testing.T) {
 	installFakeTools(t)
-	h := newTestHarness(t, 140, 50)
+	h := newTestHarness(t, 140, 65)
 	h.exec("settings.openUI")
 
 	tools, _ := langtools.Tools()
@@ -143,7 +144,7 @@ func TestSettingsLanguageToolsApplyKeepsChangesMadeElsewhere(t *testing.T) {
 
 func TestLanguageToolsCopiesADoubleClickedCell(t *testing.T) {
 	installFakeTools(t)
-	h := newTestHarness(t, 140, 50)
+	h := newTestHarness(t, 140, 65)
 	h.exec("languageTools.show")
 
 	h.clickText("bash-language-server")
@@ -156,7 +157,7 @@ func TestLanguageToolsCopiesADoubleClickedCell(t *testing.T) {
 
 func TestLanguageToolsDragSelectsTextToCopy(t *testing.T) {
 	installFakeTools(t)
-	h := newTestHarness(t, 140, 50)
+	h := newTestHarness(t, 140, 65)
 	h.exec("languageTools.show")
 
 	var x, y int
@@ -179,7 +180,7 @@ func TestLanguageToolsDragSelectsTextToCopy(t *testing.T) {
 
 func TestLanguageToolsLinksTheInstallPagesOfMissingTools(t *testing.T) {
 	installFakeTools(t, "gopls")
-	h := newTestHarness(t, 140, 50)
+	h := newTestHarness(t, 140, 65)
 	var opened string
 	h.app.EditorGroup.OnOpenURL = func(url string) { opened = url }
 	h.exec("languageTools.show")
@@ -206,7 +207,7 @@ func TestLanguageToolsLinksTheInstallPagesOfMissingTools(t *testing.T) {
 
 func TestLanguageToolsShowsTheHandOverCheckboxesAndLinks(t *testing.T) {
 	installFakeTools(t)
-	h := newTestHarness(t, 140, 50)
+	h := newTestHarness(t, 140, 65)
 	h.exec("languageTools.show")
 	h.toggleTool("zls")
 
@@ -234,4 +235,64 @@ func TestLanguageToolsShowsTheHandOverCheckboxesAndLinks(t *testing.T) {
 	if checked != 2 {
 		t.Fatalf("found %d of the zls row and its link on screen:\n%s", checked, h.screenText())
 	}
+}
+
+func TestLanguageToolsSearchAndFormatterToggle(t *testing.T) {
+	installFakeTools(t, "gofmt")
+	h := newTestHarness(t, 120, 30)
+	h.exec("languageTools.show")
+	for _, r := range "GO FORMATTER" {
+		h.pressRune(r)
+	}
+	h.assertContains("gofmt")
+	h.assertNotContains("gopls")
+	h.assertNotContains("bash-language-server")
+	h.pressKey(tcell.KeyTab, tcell.ModNone)
+	h.pressRune(' ')
+	h.assertContains("Installed")
+	if h.app.Settings.FormatterForExt("go") != "gofmt" || len(h.app.Settings.LSP.Servers) != 0 {
+		t.Fatalf("filtered row toggled the wrong tool: %+v", h.app.Settings.Formatters)
+	}
+	saved, err := config.ReadSettingsFile(filepath.Join(h.dir, "config", "settings.json"))
+	requireNoError(t, err)
+	if saved.FormatterForExt("go") != "gofmt" {
+		t.Fatal("formatter selection was not saved")
+	}
+	h.clickText("☑")
+	if h.app.Settings.FormatterForExt("go") != "" {
+		t.Fatal("unchecking a filtered formatter did not remove it")
+	}
+	h.pressKey(tcell.KeyBacktab, tcell.ModShift)
+	h.pressCtrl(tcell.KeyCtrlA)
+	for _, r := range "no-such-tool" {
+		h.pressRune(r)
+	}
+	h.assertContains("No matching language tools")
+	h.pressKey(tcell.KeyTab, tcell.ModNone)
+	h.pressRune(' ')
+	if len(h.app.Settings.Formatters) != 0 || len(h.app.Settings.LSP.Servers) != 0 {
+		t.Fatal("empty results toggled a tool")
+	}
+	h.pressKey(tcell.KeyBacktab, tcell.ModShift)
+	h.pressCtrl(tcell.KeyCtrlA)
+	h.pressKey(tcell.KeyBackspace2, tcell.ModNone)
+	h.assertContains("bash-language-server")
+}
+
+func TestLanguageToolsAutoDetectFormattersWhileFiltered(t *testing.T) {
+	installFakeTools(t, "gofmt", "black", "ruff")
+	h := newTestHarness(t, 120, 30)
+	h.app.Settings.Formatters = map[string]string{"py": "custom-python -"}
+	h.exec("languageTools.show")
+	for _, r := range "gofmt" {
+		h.pressRune(r)
+	}
+	h.clickText("Auto-detect")
+	if h.app.Settings.FormatterForExt("go") != "gofmt" || h.app.Settings.FormatterForExt("py") != "custom-python -" {
+		t.Fatalf("auto-detect did not preserve existing formatter: %v", h.app.Settings.Formatters)
+	}
+	if got := h.app.Settings.FormatterForExt("pyi"); !strings.HasPrefix(got, "black ") {
+		t.Fatalf("auto-detect should scan hidden tools and prefer Black, got %q", got)
+	}
+	h.assertNotContains("Python")
 }
