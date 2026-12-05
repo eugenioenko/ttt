@@ -447,17 +447,16 @@ var lspContextMenuCommands = map[string]bool{
 	"editor.formatSelection":    true,
 }
 
-// editorContextMenuItems drops the language server entries when no server is
-// configured for the file, then removes separators left empty by that.
-func editorContextMenuItems(hasServer bool) []ui.ContextMenuItem {
+func editorContextMenuItems(hasServer, hasFormatter bool) []ui.ContextMenuItem {
 	items := make([]ui.ContextMenuItem, 0, len(editorContextMenu))
 	for _, item := range editorContextMenu {
-		if hasServer || !lspContextMenuCommands[item.Command] {
-			items = append(items, item)
+		if !hasServer && lspContextMenuCommands[item.Command] {
+			continue
 		}
-	}
-	if hasServer {
-		return items
+		if !hasFormatter && item.Command == "editor.formatExternal" {
+			continue
+		}
+		items = append(items, item)
 	}
 	cleaned := items[:0]
 	for _, item := range items {
@@ -481,7 +480,7 @@ func openEditorContextMenu(app *App, mx, my int) {
 
 	path, lang := app.editorPathLang()
 	_, _, hasServer := app.lspResolve(path, lang)
-	items := editorContextMenuItems(hasServer)
+	items := editorContextMenuItems(hasServer, app.formatterForFile(path) != "")
 	if app.EditorGroup.HasTextMerge() && app.EditorGroup.CanSwitchMergeView() {
 		items = append(items, ui.ContextMenuItem{Label: i18n.Text("merge.open"), Command: "merge.openEditor"})
 	}

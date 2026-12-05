@@ -35,13 +35,13 @@ describe("focus after dismissing a menu", () => {
     tui.waitFor("hello");
 
     tui.rclick(30, 6);
-    tui.waitFor("Format Document (External)");
+    tui.waitFor("Select All");
     tui.press("escape");
     tui.type("QQQ");
 
     const s0 = tui.snapshot();
     const { snapshots } = tui.run();
-    expect(snapshots[s0]).not.toContain("Format Document (External)");
+    expect(snapshots[s0]).not.toContain("Select All");
     expect(snapshots[s0]).toContain("QQQ");
   });
 });
