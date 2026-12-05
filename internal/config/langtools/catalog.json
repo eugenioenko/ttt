@@ -234,13 +234,6 @@
       "docs": "https://docs.astral.sh/ruff/installation/",
       "command": "ruff format --stdin-filename {file} -"
     },
-    "rustfmt": {
-      "label": "Rust",
-      "extensions": ["rs"],
-      "priority": 0,
-      "docs": "https://github.com/rust-lang/rustfmt",
-      "command": "rustfmt --emit stdout"
-    },
     "prettier-js": {
       "label": "JavaScript/TypeScript",
       "extensions": ["js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts"],
