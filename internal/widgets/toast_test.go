@@ -21,8 +21,8 @@ func TestToastLayoutAndClipping(t *testing.T) {
 			}
 			continue
 		}
-		if r.X+r.W != size[0]-1 || r.Y+r.H != size[1]-1 {
-			t.Fatalf("toast must leave the status row and right margin free: %+v", r)
+		if r.X+r.W != size[0]-2 || r.Y+r.H != size[1]-2 {
+			t.Fatalf("toast must leave a gap above the status row and right edge: %+v", r)
 		}
 		if s.cells[r.Y][r.X+r.W-1].Ch != toast.Borders.TopRight {
 			t.Fatal("title overwrote the right border")

@@ -33,10 +33,10 @@ func (t *ToastWidget) closeHeaderHeight() int {
 }
 
 func (t *ToastWidget) Layout(sw, sh int) {
-	w, h := min(t.Width(), sw-1), min(t.Height(), sh-2)
+	w, h := min(t.Width(), sw-2), min(t.Height(), sh-3)
 	if t.Interactive {
 		if content, ok := t.Content.(HeightForWidther); ok {
-			h = min(content.HeightForWidth(max(1, w-2))+t.closeHeaderHeight()+2, sh-2)
+			h = min(content.HeightForWidth(max(1, w-2))+t.closeHeaderHeight()+2, sh-3)
 		}
 	}
 	t.SetRect(Rect{})
@@ -44,7 +44,7 @@ func (t *ToastWidget) Layout(sw, sh int) {
 	if w < 4 || h < 3 {
 		return
 	}
-	x, y := sw-w-1, sh-h-1
+	x, y := sw-w-2, sh-h-2
 	t.SetRect(Rect{X: x, Y: y, W: w, H: h})
 	if t.OnClose != nil {
 		t.closeRect = Rect{X: x + w - 3, Y: y + 1, W: 2, H: 1}
