@@ -14,7 +14,7 @@ import (
 
 func newTextPanel(t *testing.T) (*PluginPanelWidget, *mockSurface) {
 	t.Helper()
-	p := &Plugin{Name: "test", Granted: PermissionSet{PanelSidebar: true}}
+	p := &Plugin{Enabled: true, Name: "test", Granted: PermissionSet{PanelSidebar: true}}
 	p.State = NewSandbox()
 	t.Cleanup(p.State.Close)
 	setupTTTModule(p.State, p)
@@ -113,7 +113,7 @@ func TestPanelPressWhoseReleaseWentElsewhereIsForgotten(t *testing.T) {
 
 func newInputPanel(t *testing.T) (*PluginPanelWidget, *mockSurface) {
 	t.Helper()
-	p := &Plugin{Name: "test", Granted: PermissionSet{PanelSidebar: true}}
+	p := &Plugin{Enabled: true, Name: "test", Granted: PermissionSet{PanelSidebar: true}}
 	p.State = NewSandbox()
 	t.Cleanup(p.State.Close)
 	setupTTTModule(p.State, p)
@@ -227,7 +227,7 @@ func TestCopyingAnEmptySelectionClearsTheClipboard(t *testing.T) {
 
 func TestSelectionAfterARenderErrorCopiesTheError(t *testing.T) {
 	clipboard.DisableSystem()
-	p := &Plugin{Name: "test", Granted: PermissionSet{PanelSidebar: true}}
+	p := &Plugin{Enabled: true, Name: "test", Granted: PermissionSet{PanelSidebar: true}}
 	p.State = NewSandbox()
 	t.Cleanup(p.State.Close)
 	setupTTTModule(p.State, p)
@@ -256,7 +256,7 @@ func TestSelectionAfterARenderErrorCopiesTheError(t *testing.T) {
 
 func newTablePanel(t *testing.T) (*PluginPanelWidget, *mockSurface, *Plugin) {
 	t.Helper()
-	p := &Plugin{Name: "test", Granted: PermissionSet{PanelSidebar: true}}
+	p := &Plugin{Enabled: true, Name: "test", Granted: PermissionSet{PanelSidebar: true}}
 	p.State = NewSandbox()
 	t.Cleanup(p.State.Close)
 	setupTTTModule(p.State, p)
@@ -339,7 +339,7 @@ func TestPanelTableCellCopiesFullValue(t *testing.T) {
 }
 
 func TestPanelDrawsWidgetSelectionsInPluginSelectionStyle(t *testing.T) {
-	p := &Plugin{Name: "test", Granted: PermissionSet{PanelSidebar: true}}
+	p := &Plugin{Enabled: true, Name: "test", Granted: PermissionSet{PanelSidebar: true}}
 	p.State = NewSandbox()
 	t.Cleanup(p.State.Close)
 	setupTTTModule(p.State, p)
