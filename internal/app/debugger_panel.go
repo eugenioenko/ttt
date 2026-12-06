@@ -70,6 +70,7 @@ type debugSidebar struct {
 	frameNodes               map[*widgets.TreeNode]debugFrame
 	breakNodes               map[*widgets.TreeNode]debugLocation
 	epoch                    uint64
+	copyRequest              uint64
 }
 type debugLocation struct {
 	path string
@@ -465,6 +466,7 @@ func (a *App) revealDebugLocation(path string, line int) {
 
 func (a *App) showDebugVariableMenu(_ []widgets.MenuEntry, n *widgets.TreeNode, x, y int) {
 	p := &a.debugger.panel
+	peer, epoch := a.activeDebugPeer(), p.epoch
 	v, ok := p.values[n]
 	if !ok || slices.Contains(p.scopes, n) || slices.Contains(p.registers, n) || slices.Contains(p.flagScopes, n) {
 		return
@@ -492,6 +494,9 @@ func (a *App) showDebugVariableMenu(_ []widgets.MenuEntry, n *widgets.TreeNode, 
 		case "copyKey":
 			clipboard.Set(v.Name)
 		case "copyValue":
+			if a.activeDebugPeer() != peer || p.epoch != epoch {
+				return
+			}
 			a.copyDebugValue(v)
 		}
 	})
@@ -621,6 +626,8 @@ func (a *App) showDebugToolbarDropdown(x, y int) {
 }
 
 func (a *App) copyDebugValue(v debugVariable) {
+	a.debugger.panel.copyRequest++
+	request, version := a.debugger.panel.copyRequest, clipboard.Version()
 	r := a.debugExpressionPeer()
 	if r == nil || !r.clipboardContext || v.EvaluateName == "" {
 		clipboard.Set(v.Value)
@@ -628,6 +635,9 @@ func (a *App) copyDebugValue(v debugVariable) {
 	}
 	args := map[string]any{"expression": v.EvaluateName, "frameId": a.debugger.panel.frameID, "context": "clipboard"}
 	debugQueryResult(a, r, "evaluate", args, func(reply struct{ Result string }, err error) {
+		if a.debugger.panel.copyRequest != request || clipboard.Version() != version {
+			return
+		}
 		value := v.Value
 		if err == nil {
 			value = reply.Result
