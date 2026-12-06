@@ -5,6 +5,8 @@ description: Complete guide to creating plugins for TTT.
 
 TTT supports Lua plugins that can render panels in the sidebar and bottom panel using either a widget-based API or raw cell drawing. Plugins run inside a sandboxed Lua 5.1 VM with no file system or network access by default — all capabilities are gated behind a permission system that users approve on first load.
 
+Prefer TypeScript? The experimental [TypeScript and JSX template](/guides/typescript-plugins/) compiles typed components into ordinary Lua plugins.
+
 ## Getting Started
 
 ### Directory Structure

@@ -39,6 +39,7 @@ export default defineConfig({
             { label: 'Command Key on macOS', link: '/guides/macos-command-key/' },
             { label: 'Plugins', link: '/guides/plugins/' },
             { label: 'Plugin Authoring', link: '/guides/plugin-authoring/' },
+            { label: 'TypeScript and JSX Plugins', link: '/guides/typescript-plugins/' },
             { label: 'Testing Plugins', link: '/guides/plugin-testing/' },
           ],
         },
