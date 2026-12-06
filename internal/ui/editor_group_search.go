@@ -218,7 +218,7 @@ func (g *EditorGroupWidget) navigateFind(delta int) {
 				return
 			}
 			req.matches = result.Matches
-			if done && req.current >= len(req.matches) {
+			if done && req.steps == 0 && req.current >= len(req.matches) {
 				req.current = 0
 			}
 			g.SetFindSearch(session.query, req.matches, session.options)

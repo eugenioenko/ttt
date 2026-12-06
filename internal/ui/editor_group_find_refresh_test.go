@@ -93,3 +93,21 @@ func TestFindRescanIgnoresSupersededAndCancelledResults(t *testing.T) {
 		t.Fatal("closing mid-scan did not retain only published matches")
 	}
 }
+
+func TestClosedFindBackwardTargetSurvivesFinalShorterBatch(t *testing.T) {
+	g := openFooLines(t)
+	g.Editor.Buf.SetText(strings.Repeat("foo\n", 6))
+	matches, _ := FindInLines(g.Editor.Buf.Lines, "foo", SearchOptions{})
+	g.SetFindSearch("foo", matches, SearchOptions{})
+	g.SetSearchActive(5)
+	g.Editor.exec(&undo.DeleteSelectionCommand{StartLine: 4, EndLine: 6})
+	var publish func(FindResults, bool)
+	g.OnRescanFind = func(_ string, _ SearchOptions, apply func(FindResults, bool)) { publish = apply }
+	g.FindPrev()
+	publish(FindResults{Matches: matches[:2]}, false)
+	g.FindPrev()
+	publish(FindResults{Matches: matches[:4]}, true)
+	if g.Editor.SearchActive != 3 || g.Editor.Cursor.Line != 3 {
+		t.Fatalf("final backward target = %d:%d", g.Editor.SearchActive, g.Editor.Cursor.Line)
+	}
+}

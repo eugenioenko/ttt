@@ -18,7 +18,7 @@ Behavior that looks like a bug but is intended, or was reviewed and won't be fix
 | Undoing an edit on a folded header line unfolds the region. | Unfolding shows the user that something inside the fold changed. | BUG-024 (2026-07 audit) |
 | The tab bar's overflow chevrons (◀ ▶) switch to the previous/next tab instead of scrolling the strip. | Tabs are navigated one at a time; the strip doesn't scroll on its own. | BUG-016 (2026-07 audit) |
 | Turning off workspace tab restoration keeps previously saved sessions until they expire or are cleared. | Disabling restoration pauses reads and writes. Use Session: Clear Saved Tabs to remove saved sessions. | #1761 (finding 8) |
-| Closing the find bar mid-scan stops the scan; F3/Shift+F3 cycle only the matches found so far. | Closing means the search is done. Documented in search.md. | [#1982 (finding 17)](https://github.com/eugenioenko/ttt/issues/1982#issuecomment-7450716828) |
+| Closing the find bar mid-scan stops the scan; F3/Shift+F3 cycle only the matches found so far. If none were found, F3/Shift+F3 start a new scan. | Closing means the search is done. Documented in search.md. | [#1982 (finding 17)](https://github.com/eugenioenko/ttt/issues/1982#issuecomment-7450716828) |
 
 ## Won't fix
 

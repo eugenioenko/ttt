@@ -197,3 +197,26 @@ func TestFindPendingNavigationClearsOnCancelAndQueryChange(t *testing.T) {
 		}
 	}
 }
+
+func TestFindBackwardNavigationReachesPublishedRangeDuringRefresh(t *testing.T) {
+	for _, presses := range []int{2, 4} {
+		search := FindBarSearch{Current: 5, query: func() string { return "match" }}
+		var publish func(FindResults, bool)
+		search.OnSearch = func(_ string, _ SearchOptions, apply func(FindResults, bool)) { publish = apply }
+		line := -1
+		search.OnNavigate = func(m FindMatch) { line = m.Line }
+		search.Refresh()
+		matches := []FindMatch{{Line: 10}, {Line: 20}, {Line: 30}, {Line: 40}}
+		publish(FindResults{Matches: matches[:2]}, false)
+		for range presses {
+			search.NavigateMatch(-1)
+		}
+		if presses == 4 && (search.Current != 1 || line != 20) {
+			t.Fatalf("pending backward navigation: index=%d line=%d", search.Current, line)
+		}
+		publish(FindResults{Matches: matches}, true)
+		if search.Current != 5-presses || search.steps != 0 {
+			t.Fatalf("presses=%d: completion changed target: index=%d pending=%d", presses, search.Current, search.steps)
+		}
+	}
+}

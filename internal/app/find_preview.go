@@ -118,6 +118,7 @@ func (a *App) scanFindBatch(req *findRequest, start, size int) {
 	}, func(batch ui.FindResults, err error) {
 		if a.EditorGroup != req.group || !req.group.IsEditorActive() || req.group.SearchPane() != req.pane ||
 			req.pane.Buf != req.buf || req.buf.Version() != req.version || req.pane.SearchQuery != req.visibleQuery {
+			req.group.CancelFindPreview()
 			a.stopFindPreview()
 			return
 		}

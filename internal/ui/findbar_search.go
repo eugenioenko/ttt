@@ -58,7 +58,9 @@ func (s *FindBarSearch) run(first, complete func()) {
 		s.FindResults = result
 		if done {
 			s.phase = findReady
-			s.Current = max(min(s.Current, len(s.Matches)-1), 0)
+			if s.steps == 0 {
+				s.Current = max(min(s.Current, len(s.Matches)-1), 0)
+			}
 		}
 		if s.OnActive != nil && s.Current < len(s.Matches) {
 			s.OnActive(s.Current)

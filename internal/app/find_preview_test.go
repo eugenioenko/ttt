@@ -199,3 +199,37 @@ func TestFindNavigationWaitsForStreamingMatches(t *testing.T) {
 		}
 	}
 }
+
+func TestClosedFindRescanCanWrapAfterGroupSwitch(t *testing.T) {
+	h := newSearchRefreshHarness(t)
+	a := h.app
+	original := a.EditorGroup
+	editor := original.Editor
+	editor.Buf.SetText(strings.Repeat("foo\n", 2000))
+	matches, _ := ui.FindInLines(editor.Buf.Lines, "foo", ui.SearchOptions{})
+	original.SetFindSearch("foo", matches, ui.SearchOptions{})
+	original.SetSearchActive(0)
+	a.wireFindPreview(&ui.FindBarSearch{})
+	editor.ExecCommand(&undo.InsertStringCommand{Line: 0, Col: 0, Text: "X"})
+	var work, deliver func()
+	a.tasks.post = func(fn func()) error { deliver = fn; return nil }
+	a.findPreview.scan = NewTask[ui.FindResults](a, asynctask.TaskOptions{Run: func(fn func()) { work = fn }})
+	original.FindNext()
+	work()
+	deliver()
+	if len(editor.SearchMatches) != 256 {
+		t.Fatalf("published matches = %d", len(editor.SearchMatches))
+	}
+	for range 256 {
+		original.FindNext()
+	}
+	a.SplitEditor()
+	if a.EditorGroup == original {
+		t.Fatal("did not switch groups")
+	}
+	a.activateEditorGroup(original)
+	original.FindNext()
+	if editor.SearchActive != 0 || editor.Cursor.Line != 0 {
+		t.Fatalf("retired scan did not wrap: active=%d line=%d", editor.SearchActive, editor.Cursor.Line)
+	}
+}
