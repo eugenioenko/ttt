@@ -71,7 +71,10 @@ describe("tab.change plugin event", () => {
           ttt.open_readonly("MyRO", {"alpha", "beta"})
         end },
         { id = "probe.other", title = "Probe Other", handler = function()
-          ttt.open_readonly("OtherRO", {"gamma"})
+          ttt.open_readonly("OtherRO", {"gamma"}, "shared.go")
+        end },
+        { id = "probe.shared", title = "Probe Shared Path", handler = function()
+          ttt.open_readonly("SharedRO", {"delta"}, "shared.go")
         end },
       } })
     `);
@@ -85,6 +88,9 @@ describe("tab.change plugin event", () => {
     tui.exec("Probe Other");
     tui.waitFor("tab[OtherRO]");
     tui.waitFor("cursor[OtherRO]");
+    tui.exec("Probe Shared Path");
+    tui.waitFor("tab[SharedRO]");
+    tui.waitFor("cursor[SharedRO]");
     tui.exec("Probe Readonly");
     tui.waitFor("tab[MyRO]");
     tui.waitFor("cursor[MyRO]");

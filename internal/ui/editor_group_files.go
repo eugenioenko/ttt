@@ -416,12 +416,8 @@ func (g *EditorGroupWidget) OpenBufferReadOnly(title, filePath string, lines []s
 	}
 	folds := fold.NewState()
 	folds.SetRanges(fold.ComputeIndentRanges(newBuf.Lines))
-	key := filePath
-	if key == "" {
-		key = title
-	}
 	newTab := editorTab{
-		FilePath: key,
+		FilePath: filePath,
 		IconPath: filePath,
 		Title:    title,
 		Buf:      newBuf,
@@ -565,6 +561,17 @@ func (g *EditorGroupWidget) ActiveFilePath() string {
 		return t.FilePath
 	}
 	return ""
+}
+
+func (g *EditorGroupWidget) ActiveTabEventKey() string {
+	t := g.activeTab()
+	if t == nil {
+		return ""
+	}
+	if t.ReadOnly && t.Buf != nil && t.Content == nil && t.Title != "" {
+		return t.Title
+	}
+	return t.FilePath
 }
 
 func (g *EditorGroupWidget) ActiveTabHasFilePath() bool {
