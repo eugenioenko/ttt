@@ -428,12 +428,19 @@ func (a *App) expandDebugNode(n *widgets.TreeNode) {
 	}
 }
 
+func (a *App) focusedDebugTerminal() bool {
+	if tw := a.focusedTerminalWidget(); tw != nil && a.debugger.run != nil {
+		return slices.Contains(a.debugger.run.terminalIDs, tw.ID)
+	}
+	return false
+}
+
 func (a *App) revealDebugLocation(path string, line int) {
 	if a.Root.HasModalOverlay() {
 		return
 	}
 	focus := a.Root.Focused
-	follow := focus == a.EditorGroup || focus == a.debugger.panel.adapter
+	follow := focus == a.EditorGroup || focus == a.debugger.panel.adapter || a.focusedDebugTerminal()
 	if a.EditorGroup.ActiveFilePath() != path {
 		for _, g := range a.editorGroups() {
 			if g.BufferForPath(path) != nil {
