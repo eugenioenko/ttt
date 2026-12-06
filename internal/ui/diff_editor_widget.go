@@ -990,7 +990,9 @@ func (d *DiffEditorWidget) Render(surface Surface) {
 		d.alignSplit()
 		lead.Render(surfaceFor(lead))
 		syncFollower(lead, follow)
+		follow.followingScroll = true
 		follow.Render(surfaceFor(follow))
+		follow.followingScroll = false
 		if !wrap {
 			break
 		}
