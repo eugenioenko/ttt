@@ -186,6 +186,7 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 	}
 	editorW = e.wrapTextWidth(max(editorW, 1))
 
+	revealColumns := !e.WordWrap && editorW < e.Viewport.Width && e.cursorInViewport()
 	if e.Viewport.Width != editorW {
 		if e.WordWrap && !e.Embedded && e.WordWrapColumn > 0 && e.Viewport.Width > 0 {
 			previous := e.layout()
@@ -196,6 +197,9 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 	}
 	e.Viewport.Width = editorW
 	e.Viewport.Height = h
+	if revealColumns {
+		e.scrollViewportColumns(e.Cursor.Line, e.Cursor.Col, e.Cursor.Col)
+	}
 	if e.DiffOverlay.wrapNotes(editorW, false) {
 		e.SetDiffOverlay(e.DiffOverlay)
 	}
