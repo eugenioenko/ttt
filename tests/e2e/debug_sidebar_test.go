@@ -51,20 +51,25 @@ func TestDebugSidebarGutterRoutesToClickedSplit(t *testing.T) {
 }
 
 func TestDebugBreakpointSaveAndDiscardUseDiskPosition(t *testing.T) {
-	for _, save := range []bool{false, true} {
-		name := "discard"
-		if save {
-			name = "save"
-		}
-		t.Run(name, func(t *testing.T) {
+	for _, tc := range []struct {
+		name                  string
+		save, syntax, refresh bool
+	}{
+		{"discard", false, true, false},
+		{"save", true, true, false},
+		{"highlighting disabled", false, false, false},
+		{"language changed", true, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			h := newTestHarness(t, 100, 28)
 			defer h.stop()
 			h.app.Init(term.NewTcellScreenFrom(h.screen), h.renderer, lsp.NewManager(&config.LSPSettings{}), nil)
 			defer func() { _ = h.app.Watcher.Close() }()
 			defer h.app.Repository.Close()
-			h.app.Settings.Debug.Adapters["fixture"] = debugadapter.Config{Languages: []string{"c"}}
-			path := filepath.Join(h.dir, "main.c")
-			if err := os.WriteFile(path, []byte("one\ntwo\nthree\nfour\nfive\n"), 0644); err != nil {
+			h.app.Settings.Debug.Adapters["fixture"] = debugadapter.Config{Languages: []string{"python"}}
+			h.app.EditorGroup.SyntaxHighlight = tc.syntax
+			path := filepath.Join(h.dir, "script")
+			if err := os.WriteFile(path, []byte("#!/usr/bin/env python3\ntwo\nthree\nfour\nfive\n"), 0644); err != nil {
 				t.Fatal(err)
 			}
 			if err := h.app.EditorGroup.OpenFile(path); err != nil {
@@ -79,13 +84,22 @@ func TestDebugBreakpointSaveAndDiscardUseDiskPosition(t *testing.T) {
 			if _, ok := h.app.EditorGroup.Editor.BookmarkOverlay(5); !ok {
 				t.Fatal("breakpoint did not shift to line 6")
 			}
+			if tc.refresh {
+				h.app.EditorGroup.RefreshHighlighters()
+				if h.app.EditorGroup.ActiveLanguage() == "Python" {
+					t.Fatal("expected the displaced shebang to change language detection")
+				}
+				if _, ok := h.app.EditorGroup.Editor.BookmarkOverlay(5); !ok {
+					t.Fatal("language change reset the unsaved breakpoint position")
+				}
+			}
 			want := 4
-			if save {
+			if tc.save {
 				h.exec("file.save")
 				want = 6
 			}
 			h.exec("tab.close")
-			if !save {
+			if !tc.save {
 				h.assertContains("Save changes")
 				h.pressKey(tcell.KeyEnter, 0)
 			}
@@ -93,7 +107,7 @@ func TestDebugBreakpointSaveAndDiscardUseDiskPosition(t *testing.T) {
 				t.Fatal(err)
 			}
 			if _, ok := h.app.EditorGroup.Editor.BookmarkOverlay(want - 1); !ok {
-				t.Fatalf("missing breakpoint at line %d after %s", want, name)
+				t.Fatalf("missing breakpoint at line %d after %s", want, tc.name)
 			}
 			state, err := config.ReadState()
 			if err != nil {

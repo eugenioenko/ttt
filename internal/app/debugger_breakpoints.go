@@ -167,6 +167,9 @@ func (a *App) updateDebugSource(path string, b *buffer.Buffer) {
 		return
 	}
 	now := debugSourceVersion{buf: weak.Make(b), version: b.Version(), edits: prev.edits, savedLines: prev.savedLines}
+	if now.buf != prev.buf && !b.Dirty {
+		now.savedLines = len(b.Lines)
+	}
 	if now.buf == prev.buf && now.version == prev.version {
 		return
 	}
@@ -302,8 +305,15 @@ func (a *App) debugSavedLine(path string, line int) int {
 
 func (a *App) updateDebugExecutionLine(path string) {
 	if path == a.debugger.file {
-		a.debugger.displayLine = a.debugBufferLine(path, a.debugger.line)
+		a.debugger.displayLine = a.debugRuntimeBufferLine(path, a.debugger.line)
 	}
+}
+
+func (a *App) debugRuntimeBufferLine(path string, line int) int {
+	for _, edit := range a.debugger.runtimeEdits[path] {
+		line = debugShiftLine(line, edit)
+	}
+	return a.debugBufferLine(path, line)
 }
 
 func (a *App) saveDebugSource(path string, b *buffer.Buffer) {
@@ -314,6 +324,13 @@ func (a *App) saveDebugSource(path string, b *buffer.Buffer) {
 	previous := savedDebugPoints(a.debugger.points[path])
 	for line, point := range a.debugger.points[path] {
 		point.savedLine = line
+	}
+	if a.debugger.run != nil {
+		if a.debugger.runtimeEdits == nil {
+			a.debugger.runtimeEdits = make(map[string][]buffer.Change)
+		}
+		// Saving advances disk coordinates, but the running executable stays unchanged.
+		a.debugger.runtimeEdits[path] = append(a.debugger.runtimeEdits[path], a.debugger.sources[path].edits...)
 	}
 	a.trackDebugSource(path, b)
 	a.updateDebugExecutionLine(path)

@@ -12,6 +12,7 @@ import (
 
 	"github.com/eugenioenko/ttt/internal/asynctask"
 	"github.com/eugenioenko/ttt/internal/command"
+	"github.com/eugenioenko/ttt/internal/core/buffer"
 	"github.com/eugenioenko/ttt/internal/dap"
 	"github.com/eugenioenko/ttt/internal/dap/providers"
 	"github.com/eugenioenko/ttt/internal/highlight"
@@ -30,6 +31,7 @@ type debuggerState struct {
 	panel                  debugSidebar
 	points                 map[string]map[int]*debugBreakpoint
 	sources                map[string]debugSourceVersion
+	runtimeEdits           map[string][]buffer.Change
 	closedSources          map[string]os.FileInfo
 	edited                 map[string]bool
 	workspaceKey           string
@@ -74,6 +76,7 @@ func registerDebuggerCommands(a *App) {
 }
 
 func (a *App) wireDebuggerGutter(g *ui.EditorGroupWidget) {
+	g.OnFileTabClose = a.rememberClosedDebugSource
 	g.OnGutterClick = func(path string, line int) bool {
 		plugin := a.PluginManager != nil && a.PluginManager.HasEventListeners("gutter.click")
 		if (!plugin || a.debugger.run != nil || a.Sidebar.Visible && a.Sidebar.ActivePanel == "debug") && a.toggleEditorBreakpoint(g, line+1) {
@@ -303,6 +306,7 @@ func (a *App) prepareDebugTarget(t dap.Target) {
 		}
 	}
 	a.debugger.edited = make(map[string]bool)
+	a.debugger.runtimeEdits = nil
 	a.debugger.run = r
 	a.debugger.lastFolder, a.debugger.lastTarget = t.Folder, t.Name
 	a.toggleDebugToolbar()
@@ -350,6 +354,7 @@ func (a *App) prepareDebugTarget(t dap.Target) {
 			a.closeDebugTerminals(r)
 			a.Root.DebugToolbar = nil
 			a.debugger.edited = nil
+			a.debugger.runtimeEdits = nil
 			a.debugger.run = nil
 			a.debugger.selected = nil
 			a.debugger.peers = nil

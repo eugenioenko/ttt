@@ -578,6 +578,9 @@ func (g *EditorGroupWidget) ClosePluginTab(key string) bool {
 }
 
 func (g *EditorGroupWidget) notifyContentTabClose(tab editorTab) {
+	if !g.otherDocumentView(tab) && g.OnFileTabClose != nil && tab.FilePath != "" && tab.Buf != nil && tab.Content == nil && !tab.ReadOnly && !tab.Virtual {
+		g.OnFileTabClose(tab.FilePath)
+	}
 	if !g.otherDocumentView(tab) && g.OnFileClose != nil && tab.DetectedLanguage != "" && !tab.Virtual {
 		g.OnFileClose(tab.FilePath, tab.DetectedLanguage)
 	}

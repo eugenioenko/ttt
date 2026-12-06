@@ -343,7 +343,6 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 		}
 	}
 	a.EditorGroup.OnFileClose = func(path, lang string) {
-		a.rememberClosedDebugSource(path)
 		a.inlayHints.Clear(path)
 		a.NotifyLSPClose(path, lang)
 		if a.PluginManager != nil {

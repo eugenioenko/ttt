@@ -1,6 +1,7 @@
 package app
 
 import (
+	"os"
 	"reflect"
 	"testing"
 
@@ -15,6 +16,63 @@ func breakpointSourceFixture() (*App, *buffer.Buffer, *debugBreakpoint) {
 	a.debugger.points = map[string]map[int]*debugBreakpoint{"source": {4: point}}
 	a.trackDebugSource("source", b)
 	return a, b, point
+}
+
+func TestDebugReplacementBufferUsesNewSavedLineCount(t *testing.T) {
+	a, _, _ := breakpointSourceFixture()
+	b := &buffer.Buffer{Lines: make([]string, 10)}
+	a.updateDebugSource("source", b)
+	if got := a.debugSavedLine("source", 8); got != 8 {
+		t.Fatalf("replacement buffer saved line = %d, want 8", got)
+	}
+}
+
+func TestDebugExecutionMappingSurvivesSaveAndDiscard(t *testing.T) {
+	a, b, p := breakpointSourceFixture()
+	a.debugger.run = &debugRun{points: make(chan map[string][]int, 1)}
+	a.debugger.edited = make(map[string]bool)
+	a.debugger.file, a.debugger.line = "source", 4
+	b.Splice(1, 0, "inserted", "inserted")
+	a.updateDebugSource("source", b)
+	a.saveDebugSource("source", b)
+	if a.debugger.displayLine != 6 || p.savedLine != 6 || p.runtimeLine != 4 {
+		t.Fatalf("after save: marker=%d point=%+v", a.debugger.displayLine, p)
+	}
+	b.Splice(0, 0, "unsaved")
+	a.updateDebugSource("source", b)
+	if a.debugger.displayLine != 7 || a.debugSavedLine("source", 7) != 6 {
+		t.Fatal("new edits did not use the saved baseline")
+	}
+	a.rememberClosedDebugSource("source")
+	if a.debugger.displayLine != 6 {
+		t.Fatalf("discard lost saved runtime mapping: %d", a.debugger.displayLine)
+	}
+	a.debugger.line = 5
+	a.updateDebugExecutionLine("source")
+	if a.debugger.displayLine != 7 {
+		t.Fatalf("new adapter stop lost runtime mapping: %d", a.debugger.displayLine)
+	}
+}
+
+func TestDebugExternalReloadInvalidatesAndClampsBreakpoint(t *testing.T) {
+	a, path := splitReviewApp(t)
+	if err := os.WriteFile(path, []byte("one\ntwo\nthree\nfour\nfive"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.EditorGroup.OpenFile(path); err != nil {
+		t.Fatal(err)
+	}
+	p := &debugBreakpoint{savedLine: 4, runtimeLine: 4}
+	a.debugger.points = map[string]map[int]*debugBreakpoint{path: {4: p}}
+	a.trackDebugSource(path, a.EditorGroup.ActiveBuffer())
+	if err := os.WriteFile(path, []byte("one\ntwo"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a.reloadFile(path)
+	last := len(a.EditorGroup.ActiveBuffer().Lines)
+	if a.debugger.points[path][last] != p || !p.confirm || p.runtimeLine != 0 || p.savedLine != last {
+		t.Fatalf("external reload left stale breakpoint: %+v, positions=%v", p, a.debugger.points[path])
+	}
 }
 
 func TestBreakpointUnsavedShiftDoesNotPersist(t *testing.T) {

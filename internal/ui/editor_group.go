@@ -136,6 +136,7 @@ type EditorGroupWidget struct {
 	OnFileOpen              func(path, lang string, lines []string)
 	OnFileChange            func(path, lang, text string)
 	OnFileClose             func(path, lang string)
+	OnFileTabClose          func(path string)
 	OnContentTabClose       func(id string)
 	// FileHandler may claim a file that would open as the binary card; nil keeps the card.
 	FileHandler   func(path string, head []byte) Widget
