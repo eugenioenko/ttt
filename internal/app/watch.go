@@ -56,6 +56,9 @@ func (a *App) SyncWatched() {
 	for _, group := range a.editorGroups() {
 		paths = append(paths, group.OpenFilePaths()...)
 	}
+	if a.Repository != nil {
+		paths = append(paths, a.Repository.WatchPaths()...)
+	}
 	a.Watcher.Sync(paths)
 	if a.Explorer != nil {
 		a.Watcher.SyncDirs(a.Explorer.WatchedDirs())
