@@ -3178,6 +3178,7 @@ Register an event listener. Multiple listeners can be registered for the same ev
 | File | The file path. |
 | Plugin tab opened with an `id` | `plugin:<plugin name>:<id>` |
 | Plugin tab opened without an `id` | The tab's title. |
+| Read-only tab (`ttt.open_readonly`) without a `file_path` | The tab's title. |
 | Terminal | `terminal:<id>`, where `<id>` is what `term.spawn` returned. |
 
 Other tabs, such as untitled files and Settings, send values that may change, so do not rely on them. Check the value before using it as a file path. Terminals in the bottom panel are not editor tabs and do not fire `tab.change`; use `terminal.change` to follow those too.

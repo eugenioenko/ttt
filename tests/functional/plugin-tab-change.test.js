@@ -54,6 +54,48 @@ describe("tab.change plugin event", () => {
     expect(snapshots[s]).toContain("<plugin:probe:users>");
   });
 
+  it("identifies read-only tabs in tab and cursor events", () => {
+    dir = createTempDir();
+    const plugin = join(dir, "probe.lua");
+    writeFileSync(plugin, `
+      local ttt = require("ttt")
+      local events = require("ttt.events")
+      events.on("tab.change", function(value)
+        ttt.set_status_item("left", "tab", "tab[" .. value .. "]", { priority = 10 })
+      end)
+      events.on("cursor.change", function(value)
+        ttt.set_status_item("left", "cursor", "cursor[" .. value .. "]", { priority = 11 })
+      end)
+      ttt.register({ commands = {
+        { id = "probe.readonly", title = "Probe Readonly", handler = function()
+          ttt.open_readonly("MyRO", {"alpha", "beta"})
+        end },
+        { id = "probe.other", title = "Probe Other", handler = function()
+          ttt.open_readonly("OtherRO", {"gamma"})
+        end },
+      } })
+    `);
+
+    tui.start("--plugin", plugin, createTempFile(dir, "test.txt", "hello\n"));
+    tui.exec("Probe Readonly");
+    tui.waitFor("tab[MyRO]");
+    tui.waitFor("cursor[MyRO]");
+    tui.press("down");
+    const first = tui.snapshot();
+    tui.exec("Probe Other");
+    tui.waitFor("tab[OtherRO]");
+    tui.waitFor("cursor[OtherRO]");
+    tui.exec("Probe Readonly");
+    tui.waitFor("tab[MyRO]");
+    tui.waitFor("cursor[MyRO]");
+    const again = tui.snapshot();
+    const { snapshots } = tui.run();
+    for (const index of [first, again]) {
+      expect(snapshots[index]).toContain("tab[MyRO]");
+      expect(snapshots[index]).toContain("cursor[MyRO]");
+    }
+  });
+
   it("reports terminals in both places with terminal.change", () => {
     dir = createTempDir();
     const plugin = join(dir, "probe.lua");
