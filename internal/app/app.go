@@ -335,6 +335,7 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 	}
 	a.EditorGroup.FlushNotifications()
 	a.EditorGroup.OnFileOpen = func(path, lang string, lines []string) {
+		a.updateDebugSource(path, a.editorBufferForPath(path))
 		a.NotifyLSPOpen(path, lang, lines)
 		a.RequestGitGutterForActiveFile()
 		if a.PluginManager != nil {
@@ -356,6 +357,7 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 		a.closeFileHandlerTab(id)
 	}
 	if path := a.EditorGroup.ActiveFilePath(); path != "" {
+		a.updateDebugSource(path, a.EditorGroup.ActiveBuffer())
 		if lang := a.EditorGroup.ActiveLanguage(); lang != "" {
 			a.NotifyLSPOpen(path, lang, a.EditorGroup.Editor.Buf.Lines)
 		}

@@ -20,19 +20,22 @@ type debugBinding struct {
 	Message  string
 }
 type debugBreakpoint struct {
+	savedLine   int
 	runtimeLine int
 	confirm     bool
 }
 type debugSourceVersion struct {
-	buf     weak.Pointer[buffer.Buffer]
-	version uint64
+	buf        weak.Pointer[buffer.Buffer]
+	version    uint64
+	edits      []buffer.Change
+	savedLines int
 }
 
 func (a *App) trackDebugSource(path string, b *buffer.Buffer) {
 	if a.debugger.sources == nil {
 		a.debugger.sources = make(map[string]debugSourceVersion)
 	}
-	a.debugger.sources[path] = debugSourceVersion{weak.Make(b), b.Version()}
+	a.debugger.sources[path] = debugSourceVersion{buf: weak.Make(b), version: b.Version(), savedLines: len(b.Lines)}
 }
 
 func (a *App) bindingFor(path string, p *debugBreakpoint) debugBinding {
@@ -100,19 +103,18 @@ func (a *App) restoreDebuggerWorkspace() {
 	a.debugger.workspaceKey = key
 	a.restoreDebugWatches()
 	a.debugger.points = make(map[string]map[int]*debugBreakpoint)
-	a.debugger.sources = nil
 	a.debugger.closedSources = nil
 	for path, lines := range a.State.Breakpoints[key] {
 		points := make(map[int]*debugBreakpoint)
 		for _, saved := range lines {
 			if saved.Line > 0 {
-				points[saved.Line] = &debugBreakpoint{runtimeLine: saved.Line, confirm: saved.NeedsConfirmation}
+				points[a.debugBufferLine(path, saved.Line)] = &debugBreakpoint{savedLine: saved.Line, runtimeLine: saved.Line, confirm: saved.NeedsConfirmation}
 			}
 		}
 		a.debugger.points[path] = points
 		if a.EditorGroup != nil {
 			if buf := a.editorBufferForPath(path); buf != nil {
-				a.trackDebugSource(path, buf)
+				a.updateDebugSource(path, buf)
 			}
 		}
 	}
@@ -150,35 +152,41 @@ func (a *App) persistBreakpoints() {
 func savedDebugPoints(points map[int]*debugBreakpoint) []config.SavedBreakpoint {
 	saved := make([]config.SavedBreakpoint, 0, len(points))
 	for _, line := range slices.Sorted(maps.Keys(points)) {
-		saved = append(saved, config.SavedBreakpoint{Line: line, NeedsConfirmation: points[line].confirm})
+		saved = append(saved, config.SavedBreakpoint{Line: points[line].savedLine, NeedsConfirmation: points[line].confirm})
 	}
 	return saved
 }
 
 func (a *App) updateDebugSource(path string, b *buffer.Buffer) {
 	prev, ok := a.debugger.sources[path]
-	if b == nil || len(a.debugger.points[path]) == 0 {
+	if b == nil || path == "" {
 		return
 	}
 	if !ok {
 		a.trackDebugSource(path, b)
 		return
 	}
-	now := debugSourceVersion{weak.Make(b), b.Version()}
-	if now == prev {
+	now := debugSourceVersion{buf: weak.Make(b), version: b.Version(), edits: prev.edits, savedLines: prev.savedLines}
+	if now.buf == prev.buf && now.version == prev.version {
 		return
 	}
 	points := a.debugger.points[path]
 	previousLines := savedDebugPoints(points)
 	resync := false
 	replayed := prev.buf == now.buf && b.ChangesSince(prev.version, func(c buffer.Change) {
+		if c.Removed != c.Added {
+			now.edits = append(now.edits, c)
+		}
+		if len(points) == 0 {
+			return
+		}
 		shifted := make(map[int]*debugBreakpoint, len(points))
 		for _, line := range slices.Sorted(maps.Keys(points)) {
 			p := points[line]
 			switch {
 			case line <= c.Start:
 			case line > c.Start+c.Removed:
-				line += c.Added - c.Removed
+				line = debugShiftLine(line, c)
 			default:
 				if p.runtimeLine != 0 {
 					resync = true
@@ -186,7 +194,7 @@ func (a *App) updateDebugSource(path string, b *buffer.Buffer) {
 				p.runtimeLine = 0
 
 				p.confirm = true
-				line = c.Start + max(1, min(line-c.Start, c.Added))
+				line = debugShiftLine(line, c)
 			}
 			if existing := shifted[line]; existing == nil || existing.confirm {
 				shifted[line] = p
@@ -209,8 +217,14 @@ func (a *App) updateDebugSource(path string, b *buffer.Buffer) {
 			}
 		}
 	}
-	a.debugger.points[path] = points
+	if len(points) > 0 {
+		a.debugger.points[path] = points
+	}
+	if !replayed {
+		now.edits = nil
+	}
 	a.debugger.sources[path] = now
+	a.updateDebugExecutionLine(path)
 	if r := a.debugger.run; r != nil {
 		a.debugger.edited[path] = true
 		if resync {
@@ -224,6 +238,7 @@ func (a *App) updateDebugSource(path string, b *buffer.Buffer) {
 }
 
 func (a *App) rememberClosedDebugSource(path string) {
+	a.resetDebugSource(path, nil)
 	if len(a.debugger.points[path]) == 0 {
 		return
 	}
@@ -252,4 +267,77 @@ func (a *App) checkDebugSource(path string) {
 		a.updateDebugSource(path, b)
 		delete(a.debugger.closedSources, path)
 	}
+}
+
+func debugShiftLine(line int, c buffer.Change) int {
+	switch {
+	case line <= c.Start:
+		return line
+	case line > c.Start+c.Removed:
+		return line + c.Added - c.Removed
+	default:
+		return c.Start + max(1, min(line-c.Start, c.Added))
+	}
+}
+
+func (a *App) debugBufferLine(path string, line int) int {
+	source := a.debugger.sources[path]
+	for _, edit := range source.edits {
+		line = debugShiftLine(line, edit)
+	}
+	if b := source.buf.Value(); b != nil {
+		line = min(line, max(1, len(b.Lines)))
+	}
+	return line
+}
+
+func (a *App) debugSavedLine(path string, line int) int {
+	edits := a.debugger.sources[path].edits
+	for i := len(edits) - 1; i >= 0; i-- {
+		c := edits[i]
+		line = debugShiftLine(line, buffer.Change{Start: c.Start, Removed: c.Added, Added: c.Removed})
+	}
+	return min(line, max(1, a.debugger.sources[path].savedLines))
+}
+
+func (a *App) updateDebugExecutionLine(path string) {
+	if path == a.debugger.file {
+		a.debugger.displayLine = a.debugBufferLine(path, a.debugger.line)
+	}
+}
+
+func (a *App) saveDebugSource(path string, b *buffer.Buffer) {
+	if b == nil {
+		return
+	}
+	a.updateDebugSource(path, b)
+	previous := savedDebugPoints(a.debugger.points[path])
+	for line, point := range a.debugger.points[path] {
+		point.savedLine = line
+	}
+	a.trackDebugSource(path, b)
+	a.updateDebugExecutionLine(path)
+	if !slices.Equal(previous, savedDebugPoints(a.debugger.points[path])) {
+		a.persistBreakpoints()
+	}
+}
+
+func (a *App) resetDebugSource(path string, b *buffer.Buffer) {
+	points := a.debugger.points[path]
+	if len(points) > 0 {
+		restored := make(map[int]*debugBreakpoint, len(points))
+		for _, line := range slices.Sorted(maps.Keys(points)) {
+			point := points[line]
+			if existing := restored[point.savedLine]; existing == nil || existing.confirm {
+				restored[point.savedLine] = point
+			}
+		}
+		a.debugger.points[path] = restored
+	}
+	delete(a.debugger.sources, path)
+	if b != nil {
+		a.trackDebugSource(path, b)
+	}
+	a.updateDebugExecutionLine(path)
+	a.refreshDebugPanel()
 }

@@ -404,6 +404,7 @@ func (a *App) doSaveFile(onSaved func()) {
 }
 
 func (a *App) afterFileSave(path, lang string) {
+	a.saveDebugSource(path, a.editorBufferForPath(path))
 	if filepath.Base(path) == "launch.json" {
 		a.refreshDebugConfiguration()
 	}

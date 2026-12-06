@@ -38,6 +38,7 @@ type debuggerState struct {
 	peers                  []*debugRun
 	file                   string
 	line                   int
+	displayLine            int
 }
 
 func registerDebuggerCommands(a *App) {
@@ -85,7 +86,7 @@ func (a *App) wireDebuggerGutter(g *ui.EditorGroupWidget) {
 	}
 	g.Editor.BookmarkOverlay = func(line int) (ui.Bookmark, bool) {
 		path := g.ActiveFilePath()
-		if path != "" && path == a.debugger.file && line+1 == a.debugger.line {
+		if path != "" && path == a.debugger.file && line+1 == a.debugger.displayLine {
 			return ui.Bookmark{Icon: icons.Rune(icons.DebugExecution), Style: term.StyleDebugExecution}, true
 		}
 		if pt := a.debugger.points[path][line+1]; pt != nil {
@@ -126,13 +127,10 @@ func (a *App) toggleEditorBreakpoint(g *ui.EditorGroupWidget, line int) bool {
 			if a.debugger.edited[path] {
 				runtime = 0
 			}
-			points[line] = &debugBreakpoint{runtimeLine: runtime}
+			points[line] = &debugBreakpoint{savedLine: a.debugSavedLine(path, line), runtimeLine: runtime}
 		}
 		if len(points) == 0 {
 			delete(a.debugger.points, path)
-			delete(a.debugger.sources, path)
-		} else {
-			a.trackDebugSource(path, buf)
 		}
 		a.persistBreakpoints()
 
@@ -300,8 +298,8 @@ func (a *App) prepareDebugTarget(t dap.Target) {
 	r := &debugRun{target: t, ctx: ctx, cancel: cancel, attached: t.Request == "attach", folder: t.Folder, file: t.File, languages: adapter.Languages, points: make(chan map[string][]int, 1), closed: make(chan struct{})}
 	for path, points := range a.debugger.points {
 		a.checkDebugSource(path)
-		for line, pt := range points {
-			pt.runtimeLine = line
+		for _, pt := range points {
+			pt.runtimeLine = pt.savedLine
 		}
 	}
 	a.debugger.edited = make(map[string]bool)
@@ -386,7 +384,6 @@ func (a *App) saveDirtyDebugSource(folder, file string, retry func()) bool {
 
 func (a *App) clearDebugBreakpoints() {
 	clear(a.debugger.points)
-	clear(a.debugger.sources)
 	clear(a.debugger.closedSources)
 	a.persistBreakpoints()
 	if r := a.debugger.run; r != nil {

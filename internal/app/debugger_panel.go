@@ -353,6 +353,7 @@ func (a *App) loadDebugFrame(r *debugRun, next *debugInspection, f debugFrame) {
 	next.loading = make(map[*widgets.TreeNode]bool)
 	next.pages = make(map[*widgets.TreeNode]debugVariablePage)
 	a.debugger.file, a.debugger.line = f.Source.Path, f.Line
+	a.updateDebugExecutionLine(f.Source.Path)
 	a.showDebugFrameSource(f)
 	expanded := make(map[string]bool)
 	for n := range a.debugger.panel.values {
@@ -545,6 +546,7 @@ func (a *App) showDebugStop(r *debugRun, tid int, frames []debugFrame) {
 	}
 	f := frames[0]
 	a.debugger.file, a.debugger.line = f.Source.Path, f.Line
+	a.updateDebugExecutionLine(f.Source.Path)
 	if exception == nil && f.Source.Path != "" && f.Line > 0 {
 		a.StatusNotify(i18n.Format("debug.stoppedAt", i18n.Args{"file": filepath.Base(f.Source.Path), "line": f.Line}))
 	}

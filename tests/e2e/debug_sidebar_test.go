@@ -5,8 +5,11 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/config/debugadapter"
+	"github.com/eugenioenko/ttt/internal/lsp"
 	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/gdamore/tcell/v3"
 )
 
 func TestDebugSidebarGutterRoutesToClickedSplit(t *testing.T) {
@@ -44,5 +47,70 @@ func TestDebugSidebarGutterRoutesToClickedSplit(t *testing.T) {
 	h.exec("debug.clearBreakpoints")
 	if _, ok := left.Editor.BookmarkOverlay(0); ok {
 		t.Fatal("cleared breakpoint still visible")
+	}
+}
+
+func TestDebugBreakpointSaveAndDiscardUseDiskPosition(t *testing.T) {
+	for _, save := range []bool{false, true} {
+		name := "discard"
+		if save {
+			name = "save"
+		}
+		t.Run(name, func(t *testing.T) {
+			h := newTestHarness(t, 100, 28)
+			defer h.stop()
+			h.app.Init(term.NewTcellScreenFrom(h.screen), h.renderer, lsp.NewManager(&config.LSPSettings{}), nil)
+			defer func() { _ = h.app.Watcher.Close() }()
+			defer h.app.Repository.Close()
+			h.app.Settings.Debug.Adapters["fixture"] = debugadapter.Config{Languages: []string{"c"}}
+			path := filepath.Join(h.dir, "main.c")
+			if err := os.WriteFile(path, []byte("one\ntwo\nthree\nfour\nfive\n"), 0644); err != nil {
+				t.Fatal(err)
+			}
+			if err := h.app.EditorGroup.OpenFile(path); err != nil {
+				t.Fatal(err)
+			}
+			h.app.FocusEditor()
+			h.app.EditorGroup.GoToLine(4)
+			h.exec("debug.toggleBreakpoint")
+			h.app.EditorGroup.GoToLine(1)
+			h.pressKey(tcell.KeyEnter, 0)
+			h.pressKey(tcell.KeyEnter, 0)
+			if _, ok := h.app.EditorGroup.Editor.BookmarkOverlay(5); !ok {
+				t.Fatal("breakpoint did not shift to line 6")
+			}
+			want := 4
+			if save {
+				h.exec("file.save")
+				want = 6
+			}
+			h.exec("tab.close")
+			if !save {
+				h.assertContains("Save changes")
+				h.pressKey(tcell.KeyEnter, 0)
+			}
+			if err := h.app.EditorGroup.OpenFile(path); err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := h.app.EditorGroup.Editor.BookmarkOverlay(want - 1); !ok {
+				t.Fatalf("missing breakpoint at line %d after %s", want, name)
+			}
+			state, err := config.ReadState()
+			if err != nil {
+				t.Fatal(err)
+			}
+			found := false
+			for _, files := range state.Breakpoints {
+				for _, p := range files[path] {
+					found = true
+					if p.Line != want || p.NeedsConfirmation {
+						t.Fatalf("saved breakpoint=%+v, want line %d", p, want)
+					}
+				}
+			}
+			if !found {
+				t.Fatal("breakpoint was not persisted")
+			}
+		})
 	}
 }
