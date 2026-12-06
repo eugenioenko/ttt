@@ -52,7 +52,7 @@ func (a *App) cancelFindPreview() {
 
 func (a *App) wireFindPreview(bar *ui.FindBarSearch) {
 	group := a.EditorGroup
-	group.OnRescanFind = func(query string, opts ui.SearchOptions, apply func([]ui.FindMatch)) {
+	group.OnRescanFind = func(query string, opts ui.SearchOptions, apply func(ui.FindResults, bool)) {
 		if group != a.EditorGroup {
 			return
 		}
@@ -60,11 +60,7 @@ func (a *App) wireFindPreview(bar *ui.FindBarSearch) {
 			visible.Refresh()
 			return
 		}
-		a.startFindPreview(query, opts, nil, func(result ui.FindResults, done bool) {
-			if done {
-				apply(result.Matches)
-			}
-		})
+		a.startFindPreview(query, opts, nil, apply)
 	}
 	bar.OnActive = group.SetSearchActive
 	bar.OnCancel = a.cancelFindPreview

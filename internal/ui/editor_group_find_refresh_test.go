@@ -65,3 +65,31 @@ func TestFindPrevAfterRestoreThenEditUsesCurrentMatch(t *testing.T) {
 		t.Fatalf("cursor line %d %q, matches %+v", g.Editor.Cursor.Line, line, g.Editor.SearchMatches)
 	}
 }
+
+func TestFindRescanIgnoresSupersededAndCancelledResults(t *testing.T) {
+	g := openFooLines(t)
+	var publish []func(FindResults, bool)
+	g.OnRescanFind = func(_ string, _ SearchOptions, apply func(FindResults, bool)) { publish = append(publish, apply) }
+	insertTwoLinesAtStart(g)
+	g.FindNext()
+	first := []FindMatch{{Line: 4}, {Line: 7}}
+	publish[0](FindResults{Matches: first[:1]}, false)
+	insertTwoLinesAtStart(g)
+	g.FindNext()
+	if len(publish) != 2 {
+		t.Fatalf("changed buffer did not start a new scan: %d", len(publish))
+	}
+	publish[0](FindResults{Matches: first}, true)
+	if len(g.Editor.SearchMatches) != 0 {
+		t.Fatal("superseded results were applied")
+	}
+	current := []FindMatch{{Line: 6}, {Line: 9}}
+	publish[1](FindResults{Matches: current[:1]}, false)
+	g.CancelFindPreview()
+	g.ClearFindHighlights()
+	publish[1](FindResults{Matches: current}, true)
+	g.FindNext()
+	if len(publish) != 2 || len(g.Editor.SearchMatches) != 1 || g.Editor.Cursor.Line != 6 {
+		t.Fatal("closing mid-scan did not retain only published matches")
+	}
+}

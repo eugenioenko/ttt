@@ -174,3 +174,26 @@ func TestFindBatchHonorsRemainingPreviewCapacity(t *testing.T) {
 		}
 	}
 }
+
+func TestFindPendingNavigationClearsOnCancelAndQueryChange(t *testing.T) {
+	for _, cancel := range []bool{true, false} {
+		bar := NewFindBarWidget()
+		var publish func(FindResults, bool)
+		bar.OnSearch = func(_ string, _ SearchOptions, apply func(FindResults, bool)) { publish = apply }
+		bar.OnCancel = func() {}
+		bar.Input.SetText("first")
+		publish(FindResults{Matches: []FindMatch{{Line: 1}}}, false)
+		bar.NavigateMatch(3)
+		if cancel {
+			bar.ShowCancel()
+			bar.cancel()
+			bar.NavigateMatch(1)
+		} else {
+			bar.Input.SetText("second")
+			publish(FindResults{Matches: []FindMatch{{Line: 2}, {Line: 3}}}, true)
+		}
+		if bar.Current != 0 || bar.steps != 0 {
+			t.Fatalf("cancel=%v: pending navigation leaked: current=%d steps=%d", cancel, bar.Current, bar.steps)
+		}
+	}
+}

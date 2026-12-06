@@ -69,9 +69,8 @@ func (s *FindBarSearch) run(first, complete func()) {
 		if !hadMatches && first != nil {
 			first()
 		}
-		if steps := s.steps; steps != 0 {
-			s.steps = 0
-			s.NavigateMatch(steps)
+		if s.steps != 0 {
+			s.movePending()
 		}
 		if done && complete != nil {
 			complete()
@@ -103,15 +102,16 @@ func (s *FindBarSearch) NavigateMatch(delta int) {
 	if s.SearchTargetChanged != nil && s.SearchTargetChanged() {
 		s.Refresh()
 	}
-	n := len(s.Matches)
-	if n == 0 {
-		if s.phase == findPending || s.phase == findSlow {
-			s.steps += delta
-		}
-		return
+	s.steps += delta
+	s.movePending()
+}
+
+func (s *FindBarSearch) movePending() {
+	current, steps := s.Current, s.steps
+	s.Current, s.steps = advanceFind(current, steps, len(s.Matches), s.phase != findPending && s.phase != findSlow)
+	if s.steps != steps || s.Current != current {
+		s.navigate()
 	}
-	s.Current = ((s.Current+delta)%n + n) % n
-	s.navigate()
 }
 
 func (s *FindBarSearch) navigate() {

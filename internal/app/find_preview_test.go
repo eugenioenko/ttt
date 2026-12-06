@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -122,5 +123,79 @@ func TestFindPreviewRejectsBatchFromBeforeEdit(t *testing.T) {
 	deliver()
 	if len(bar.Matches) != 1 || bar.Matches[0].Line != 0 {
 		t.Fatalf("refreshed matches = %+v", bar.Matches)
+	}
+}
+
+func TestFindNavigationWaitsForStreamingMatches(t *testing.T) {
+	for _, closed := range []bool{false, true} {
+		for _, direction := range []int{1, -1} {
+			t.Run(fmt.Sprintf("closed=%v/direction=%d", closed, direction), func(t *testing.T) {
+				h := newSearchRefreshHarness(t)
+				a := h.app
+				defer a.CloseTasks()
+				lines := make([]string, 2000)
+				for _, line := range []int{0, 600, 1500, 1800} {
+					lines[line] = "match"
+				}
+				editor := a.EditorGroup.Editor
+				editor.Buf.SetText(strings.Join(lines, "\n"))
+				var work, delivery []func()
+				a.tasks.post = func(fn func()) error { delivery = append(delivery, fn); return nil }
+				clock := gitGutterTestClock{now: time.Unix(0, 0)}
+				a.findPreview.scan = NewTask[ui.FindResults](a, asynctask.TaskOptions{Run: func(fn func()) { work = append(work, fn) }})
+				a.findPreview.indicator = NewTask[struct{}](a, asynctask.TaskOptions{Delay: findCancelDelay, Clock: &clock, Run: func(fn func()) { fn() }})
+				batch := func() {
+					t.Helper()
+					if len(work) != 1 {
+						t.Fatalf("queued scans = %d, want 1", len(work))
+					}
+					fn := work[0]
+					work = work[1:]
+					fn()
+					if len(delivery) != 1 {
+						t.Fatalf("queued deliveries = %d, want 1", len(delivery))
+					}
+					fn = delivery[0]
+					delivery = delivery[1:]
+					fn()
+				}
+				h.exec("search.find")
+				bar := a.Root.TopOverlayWidget().(*ui.FindBarWidget)
+				bar.Input.SetText("match")
+				batch()
+				if closed {
+					for len(work) > 0 {
+						batch()
+					}
+					h.pressKey(tcell.KeyEscape, tcell.ModNone)
+					editor.ExecCommand(&undo.InsertStringCommand{Line: 0, Col: 0, Text: "X"})
+				}
+				command := "search.findNext"
+				presses, want := 3, 1800
+				if direction < 0 {
+					command = "search.findPrev"
+					presses, want = 2, 1500
+				}
+				for i := 0; i < presses; i++ {
+					h.exec(command)
+				}
+				if editor.Cursor.Line != 0 {
+					t.Fatalf("wrapped before results arrived: %d", editor.Cursor.Line)
+				}
+				if len(work) != 1 {
+					t.Fatalf("navigation restarted scan: %d jobs", len(work))
+				}
+				batch()
+				if !closed && direction > 0 && editor.Cursor.Line != 600 {
+					t.Fatalf("did not use new partial result: %d", editor.Cursor.Line)
+				}
+				for len(work) > 0 {
+					batch()
+				}
+				if editor.Cursor.Line != want {
+					t.Fatalf("cursor = %d, want %d", editor.Cursor.Line, want)
+				}
+			})
+		}
 	}
 }
