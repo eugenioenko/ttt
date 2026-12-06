@@ -161,6 +161,7 @@ func (a *App) refreshFind() {
 type findBar interface {
 	Query() string
 	Refresh()
+	RefreshNearLine(line int)
 	CurrentMatch() int
 	NavigateMatch(delta int)
 }

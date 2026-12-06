@@ -116,6 +116,7 @@ func (g *EditorGroupWidget) createMarkdownPreview(t *editorTab) {
 	md.Box.PaddingLeft = 2
 	md.SetContent(strings.Join(t.Buf.Lines, "\n"))
 	sv := widgets.NewScrollViewWidget(md)
+	sv.SetRect(g.ContentRect())
 	sv.KeyScroll = true
 	md.SetScrollParent(sv)
 	t.previewView = &markdownPreviewWidget{ScrollViewWidget: sv, markdown: md, version: t.Buf.Version()}
