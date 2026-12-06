@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"iter"
 	"maps"
 	"os"
 	"slices"
@@ -24,6 +25,33 @@ type debugBreakpoint struct {
 	runtimeLine int
 	confirm     bool
 }
+
+type debugPoints map[int][]*debugBreakpoint
+
+func (points debugPoints) each() iter.Seq2[int, *debugBreakpoint] {
+	return func(yield func(int, *debugBreakpoint) bool) {
+		for _, line := range slices.Sorted(maps.Keys(points)) {
+			for _, point := range points[line] {
+				if !yield(line, point) {
+					return
+				}
+			}
+		}
+	}
+}
+
+func (points debugPoints) at(line int) *debugBreakpoint {
+	for _, point := range points[line] {
+		if point.confirm {
+			return point
+		}
+	}
+	if len(points[line]) > 0 {
+		return points[line][0]
+	}
+	return nil
+}
+
 type debugSourceVersion struct {
 	buf        weak.Pointer[buffer.Buffer]
 	version    uint64
@@ -102,16 +130,10 @@ func (a *App) restoreDebuggerWorkspace() {
 	}
 	a.debugger.workspaceKey = key
 	a.restoreDebugWatches()
-	a.debugger.points = make(map[string]map[int]*debugBreakpoint)
+	a.debugger.points = make(map[string]debugPoints)
 	a.debugger.closedSources = nil
 	for path, lines := range a.State.Breakpoints[key] {
-		points := make(map[int]*debugBreakpoint)
-		for _, saved := range lines {
-			if saved.Line > 0 {
-				points[a.debugBufferLine(path, saved.Line)] = &debugBreakpoint{savedLine: saved.Line, runtimeLine: saved.Line, confirm: saved.NeedsConfirmation}
-			}
-		}
-		a.debugger.points[path] = points
+		a.debugger.points[path] = a.restoreDebugPoints(path, lines)
 		if a.EditorGroup != nil {
 			if buf := a.editorBufferForPath(path); buf != nil {
 				a.updateDebugSource(path, buf)
@@ -119,6 +141,17 @@ func (a *App) restoreDebuggerWorkspace() {
 		}
 	}
 	a.refreshDebugPanel()
+}
+
+func (a *App) restoreDebugPoints(path string, saved []config.SavedBreakpoint) debugPoints {
+	points := make(debugPoints)
+	for _, point := range saved {
+		if point.Line > 0 {
+			line := a.debugBufferLine(path, point.Line)
+			points[line] = append(points[line], &debugBreakpoint{savedLine: point.Line, runtimeLine: point.Line, confirm: point.NeedsConfirmation})
+		}
+	}
+	return points
 }
 
 func (a *App) persistBreakpoints() {
@@ -149,10 +182,10 @@ func (a *App) persistBreakpoints() {
 	}
 }
 
-func savedDebugPoints(points map[int]*debugBreakpoint) []config.SavedBreakpoint {
+func savedDebugPoints(points debugPoints) []config.SavedBreakpoint {
 	saved := make([]config.SavedBreakpoint, 0, len(points))
-	for _, line := range slices.Sorted(maps.Keys(points)) {
-		saved = append(saved, config.SavedBreakpoint{Line: points[line].savedLine, NeedsConfirmation: points[line].confirm})
+	for _, point := range points.each() {
+		saved = append(saved, config.SavedBreakpoint{Line: point.savedLine, NeedsConfirmation: point.confirm})
 	}
 	return saved
 }
@@ -183,9 +216,8 @@ func (a *App) updateDebugSource(path string, b *buffer.Buffer) {
 		if len(points) == 0 {
 			return
 		}
-		shifted := make(map[int]*debugBreakpoint, len(points))
-		for _, line := range slices.Sorted(maps.Keys(points)) {
-			p := points[line]
+		shifted := make(debugPoints, len(points))
+		for line, p := range points.each() {
 			switch {
 			case line <= c.Start:
 			case line > c.Start+c.Removed:
@@ -199,27 +231,22 @@ func (a *App) updateDebugSource(path string, b *buffer.Buffer) {
 				p.confirm = true
 				line = debugShiftLine(line, c)
 			}
-			if existing := shifted[line]; existing == nil || existing.confirm {
-				shifted[line] = p
-			}
+			shifted[line] = append(shifted[line], p)
 		}
 		points = shifted
 	})
-	for line, p := range points {
+	clamped := make(debugPoints, len(points))
+	for line, p := range points.each() {
 		if !replayed {
 			p.confirm = true
 			p.runtimeLine = 0
 
 			resync = true
 		}
-		if line > len(b.Lines) {
-			delete(points, line)
-			last := max(1, len(b.Lines))
-			if points[last] == nil {
-				points[last] = p
-			}
-		}
+		line = min(line, max(1, len(b.Lines)))
+		clamped[line] = append(clamped[line], p)
 	}
+	points = clamped
 	if len(points) > 0 {
 		a.debugger.points[path] = points
 	}
@@ -258,7 +285,7 @@ func (a *App) checkDebugSource(path string) {
 	last, closed := a.debugger.closedSources[path]
 	if err != nil || !info.Mode().IsRegular() || closed && (last == nil || !os.SameFile(last, info) || last.Size() != info.Size() || !last.ModTime().Equal(info.ModTime())) {
 		changed := false
-		for _, p := range a.debugger.points[path] {
+		for _, p := range a.debugger.points[path].each() {
 			changed = changed || !p.confirm
 			p.confirm = true
 		}
@@ -322,7 +349,7 @@ func (a *App) saveDebugSource(path string, b *buffer.Buffer) {
 	}
 	a.updateDebugSource(path, b)
 	previous := savedDebugPoints(a.debugger.points[path])
-	for line, point := range a.debugger.points[path] {
+	for line, point := range a.debugger.points[path].each() {
 		point.savedLine = line
 	}
 	if a.debugger.run != nil {
@@ -342,12 +369,9 @@ func (a *App) saveDebugSource(path string, b *buffer.Buffer) {
 func (a *App) resetDebugSource(path string, b *buffer.Buffer) {
 	points := a.debugger.points[path]
 	if len(points) > 0 {
-		restored := make(map[int]*debugBreakpoint, len(points))
-		for _, line := range slices.Sorted(maps.Keys(points)) {
-			point := points[line]
-			if existing := restored[point.savedLine]; existing == nil || existing.confirm {
-				restored[point.savedLine] = point
-			}
+		restored := make(debugPoints, len(points))
+		for _, point := range points.each() {
+			restored[point.savedLine] = append(restored[point.savedLine], point)
 		}
 		a.debugger.points[path] = restored
 	}
@@ -357,4 +381,14 @@ func (a *App) resetDebugSource(path string, b *buffer.Buffer) {
 	}
 	a.updateDebugExecutionLine(path)
 	a.refreshDebugPanel()
+}
+
+func (a *App) reloadDebugSource(path string, b *buffer.Buffer) {
+	a.resetDebugSource(path, nil)
+	if a.debugger.sources == nil {
+		a.debugger.sources = make(map[string]debugSourceVersion)
+	}
+	// A reload replaces saved content, not the unsaved buffer we discarded.
+	a.debugger.sources[path] = debugSourceVersion{}
+	a.saveDebugSource(path, b)
 }

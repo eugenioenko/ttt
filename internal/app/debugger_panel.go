@@ -226,8 +226,8 @@ func (a *App) refreshDebugPanel() {
 	var points []*widgets.TreeNode
 	p.breakNodes = make(map[*widgets.TreeNode]debugLocation)
 	for _, path := range slices.Sorted(maps.Keys(a.debugger.points)) {
-		for _, line := range slices.Sorted(maps.Keys(a.debugger.points[path])) {
-			pt := a.debugger.points[path][line]
+		index := 0
+		for line, pt := range a.debugger.points[path].each() {
 			label := fmt.Sprintf("%s:%d", filepath.Base(path), line)
 			b := a.bindingFor(path, pt)
 			switch {
@@ -247,7 +247,8 @@ func (a *App) refreshDebugPanel() {
 					label += "  " + b.Message
 				}
 			}
-			n := &widgets.TreeNode{ID: fmt.Sprintf("%s:%d", path, line), Label: label, IconName: a.breakpointIcon(path, pt), IconStyle: term.StyleDebugBreakpoint, SelectedIconStyle: term.StyleDebugBreakpoint}
+			n := &widgets.TreeNode{ID: fmt.Sprintf("%s:%d:%d", path, line, index), Label: label, IconName: a.breakpointIcon(path, pt), IconStyle: term.StyleDebugBreakpoint, SelectedIconStyle: term.StyleDebugBreakpoint}
+			index++
 			points = append(points, n)
 			p.breakNodes[n] = debugLocation{path, line}
 		}

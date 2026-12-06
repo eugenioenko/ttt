@@ -119,7 +119,7 @@ func (a *App) reloadFile(path string) {
 		external := buf != nil && buf.DiskChanged(path)
 		if group.ReloadFile(path) {
 			if external {
-				a.saveDebugSource(path, buf)
+				a.reloadDebugSource(path, buf)
 			} else {
 				a.resetDebugSource(path, buf)
 			}

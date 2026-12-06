@@ -29,7 +29,7 @@ type debuggerState struct {
 	lastFolder, lastTarget string
 	picker                 *asynctask.Task[[]dap.Process]
 	panel                  debugSidebar
-	points                 map[string]map[int]*debugBreakpoint
+	points                 map[string]debugPoints
 	sources                map[string]debugSourceVersion
 	runtimeEdits           map[string][]buffer.Change
 	closedSources          map[string]os.FileInfo
@@ -92,7 +92,7 @@ func (a *App) wireDebuggerGutter(g *ui.EditorGroupWidget) {
 		if path != "" && path == a.debugger.file && line+1 == a.debugger.displayLine {
 			return ui.Bookmark{Icon: icons.Rune(icons.DebugExecution), Style: term.StyleDebugExecution}, true
 		}
-		if pt := a.debugger.points[path][line+1]; pt != nil {
+		if pt := a.debugger.points[path].at(line + 1); pt != nil {
 			return ui.Bookmark{Icon: icons.Rune(a.breakpointIcon(path, pt)), Style: term.StyleDebugBreakpoint}, true
 		}
 		return ui.Bookmark{}, false
@@ -116,21 +116,21 @@ func (a *App) toggleEditorBreakpoint(g *ui.EditorGroupWidget, line int) bool {
 		}
 		a.updateDebugSource(path, buf)
 		if a.debugger.points == nil {
-			a.debugger.points = make(map[string]map[int]*debugBreakpoint)
+			a.debugger.points = make(map[string]debugPoints)
 		}
 		points := a.debugger.points[path]
 		if points == nil {
-			points = make(map[int]*debugBreakpoint)
+			points = make(debugPoints)
 			a.debugger.points[path] = points
 		}
-		if p := points[line]; p != nil && !p.confirm {
+		if p := points.at(line); p != nil && !p.confirm {
 			delete(points, line)
 		} else {
 			runtime := line
 			if a.debugger.edited[path] {
 				runtime = 0
 			}
-			points[line] = &debugBreakpoint{savedLine: a.debugSavedLine(path, line), runtimeLine: runtime}
+			points[line] = []*debugBreakpoint{{savedLine: a.debugSavedLine(path, line), runtimeLine: runtime}}
 		}
 		if len(points) == 0 {
 			delete(a.debugger.points, path)
@@ -161,7 +161,7 @@ func (a *App) queueDebugPoints(r *debugRun) {
 			}
 		}
 		if slices.Contains(r.languages, lang) {
-			for line, p := range lines {
+			for line, p := range lines.each() {
 				if a.debugger.edited[path] {
 					line = p.runtimeLine
 				}
@@ -170,6 +170,7 @@ func (a *App) queueDebugPoints(r *debugRun) {
 				}
 			}
 			slices.Sort(points[path])
+			points[path] = slices.Compact(points[path])
 		}
 	}
 	for _, peer := range append([]*debugRun{r}, a.debugger.peers...) {
@@ -301,7 +302,7 @@ func (a *App) prepareDebugTarget(t dap.Target) {
 	r := &debugRun{target: t, ctx: ctx, cancel: cancel, attached: t.Request == "attach", folder: t.Folder, file: t.File, languages: adapter.Languages, points: make(chan map[string][]int, 1), closed: make(chan struct{})}
 	for path, points := range a.debugger.points {
 		a.checkDebugSource(path)
-		for _, pt := range points {
+		for _, pt := range points.each() {
 			pt.runtimeLine = pt.savedLine
 		}
 	}
