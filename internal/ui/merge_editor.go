@@ -87,7 +87,7 @@ func (g *EditorGroupWidget) HasTextMerge() bool {
 	if t == nil || t.Buf == nil || t.Content != nil || t.Virtual || t.ReadOnly || t.Diff != nil || g.visualMerge() != nil {
 		return false
 	}
-	return t.Merge != nil || (t.conflictPath != "" && t.conflictPath == t.FilePath) || len(g.Editor.conflictBlocks()) > 0
+	return t.Merge != nil || !t.conflictUnsupported && ((t.conflictPath != "" && t.conflictPath == t.FilePath) || len(g.Editor.conflictBlocks()) > 0)
 }
 func (g *EditorGroupWidget) MergeEditor() *MergeEditorWidget {
 	if t := g.activeTab(); t != nil {

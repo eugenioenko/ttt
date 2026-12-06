@@ -45,7 +45,7 @@ func (a *App) openMergeView(view string, complete bool) {
 	a.startDiffOpen(path, func(ctx context.Context) *diffOpenResult {
 		inputs, err := source.readConflict(ctx, path)
 		if errors.Is(err, errors.ErrUnsupported) {
-			return &diffOpenResult{Warn: i18n.Text("merge.unsupported")}
+			return &diffOpenResult{MergeUnsupported: true, Path: path, MergeTarget: buf, MergeVersion: version, MergeGroup: g}
 		}
 		if err != nil {
 			return &diffOpenResult{Warn: err.Error()}
@@ -55,6 +55,11 @@ func (a *App) openMergeView(view string, complete bool) {
 }
 func (a *App) showMerge(r *diffOpenResult) {
 	if a.EditorGroup != r.MergeGroup || a.EditorGroup.ActiveFilePath() != r.Path || a.EditorGroup.ActiveBuffer() != r.MergeTarget || r.MergeTarget.Version() != r.MergeVersion {
+		return
+	}
+	if r.MergeUnsupported {
+		a.EditorGroup.SetFileConflicted(r.Path, true, 0)
+		a.StatusWarn(i18n.Text("merge.unsupported"))
 		return
 	}
 	if !a.EditorGroup.OpenMerge(*r.Merge, r.MergeView, a.confirmMergeEdit, a.completeMerge) {
