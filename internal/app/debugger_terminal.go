@@ -29,7 +29,7 @@ func (a *App) runDebugTerminal(ctx context.Context, root, r *debugRun, req dap.T
 		if !filepath.IsAbs(cwd) {
 			cwd = filepath.Join(r.folder, cwd)
 		}
-		id, err := a.SpawnTerminalSpec(TerminalSpec{Shell: req.Args[0], Args: req.Args[1:], Env: env, Cwd: cwd, Label: req.Title})
+		id, err := a.SpawnTerminalSpec(TerminalSpec{Shell: req.Args[0], Args: req.Args[1:], Env: env, Cwd: cwd, Label: req.Title, KeepOpen: true})
 		var pid int
 		if err == nil {
 			pid = a.terminalByID(id).Term.PID()
