@@ -27,7 +27,7 @@ afterEach(() => {
   if (dir) cleanupDir(dir);
 });
 
-describe("reactive git polling", () => {
+describe("reactive git status", () => {
   it("detects an external change to an unopened file while Changes is visible", () => {
     createRepository();
 
@@ -42,6 +42,27 @@ describe("reactive git polling", () => {
     const screen = tui.snapshot();
     expect(screen).toContain("Changes (1)");
     expect(screen).toContain("tracked.txt");
+  });
+
+  it("clears Changes right after an external commit instead of waiting for the poll", () => {
+    createRepository();
+
+    tui.start(dir);
+    tui.waitFor("Explore");
+    tui.exec("Show Changes");
+    tui.waitFor("No changes");
+
+    writeFileSync(join(dir, "tracked.txt"), "external\n", "utf8");
+    tui.waitFor("tracked.txt");
+
+    const started = Date.now();
+    git("commit", "-qam", "external commit");
+    tui.waitFor("No changes");
+
+    expect(Date.now() - started).toBeLessThan(1500);
+    const screen = tui.snapshot();
+    expect(screen).toContain("No changes");
+    expect(screen).not.toContain("tracked.txt");
   });
 
   it("keeps Current Changes live across same-status edits and close/reopen", () => {
