@@ -181,6 +181,10 @@ func (c *ContextMenuWidget) renderAt(surface Surface, x, y, sw, sh int) {
 	if menuW < 2 || menuH < 2 {
 		return
 	}
+	// The menu anchors at the click, which can be the second column of a
+	// fullwidth glyph. The terminal paints that glyph from the head cell
+	// across the border unless the head is cleared first.
+	c.clearWideHeadLeftOfBorder(surface, x, y, menuH)
 
 	b := term.SingleBorderSet()
 	if c.Borders != nil {
@@ -259,6 +263,30 @@ func (c *ContextMenuWidget) renderAt(surface Surface, x, y, sw, sh int) {
 		childY = sh - childH
 	}
 	c.Submenu.renderAt(surface, childX, childY, sw, sh)
+}
+
+func (c *ContextMenuWidget) clearWideHeadLeftOfBorder(surface Surface, x, y, h int) {
+	reader, ok := surface.(widgets.CellReader)
+	if !ok || x <= 0 {
+		return
+	}
+	for row := y; row < y+h; row++ {
+		head, ok := reader.CellAt(x-1, row)
+		if !ok || !glyphCoversNextColumn(head) {
+			continue
+		}
+		head.Ch = ' '
+		head.Text = ""
+		surface.SetCell(x-1, row, head)
+	}
+}
+
+// Text wins: a multi-codepoint emoji is wider than its first rune.
+func glyphCoversNextColumn(c term.Cell) bool {
+	if c.Text != "" {
+		return textwidth.GraphemeWidth(c.Text) > 1
+	}
+	return c.Ch != 0 && textwidth.Rune(c.Ch) > 1
 }
 
 func (c *ContextMenuWidget) storeRect(x, y, w, h int) {
