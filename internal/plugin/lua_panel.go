@@ -1030,6 +1030,7 @@ func panelMarkdownWidget(L *lua.LState) int {
 			desc.MarkdownContent = t.String()
 		}
 		desc.Follow = lua.LVAsBool(L.GetField(v, "follow"))
+		desc.KeyScroll = lua.LVAsBool(L.GetField(v, "key_scroll"))
 		if w := L.GetField(v, "wrap_width"); w != lua.LNil {
 			num, ok := w.(lua.LNumber)
 			if !ok || int(num) <= 0 || float64(int(num)) != float64(num) {

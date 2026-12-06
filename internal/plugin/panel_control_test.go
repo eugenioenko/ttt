@@ -41,8 +41,43 @@ func TestFocusAutofocusInputFindsTheInput(t *testing.T) {
 	if _, ok := pw.state.focus.Focused().(*widgets.InputWidget); !ok {
 		t.Fatalf("focused %T, want the autofocus input", pw.state.focus.Focused())
 	}
-	if sv, ok := pw.state.items[0].(*widgets.ScrollViewWidget); !ok || !sv.Follow {
-		t.Fatal("markdown follow was not applied")
+	if sv, ok := pw.state.items[0].(*widgets.ScrollViewWidget); !ok || !sv.Follow || sv.KeyScroll {
+		t.Fatal("markdown follow/default key_scroll was not applied")
+	}
+}
+
+func TestPanelMarkdownKeyScrollOption(t *testing.T) {
+	p := &Plugin{Name: "mdscroll", Granted: PermissionSet{PanelBottom: true}}
+	p.State = NewSandbox()
+	t.Cleanup(p.State.Close)
+	setupTTTModule(p.State, p)
+	err := p.State.DoString(`
+		key_scroll_enabled = true
+		require("ttt").register({
+			bottom = {
+				title = "Markdown",
+				render = function(panel)
+					panel:markdown({ text = "line1\nline2\nline3\nline4\nline5", key_scroll = key_scroll_enabled })
+				end,
+			},
+		})
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pw := NewPluginPanelWidget(p, p.BottomRenderFunc, nil)
+	pw.Render(newMockSurface(40, 2))
+	sv, ok := pw.state.items[0].(*widgets.ScrollViewWidget)
+	if !ok || !sv.KeyScroll {
+		t.Fatalf("expected ScrollViewWidget with KeyScroll=true, got %T (%+v)", pw.state.items[0], pw.state.items[0])
+	}
+	if err := p.State.DoString(`key_scroll_enabled = false`); err != nil {
+		t.Fatal(err)
+	}
+	pw.Render(newMockSurface(40, 2))
+	svAfter, ok := pw.state.items[0].(*widgets.ScrollViewWidget)
+	if !ok || svAfter != sv || svAfter.KeyScroll {
+		t.Fatalf("expected reused ScrollViewWidget with KeyScroll=false after rerender, got same=%v KeyScroll=%v", svAfter == sv, svAfter != nil && svAfter.KeyScroll)
 	}
 }
 
