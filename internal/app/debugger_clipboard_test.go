@@ -80,7 +80,7 @@ func TestDebugCopyValueUsesClipboardEvaluation(t *testing.T) {
 
 func TestDebugVariableMenuRejectsExpiredInspection(t *testing.T) {
 	clipboard.DisableSystem()
-	for _, mode := range []string{"peer", "epoch"} {
+	for _, mode := range []string{"peer", "epoch", "loading"} {
 		t.Run(mode, func(t *testing.T) {
 			a := buildTestApp(t, config.DefaultSettings())
 			t.Cleanup(func() {
@@ -90,7 +90,14 @@ func TestDebugVariableMenuRejectsExpiredInspection(t *testing.T) {
 			a.debugger.run = &debugRun{}
 			node := &widgets.TreeNode{ID: "value"}
 			a.debugger.panel.values = map[*widgets.TreeNode]debugVariable{node: {Name: "value", Value: "old preview", EvaluateName: "value"}}
+			a.debugger.panel.stale = mode == "loading"
 			a.showDebugVariableMenu(nil, node, 0, 0)
+			if mode == "loading" {
+				if a.Root.TopOverlayWidget() != nil {
+					t.Fatal("opened a variable menu for unpublished inspection values")
+				}
+				return
+			}
 			menu := a.Root.TopOverlayWidget().(*ui.ContextMenuWidget)
 			if mode == "peer" {
 				a.debugger.selected = &debugRun{}

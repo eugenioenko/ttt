@@ -468,7 +468,7 @@ func (a *App) showDebugVariableMenu(_ []widgets.MenuEntry, n *widgets.TreeNode, 
 	p := &a.debugger.panel
 	peer, epoch := a.activeDebugPeer(), p.epoch
 	v, ok := p.values[n]
-	if !ok || slices.Contains(p.scopes, n) || slices.Contains(p.registers, n) || slices.Contains(p.flagScopes, n) {
+	if p.stale || !ok || slices.Contains(p.scopes, n) || slices.Contains(p.registers, n) || slices.Contains(p.flagScopes, n) {
 		return
 	}
 	entries := []widgets.MenuEntry{
