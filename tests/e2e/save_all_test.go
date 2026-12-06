@@ -1,6 +1,8 @@
 package e2e
 
 import (
+	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -21,12 +23,16 @@ func TestSaveAllKeepsEditorOpen(t *testing.T) {
 	h.exec("file.new")
 	h.typeText("scratch")
 
+	originalGroup, originalBuffer := h.app.EditorGroup, h.app.EditorGroup.ActiveBuffer()
 	h.exec("file.saveAll")
 	h.assertContains("Save As")
 	scratch := filepath.Join(h.dir, "scratch.txt")
 	h.typeText(scratch)
 	h.pressKey(tcell.KeyEnter, tcell.ModNone)
 
+	if h.app.EditorGroup != originalGroup || h.app.EditorGroup.ActiveBuffer() != originalBuffer {
+		t.Fatal("Save As continuation did not restore original tab")
+	}
 	for path, want := range map[string]string{alpha: "alpha edit", beta: "beta edit", scratch: "scratch"} {
 		if got := readFile(t, path); !strings.Contains(got, want) {
 			t.Errorf("%s = %q, want it to contain %q", filepath.Base(path), got, want)
@@ -126,5 +132,68 @@ func TestSaveAllAcrossSplitsWithSearchBarOpen(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestSaveAllRestoresActiveTabAndGroup(t *testing.T) {
+	for _, split := range []bool{false, true} {
+		t.Run(fmt.Sprintf("split=%v", split), func(t *testing.T) {
+			h := newTestHarness(t, 100, 28)
+			defer h.stop()
+			h.openFile(filepath.Join(h.dir, "alpha.txt"))
+			h.typeText("alpha edit")
+			if split {
+				h.exec("editor.split")
+			}
+			h.openFile(filepath.Join(h.dir, "beta.txt"))
+			h.typeText("beta edit")
+			h.openFile(filepath.Join(h.dir, "gamma.txt"))
+			group, buf := h.app.EditorGroup, h.app.EditorGroup.ActiveBuffer()
+			h.exec("file.saveAll")
+			if h.app.EditorGroup != group || group.ActiveBuffer() != buf || h.app.Root.Focused != group {
+				t.Fatal("Save All changed the active tab, group, or editor focus")
+			}
+			h.typeText("after save")
+			if !strings.Contains(strings.Join(buf.Lines, "\n"), "after save") {
+				t.Fatal("typing after Save All edited another buffer")
+			}
+		})
+	}
+}
+
+func TestSaveAllFailureKeepsFailingTab(t *testing.T) {
+	for _, unnamed := range []bool{false, true} {
+		t.Run(fmt.Sprintf("unnamed=%v", unnamed), func(t *testing.T) {
+			h := newTestHarness(t, 100, 28)
+			defer h.stop()
+			path := filepath.Join(h.dir, "alpha.txt")
+			if unnamed {
+				h.exec("file.new")
+			} else {
+				h.openFile(path)
+			}
+			h.typeText("unsaved")
+			failing := h.app.EditorGroup.ActiveBuffer()
+			if !unnamed {
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Mkdir(path, 0755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			h.exec("editor.split")
+			h.openFile(filepath.Join(h.dir, "beta.txt"))
+			h.exec("file.saveAll")
+			if unnamed {
+				h.assertContains("Save As")
+				h.pressKey(tcell.KeyEscape, tcell.ModNone)
+			} else {
+				h.pressRune('o')
+			}
+			if h.app.EditorGroup.ActiveBuffer() != failing || !failing.Dirty {
+				t.Fatal("failed/cancelled Save All left the failing buffer")
+			}
+		})
 	}
 }

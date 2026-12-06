@@ -484,7 +484,12 @@ func (a *App) SaveAll() {
 	if a.Root.HasModalOverlay() {
 		return
 	}
-	a.saveAll(nil, a.Root.TopOverlayWidget())
+	group, tab := a.EditorGroup, a.EditorGroup.ActiveTabIndex()
+	a.saveAll(func() {
+		a.activateEditorGroup(group)
+		group.SwitchTab(tab)
+		a.FocusEditor()
+	}, a.Root.TopOverlayWidget())
 }
 
 func (a *App) saveAll(onDone func(), previousOverlay ui.Widget) {
