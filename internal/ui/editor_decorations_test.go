@@ -526,6 +526,18 @@ func TestSeveralGhostTextsOnOneLine(t *testing.T) {
 	if _, col, ok := e.TextPosAt(gutter+11, 0); !ok || col != 5 {
 		t.Fatalf("shifted text mapped to col %d, text = %v", col, ok)
 	}
+	if line, col, offset, ok := e.PreviewAt(gutter+3, 0); !ok || line != 0 || col != 2 || offset != 1 {
+		t.Fatalf("PreviewAt on the first preview = (%d, %d, %d, %v)", line, col, offset, ok)
+	}
+	if line, col, offset, ok := e.PreviewAt(gutter+10, 0); !ok || line != 0 || col != 5 || offset != 2 {
+		t.Fatalf("PreviewAt on the second preview = (%d, %d, %d, %v)", line, col, offset, ok)
+	}
+	if _, _, _, ok := e.PreviewAt(gutter+1, 0); ok {
+		t.Fatal("PreviewAt reported buffer text as a preview")
+	}
+	if _, _, _, ok := e.PreviewAt(gutter-1, 0); ok {
+		t.Fatal("PreviewAt reported a gutter cell as a preview")
+	}
 	e.Cursor.Col = 6
 	renderGrid(e)
 	if e.CursorX != gutter+12 {

@@ -79,7 +79,12 @@ type TextDocumentClientCapabilities struct {
 }
 
 type InlayHintClientCapabilities struct {
-	DynamicRegistration bool `json:"dynamicRegistration,omitempty"`
+	DynamicRegistration bool                     `json:"dynamicRegistration,omitempty"`
+	ResolveSupport      *InlayHintResolveSupport `json:"resolveSupport,omitempty"`
+}
+
+type InlayHintResolveSupport struct {
+	Properties []string `json:"properties"`
 }
 
 type CodeActionClientCapabilities struct {
@@ -131,7 +136,30 @@ type ServerCapabilities struct {
 	DocumentFormattingProvider      BoolOrObject             `json:"documentFormattingProvider,omitempty"`
 	DocumentRangeFormattingProvider BoolOrObject             `json:"documentRangeFormattingProvider,omitempty"`
 	DiagnosticProvider              *DiagnosticOptions       `json:"diagnosticProvider,omitempty"`
-	InlayHintProvider               BoolOrObject             `json:"inlayHintProvider,omitempty"`
+	InlayHintProvider               InlayHintOptions         `json:"inlayHintProvider,omitempty"`
+}
+
+// InlayHintOptions accepts the boolean or object form of inlayHintProvider;
+// the zero value means the server does not offer hints.
+type InlayHintOptions struct {
+	Supported       bool
+	ResolveProvider bool
+}
+
+func (o *InlayHintOptions) UnmarshalJSON(data []byte) error {
+	var supported bool
+	if err := json.Unmarshal(data, &supported); err == nil {
+		*o = InlayHintOptions{Supported: supported}
+		return nil
+	}
+	var opts struct {
+		ResolveProvider bool `json:"resolveProvider"`
+	}
+	if err := json.Unmarshal(data, &opts); err != nil {
+		return err
+	}
+	*o = InlayHintOptions{Supported: true, ResolveProvider: opts.ResolveProvider}
+	return nil
 }
 
 type DiagnosticOptions struct {
@@ -565,8 +593,9 @@ const (
 )
 
 // InlayHint is one annotation the editor draws inline. The label is a plain
-// string or a list of parts, which are concatenated: ttt draws the text and
-// ignores the parts' commands and location.
+// string or a list of parts, which are drawn concatenated; a part's location
+// and command are not used, but are kept so a resolve request returns the hint
+// it was given.
 type InlayHint struct {
 	Position     Position        `json:"position"`
 	Label        InlayHintLabel  `json:"label"`
@@ -574,22 +603,35 @@ type InlayHint struct {
 	PaddingLeft  bool            `json:"paddingLeft,omitempty"`
 	PaddingRight bool            `json:"paddingRight,omitempty"`
 	TextEdits    []TextEdit      `json:"textEdits,omitempty"`
-	Tooltip      json.RawMessage `json:"tooltip,omitempty"`
+	Tooltip      *MarkupContent  `json:"tooltip,omitempty"`
 	Data         json.RawMessage `json:"data,omitempty"`
 }
 
+// InlayHintLabel keeps Value for drawing and Parts, when the server sent a
+// list, so the hint can be sent back to inlayHint/resolve unchanged.
 type InlayHintLabel struct {
 	Value string
+	Parts []InlayHintLabelPart
 }
 
 type InlayHintLabelPart struct {
-	Value string `json:"value"`
+	Value    string         `json:"value"`
+	Tooltip  *MarkupContent `json:"tooltip,omitempty"`
+	Location *Location      `json:"location,omitempty"`
+	Command  *Command       `json:"command,omitempty"`
+}
+
+func (l InlayHintLabel) MarshalJSON() ([]byte, error) {
+	if len(l.Parts) > 0 {
+		return json.Marshal(l.Parts)
+	}
+	return json.Marshal(l.Value)
 }
 
 func (l *InlayHintLabel) UnmarshalJSON(data []byte) error {
 	var s string
 	if err := json.Unmarshal(data, &s); err == nil {
-		l.Value = s
+		l.Value, l.Parts = s, nil
 		return nil
 	}
 	var parts []InlayHintLabelPart
@@ -600,7 +642,7 @@ func (l *InlayHintLabel) UnmarshalJSON(data []byte) error {
 	for _, p := range parts {
 		b.WriteString(p.Value)
 	}
-	l.Value = b.String()
+	l.Value, l.Parts = b.String(), parts
 	return nil
 }
 
