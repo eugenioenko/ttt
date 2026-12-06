@@ -51,8 +51,14 @@ func (mc *MultiCursor) Add(line, col int) {
 }
 
 func (mc *MultiCursor) AddWithSelection(line, col int, sel selection.Selection) {
+	if !sel.Active {
+		mc.Add(line, col)
+		return
+	}
+	start, end := sel.Range(line, col)
 	for _, c := range mc.Cursors {
-		if c.Line == line && c.Col == col {
+		from, to := c.Sel.Range(c.Line, c.Col)
+		if c.Sel.Active && from == start && to == end {
 			return
 		}
 	}
@@ -67,7 +73,7 @@ func (mc *MultiCursor) RemoveLast() (CursorState, bool) {
 		last := mc.history[len(mc.history)-1]
 		mc.history = mc.history[:len(mc.history)-1]
 		for i, c := range mc.Cursors {
-			if c.Line == last.Line && c.Col == last.Col {
+			if c.Line == last.Line && c.Col == last.Col && c.Sel == last.Sel {
 				mc.Cursors = append(mc.Cursors[:i], mc.Cursors[i+1:]...)
 				if i < mc.Primary {
 					mc.Primary--
