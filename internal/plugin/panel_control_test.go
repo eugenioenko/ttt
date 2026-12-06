@@ -52,11 +52,12 @@ func TestPanelMarkdownKeyScrollOption(t *testing.T) {
 	t.Cleanup(p.State.Close)
 	setupTTTModule(p.State, p)
 	err := p.State.DoString(`
+		key_scroll_enabled = true
 		require("ttt").register({
 			bottom = {
 				title = "Markdown",
 				render = function(panel)
-					panel:markdown({ text = "line1\nline2\nline3\nline4\nline5", key_scroll = true })
+					panel:markdown({ text = "line1\nline2\nline3\nline4\nline5", key_scroll = key_scroll_enabled })
 				end,
 			},
 		})
@@ -69,6 +70,14 @@ func TestPanelMarkdownKeyScrollOption(t *testing.T) {
 	sv, ok := pw.state.items[0].(*widgets.ScrollViewWidget)
 	if !ok || !sv.KeyScroll {
 		t.Fatalf("expected ScrollViewWidget with KeyScroll=true, got %T (%+v)", pw.state.items[0], pw.state.items[0])
+	}
+	if err := p.State.DoString(`key_scroll_enabled = false`); err != nil {
+		t.Fatal(err)
+	}
+	pw.Render(newMockSurface(40, 2))
+	svAfter, ok := pw.state.items[0].(*widgets.ScrollViewWidget)
+	if !ok || svAfter != sv || svAfter.KeyScroll {
+		t.Fatalf("expected reused ScrollViewWidget with KeyScroll=false after rerender, got same=%v KeyScroll=%v", svAfter == sv, svAfter != nil && svAfter.KeyScroll)
 	}
 }
 
