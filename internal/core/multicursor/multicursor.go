@@ -12,12 +12,14 @@ type CursorState struct {
 	Line, Col int
 	Sel       selection.Selection
 	Goal      cursor.Goal
+	id        uint64
 }
 
 type MultiCursor struct {
 	Cursors []CursorState
 	Primary int
-	history []CursorState
+	history []uint64
+	nextID  uint64
 }
 
 func New(line, col int) *MultiCursor {
@@ -44,8 +46,9 @@ func (mc *MultiCursor) Add(line, col int) {
 			return
 		}
 	}
-	cs := CursorState{Line: line, Col: col}
-	mc.history = append(mc.history, cs)
+	mc.nextID++
+	cs := CursorState{Line: line, Col: col, id: mc.nextID}
+	mc.history = append(mc.history, cs.id)
 	mc.Cursors = append(mc.Cursors, cs)
 	mc.Sort()
 }
@@ -62,8 +65,9 @@ func (mc *MultiCursor) AddWithSelection(line, col int, sel selection.Selection) 
 			return
 		}
 	}
-	cs := CursorState{Line: line, Col: col, Sel: sel}
-	mc.history = append(mc.history, cs)
+	mc.nextID++
+	cs := CursorState{Line: line, Col: col, Sel: sel, id: mc.nextID}
+	mc.history = append(mc.history, cs.id)
 	mc.Cursors = append(mc.Cursors, cs)
 	mc.Sort()
 }
@@ -73,14 +77,14 @@ func (mc *MultiCursor) RemoveLast() (CursorState, bool) {
 		last := mc.history[len(mc.history)-1]
 		mc.history = mc.history[:len(mc.history)-1]
 		for i, c := range mc.Cursors {
-			if c.Line == last.Line && c.Col == last.Col && c.Sel == last.Sel {
+			if c.id == last {
 				mc.Cursors = append(mc.Cursors[:i], mc.Cursors[i+1:]...)
 				if i < mc.Primary {
 					mc.Primary--
 				} else if mc.Primary >= len(mc.Cursors) {
 					mc.Primary = len(mc.Cursors) - 1
 				}
-				return last, true
+				return c, true
 			}
 		}
 	}
@@ -94,7 +98,7 @@ func (mc *MultiCursor) Remove(line, col int) bool {
 	for i, c := range mc.Cursors {
 		if c.Line == line && c.Col == col {
 			for h := len(mc.history) - 1; h >= 0; h-- {
-				if mc.history[h].Line == line && mc.history[h].Col == col {
+				if mc.history[h] == c.id {
 					mc.history = append(mc.history[:h], mc.history[h+1:]...)
 					break
 				}
@@ -216,7 +220,7 @@ func (mc *MultiCursor) MergeSelections() {
 	}
 	mc.Cursors = mc.Cursors[:0]
 	for i, r := range merged {
-		c := CursorState{Line: r.end.Line, Col: r.end.Col}
+		c := CursorState{Line: r.end.Line, Col: r.end.Col, id: r.source.id}
 		if r.start != r.end {
 			c.Sel = selection.Selection{Active: true, Anchor: r.start}
 			if r.reversed {

@@ -227,7 +227,7 @@ func (e *EditorPaneWidget) moveLinesMulti(delta int) {
 			cs.Sel.Anchor.Line += delta
 		}
 	}
-	e.Multi.Deduplicate()
+	e.Multi.MergeSelections()
 	e.syncFromMulti()
 	e.clampCursor()
 	e.scrollViewport()

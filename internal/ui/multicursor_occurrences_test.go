@@ -75,3 +75,19 @@ func TestSelectAllOccurrencesKeepsAdjacentBackwardMatch(t *testing.T) {
 		t.Fatalf("removing added cursor lost original backward selection: cursor=%+v selection=%+v", e.Cursor, e.Selection)
 	}
 }
+
+func TestMoveLinePreservesAdjacentOccurrenceSelections(t *testing.T) {
+	e := newEditorWithLines("gammagamma", "tail")
+	e.Selection = &selection.Selection{}
+	e.Selection.Start(0, 10)
+	e.Cursor.Col = 5
+	e.SelectAllOccurrences()
+	e.MoveLineDown()
+	if len(e.Multi.Cursors) != 2 {
+		t.Fatalf("moving adjacent matches dropped a selection: %+v", e.Multi.Cursors)
+	}
+	e.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "Y", 0))
+	if !reflect.DeepEqual(e.Buf.Lines, []string{"tail", "YY"}) {
+		t.Fatalf("replacement after moving line=%q", e.Buf.Lines)
+	}
+}
