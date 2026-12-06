@@ -405,6 +405,7 @@ func (p *Plugin) DispatchKeyEvent(ev *lua.LTable) bool {
 			Protect: true,
 		}, ev)
 		if err != nil {
+			p.LastError = err
 			p.logError("event key.press", err)
 			continue
 		}
