@@ -174,6 +174,8 @@ func TestSaveAllFailureKeepsFailingTab(t *testing.T) {
 			}
 			h.typeText("unsaved")
 			failing := h.app.EditorGroup.ActiveBuffer()
+			var saveError string
+			h.app.EditorGroup.OnError = func(message string) { saveError = message }
 			if !unnamed {
 				if err := os.Remove(path); err != nil {
 					t.Fatal(err)
@@ -189,10 +191,66 @@ func TestSaveAllFailureKeepsFailingTab(t *testing.T) {
 				h.assertContains("Save As")
 				h.pressKey(tcell.KeyEscape, tcell.ModNone)
 			} else {
+				h.assertContains("modified on disk")
+				if !h.app.Root.HasModalOverlay() {
+					t.Fatal("missing overwrite confirmation")
+				}
 				h.pressRune('o')
+				if !strings.Contains(saveError, "Failed to save "+path) {
+					t.Fatalf("missing save error: %q", saveError)
+				}
+				if h.app.Root.HasModalOverlay() {
+					t.Fatal("save error left overwrite confirmation open")
+				}
 			}
 			if h.app.EditorGroup.ActiveBuffer() != failing || !failing.Dirty {
 				t.Fatal("failed/cancelled Save All left the failing buffer")
+			}
+		})
+	}
+}
+
+func TestSaveAllRestoresTabAfterOverwriteRemovesEarlierTab(t *testing.T) {
+	for _, start := range []string{"gamma", "gamma with later tab", "replaced target"} {
+		t.Run(start, func(t *testing.T) {
+			h := newTestHarness(t, 100, 28)
+			defer h.stop()
+			target := filepath.Join(h.dir, "alpha.txt")
+			h.openFile(target)
+			h.app.EditorGroup.CommitActiveTab()
+			h.exec("file.new")
+			h.typeText("replacement")
+			replacement := h.app.EditorGroup.ActiveBuffer()
+			h.openFile(filepath.Join(h.dir, "gamma.txt"))
+			group, original := h.app.EditorGroup, h.app.EditorGroup.ActiveBuffer()
+			group.CommitActiveTab()
+			if start == "gamma with later tab" {
+				h.openFile(filepath.Join(h.dir, "beta.txt"))
+				group.SwitchToTabByPath(filepath.Join(h.dir, "gamma.txt"))
+			}
+			if start == "replaced target" {
+				group.SwitchToTabByPath(target)
+				original = replacement
+			}
+			h.exec("file.saveAll")
+			h.assertContains("Save As")
+			h.typeText(target)
+			h.pressKey(tcell.KeyEnter, tcell.ModNone)
+			h.assertContains("Replace")
+			h.pressKey(tcell.KeyRight, tcell.ModNone)
+			h.pressKey(tcell.KeyEnter, tcell.ModNone)
+			if h.app.Root.HasModalOverlay() || group.AnyDirty() {
+				t.Fatal("overwrite did not finish Save All")
+			}
+			if h.app.EditorGroup != group || group.ActiveBuffer() != original {
+				t.Fatal("Save All restored the wrong buffer after tab removal")
+			}
+			if got := readFile(t, target); got != "replacement\n" {
+				t.Fatalf("saved %q", got)
+			}
+			h.typeText(" after save")
+			if !strings.Contains(strings.Join(original.Lines, "\n"), " after save") {
+				t.Fatal("typing reached another buffer")
 			}
 		})
 	}

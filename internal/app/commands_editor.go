@@ -484,10 +484,14 @@ func (a *App) SaveAll() {
 	if a.Root.HasModalOverlay() {
 		return
 	}
-	group, tab := a.EditorGroup, a.EditorGroup.ActiveTabIndex()
+	group := a.EditorGroup
+	tabID, path := group.ActiveTabID(), group.ActiveFilePath()
 	a.saveAll(func() {
 		a.activateEditorGroup(group)
-		group.SwitchTab(tab)
+		if !group.SwitchToTabByID(tabID) {
+			// Save As can replace the starting tab; follow its saved replacement.
+			group.SwitchToTabByPath(path)
+		}
 		a.FocusEditor()
 	}, a.Root.TopOverlayWidget())
 }
