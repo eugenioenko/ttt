@@ -120,6 +120,8 @@ The status bar shows inline blame info for the current line: author, relative ti
 
 TTT also works with [Jujutsu](https://jj-vcs.github.io/jj/) repositories. When a folder is inside a jj workspace and the `jj` binary is on your `PATH`, the changes panel, diffs, commit history, explorer colors, and gutter use jj instead of git. A colocated workspace, which has both `.jj` and `.git`, uses jj. No jj configuration is required.
 
+In a non-colocated jj repository, Explorer doesn't mute ignored files.
+
 jj has no staging area, so the panel shows a single **Changes** section:
 
 - The working-copy commit's changes are listed, including files with recorded conflicts
