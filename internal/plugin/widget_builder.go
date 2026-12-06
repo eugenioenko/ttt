@@ -719,6 +719,7 @@ func createMarkdownWidget(desc WidgetDesc, p *Plugin) *widgets.ScrollViewWidget 
 	applyBoxModel(&md.Box, desc)
 	sv := widgets.NewScrollViewWidget(md)
 	sv.Follow = desc.Follow
+	sv.KeyScroll = desc.KeyScroll
 	md.SetScrollParent(sv)
 	return sv
 }
