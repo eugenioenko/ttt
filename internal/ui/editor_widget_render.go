@@ -564,7 +564,7 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 					if !inGhost && visualCol < indentWidth && visualCol%tabW == 0 {
 						cell.Ch = '│'
 						cell.Style = term.StyleIndentGuide
-						if hasActiveGuide && visualCol == activeGuideLevel && lineIdx >= activeGuideStart && lineIdx <= activeGuideEnd {
+						if hasActiveGuide && visualCol == activeGuideLevel && lineIdx >= activeGuideStart && lineIdx <= activeGuideEnd && !(e.DisableFirstIndentGuideHighlight && visualCol == 0) {
 							cell.Style = term.StyleIndentGuideActive
 						}
 					}

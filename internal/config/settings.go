@@ -174,14 +174,15 @@ type EditorSettings struct {
 	AutoSurround AutoSurroundSettings `json:"autoSurround"`
 	PreviewTabs  *bool                `json:"previewTabs,omitempty"`
 
-	TabSize           int                               `json:"tabSize"`
-	InsertSpaces      bool                              `json:"insertSpaces"`
-	WordWrap          bool                              `json:"wordWrap"`
-	WordWrapColumn    int                               `json:"wordWrapColumn"`
-	WordWrapBreak     string                            `json:"wordWrapBreak"`
-	IndentGuides      bool                              `json:"indentGuides"`
-	ScrollLines       int                               `json:"scrollLines"`
-	LanguageOverrides map[string]EditorLanguageOverride `json:"languageOverrides,omitempty"`
+	TabSize                   int                               `json:"tabSize"`
+	InsertSpaces              bool                              `json:"insertSpaces"`
+	WordWrap                  bool                              `json:"wordWrap"`
+	WordWrapColumn            int                               `json:"wordWrapColumn"`
+	WordWrapBreak             string                            `json:"wordWrapBreak"`
+	IndentGuides              bool                              `json:"indentGuides"`
+	HighlightFirstIndentGuide *bool                             `json:"highlightFirstIndentGuide,omitempty"`
+	ScrollLines               int                               `json:"scrollLines"`
+	LanguageOverrides         map[string]EditorLanguageOverride `json:"languageOverrides,omitempty"`
 	// HighlightTimeLimit caps tokenizing one line, in milliseconds; 0 keeps the
 	// built-in limit. Unlisted: raise it only where every line must finish, such
 	// as slow CI runners.
@@ -286,6 +287,10 @@ type GrammarSetting struct {
 
 func (e EditorSettings) IsShowTrailingNewlineEnabled() bool {
 	return e.ShowTrailingNewline == nil || *e.ShowTrailingNewline
+}
+
+func (e EditorSettings) IsHighlightFirstIndentGuideEnabled() bool {
+	return e.HighlightFirstIndentGuide == nil || *e.HighlightFirstIndentGuide
 }
 
 func (e EditorSettings) IsMenuBarVisible() bool {

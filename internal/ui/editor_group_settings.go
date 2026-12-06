@@ -155,6 +155,13 @@ func (g *EditorGroupWidget) SetIndentGuides(enabled bool) {
 	}
 }
 
+func (g *EditorGroupWidget) SetHighlightFirstIndentGuide(enabled bool) {
+	g.DisableFirstIndentGuideHighlight = !enabled
+	if g.Editor != nil {
+		g.Editor.DisableFirstIndentGuideHighlight = !enabled
+	}
+}
+
 type indentGuideSurface interface {
 	SetIndentGuides(bool)
 }
