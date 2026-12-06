@@ -616,7 +616,8 @@ type LinkSettings struct {
 }
 
 type DebugSettings struct {
-	Adapters map[string]debugadapter.Config `json:"adapters"`
+	Adapters   map[string]debugadapter.Config `json:"adapters"`
+	CommandLog bool                           `json:"commandLog,omitempty"`
 }
 
 type Settings struct {
