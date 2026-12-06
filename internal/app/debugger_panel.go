@@ -492,7 +492,7 @@ func (a *App) showDebugVariableMenu(_ []widgets.MenuEntry, n *widgets.TreeNode, 
 		case "copyKey":
 			clipboard.Set(v.Name)
 		case "copyValue":
-			clipboard.Set(v.Value)
+			a.copyDebugValue(v)
 		}
 	})
 }
@@ -618,4 +618,20 @@ func (a *App) showDebugToolbarDropdown(x, y int) {
 		ui.ContextMenuItem{Label: i18n.Text("debug.toolbarHidden"), Command: "debug.toggleToolbar"},
 	)
 	openContextMenu(a, items, x, y)
+}
+
+func (a *App) copyDebugValue(v debugVariable) {
+	r := a.debugExpressionPeer()
+	if r == nil || !r.clipboardContext || v.EvaluateName == "" {
+		clipboard.Set(v.Value)
+		return
+	}
+	args := map[string]any{"expression": v.EvaluateName, "frameId": a.debugger.panel.frameID, "context": "clipboard"}
+	debugQueryResult(a, r, "evaluate", args, func(reply struct{ Result string }, err error) {
+		value := v.Value
+		if err == nil {
+			value = reply.Result
+		}
+		clipboard.Set(value)
+	})
 }
