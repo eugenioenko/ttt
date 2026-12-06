@@ -160,6 +160,26 @@ func TestCollidingBreakpointsKeepDistinctSidebarRows(t *testing.T) {
 	}
 }
 
+func TestToggleCollidingBreakpointPreservesSiblings(t *testing.T) {
+	for _, confirm := range []bool{true, false} {
+		points := make(debugPoints)
+		for line := 2; line <= 5; line++ {
+			points[2] = append(points[2], &debugBreakpoint{savedLine: line, runtimeLine: line, confirm: confirm && line < 5})
+		}
+		points.toggle(2, 5, 0)
+		want := []config.SavedBreakpoint{{Line: 3}, {Line: 4}, {Line: 5}}
+		if confirm {
+			want = []config.SavedBreakpoint{{Line: 2}, {Line: 3, NeedsConfirmation: true}, {Line: 4, NeedsConfirmation: true}, {Line: 5}}
+			if points[2][0].runtimeLine != 0 {
+				t.Fatal("confirmed marker retained its old runtime binding")
+			}
+		}
+		if got := savedDebugPoints(points); !reflect.DeepEqual(got, want) {
+			t.Fatalf("confirm=%v persisted %+v, want %+v", confirm, got, want)
+		}
+	}
+}
+
 func TestBreakpointUnsavedShiftDoesNotPersist(t *testing.T) {
 	for _, action := range []string{"close", "reload", "save"} {
 		t.Run(action, func(t *testing.T) {

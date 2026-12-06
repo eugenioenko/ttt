@@ -123,15 +123,11 @@ func (a *App) toggleEditorBreakpoint(g *ui.EditorGroupWidget, line int) bool {
 			points = make(debugPoints)
 			a.debugger.points[path] = points
 		}
-		if p := points.at(line); p != nil && !p.confirm {
-			delete(points, line)
-		} else {
-			runtime := line
-			if a.debugger.edited[path] {
-				runtime = 0
-			}
-			points[line] = []*debugBreakpoint{{savedLine: a.debugSavedLine(path, line), runtimeLine: runtime}}
+		runtime := line
+		if a.debugger.edited[path] {
+			runtime = 0
 		}
+		points.toggle(line, a.debugSavedLine(path, line), runtime)
 		if len(points) == 0 {
 			delete(a.debugger.points, path)
 		}

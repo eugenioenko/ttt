@@ -52,6 +52,23 @@ func (points debugPoints) at(line int) *debugBreakpoint {
 	return nil
 }
 
+func (points debugPoints) toggle(line, savedLine, runtimeLine int) {
+	p := points.at(line)
+	switch {
+	case p == nil:
+		points[line] = []*debugBreakpoint{{savedLine: savedLine, runtimeLine: runtimeLine}}
+	case p.confirm:
+		p.confirm = false
+		p.runtimeLine = runtimeLine
+	default:
+		i := slices.Index(points[line], p)
+		points[line] = slices.Delete(points[line], i, i+1)
+		if len(points[line]) == 0 {
+			delete(points, line)
+		}
+	}
+}
+
 type debugSourceVersion struct {
 	buf        weak.Pointer[buffer.Buffer]
 	version    uint64
