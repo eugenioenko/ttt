@@ -463,11 +463,16 @@ func (m *Manager) DispatchEvent(name string, args ...interface{}) {
 // The editor owns the tty, so a git credential prompt would hang invisibly
 // instead of failing.
 func remoteGitOutput(ctx context.Context, args ...string) ([]byte, error) {
+	return pluginGitOutput(ctx, nil, args...)
+}
+
+func pluginGitOutput(ctx context.Context, env []string, args ...string) ([]byte, error) {
 	cmd := git.MutationCommandContext(ctx, args...)
 	if ctx.Done() != nil {
 		configureRemoteGitCancel(cmd)
 	}
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = append(cmd.Env, env...)
 	out, err := cmd.Output()
 	if err != nil {
 		if ctx.Err() != nil {
@@ -783,16 +788,33 @@ func (u *PluginUpdate) FetchContext(ctx context.Context) error {
 		return u.fetchFromSubdir(ctx)
 	}
 
+	if _, err := remoteGitOutput(ctx, "-C", u.dir, "fetch"); err != nil {
+		return fmt.Errorf("git fetch failed: %w", err)
+	}
+	upstream, err := remoteGitOutput(ctx, "-C", u.dir, "rev-parse", "--verify", "@{upstream}^{commit}")
+	if err != nil {
+		return fmt.Errorf("resolve plugin's upstream branch: %w", err)
+	}
+	commit := strings.TrimSpace(string(upstream))
+	var prepared Manifest
+	integrate := []string{"pull", "--no-recurse-submodules", ".", commit}
 	if len(u.requiredLanguages) != 0 {
-		if err := u.fastForwardLanguagePack(ctx); err != nil {
+		prepared, err = u.prepareLanguageCommit(ctx, commit)
+		if err != nil {
 			return err
 		}
-	} else {
-		if _, err := remoteGitOutput(ctx, "-C", u.dir, "pull"); err != nil {
-			return fmt.Errorf("git pull failed: %w", err)
-		}
+		integrate = []string{"merge", "--ff-only", commit}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 
+	// A forced exit while Git owns index.lock leaves this checkout unusable on the next retry.
+	local := context.WithoutCancel(ctx)
+	args := append([]string{"-C", u.dir, "-c", "submodule.recurse=false"}, integrate...)
+	if _, err := pluginGitOutput(local, []string{"GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=file"}, args...); err != nil {
+		return fmt.Errorf("git %s failed: %w", integrate[0], err)
+	}
 	manifest, err := LoadManifest(u.dir)
 	if err != nil {
 		return fmt.Errorf("invalid manifest after update: %w", err)
@@ -800,41 +822,31 @@ func (u *PluginUpdate) FetchContext(ctx context.Context) error {
 	if err := manifest.CheckLanguagePack(u.name, u.requiredLanguages); err != nil {
 		return err
 	}
-	if err := prepareLanguageSources(ctx, u.sourceDir, manifest); err != nil {
-		return fmt.Errorf("prepare language source: %w", err)
+	if !slices.Equal(prepared.Languages, manifest.Languages) {
+		if err := prepareLanguageSources(local, u.sourceDir, manifest); err != nil {
+			return fmt.Errorf("prepare language source: %w", err)
+		}
 	}
 	u.manifest = manifest
 	return nil
 }
 
-func (u *PluginUpdate) fastForwardLanguagePack(ctx context.Context) error {
-	run := func(args ...string) ([]byte, error) {
-		return remoteGitOutput(ctx, append([]string{"-C", u.dir}, args...)...)
-	}
-	if _, err := run("fetch"); err != nil {
-		return err
-	}
-	upstream, err := run("rev-parse", "@{upstream}")
+func (u *PluginUpdate) prepareLanguageCommit(ctx context.Context, commit string) (Manifest, error) {
+	data, err := remoteGitOutput(ctx, "-C", u.dir, "show", commit+":plugin.ttt.json")
 	if err != nil {
-		return err
-	}
-	commit := strings.TrimSpace(string(upstream))
-	data, err := run("show", commit+":plugin.ttt.json")
-	if err != nil {
-		return err
+		return Manifest{}, err
 	}
 	manifest, err := parseManifest(u.dir, data)
 	if err != nil {
-		return err
+		return Manifest{}, err
 	}
 	if err := manifest.CheckLanguagePack(u.name, u.requiredLanguages); err != nil {
-		return err
+		return Manifest{}, err
 	}
 	if err := prepareLanguageSources(ctx, u.sourceDir, manifest); err != nil {
-		return fmt.Errorf("prepare language source: %w", err)
+		return Manifest{}, fmt.Errorf("prepare language source: %w", err)
 	}
-	_, err = run("merge", "--ff-only", commit)
-	return err
+	return manifest, nil
 }
 
 func (u *PluginUpdate) fetchFromSubdir(ctx context.Context) error {
