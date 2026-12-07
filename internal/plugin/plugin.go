@@ -272,8 +272,14 @@ func (p *Plugin) logError(context string, err error) {
 	if p.Log != nil {
 		p.Log("error", context+": "+err.Error())
 	}
-	if p.errorCount >= maxPluginErrors {
+	if p.errorCount == maxPluginErrors {
 		p.Enabled = false
+		if p.CloseToast != nil {
+			p.CloseToast()
+		}
+		if p.RequestRedraw != nil {
+			p.RequestRedraw()
+		}
 		if p.Log != nil {
 			p.Log("error", fmt.Sprintf("plugin %q disabled after %d errors", p.Name, p.errorCount))
 		}
@@ -399,6 +405,7 @@ func (p *Plugin) DispatchKeyEvent(ev *lua.LTable) bool {
 			Protect: true,
 		}, ev)
 		if err != nil {
+			p.LastError = err
 			p.logError("event key.press", err)
 			continue
 		}
@@ -428,6 +435,9 @@ func (p *Plugin) CallRender(proxy *PanelProxy) error {
 }
 
 func (p *Plugin) CallRenderWith(renderFunc *lua.LFunction, proxy *PanelProxy) error {
+	if !p.Enabled {
+		return p.LastError
+	}
 	if p.State == nil || renderFunc == nil {
 		return nil
 	}

@@ -3443,7 +3443,7 @@ Use **Output: Clear** from the command palette to clear the OUTPUT panel, and **
 
 ### Render Errors
 
-If your `render` function throws a Lua error, the plugin panel displays the error message in red (`danger` style) instead of the normal content. The plugin stays loaded and will retry rendering on the next frame — so fixing the error in your Lua file and reloading will recover.
+If your `render` function throws a Lua error, the plugin panel displays the error message in red (`danger` style) instead of the normal content. Render errors are logged without requesting another frame; rendering retries when another event redraws the editor. After 10 plugin errors, ttt disables the plugin, stops calling its render functions, and closes its toast. A panel keeps showing the last error. Fix the error in your Lua file and reload the plugin to recover.
 
 ### Callback Errors
 
