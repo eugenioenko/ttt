@@ -10,6 +10,7 @@ import (
 
 	"github.com/eugenioenko/ttt/internal/core/diff"
 	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/gdamore/tcell/v3"
 )
 
 func TestAnnotationLineBgTintsLines(t *testing.T) {
@@ -715,5 +716,44 @@ func TestGhostTextPreservesIndentGuides(t *testing.T) {
 	}
 	if x := 2 + e.resolveTabSize(); row[x].Style != term.StyleIndentGuideActive {
 		t.Fatalf("expected active indent guide at column %d after ghost text: %+v", x, row[x])
+	}
+}
+
+func TestPreviewRefreshPreservesEndOfLineCaretCell(t *testing.T) {
+	for _, hint := range []string{"parameter: ", "変数: "} {
+		e := newRowsEditor([]string{strings.Repeat("x", 40)}, 24, 3)
+		renderGrid(e)
+		o := NewAnnotationOverlay()
+		o.GhostText[0] = []ghostText{{col: 0, text: hint}, {col: 20, text: hint}}
+		e.SetDiffOverlay(o)
+		e.Cursor.Col = len([]rune(e.Buf.Lines[0]))
+		e.EnsureCursorVisible()
+		for _, text := range []string{"", "QQQ"} {
+			if text != "" {
+				e.HandleEvent(tcell.NewEventKey(tcell.KeyRune, text, 0))
+			}
+			e.SetDiffOverlay(o)
+			renderGrid(e)
+			x := e.CursorX - e.GetRect().X - e.GutterWidth()
+			if x < 0 || x >= e.Viewport.Width {
+				t.Fatalf("hint=%q text=%q: caret column %d outside width %d", hint, text, x, e.Viewport.Width)
+			}
+		}
+	}
+}
+
+func TestArrivingPreviewsKeepCaretVisibleWhenScrollbarsAppear(t *testing.T) {
+	e := newRowsEditor([]string{strings.Repeat("x", 18), "", ""}, 24, 3)
+	renderGrid(e)
+	e.Cursor.Col = 18
+	e.EnsureCursorVisible()
+	o := NewAnnotationOverlay()
+	o.GhostText[0] = []ghostText{{col: 0, text: "parameter: "}, {col: 10, text: "parameter: "}}
+	e.SetDiffOverlay(o)
+	e.EnsureCursorVisible()
+	renderGrid(e)
+	x := e.CursorX - e.GetRect().X - e.GutterWidth()
+	if x < 0 || x >= e.Viewport.Width {
+		t.Fatalf("caret column %d outside narrowed width %d", x, e.Viewport.Width)
 	}
 }

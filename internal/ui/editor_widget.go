@@ -136,11 +136,12 @@ type EditorPaneWidget struct {
 	Embedded bool
 	// NoWrapMargin wraps at the full text width; wrapCols caps it, so the
 	// two panes of a split diff wrap at the same column.
-	NoWrapMargin bool
-	wrapCols     int
-	layoutCache  [4]*rowLayout
-	layoutNext   int
-	gitChanges   gitChangeIndex
+	NoWrapMargin    bool
+	wrapCols        int
+	followingScroll bool
+	layoutCache     [4]*rowLayout
+	layoutNext      int
+	gitChanges      gitChangeIndex
 
 	// revealGapRow asks a diff to open a gap row the cursor jumped onto,
 	// where moving onto one normally leaves it collapsed.
@@ -338,6 +339,12 @@ func (e *EditorPaneWidget) resetWidthCache() {
 func (e *EditorPaneWidget) clampLeftCol() {
 	editorW := e.Viewport.Width
 	maxW := e.computeMaxLineWidth()
+	if line := e.Cursor.Line; line >= 0 && line < len(e.Buf.Lines) {
+		tabW := e.resolveTabSize()
+		caret := bufColToVisualCol(e.Buf.Lines[line], e.Cursor.Col, tabW) + ghostShiftBefore(e.previewsOnLine(line), e.Cursor.Col, tabW)
+		// The end-of-line caret occupies the cell after the final character.
+		maxW = max(maxW, caret+1)
+	}
 	max := maxW - editorW
 	if max < 0 {
 		max = 0
@@ -838,6 +845,10 @@ func (e *EditorPaneWidget) scrollViewportToRange(line, startCol, endCol int) {
 	if curRow >= top+effHeight {
 		e.setTopRow(l, curRow-effHeight+1)
 	}
+	e.scrollViewportColumns(line, startCol, endCol)
+}
+
+func (e *EditorPaneWidget) scrollViewportColumns(line, startCol, endCol int) {
 	if e.WordWrap {
 		e.Viewport.LeftCol = 0
 		return
