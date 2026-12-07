@@ -3175,10 +3175,13 @@ Register an event listener. Multiple listeners can be registered for the same ev
 
 | Active tab | Value |
 |------------|-------|
-| File | The file path. |
+| File, including `ttt.open_file` read-only mode | The file path. |
 | Plugin tab opened with an `id` | `plugin:<plugin name>:<id>` |
 | Plugin tab opened without an `id` | The tab's title. |
+| Read-only buffer (`ttt.open_readonly`) | The tab's title, or the optional file path when the title is empty. |
 | Terminal | `terminal:<id>`, where `<id>` is what `term.spawn` returned. |
+
+`tab.change` is not sent when both the title and file path are empty. Distinct read-only buffers still produce tab and cursor events when their payloads match another tab’s title or path.
 
 Other tabs, such as untitled files and Settings, send values that may change, so do not rely on them. Check the value before using it as a file path. Terminals in the bottom panel are not editor tabs and do not fire `tab.change`; use `terminal.change` to follow those too.
 

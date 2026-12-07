@@ -47,12 +47,12 @@ func RunEventLoop(
 
 	lastGutterFile := ""
 	lastGutterRepo := ""
-	lastTabFile := ""
+	lastTabKey := ui.TabEventKey{}
 	lastOutlineFile := ""
 	lastOutlineLine := -1
 	lastCursorLine := -1
 	lastCursorCol := -1
-	lastCursorFile := ""
+	lastCursorKey := ui.TabEventKey{}
 
 	cursorPosition := func() (int, int) {
 		if app.EditorGroup.IsEditorActive() {
@@ -116,14 +116,12 @@ func RunEventLoop(
 			app.RequestGitGutterForActiveFile()
 		}
 
-		// tab.change fires whenever the active file changes — including files
-		// opened from the CLI (which never go through file.open) and tab
-		// switches — giving plugins a reliable hook to (re)scan the active file.
-		if filePath != lastTabFile {
-			lastTabFile = filePath
+		tabKey := app.EditorGroup.ActiveTabEventKey()
+		if tabKey != lastTabKey {
+			lastTabKey = tabKey
 			app.DismissSignatureHelp()
-			if app.PluginManager != nil && filePath != "" {
-				app.PluginManager.DispatchEvent("tab.change", filePath)
+			if app.PluginManager != nil && tabKey.Value != "" {
+				app.PluginManager.DispatchEvent("tab.change", tabKey.Value)
 			}
 			app.autoRevealActiveFile()
 		}
@@ -142,12 +140,12 @@ func RunEventLoop(
 			}
 		}
 
-		if filePath != lastCursorFile || line != lastCursorLine || col != lastCursorCol {
-			lastCursorFile = filePath
+		if tabKey != lastCursorKey || line != lastCursorLine || col != lastCursorCol {
+			lastCursorKey = tabKey
 			lastCursorLine = line
 			lastCursorCol = col
 			if app.PluginManager != nil {
-				app.PluginManager.DispatchEvent("cursor.change", filePath)
+				app.PluginManager.DispatchEvent("cursor.change", tabKey.Value)
 			}
 		}
 	}

@@ -355,7 +355,7 @@ func (g *EditorGroupWidget) nextUntitledName(exclude *editorTab) string {
 
 func (g *EditorGroupWidget) OpenFileReadOnly(path, title string) error {
 	for i := range g.tabs {
-		if g.tabs[i].FilePath == path && g.tabs[i].ReadOnly {
+		if g.tabs[i].FilePath == path && g.tabs[i].ReadOnly && !g.tabs[i].readOnlyBuffer {
 			g.SwitchTab(i)
 			return nil
 		}
@@ -399,7 +399,7 @@ func (g *EditorGroupWidget) OpenFileReadOnly(path, title string) error {
 
 func (g *EditorGroupWidget) OpenBufferReadOnly(title, filePath string, lines []string) {
 	for i := range g.tabs {
-		if g.tabs[i].Title == title && g.tabs[i].ReadOnly {
+		if g.tabs[i].Title == title && g.tabs[i].readOnlyBuffer {
 			g.tabs[i].Buf.SetLines(lines)
 			g.SwitchTab(i)
 			return
@@ -417,18 +417,19 @@ func (g *EditorGroupWidget) OpenBufferReadOnly(title, filePath string, lines []s
 	folds := fold.NewState()
 	folds.SetRanges(fold.ComputeIndentRanges(newBuf.Lines))
 	newTab := editorTab{
-		FilePath: filePath,
-		IconPath: filePath,
-		Title:    title,
-		Buf:      newBuf,
-		Cur:      &cursor.Cursor{},
-		Vp:       &view.Viewport{},
-		Undo:     g.newUndoStack(),
-		Sel:      &selection.Selection{},
-		Folds:    folds,
-		TabSize:  tabSize,
-		UseTabs:  detected.UseTabs,
-		ReadOnly: true,
+		FilePath:       filePath,
+		IconPath:       filePath,
+		Title:          title,
+		Buf:            newBuf,
+		Cur:            &cursor.Cursor{},
+		Vp:             &view.Viewport{},
+		Undo:           g.newUndoStack(),
+		Sel:            &selection.Selection{},
+		Folds:          folds,
+		TabSize:        tabSize,
+		UseTabs:        detected.UseTabs,
+		ReadOnly:       true,
+		readOnlyBuffer: true,
 	}
 	g.rebuildHighlighter(&newTab)
 	g.restoreMarkdownPreview(&newTab)
@@ -561,6 +562,27 @@ func (g *EditorGroupWidget) ActiveFilePath() string {
 		return t.FilePath
 	}
 	return ""
+}
+
+type TabEventKey struct {
+	Value string
+	// Buffer identity prevents a read-only title from aliasing another tab's event value.
+	buffer *buffer.Buffer
+}
+
+func (g *EditorGroupWidget) ActiveTabEventKey() TabEventKey {
+	t := g.activeTab()
+	if t == nil {
+		return TabEventKey{}
+	}
+	key := TabEventKey{Value: t.FilePath}
+	if t.readOnlyBuffer {
+		key.buffer = t.Buf
+		if t.Title != "" {
+			key.Value = t.Title
+		}
+	}
+	return key
 }
 
 func (g *EditorGroupWidget) ActiveTabHasFilePath() bool {

@@ -51,6 +51,8 @@ type editorTab struct {
 	LineChanges []diff.LineChangeKind
 	ReadOnly    bool
 
+	readOnlyBuffer bool
+
 	LanguageSelection string
 	// Keep document lifecycle and language servers independent of the highlighting selection.
 	DetectedLanguage string
