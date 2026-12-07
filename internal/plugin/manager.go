@@ -463,16 +463,19 @@ func (m *Manager) DispatchEvent(name string, args ...interface{}) {
 // The editor owns the tty, so a git credential prompt would hang invisibly
 // instead of failing.
 func remoteGitOutput(ctx context.Context, args ...string) ([]byte, error) {
-	return pluginGitOutput(ctx, nil, args...)
-}
-
-func pluginGitOutput(ctx context.Context, env []string, args ...string) ([]byte, error) {
 	cmd := git.MutationCommandContext(ctx, args...)
 	if ctx.Done() != nil {
 		configureRemoteGitCancel(cmd)
 	}
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
-	cmd.Env = append(cmd.Env, env...)
+	cmd.Env = slices.DeleteFunc(os.Environ(), func(entry string) bool {
+		key, _, _ := strings.Cut(entry, "=")
+		switch strings.ToUpper(key) {
+		case "GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_QUARANTINE_PATH", "GIT_NAMESPACE", "GIT_SHALLOW_FILE", "GIT_GRAFT_FILE":
+			return true
+		}
+		return false
+	})
+	cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0")
 	out, err := cmd.Output()
 	if err != nil {
 		if ctx.Err() != nil {
@@ -788,63 +791,85 @@ func (u *PluginUpdate) FetchContext(ctx context.Context) error {
 		return u.fetchFromSubdir(ctx)
 	}
 
-	if _, err := remoteGitOutput(ctx, "-C", u.dir, "fetch"); err != nil {
-		return fmt.Errorf("git fetch failed: %w", err)
-	}
-	upstream, err := remoteGitOutput(ctx, "-C", u.dir, "rev-parse", "--verify", "@{upstream}^{commit}")
+	work, err := os.MkdirTemp(filepath.Dir(u.dir), ".ttt-plugin-update-*")
 	if err != nil {
-		return fmt.Errorf("resolve plugin's upstream branch: %w", err)
-	}
-	commit := strings.TrimSpace(string(upstream))
-	var prepared Manifest
-	integrate := []string{"pull", "--no-recurse-submodules", ".", commit}
-	if len(u.requiredLanguages) != 0 {
-		prepared, err = u.prepareLanguageCommit(ctx, commit)
-		if err != nil {
-			return err
-		}
-		integrate = []string{"merge", "--ff-only", commit}
-	}
-	if err := ctx.Err(); err != nil {
 		return err
 	}
-
-	// A forced exit while Git owns index.lock leaves this checkout unusable on the next retry.
-	local := context.WithoutCancel(ctx)
-	args := append([]string{"-C", u.dir, "-c", "submodule.recurse=false"}, integrate...)
-	if _, err := pluginGitOutput(local, []string{"GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=file"}, args...); err != nil {
-		return fmt.Errorf("git %s failed: %w", integrate[0], err)
-	}
-	manifest, err := LoadManifest(u.dir)
-	if err != nil {
-		return fmt.Errorf("invalid manifest after update: %w", err)
-	}
-	if err := manifest.CheckLanguagePack(u.name, u.requiredLanguages); err != nil {
+	defer func() {
+		if err := os.RemoveAll(work); err != nil {
+			slog.Warn("clean up plugin update", "path", work, "error", err)
+		}
+	}()
+	// Plugin discovery scans immediate children of the plugins directory.
+	stage := filepath.Join(work, "next")
+	if err := os.Mkdir(stage, 0700); err != nil {
 		return err
 	}
-	if !slices.Equal(prepared.Languages, manifest.Languages) {
-		if err := prepareLanguageSources(local, u.sourceDir, manifest); err != nil {
-			return fmt.Errorf("prepare language source: %w", err)
-		}
+	initial, err := snapshotPluginCheckout(ctx, u.dir, stage, nil)
+	if err != nil {
+		return err
+	}
+	if err := verifyStagedGitPaths(ctx, stage); err != nil {
+		return err
+	}
+	manifest, err := u.updateStagedCheckout(ctx, stage)
+	if err != nil {
+		return err
+	}
+	if err := publishPluginCheckout(ctx, stage, u.dir, initial); err != nil {
+		return err
 	}
 	u.manifest = manifest
 	return nil
 }
 
-func (u *PluginUpdate) prepareLanguageCommit(ctx context.Context, commit string) (Manifest, error) {
-	data, err := remoteGitOutput(ctx, "-C", u.dir, "show", commit+":plugin.ttt.json")
-	if err != nil {
-		return Manifest{}, err
+func (u *PluginUpdate) updateStagedCheckout(ctx context.Context, stage string) (Manifest, error) {
+	run := func(args ...string) ([]byte, error) {
+		return remoteGitOutput(ctx, append([]string{"-C", stage, "-c", "maintenance.auto=false", "-c", "gc.auto=0", "-c", "core.fsmonitor=false"}, args...)...)
 	}
-	manifest, err := parseManifest(u.dir, data)
+	var prepared Manifest
+	if len(u.requiredLanguages) == 0 {
+		if _, err := run("pull"); err != nil {
+			return Manifest{}, fmt.Errorf("git pull failed: %w", err)
+		}
+	} else {
+		if _, err := run("fetch"); err != nil {
+			return Manifest{}, fmt.Errorf("git fetch failed: %w", err)
+		}
+		upstream, err := run("rev-parse", "--verify", "@{upstream}^{commit}")
+		if err != nil {
+			return Manifest{}, fmt.Errorf("resolve plugin's upstream branch: %w", err)
+		}
+		commit := strings.TrimSpace(string(upstream))
+		data, err := run("show", commit+":plugin.ttt.json")
+		if err != nil {
+			return Manifest{}, err
+		}
+		prepared, err = parseManifest(stage, data)
+		if err != nil {
+			return Manifest{}, err
+		}
+		if err := prepared.CheckLanguagePack(u.name, u.requiredLanguages); err != nil {
+			return Manifest{}, err
+		}
+		if err := prepareLanguageSources(ctx, u.sourceDir, prepared); err != nil {
+			return Manifest{}, fmt.Errorf("prepare language source: %w", err)
+		}
+		if _, err := run("merge", "--ff-only", commit); err != nil {
+			return Manifest{}, fmt.Errorf("git merge failed: %w", err)
+		}
+	}
+	manifest, err := LoadManifest(stage)
 	if err != nil {
-		return Manifest{}, err
+		return Manifest{}, fmt.Errorf("invalid manifest after update: %w", err)
 	}
 	if err := manifest.CheckLanguagePack(u.name, u.requiredLanguages); err != nil {
 		return Manifest{}, err
 	}
-	if err := prepareLanguageSources(ctx, u.sourceDir, manifest); err != nil {
-		return Manifest{}, fmt.Errorf("prepare language source: %w", err)
+	if !slices.Equal(prepared.Languages, manifest.Languages) {
+		if err := prepareLanguageSources(ctx, u.sourceDir, manifest); err != nil {
+			return Manifest{}, fmt.Errorf("prepare language source: %w", err)
+		}
 	}
 	return manifest, nil
 }

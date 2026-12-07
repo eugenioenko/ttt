@@ -96,16 +96,25 @@ func TestCancelDuringPluginCheckoutKeepsIndexRetryable(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			repo, installed, gates := t.TempDir(), t.TempDir(), t.TempDir()
-			git := func(dir string, args ...string) {
+			git := func(dir string, args ...string) string {
 				t.Helper()
-				if _, err := remoteGitOutput(t.Context(), append([]string{"-C", dir}, args...)...); err != nil {
+				out, err := remoteGitOutput(t.Context(), append([]string{"-C", dir}, args...)...)
+				if err != nil {
 					t.Fatal(err)
 				}
+				return strings.TrimSpace(string(out))
 			}
 			write := func(dir, path, value string) {
 				t.Helper()
 				if err := os.WriteFile(filepath.Join(dir, path), []byte(value), 0644); err != nil {
 					t.Fatal(err)
+				}
+			}
+			assertFile := func(path, want string) {
+				t.Helper()
+				got, err := os.ReadFile(path)
+				if err != nil || string(got) != want {
+					t.Fatalf("%s = %q, %v; want %q", path, got, err, want)
 				}
 			}
 			commit := func(dir string) {
@@ -116,24 +125,41 @@ func TestCancelDuringPluginCheckoutKeepsIndexRetryable(t *testing.T) {
 			manifest := `{"name":"pack","version":"1","languages":[{"locale":"es","name":"Español","path":"es.json"}]}`
 			write(repo, "plugin.ttt.json", manifest)
 			write(repo, "es.json", "{}")
+			write(repo, "a-first.txt", "before")
 			write(repo, ".gitattributes", "es.json filter=holdcheckout\n")
 			commit(repo)
 			git(installed, "clone", "-q", repo, ".")
-			write(installed, "plugin.ttt.json", strings.Replace(manifest, `"1"`, `"local"`, 1))
+			oldHead := git(installed, "rev-parse", "HEAD")
+			localManifest := strings.Replace(manifest, `"1"`, `"local"`, 1)
+			write(installed, "plugin.ttt.json", localManifest)
 			write(repo, "es.json", `{"general.save":"Guardar"}`)
+			write(repo, "a-first.txt", "after")
 			commit(repo)
 
 			t.Setenv("TTT_CHECKOUT_GATE", filepath.ToSlash(gates))
 			git(installed, "config", "filter.holdcheckout.smudge", `touch "$TTT_CHECKOUT_GATE/ready"; while test ! -f "$TTT_CHECKOUT_GATE/release"; do sleep 0.02; done; cat`)
-			defer func() { _ = os.WriteFile(filepath.Join(gates, "release"), nil, 0644) }()
+			git(installed, "config", "filter.holdcheckout.clean", "cat")
+			git(installed, "config", "filter.holdcheckout.required", "true")
 			update := &PluginUpdate{name: "pack", dir: installed}
 			if verified {
 				update.RequireLanguages([]string{"es"})
 			}
 			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel()
 			done := make(chan error, 1)
-			go func() { done <- update.FetchContext(ctx) }()
+			stopped := make(chan struct{})
+			go func() {
+				defer close(stopped)
+				done <- update.FetchContext(ctx)
+			}()
+			defer func() {
+				cancel()
+				_ = os.WriteFile(filepath.Join(gates, "release"), nil, 0644)
+				select {
+				case <-stopped:
+				case <-time.After(10 * time.Second):
+					t.Error("checkout did not stop after releasing the test filter")
+				}
+			}()
 			timeout := time.After(10 * time.Second)
 			for {
 				if _, err := os.Stat(filepath.Join(gates, "ready")); err == nil {
@@ -148,25 +174,49 @@ func TestCancelDuringPluginCheckoutKeepsIndexRetryable(t *testing.T) {
 				}
 			}
 			lock := filepath.Join(installed, ".git", "index.lock")
-			if _, err := os.Stat(lock); err != nil {
-				t.Fatalf("Git did not hold the index: %v", err)
+			foreign, err := os.OpenFile(lock, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+			if err != nil {
+				t.Fatalf("blocked checkout locked the live index: %v", err)
 			}
+			if _, err := foreign.WriteString("another Git operation"); err != nil {
+				_ = foreign.Close()
+				t.Fatal(err)
+			}
+			if err := foreign.Close(); err != nil {
+				t.Fatal(err)
+			}
+			write(installed, "local-notes.txt", "edited while checkout was blocked")
 			cancel()
-			write(gates, "release", "")
 			select {
 			case err := <-done:
-				if err != nil || update.manifest.Version != "local" {
-					t.Fatalf("committed checkout: err=%v manifest=%+v", err, update.manifest)
+				if !errors.Is(err, context.Canceled) {
+					t.Fatalf("canceled checkout returned %v", err)
 				}
-			case <-time.After(10 * time.Second):
-				t.Fatal("checkout did not finish after releasing the index")
+			case <-time.After(5 * time.Second):
+				t.Fatal("cancellation left a stalled smudge filter blocking the update")
 			}
-			if _, err := os.Stat(lock); !os.IsNotExist(err) {
-				t.Fatalf("checkout left index.lock: %v", err)
+			assertFile(lock, "another Git operation")
+			assertFile(filepath.Join(installed, "a-first.txt"), "before")
+			assertFile(filepath.Join(installed, "es.json"), "{}")
+			assertFile(filepath.Join(installed, "plugin.ttt.json"), localManifest)
+			assertFile(filepath.Join(installed, "local-notes.txt"), "edited while checkout was blocked")
+			if got := git(installed, "rev-parse", "HEAD"); got != oldHead {
+				t.Fatalf("cancellation moved the installed HEAD from %s to %s", oldHead, got)
+			}
+			write(gates, "release", "")
+			if err := update.FetchContext(t.Context()); err == nil {
+				t.Fatal("retry replaced the checkout while another Git operation owned its index")
+			}
+			assertFile(lock, "another Git operation")
+			if err := os.Remove(lock); err != nil {
+				t.Fatal(err)
 			}
 			if err := update.FetchContext(t.Context()); err != nil || update.manifest.Version != "local" {
 				t.Fatalf("retry: err=%v installed manifest=%+v", err, update.manifest)
 			}
+			assertFile(filepath.Join(installed, "a-first.txt"), "after")
+			assertFile(filepath.Join(installed, "es.json"), `{"general.save":"Guardar"}`)
+			assertFile(filepath.Join(installed, "local-notes.txt"), "edited while checkout was blocked")
 			if !verified {
 				commit(installed)
 				write(repo, "new-file", "remote change")

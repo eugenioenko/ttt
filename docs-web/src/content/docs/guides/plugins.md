@@ -66,7 +66,9 @@ Click an installed plugin in the Plugins panel to toggle it. A green **●** mea
 
 ### Updating
 
-Click the **↑** button next to an installed plugin, or run **Plugins: Update** from the command palette. This runs `git pull` in the plugin directory. If the updated plugin requests new permissions, you'll be prompted to re-approve.
+Click the **↑** button next to an installed plugin, or run **Plugins: Update** from the command palette. TTT prepares the update in a temporary directory. For a standalone Git clone, it copies the installed checkout, including local changes, and pulls into that copy. If you edit a file during the update, TTT asks you to retry. If the updated plugin requests new permissions, you'll be prompted to re-approve.
+
+If you installed a plugin as a linked Git worktree or with shared Git storage, update it with Git in that checkout, then reload the plugin in TTT.
 
 ### Uninstalling
 

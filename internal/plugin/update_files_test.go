@@ -8,6 +8,49 @@ import (
 	"testing"
 )
 
+func TestVerifyStagedGitPaths(t *testing.T) {
+	stage, outside := t.TempDir(), t.TempDir()
+	t.Setenv("GIT_DIR", outside)
+	t.Setenv("GIT_INDEX_FILE", filepath.Join(outside, "index"))
+	t.Setenv("GIT_OBJECT_DIRECTORY", outside)
+	if _, err := remoteGitOutput(t.Context(), "-C", stage, "init"); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyStagedGitPaths(t.Context(), stage); err != nil {
+		t.Fatalf("editor's Git environment redirected the staged repo: %v", err)
+	}
+	if _, err := remoteGitOutput(t.Context(), "-C", stage, "config", "core.worktree", outside); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyStagedGitPaths(t.Context(), stage); err == nil {
+		t.Fatal("staged Git could operate on an external worktree")
+	}
+}
+
+func TestPublishingCheckoutPreservesNewLiveEdits(t *testing.T) {
+	live, stage := t.TempDir(), t.TempDir()
+	if err := os.Mkdir(filepath.Join(live, ".git"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	before, err := snapshotPluginCheckout(t.Context(), live, stage, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	note := filepath.Join(live, "local.txt")
+	if err := os.WriteFile(note, []byte("keep me"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := publishPluginCheckout(t.Context(), stage, live, before); err == nil {
+		t.Fatal("published a snapshot older than the live tree")
+	}
+	if data, err := os.ReadFile(note); err != nil || string(data) != "keep me" {
+		t.Fatalf("lost concurrent edit: %q, %v", data, err)
+	}
+	if _, err := os.Stat(filepath.Join(live, ".git", "index.lock")); !os.IsNotExist(err) {
+		t.Fatalf("update left its index lock: %v", err)
+	}
+}
+
 func TestReplacePluginDirectory(t *testing.T) {
 	for _, mode := range []string{"success", "copy-failure", "backup-failure", "replace-failure", "rollback-failure"} {
 		t.Run(mode, func(t *testing.T) {
