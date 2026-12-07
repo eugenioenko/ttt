@@ -38,15 +38,11 @@ func (s *languageState) finishRegistryFetch(err error) {
 	s.registryErr = err
 }
 
-func (s *languageState) startDownload(name, locale string) bool {
-	if previous, ok := s.downloads[name]; ok && previous.err == nil {
-		return false
-	}
+func (s *languageState) startDownload(name, locale string) {
 	if s.downloads == nil {
 		s.downloads = make(map[string]languagePackDownload)
 	}
 	s.downloads[name] = languagePackDownload{locale: locale}
-	return true
 }
 
 func (s *languageState) finishDownload(name string, err error) bool {

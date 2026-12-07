@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 
@@ -54,6 +55,11 @@ func commitPluginContributionFiles(kind, name string, files map[string][]byte, s
 		}
 	}
 	stage := filepath.Join(kind, "plugins", ".stage-"+rand.Text())
+	cleanStage := func() {
+		if err := root.RemoveAll(stage); err != nil {
+			slog.Warn("clean up plugin contributions", "plugin", name, "path", filepath.Join(root.Name(), stage), "error", err)
+		}
+	}
 	if removing {
 		if err := root.Rename(dir, stage); err != nil {
 			if os.IsNotExist(err) {
@@ -67,7 +73,8 @@ func commitPluginContributionFiles(kind, name string, files map[string][]byte, s
 			}
 			return err
 		}
-		return root.RemoveAll(stage)
+		cleanStage()
+		return nil
 	}
 	if err := root.Mkdir(stage, 0755); err != nil {
 		return err
@@ -75,7 +82,7 @@ func commitPluginContributionFiles(kind, name string, files map[string][]byte, s
 	cleanup := true
 	defer func() {
 		if cleanup {
-			_ = root.RemoveAll(stage)
+			cleanStage()
 		}
 	}()
 	next := filepath.Join(stage, "next")

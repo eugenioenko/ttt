@@ -1015,6 +1015,7 @@
   "plugins.updateAll": "Update All",
   "plugins.updateFailed": "Update Failed",
   "plugins.updateFailedReason": "Could not update {name}: {reason}",
+  "plugins.operationInProgress": "Wait for the current operation on {name} to finish.",
   "plugins.updatePlugin": "Update Plugin",
   "pr.emptyDiffFor": "Empty diff for {path}",
   "pr.fileSChanged": "{groupName} · {filesCount} file(s) changed",

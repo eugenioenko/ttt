@@ -145,18 +145,7 @@ func TestLanguagePackRetryValidatesBeforeUpdatingAndReenabling(t *testing.T) {
 			a.PluginsPanel.SetAvailable([]plugin.RemoteRegistryEntry{{Name: "pack", Repo: repo, Path: subdir, Tags: []string{"language-pack", "fr"}}})
 			download := func() {
 				a.downloadLanguagePack("pack")
-				timeout := time.After(10 * time.Second)
-				for {
-					select {
-					case ev := <-sim.EventQ():
-						if result, ok := ev.(*tcell.EventInterrupt).Data().(*PluginUpdateResult); ok {
-							a.HandlePluginUpdateResult(result)
-							return
-						}
-					case <-timeout:
-						t.Fatal("timed out waiting for update")
-					}
-				}
+				a.HandlePluginUpdateResult(nextPluginUpdateResult(t, sim))
 			}
 			for _, tt := range []struct {
 				name, reason string
@@ -196,6 +185,64 @@ func TestLanguagePackRetryValidatesBeforeUpdatingAndReenabling(t *testing.T) {
 				t.Fatalf("retry did not install the new locale and preserve the old selection: %+v", a.Settings.Language)
 			}
 		})
+	}
+}
+
+func nextPluginUpdateResult(t *testing.T, sim *term.SimScreen) *PluginUpdateResult {
+	t.Helper()
+	timeout := time.After(10 * time.Second)
+	for {
+		select {
+		case event := <-sim.EventQ():
+			if result, ok := event.(*tcell.EventInterrupt).Data().(*PluginUpdateResult); ok {
+				return result
+			}
+		case <-timeout:
+			t.Fatal("update did not complete")
+		}
+	}
+}
+
+func TestLanguageDownloadWaitsForSamePluginUpdateAndApproval(t *testing.T) {
+	dir := t.TempDir()
+	a := buildTestApp(t, config.DefaultSettings())
+	a.PluginManager = plugin.NewManager(filepath.Join(dir, "plugins"), filepath.Join(dir, "plugins.ttt.json"))
+	a.PluginManager.LoadAll()
+	t.Cleanup(a.PluginManager.Shutdown)
+	a.PluginManager.Registry().AddOrUpdate("pack", "", "", "", "1", plugin.PermissionSet{})
+	a.Settings.Language.Packs = []config.LanguagePackSetting{{Locale: "es", Plugin: "pack"}}
+	a.WirePluginsPanel(NewPluginsPanel(a.PluginManager))
+	a.PluginsPanel.SetAvailable([]plugin.RemoteRegistryEntry{{Name: "pack", Tags: []string{"language-pack", "fr"}}})
+	sim := term.NewSimScreen()
+	a.Screen = term.NewTcellScreenFrom(sim)
+
+	a.PluginUpdateByName("pack")
+	a.downloadLanguagePack("pack")
+	if len(a.language.downloads) != 0 {
+		t.Fatal("language download started during the ordinary update")
+	}
+	ordinary := nextPluginUpdateResult(t, sim)
+	a.HandlePluginUpdateResult(ordinary)
+	if a.Root.TopOverlayWidget().(*ui.WidgetAdapter).W.(*widgets.DialogWidget).Title != i18n.Text("plugins.updateFailed") {
+		t.Fatal("ordinary failure did not show its own dialog")
+	}
+	a.DismissDialog()
+	a.PendingPluginApprovals = []*plugin.Plugin{{Name: "pack"}}
+	a.downloadLanguagePack("pack")
+	if len(a.language.downloads) != 0 {
+		t.Fatal("language download started during pending approval")
+	}
+	a.PendingPluginApprovals = nil
+	a.downloadLanguagePack("pack")
+	active := a.pendingPluginUpdates["pack"]
+	a.PluginUpdateByName("pack")
+	a.HandlePluginUpdateResult(ordinary)
+	if active == nil || a.pendingPluginUpdates["pack"] != active || a.language.downloads["pack"].err != nil || a.Root.HasModalOverlay() {
+		t.Fatal("another update or a stale result took over the language download")
+	}
+	a.HandlePluginUpdateResult(nextPluginUpdateResult(t, sim))
+	if a.language.downloads["pack"].err == nil || a.Root.HasModalOverlay() {
+		t.Fatal("language download failure did not stay in its row")
 	}
 }
 

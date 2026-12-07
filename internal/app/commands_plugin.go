@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/eugenioenko/ttt/internal/command"
@@ -258,6 +259,10 @@ func (a *App) HandlePluginUpdateResult(result *PluginUpdateResult) {
 	var p *plugin.Plugin
 	var needsApproval bool
 	name := result.update.Name()
+	if a.pendingPluginUpdates[name] != result.update {
+		return
+	}
+	delete(a.pendingPluginUpdates, name)
 	locales := a.requiredLanguagePackLocales(name)
 	err := result.err
 	if err == nil {
@@ -437,8 +442,29 @@ func (a *App) PluginToggleByName(name string, enabled bool) {
 }
 
 func (a *App) PluginUpdateByName(name string) {
+	if !a.canStartPluginUpdate(name) {
+		return
+	}
+	a.startPluginUpdate(name)
+}
+
+func (a *App) canStartPluginUpdate(name string) bool {
+	download, downloading := a.language.downloads[name]
+	if a.pendingPluginUpdates[name] != nil || (downloading && download.err == nil) ||
+		slices.ContainsFunc(a.PendingPluginApprovals, func(p *plugin.Plugin) bool { return p.Name == name }) {
+		a.StatusNotify(i18n.Format("plugins.operationInProgress", i18n.Args{"name": name}))
+		return false
+	}
+	return true
+}
+
+func (a *App) startPluginUpdate(name string) {
 	a.StatusNotify(i18n.Format("status.updatingPlugin", i18n.Args{"name": name}))
 	update := a.PluginManager.PrepareUpdate(name)
+	if a.pendingPluginUpdates == nil {
+		a.pendingPluginUpdates = make(map[string]*plugin.PluginUpdate)
+	}
+	a.pendingPluginUpdates[name] = update
 	update.RequireLanguages(a.requiredLanguagePackLocales(name))
 	go func() {
 		err := update.Fetch()

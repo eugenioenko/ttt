@@ -146,6 +146,7 @@ type App struct {
 	PluginsPanel           *PluginsPanel
 	PendingPluginApprovals []*plugin.Plugin
 	pluginUpdateApprovals  map[*plugin.Plugin]bool
+	pendingPluginUpdates   map[string]*plugin.PluginUpdate
 	approvalDialog         ui.Widget
 	pluginDetailWidgets    map[string]*pluginDetailState
 	pluginDrawer           ui.Widget

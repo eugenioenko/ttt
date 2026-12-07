@@ -70,12 +70,13 @@ func (a *App) downloadLanguagePack(name string) {
 		if slices.ContainsFunc(a.Settings.Language.Packs, func(pack config.LanguagePackSetting) bool { return pack.Locale == locale }) {
 			return
 		}
-		if !a.language.startDownload(name, locale) {
+		if !a.canStartPluginUpdate(name) {
 			return
 		}
+		a.language.startDownload(name, locale)
 		a.refreshLanguagePacksPane()
 		if a.isPluginInstalled(name) {
-			a.PluginUpdateByName(name)
+			a.startPluginUpdate(name)
 		} else {
 			a.PluginsPanel.OnInstall(entry.Repo, entry.Path, name)
 		}
