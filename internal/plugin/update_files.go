@@ -37,11 +37,13 @@ func checkoutBackupSlot(pluginsDir, name string, create bool) (string, error) {
 		if !info.IsDir() {
 			return "", fmt.Errorf("plugin backup path is not a directory: %s", dir)
 		}
-		if part == pluginBackupDir && legacyPluginBackupDir(dir) {
-			if !create {
-				return "", os.ErrNotExist
+		if part == pluginBackupDir {
+			if _, err := LoadManifest(dir); err == nil {
+				if !create {
+					return "", os.ErrNotExist
+				}
+				return "", fmt.Errorf("cannot store plugin backups: %s is an installed plugin", dir)
 			}
-			return "", fmt.Errorf("cannot store plugin backups: %s is an installed plugin", dir)
 		}
 	}
 	return dir, nil
@@ -113,7 +115,6 @@ func recoverPluginCheckout(pluginsDir, name string) error {
 	}
 	pending := filepath.Join(slot, "pending")
 	dst := filepath.Join(pluginsDir, name)
-	lockName := filepath.Join(".git", "index.lock")
 	if _, err := os.Lstat(pending); errors.Is(err, os.ErrNotExist) && markedCheckoutFile(dst, "index.lock", name) == nil {
 		return nil
 	}
@@ -122,6 +123,12 @@ func recoverPluginCheckout(pluginsDir, name string) error {
 		return err
 	}
 	defer func() { _ = guard.Close() }()
+	return recoverLockedPluginCheckout(slot, dst, name)
+}
+
+func recoverLockedPluginCheckout(slot, dst, name string) error {
+	pending := filepath.Join(slot, "pending")
+	lockName := filepath.Join(".git", "index.lock")
 	if _, err := os.Lstat(pending); errors.Is(err, os.ErrNotExist) {
 		// A process can exit just before the first rename, or just after rollback.
 		return releaseCheckoutLock(filepath.Join(dst, lockName), markedCheckoutFile(dst, "index.lock", name))
@@ -130,7 +137,7 @@ func recoverPluginCheckout(pluginsDir, name string) error {
 	if owner == nil {
 		return fmt.Errorf("unrecognized pending plugin checkout at %s", pending)
 	}
-	_, err = os.Lstat(dst)
+	_, err := os.Lstat(dst)
 	if errors.Is(err, os.ErrNotExist) {
 		if err := os.Rename(pending, dst); err != nil {
 			return fmt.Errorf("restore interrupted plugin update from %s: %w", pending, err)

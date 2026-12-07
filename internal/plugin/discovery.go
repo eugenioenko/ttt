@@ -13,11 +13,13 @@ import (
 )
 
 func (m *Manager) pluginManifests(pluginDir string) iter.Seq2[string, Manifest] {
-	return m.scanManifests(pluginDir, false)
+	return m.scanManifests(pluginDir, nil)
 }
 
-func (m *Manager) scanManifests(pluginDir string, startup bool) iter.Seq2[string, Manifest] {
-	recoverCheckouts := startup && pluginDir == m.pluginsDir
+type startupRetry func(deadline time.Time) bool
+
+func (m *Manager) scanManifests(pluginDir string, retry startupRetry) iter.Seq2[string, Manifest] {
+	recoverCheckouts := retry != nil && pluginDir == m.pluginsDir
 	return func(yield func(string, Manifest) bool) {
 		entries, err := os.ReadDir(pluginDir)
 		if err != nil {
@@ -27,13 +29,10 @@ func (m *Manager) scanManifests(pluginDir string, startup bool) iter.Seq2[string
 			return
 		}
 		if recoverCheckouts {
-			entries = m.recoverStartupEntries(entries)
+			entries = m.recoverStartupEntries(entries, retry)
 		}
 		for _, entry := range entries {
 			dir := filepath.Join(pluginDir, entry.Name())
-			if pluginDir == m.pluginsDir && strings.EqualFold(entry.Name(), pluginBackupDir) && !legacyPluginBackupDir(dir) {
-				continue
-			}
 			if !entry.IsDir() {
 				// entry.IsDir reports the link's own type, so a symlinked
 				// plugin dir needs its target checked instead.
@@ -49,9 +48,12 @@ func (m *Manager) scanManifests(pluginDir string, startup bool) iter.Seq2[string
 				}
 			}
 			manifest, err := LoadManifest(dir)
+			if pluginDir == m.pluginsDir && strings.EqualFold(entry.Name(), pluginBackupDir) && (err != nil || !m.legacyPluginBackupDir(dir, manifest)) {
+				continue
+			}
 			if recoverCheckouts && errors.Is(err, os.ErrNotExist) && m.registry.Find(entry.Name()) != nil {
 				// Publication can begin after ReadDir and before the manifest is opened.
-				if recoveryErr := recoverStartupCheckout(pluginDir, entry.Name()); recoveryErr != nil {
+				if recoveryErr := recoverStartupCheckout(pluginDir, entry.Name(), retry); recoveryErr != nil {
 					m.discoveryError(dir, recoveryErr)
 					continue
 				}
@@ -71,7 +73,7 @@ func (m *Manager) scanManifests(pluginDir string, startup bool) iter.Seq2[string
 	}
 }
 
-func (m *Manager) recoverStartupEntries(entries []os.DirEntry) []os.DirEntry {
+func (m *Manager) recoverStartupEntries(entries []os.DirEntry, retry startupRetry) []os.DirEntry {
 	present := make(map[string]bool, len(entries))
 	for _, entry := range entries {
 		present[entry.Name()] = true
@@ -81,7 +83,7 @@ func (m *Manager) recoverStartupEntries(entries []os.DirEntry) []os.DirEntry {
 			continue
 		}
 		dir := filepath.Join(m.pluginsDir, entry.Name)
-		if err := recoverStartupCheckout(m.pluginsDir, entry.Name); err != nil {
+		if err := recoverStartupCheckout(m.pluginsDir, entry.Name, retry); err != nil {
 			m.discoveryError(dir, err)
 			continue
 		}
@@ -96,19 +98,32 @@ func (m *Manager) recoverStartupEntries(entries []os.DirEntry) []os.DirEntry {
 	return entries
 }
 
-func recoverStartupCheckout(pluginsDir, name string) error {
+func waitForCheckout(deadline time.Time) bool {
+	if !time.Now().Before(deadline) {
+		return false
+	}
+	time.Sleep(20 * time.Millisecond)
+	return true
+}
+
+func recoverStartupCheckout(pluginsDir, name string, retry startupRetry) error {
 	deadline := time.Now().Add(time.Second)
 	for {
 		err := recoverPluginCheckout(pluginsDir, name)
-		if !errors.Is(err, errCheckoutSlotBusy) || !time.Now().Before(deadline) {
+		if !errors.Is(err, errCheckoutSlotBusy) || !retry(deadline) {
 			return err
 		}
-		time.Sleep(20 * time.Millisecond)
 	}
 }
 
-// Root clones installed before the archive directory was reserved still load.
-func legacyPluginBackupDir(dir string) bool {
+// Older root clones carry Git metadata. A subdirectory installation is a plain
+// directory and records its source subdirectory in the user's plugin registry.
+func (m *Manager) legacyPluginBackupDir(dir string, manifest Manifest) bool {
+	if strings.EqualFold(manifest.Name, pluginBackupDir) && m.registry != nil {
+		if entry := m.registry.Find(manifest.Name); entry != nil && entry.Path != "" && !entry.SystemManaged && !entry.SystemApproval {
+			return true
+		}
+	}
 	info, err := os.Stat(filepath.Join(dir, ".git"))
 	if err != nil {
 		return false
@@ -120,8 +135,7 @@ func legacyPluginBackupDir(dir string) bool {
 	} else if !info.Mode().IsRegular() {
 		return false
 	}
-	_, err = LoadManifest(dir)
-	return err == nil
+	return true
 }
 
 func (m *Manager) findManifest(name string) (string, Manifest, error) {

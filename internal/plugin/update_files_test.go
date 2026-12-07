@@ -112,9 +112,9 @@ func TestCheckoutRecovery(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			// Even a manifest directly in the reserved backup directory must not load.
-			writePluginDir(t, pluginsDir, pluginBackupDir)
 			m.LoadAll()
+			// Even a stray manifest directly in the archive is not a registered plugin.
+			writePluginDir(t, pluginsDir, pluginBackupDir)
 			count := 0
 			for dir := range m.pluginManifests(pluginsDir) {
 				if dir != live {

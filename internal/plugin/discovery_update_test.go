@@ -38,6 +38,29 @@ func TestLegacyPluginInBackupDirectory(t *testing.T) {
 	}
 }
 
+func TestLegacySubdirectoryPluginInBackupDirectory(t *testing.T) {
+	m, pluginsDir := newTestManager(t)
+	dir := writePluginDir(t, pluginsDir, pluginBackupDir)
+	if pending := m.LoadAll(); len(pending) != 0 {
+		t.Fatal("an unregistered manifest inside the archive was discovered")
+	}
+	m.registry.AddOrUpdate(pluginBackupDir, "", "https://example.org/plugins", "old/pack", "1", PermissionSet{})
+	if err := m.registry.Save(); err != nil {
+		t.Fatal(err)
+	}
+	m.LoadAll()
+	t.Cleanup(m.Shutdown)
+	if p := m.FindPlugin(pluginBackupDir); p == nil || p.Dir != dir {
+		t.Fatal("the previously installed subdirectory plugin was not loaded")
+	}
+	if _, err := checkoutBackupSlot(pluginsDir, "another", true); err == nil || !strings.Contains(err.Error(), dir) {
+		t.Fatalf("backup path conflict was not reported: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "another")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("backup touched the existing subdirectory plugin: %v", err)
+	}
+}
+
 func TestStartupDuringCheckoutPublication(t *testing.T) {
 	for _, state := range []string{"completed", "timeout"} {
 		t.Run(state, func(t *testing.T) {
@@ -69,16 +92,14 @@ func TestStartupDuringCheckoutPublication(t *testing.T) {
 			}
 			var reported error
 			m.OnDiscoveryError = func(_ string, err error) { reported = err }
-			done := make(chan struct{})
-			go func() {
-				m.LoadAll()
-				close(done)
-			}()
-			if state == "completed" {
-				select {
-				case <-done:
-					t.Fatal("startup skipped the updating plugin")
-				case <-time.After(60 * time.Millisecond):
+			busy := 0
+			m.loadAll(func(time.Time) bool {
+				busy++
+				if state == "timeout" {
+					return waitForCheckout(time.Time{})
+				}
+				if busy > 1 {
+					return false
 				}
 				next := writePluginDir(t, t.TempDir(), name)
 				if err := os.Rename(next, live); err != nil {
@@ -87,9 +108,12 @@ func TestStartupDuringCheckoutPublication(t *testing.T) {
 				if err := guard.Close(); err != nil {
 					t.Fatal(err)
 				}
-			}
-			<-done
+				return true
+			})
 			t.Cleanup(m.Shutdown)
+			if busy != 1 {
+				t.Fatalf("expected one busy retry, got %d", busy)
+			}
 			if state == "completed" {
 				if m.FindPlugin(name) == nil || reported != nil {
 					t.Fatalf("published plugin missing after startup: %v", reported)

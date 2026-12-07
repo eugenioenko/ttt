@@ -117,6 +117,10 @@ func isLinkedDir(path, pluginDir string) (bool, error) {
 }
 
 func (m *Manager) LoadAll() []*Plugin {
+	return m.loadAll(waitForCheckout)
+}
+
+func (m *Manager) loadAll(retry startupRetry) []*Plugin {
 	if err := os.MkdirAll(m.pluginsDir, 0755); err != nil {
 		m.discoveryError(m.pluginsDir, err)
 	}
@@ -135,7 +139,7 @@ func (m *Manager) LoadAll() []*Plugin {
 
 	dirs := m.pluginDirs()
 	for _, pluginDir := range dirs {
-		for dir, manifest := range m.scanManifests(pluginDir, true) {
+		for dir, manifest := range m.scanManifests(pluginDir, retry) {
 			if seen[manifest.Name] {
 				continue
 			}
@@ -802,8 +806,8 @@ func (u *PluginUpdate) FetchContext(ctx context.Context) error {
 			return err
 		}
 	}
-	if _, err := os.Stat(u.dir); os.IsNotExist(err) {
-		return fmt.Errorf("plugin %q not found", u.name)
+	if err := u.checkInstalledDirectory(); err != nil {
+		return err
 	}
 	if u.repoPath != "" {
 		return u.fetchFromSubdir(ctx)
@@ -841,46 +845,42 @@ func (u *PluginUpdate) FetchContext(ctx context.Context) error {
 	return nil
 }
 
+func (u *PluginUpdate) checkInstalledDirectory() error {
+	if _, err := os.Stat(u.dir); !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	// The previous recovery check may have seen the live checkout immediately
+	// before another process renamed it. Check again under the publisher's lock.
+	if u.repoPath == "" {
+		slot, err := checkoutBackupSlot(filepath.Dir(u.dir), u.name, false)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		if err == nil {
+			guard, err := lockCheckoutSlot(slot)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = guard.Close() }()
+			if err := recoverLockedPluginCheckout(slot, u.dir, u.name); err != nil {
+				return err
+			}
+			if _, err := os.Stat(u.dir); !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+		}
+	}
+	return fmt.Errorf("plugin %q not found", u.name)
+}
+
 func (u *PluginUpdate) updateStagedCheckout(ctx context.Context, stage string) (Manifest, error) {
 	config, err := stagedRemoteConfig(ctx, stage, u.dir)
 	if err != nil {
 		return Manifest{}, err
 	}
 	base := append([]string{"-C", stage, "-c", "maintenance.auto=false", "-c", "gc.auto=0", "-c", "core.fsmonitor=false"}, config...)
-	run := func(args ...string) ([]byte, error) {
-		return remoteGitOutput(ctx, append(base, args...)...)
-	}
-	var prepared Manifest
-	if len(u.requiredLanguages) == 0 {
-		if _, err := run("pull"); err != nil {
-			return Manifest{}, fmt.Errorf("git pull failed: %w", err)
-		}
-	} else {
-		if _, err := run("fetch"); err != nil {
-			return Manifest{}, fmt.Errorf("git fetch failed: %w", err)
-		}
-		upstream, err := run("rev-parse", "--verify", "@{upstream}^{commit}")
-		if err != nil {
-			return Manifest{}, fmt.Errorf("resolve plugin's upstream branch: %w", err)
-		}
-		commit := strings.TrimSpace(string(upstream))
-		data, err := run("show", commit+":plugin.ttt.json")
-		if err != nil {
-			return Manifest{}, err
-		}
-		prepared, err = parseManifest(stage, data)
-		if err != nil {
-			return Manifest{}, err
-		}
-		if err := prepared.CheckLanguagePack(u.name, u.requiredLanguages); err != nil {
-			return Manifest{}, err
-		}
-		if err := prepareLanguageSources(ctx, u.sourceDir, prepared); err != nil {
-			return Manifest{}, fmt.Errorf("prepare language source: %w", err)
-		}
-		if _, err := run("merge", "--ff-only", commit); err != nil {
-			return Manifest{}, fmt.Errorf("git merge failed: %w", err)
-		}
+	if _, err := remoteGitOutput(ctx, append(base, "pull")...); err != nil {
+		return Manifest{}, fmt.Errorf("git pull failed: %w", err)
 	}
 	manifest, err := LoadManifest(stage)
 	if err != nil {
@@ -889,10 +889,8 @@ func (u *PluginUpdate) updateStagedCheckout(ctx context.Context, stage string) (
 	if err := manifest.CheckLanguagePack(u.name, u.requiredLanguages); err != nil {
 		return Manifest{}, err
 	}
-	if !slices.Equal(prepared.Languages, manifest.Languages) {
-		if err := prepareLanguageSources(ctx, u.sourceDir, manifest); err != nil {
-			return Manifest{}, fmt.Errorf("prepare language source: %w", err)
-		}
+	if err := prepareLanguageSources(ctx, u.sourceDir, manifest); err != nil {
+		return Manifest{}, fmt.Errorf("prepare language source: %w", err)
 	}
 	return manifest, nil
 }

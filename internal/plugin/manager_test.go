@@ -38,6 +38,88 @@ func newTestManager(t *testing.T) (*Manager, string) {
 	return m, pluginsDir
 }
 
+func TestUpdateRechecksMissingCheckoutUnderPublicationLock(t *testing.T) {
+	pluginsDir := t.TempDir()
+	live := writePluginDir(t, pluginsDir, "pack")
+	requireNoError(t, os.Mkdir(filepath.Join(live, ".git"), 0700))
+	update := &PluginUpdate{name: "pack", dir: live}
+	requireNoError(t, recoverPluginCheckout(pluginsDir, "pack"))
+	slot, err := checkoutBackupSlot(pluginsDir, "pack", true)
+	requireNoError(t, err)
+	guard, err := lockCheckoutSlot(slot)
+	requireNoError(t, err)
+	t.Cleanup(func() { _ = guard.Close() })
+	pending := filepath.Join(slot, "pending")
+	requireNoError(t, os.Rename(live, pending))
+	requireNoError(t, os.WriteFile(filepath.Join(pending, ".git", "index.lock"), checkoutLockMarker("pack"), 0600))
+	if err := update.checkInstalledDirectory(); !errors.Is(err, errCheckoutSlotBusy) {
+		t.Fatalf("checking the renamed checkout during publication returned %v", err)
+	}
+	requireNoError(t, guard.Close())
+	// If the publisher exited in the gap, the same check restores the original.
+	requireNoError(t, update.checkInstalledDirectory())
+	if _, err := os.Stat(filepath.Join(live, "plugin.ttt.json")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestVerifiedLanguagePullRebasesLocalCommit(t *testing.T) {
+	repo, pluginsDir := t.TempDir(), t.TempDir()
+	live := filepath.Join(pluginsDir, "pack")
+	git := func(dir string, args ...string) string {
+		t.Helper()
+		out, err := remoteGitOutput(t.Context(), append([]string{"-C", dir}, args...)...)
+		requireNoError(t, err)
+		return strings.TrimSpace(string(out))
+	}
+	write := func(dir, file, data string) {
+		t.Helper()
+		requireNoError(t, os.WriteFile(filepath.Join(dir, file), []byte(data), 0644))
+	}
+	commit := func(dir, msg string) {
+		t.Helper()
+		git(dir, "add", ".")
+		git(dir, "-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "commit", "-qm", msg)
+	}
+	git(repo, "init", "-b", "main")
+	const es = `{"locale":"es","name":"Español","path":"es.json"}`
+	const fr = `{"locale":"fr","name":"Français","path":"fr.json"}`
+	manifest := func(locales string) string { return `{"name":"pack","languages":[` + locales + `]}` }
+	write(repo, "plugin.ttt.json", manifest(es))
+	write(repo, "es.json", "{}")
+	commit(repo, "Spanish")
+	git(pluginsDir, "clone", "-q", repo, live)
+	git(live, "config", "pull.rebase", "true")
+	git(live, "config", "user.name", "test")
+	git(live, "config", "user.email", "test@example.com")
+	write(live, "local.txt", "local contribution")
+	commit(live, "local work")
+	write(repo, "plugin.ttt.json", manifest(es+","+fr))
+	write(repo, "fr.json", "{}")
+	commit(repo, "add French")
+	update := &PluginUpdate{name: "pack", dir: live}
+	update.RequireLanguages([]string{"es", "fr"})
+	requireNoError(t, update.FetchContext(t.Context()))
+	if err := update.CheckLanguages([]string{"es", "fr"}); err != nil {
+		t.Fatal(err)
+	}
+	if parents := git(live, "log", "-1", "--format=%P"); parents != git(repo, "rev-parse", "HEAD") {
+		t.Fatalf("local commit was not rebased onto the new remote commit: %s", parents)
+	}
+	head := git(live, "rev-parse", "HEAD")
+	write(repo, "plugin.ttt.json", manifest(es))
+	commit(repo, "drop French")
+	if err := update.FetchContext(t.Context()); err == nil || !strings.Contains(err.Error(), "fr") {
+		t.Fatalf("update dropping a required locale returned %v", err)
+	}
+	if got := git(live, "rev-parse", "HEAD"); got != head {
+		t.Fatalf("rejected manifest moved live HEAD from %s to %s", head, got)
+	}
+	if data, err := os.ReadFile(filepath.Join(live, "plugin.ttt.json")); err != nil || string(data) != manifest(es+","+fr) {
+		t.Fatalf("rejected manifest changed the installed manifest: %q, %v", data, err)
+	}
+}
+
 func TestReloadPreservesRepositorySubdirectory(t *testing.T) {
 	m, pluginsDir := newTestManager(t)
 	writePluginDir(t, pluginsDir, "ttt-i18n-es")
