@@ -29,7 +29,7 @@ func TestVerifyStagedGitPaths(t *testing.T) {
 }
 
 func TestPublishingCheckoutPreservesNewLiveEdits(t *testing.T) {
-	live, stage := t.TempDir(), t.TempDir()
+	live, stage := writePluginDir(t, t.TempDir(), "pack"), t.TempDir()
 	if err := os.Mkdir(filepath.Join(live, ".git"), 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -112,9 +112,10 @@ func TestCheckoutRecovery(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			// Even a stray manifest at the archive root does not affect recovery or discovery.
+			archive := filepath.Dir(slot)
+			writePluginDir(t, filepath.Dir(archive), filepath.Base(archive))
 			m.LoadAll()
-			// Even a stray manifest directly in the archive is not a registered plugin.
-			writePluginDir(t, pluginsDir, pluginBackupDir)
 			count := 0
 			for dir := range m.pluginManifests(pluginsDir) {
 				if dir != live {
@@ -159,7 +160,13 @@ func TestPublishRetainsOnePreviousCheckout(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(live, ".git"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	previous := filepath.Join(pluginsDir, pluginBackupDir, "pack", "previous")
+	slot, err := checkoutBackupSlot(pluginsDir, "pack", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive := filepath.Dir(slot)
+	writePluginDir(t, filepath.Dir(archive), filepath.Base(archive))
+	previous := filepath.Join(slot, "previous")
 	want := "-- noop"
 	for _, update := range []string{"second", "third"} {
 		stage := t.TempDir()
@@ -324,15 +331,11 @@ func TestLinkCheckoutLock(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(live, ".git"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	slot, err := checkoutBackupSlot(pluginsDir, "pack", true)
-	if err != nil {
-		t.Fatal(err)
-	}
 	path := filepath.Join(live, ".git", "index.lock")
 	if err := os.WriteFile(path, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := linkCheckoutLock(slot, live); !errors.Is(err, os.ErrExist) {
+	if _, err := linkCheckoutLock(live); !errors.Is(err, os.ErrExist) {
 		t.Fatalf("installing a marker over another Git lock returned %v", err)
 	}
 	if data, err := os.ReadFile(path); err != nil || len(data) != 0 {
@@ -341,7 +344,7 @@ func TestLinkCheckoutLock(t *testing.T) {
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	owner, err := linkCheckoutLock(slot, live)
+	owner, err := linkCheckoutLock(live)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -349,7 +352,7 @@ func TestLinkCheckoutLock(t *testing.T) {
 	if got == nil || !os.SameFile(got, owner) {
 		t.Fatal("published lock does not contain the complete recovery marker")
 	}
-	if entries, err := os.ReadDir(slot); err != nil || len(entries) != 0 {
+	if entries, err := os.ReadDir(pluginsDir); err != nil || len(entries) != 1 || entries[0].Name() != "pack" {
 		t.Fatalf("unpublished marker files remain: %v, %v", entries, err)
 	}
 }

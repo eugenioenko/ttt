@@ -4,60 +4,66 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 )
 
-func TestLegacyPluginInBackupDirectory(t *testing.T) {
-	m, pluginsDir := newTestManager(t)
-	if _, err := m.Install("https://example.org/"+pluginBackupDir+".git", ""); err == nil || !strings.Contains(err.Error(), "reserved") {
-		t.Fatalf("new installation in the reserved directory: %v", err)
-	}
-	dir := writePluginDir(t, pluginsDir, pluginBackupDir)
+func TestPluginsWithArchiveNames(t *testing.T) {
+	const name = ".ttt-plugin-backups"
+	source := writePluginDir(t, t.TempDir(), name)
+	subdir := filepath.Join("contrib", name)
+	writePluginDir(t, filepath.Join(source, "contrib"), name)
 	for _, args := range [][]string{{"init"}, {"add", "."}, {"-c", "user.name=test", "-c", "user.email=test@example.org", "-c", "commit.gpgsign=false", "commit", "-qm", "plugin"}} {
-		if _, err := remoteGitOutput(t.Context(), append([]string{"-C", dir}, args...)...); err != nil {
+		if _, err := remoteGitOutput(t.Context(), append([]string{"-C", source}, args...)...); err != nil {
 			t.Fatal(err)
 		}
 	}
-	const alias = "https://test.invalid/ordinary"
+	const repo = "https://test.invalid/" + name + ".git"
 	t.Setenv("GIT_CONFIG_COUNT", "1")
-	t.Setenv("GIT_CONFIG_KEY_0", "url."+filepath.ToSlash(dir)+".insteadOf")
-	t.Setenv("GIT_CONFIG_VALUE_0", alias)
-	if _, err := m.Install(alias, ""); err == nil || !strings.Contains(err.Error(), "reserved") {
-		t.Fatalf("installed a reserved manifest through an alias: %v", err)
-	}
-	if pending := m.LoadAll(); len(pending) != 1 || pending[0].Dir != dir {
-		t.Fatalf("expected legacy plugin at %s, got %v", dir, pending)
-	}
-	if _, err := checkoutBackupSlot(pluginsDir, "another", true); err == nil || !strings.Contains(err.Error(), dir) {
-		t.Fatalf("backup path conflict was not reported: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "another")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("backup touched the existing plugin: %v", err)
+	t.Setenv("GIT_CONFIG_KEY_0", "url."+filepath.ToSlash(source)+".insteadOf")
+	t.Setenv("GIT_CONFIG_VALUE_0", repo)
+	for _, tc := range []struct{ root, subdir string }{{"plugins", ""}, {"custom", subdir}} {
+		t.Run(tc.root, func(t *testing.T) {
+			configDir := t.TempDir()
+			pluginsDir := filepath.Join(configDir, tc.root)
+			m := NewManager(pluginsDir, filepath.Join(configDir, "registry.json"))
+			p, err := m.Install(repo, tc.subdir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			slot, err := checkoutBackupSlot(pluginsDir, name, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			archive := writePluginDir(t, configDir, tc.root+".backups")
+			if _, err := os.Stat(filepath.Join(archive, name)); err != nil {
+				t.Fatalf("archive slot %s is outside %s: %v", slot, archive, err)
+			}
+			if pending := m.LoadAll(); len(pending) != 1 || pending[0].Dir != p.Dir {
+				t.Fatalf("expected only the installed plugin, got %v", pending)
+			}
+		})
 	}
 }
 
-func TestLegacySubdirectoryPluginInBackupDirectory(t *testing.T) {
-	m, pluginsDir := newTestManager(t)
-	dir := writePluginDir(t, pluginsDir, pluginBackupDir)
-	if pending := m.LoadAll(); len(pending) != 0 {
-		t.Fatal("an unregistered manifest inside the archive was discovered")
-	}
-	m.registry.AddOrUpdate(pluginBackupDir, "", "https://example.org/plugins", "old/pack", "1", PermissionSet{})
-	if err := m.registry.Save(); err != nil {
+func TestArchiveBesideLinkedPlugins(t *testing.T) {
+	dir := t.TempDir()
+	pluginsDir := filepath.Join(dir, "plugins")
+	target := pluginsDir + ".backups"
+	if err := os.Mkdir(target, 0700); err != nil {
 		t.Fatal(err)
 	}
-	m.LoadAll()
-	t.Cleanup(m.Shutdown)
-	if p := m.FindPlugin(pluginBackupDir); p == nil || p.Dir != dir {
-		t.Fatal("the previously installed subdirectory plugin was not loaded")
+	if err := os.Symlink(target, pluginsDir); err != nil {
+		t.Skipf("directory symlink unavailable: %v", err)
 	}
-	if _, err := checkoutBackupSlot(pluginsDir, "another", true); err == nil || !strings.Contains(err.Error(), dir) {
-		t.Fatalf("backup path conflict was not reported: %v", err)
+	if _, err := checkoutBackupSlot(pluginsDir, "pack", true); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "another")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("backup touched the existing subdirectory plugin: %v", err)
+	if _, err := os.Stat(filepath.Join(target+".backups", "pack")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(target, "pack")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("archive was created in the installed plugins directory: %v", err)
 	}
 }
 

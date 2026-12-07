@@ -13,18 +13,28 @@ import (
 	"strings"
 )
 
-const pluginBackupDir = ".ttt-plugin-backups"
 const previousCheckoutMarker = "ttt-previous-checkout"
 
 var errCheckoutSlotBusy = errors.New("plugin update in progress")
 
 func checkoutBackupSlot(pluginsDir, name string, create bool) (string, error) {
-	if !filepath.IsLocal(name) || filepath.Base(name) != name || name == "." || strings.EqualFold(name, pluginBackupDir) {
+	if !filepath.IsLocal(name) || filepath.Base(name) != name || name == "." {
 		return "", fmt.Errorf("invalid plugin backup name %q", name)
 	}
-	dir := pluginsDir
-	for _, part := range []string{pluginBackupDir, name} {
-		dir = filepath.Join(dir, part)
+	root, err := filepath.Abs(pluginsDir)
+	if err != nil {
+		return "", err
+	}
+	// A linked plugins directory keeps its archive beside its physical target.
+	root, err = filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", err
+	}
+	if filepath.Dir(root) == root {
+		return "", fmt.Errorf("plugin root %s has no sibling directory for backups", root)
+	}
+	slot := filepath.Join(root+".backups", name)
+	for _, dir := range []string{filepath.Dir(slot), slot} {
 		if create {
 			if err := os.Mkdir(dir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
 				return "", err
@@ -37,16 +47,8 @@ func checkoutBackupSlot(pluginsDir, name string, create bool) (string, error) {
 		if !info.IsDir() {
 			return "", fmt.Errorf("plugin backup path is not a directory: %s", dir)
 		}
-		if part == pluginBackupDir {
-			if _, err := LoadManifest(dir); err == nil {
-				if !create {
-					return "", os.ErrNotExist
-				}
-				return "", fmt.Errorf("cannot store plugin backups: %s is an installed plugin", dir)
-			}
-		}
 	}
-	return dir, nil
+	return slot, nil
 }
 
 func checkoutLockMarker(name string) []byte {
@@ -236,14 +238,14 @@ func retirePreviousCheckout(previous string) (string, error) {
 
 // Git observes either no index.lock or the entire marker. A failed hard link
 // leaves an existing Git lock and the installed checkout untouched.
-func linkCheckoutLock(slot, dst string) (os.FileInfo, error) {
+func linkCheckoutLock(dst string) (os.FileInfo, error) {
 	name := filepath.Base(dst)
 	root, err := os.OpenRoot(filepath.Dir(dst))
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = root.Close() }()
-	marker, err := os.CreateTemp(slot, ".index-marker-*")
+	marker, err := os.CreateTemp(filepath.Dir(dst), ".index-marker-*")
 	if err != nil {
 		return nil, err
 	}
@@ -259,8 +261,7 @@ func linkCheckoutLock(slot, dst string) (os.FileInfo, error) {
 			return nil, fmt.Errorf("cannot lock linked or missing plugin checkout %s", dst)
 		}
 	}
-	src := filepath.Join(pluginBackupDir, name, filepath.Base(marker.Name()))
-	if err := root.Link(src, filepath.Join(name, ".git", "index.lock")); err != nil {
+	if err := root.Link(filepath.Base(marker.Name()), filepath.Join(name, ".git", "index.lock")); err != nil {
 		return nil, fmt.Errorf("install plugin checkout lock: %w", err)
 	}
 	return owner, nil
@@ -310,7 +311,7 @@ func publishPluginCheckout(ctx context.Context, stage, dst string, initial [sha2
 	if _, err := previousCheckoutExists(slot); err != nil {
 		return err
 	}
-	owner, err := linkCheckoutLock(slot, dst)
+	owner, err := linkCheckoutLock(dst)
 	if err != nil {
 		return fmt.Errorf("lock plugin checkout for update: %w", err)
 	}

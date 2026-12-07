@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 )
 
@@ -48,9 +47,6 @@ func (m *Manager) scanManifests(pluginDir string, retry startupRetry) iter.Seq2[
 				}
 			}
 			manifest, err := LoadManifest(dir)
-			if pluginDir == m.pluginsDir && strings.EqualFold(entry.Name(), pluginBackupDir) && (err != nil || !m.legacyPluginBackupDir(dir, manifest)) {
-				continue
-			}
 			if recoverCheckouts && errors.Is(err, os.ErrNotExist) && m.registry.Find(entry.Name()) != nil {
 				// Publication can begin after ReadDir and before the manifest is opened.
 				if recoveryErr := recoverStartupCheckout(pluginDir, entry.Name(), retry); recoveryErr != nil {
@@ -79,7 +75,7 @@ func (m *Manager) recoverStartupEntries(entries []os.DirEntry, retry startupRetr
 		present[entry.Name()] = true
 	}
 	for _, entry := range m.registry.Entries {
-		if entry.SystemManaged || entry.SystemApproval || entry.Path != "" || strings.EqualFold(entry.Name, pluginBackupDir) {
+		if entry.SystemManaged || entry.SystemApproval || entry.Path != "" {
 			continue
 		}
 		dir := filepath.Join(m.pluginsDir, entry.Name)
@@ -114,28 +110,6 @@ func recoverStartupCheckout(pluginsDir, name string, retry startupRetry) error {
 			return err
 		}
 	}
-}
-
-// Older root clones carry Git metadata. A subdirectory installation is a plain
-// directory and records its source subdirectory in the user's plugin registry.
-func (m *Manager) legacyPluginBackupDir(dir string, manifest Manifest) bool {
-	if strings.EqualFold(manifest.Name, pluginBackupDir) && m.registry != nil {
-		if entry := m.registry.Find(manifest.Name); entry != nil && entry.Path != "" && !entry.SystemManaged && !entry.SystemApproval {
-			return true
-		}
-	}
-	info, err := os.Stat(filepath.Join(dir, ".git"))
-	if err != nil {
-		return false
-	}
-	if info.IsDir() {
-		if head, err := os.Stat(filepath.Join(dir, ".git", "HEAD")); err != nil || !head.Mode().IsRegular() {
-			return false
-		}
-	} else if !info.Mode().IsRegular() {
-		return false
-	}
-	return true
 }
 
 func (m *Manager) findManifest(name string) (string, Manifest, error) {

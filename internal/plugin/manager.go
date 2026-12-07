@@ -591,9 +591,6 @@ func (m *Manager) installFromSubdir(ctx context.Context, repoURL, repoPath strin
 }
 
 func checkPluginInstallName(name string) error {
-	if strings.EqualFold(name, pluginBackupDir) {
-		return fmt.Errorf("plugin name %q is reserved for update backups", name)
-	}
 	if !filepath.IsLocal(name) || filepath.Base(name) != name || name == "." {
 		return fmt.Errorf("invalid plugin name %q", name)
 	}
