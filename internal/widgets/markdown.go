@@ -21,6 +21,10 @@ type MarkdownWidget struct {
 	wrapped           []markdown.Line
 	wrappedMaxW       int
 	hasDivider        bool
+	wrapGen           uint64
+	scrollSizeKey     markdownScrollSizeKey
+	scrollSizeW       int
+	scrollSizeH       int
 	wrappedOrigins    []selection.Position
 	searchMatches     map[int][]MarkdownSearchMatch
 	searchActive      MarkdownSearchMatch
@@ -117,6 +121,11 @@ func (m *MarkdownWidget) SetContent(text string) {
 func (m *MarkdownWidget) Height() int { return 0 }
 func (m *MarkdownWidget) Width() int  { return 0 }
 
+type markdownScrollSizeKey struct {
+	w, h, boxW, boxH, maxWidth int
+	wrapGen                    uint64
+}
+
 func (m *MarkdownWidget) ScrollSize() (int, int) {
 	w, h := m.GetRect().W, 0
 	if m.scrollParent != nil {
@@ -126,6 +135,19 @@ func (m *MarkdownWidget) ScrollSize() (int, int) {
 	if w <= 0 {
 		w = 80
 	}
+	key := markdownScrollSizeKey{w: w, h: h, boxW: m.BoxOverheadW(), boxH: m.BoxOverheadH(), maxWidth: m.MaxWidth, wrapGen: m.wrapGen}
+	if m.wrapped != nil && key == m.scrollSizeKey {
+		return m.scrollSizeW, m.scrollSizeH
+	}
+	contentW, contentH := m.measureScrollSize(w, h)
+	key.wrapGen = m.wrapGen
+	m.scrollSizeKey, m.scrollSizeW, m.scrollSizeH = key, contentW, contentH
+	return contentW, contentH
+}
+
+// Below MaxWidth this wraps at two widths, either side of the scrollbar, and
+// the wrap cache holds one: ScrollSize must cache the result or every call rewraps twice.
+func (m *MarkdownWidget) measureScrollSize(w, h int) (int, int) {
 	wrapW := max(1, w-m.BoxOverheadW())
 	for {
 		m.rewrap(wrapW)
@@ -155,6 +177,7 @@ func (m *MarkdownWidget) rewrap(width int) {
 		return
 	}
 	m.wrapWidth = width
+	m.wrapGen++
 	m.wrapped = nil
 	m.wrappedOrigins = nil
 	m.wrappedMaxW = 0
