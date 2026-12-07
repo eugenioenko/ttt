@@ -9,7 +9,7 @@ The sidebar search panel (**Ctrl+K F**) is powered by [ripgrep](https://github.c
 
 Invoking **Ctrl+K F** or **Ctrl+K R** prefills the search query from the active editor's single-line selection. Repeating the command with a new selection updates the query. Empty or multiline selections preserve the current query, as does switching sidebar panels. Prefilled queries use the configured search debounce.
 
-- **Smart-case** matching by default
+- Case-insensitive by default; toggle **Aa** (Alt+C) for case-sensitive matching.
 - **Include/Exclude glob filters**: click the toggle arrow to reveal filter inputs (e.g. `*.go`, `vendor/**`)
 - Tab between search, include, and exclude inputs
 - Searches across all workspace folders simultaneously
@@ -26,7 +26,7 @@ Use **Ctrl+K R** to open the sidebar search and replace panel. This lets you fin
 - **Ctrl+R** opens find and replace
 - Both commands prefill the search field from a single-line selection; empty or multiline selections preserve an existing query
 - **F3 / Shift+F3** to jump to next/previous match
-- **Alt+C** toggles case sensitivity
+- Case-insensitive by default; **Aa** (**Alt+C**) toggles case-sensitive matching
 - **Alt+R** / **Alt+X** toggles regex matching
 - Replace-one and replace-all support
 

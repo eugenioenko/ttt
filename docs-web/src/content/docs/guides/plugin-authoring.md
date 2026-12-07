@@ -3630,7 +3630,7 @@ rm -rf ~/.config/ttt/plugins/my-plugin
 
 ### Enabling / Disabling
 
-Run **Plugins: Enable** or **Plugins: Disable** from the command palette to toggle a plugin without removing it. Disabled plugins retain their permissions in the registry.
+In the **Plugins** panel, open a plugin's row menu and choose **Enable** or **Disable** to toggle it without removing it. Disabled plugins retain their permissions in the registry.
 
 ## Examples
 

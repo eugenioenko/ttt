@@ -358,6 +358,7 @@ The last attempt is stored as `lastUpdateCheckAt` in `state.json`, not in `setti
 | `lsp.enabled` | bool | `true` | Enable LSP support |
 | `lsp.hover` | bool | `true` | Show hover information from the language server when the mouse rests over code. `editor.hover` (Ctrl+K I) works regardless |
 | `lsp.hoverDelay` | int | `500` | Milliseconds to wait before showing hover information |
+| `lsp.inlayHints` | bool or null | `null` | Global override for inlay hints. `true` or `false` overrides per-server and per-language settings; omitted or `null` uses those settings, with hints off when none enable them. See [Inlay hints](/guides/lsp/#inlay-hints). |
 | `lsp.saveOnRename` | bool | `false` | Auto-save files affected by a rename operation |
 | `lsp.codeActionsOnSave` | string[] | `[]` | Code actions to run before save (e.g. `"source.organizeImports"`) |
 | `lsp.notifyAvailability` | bool | `true` | Suggest setting up a language server when one is available |

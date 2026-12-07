@@ -363,7 +363,7 @@ Precedence, from highest to lowest:
 
 A language-specific `false` disables hints even if its server has `inlayHints: true`. **Options → Code Assist → Inlay Hints** and **Toggle Inlay Hints** in the command palette show/toggle the active file's effective setting and save an explicit **global** override. Global off immediately clears hints from all files and cancels pending requests; late replies cannot restore them. Existing saved global values keep their meaning.
 
-To return to per-language behavior, remove the top-level `inlayHints` field inside `lsp` from `settings.json` (or set it to `null`), then save it in TTT or run **Reload Settings**. Keep the fields inside `lsp.servers`.
+To return to per-language behavior, remove the top-level `inlayHints` field inside `lsp` from `settings.json` (or set it to `null`), then save the file and run **Reload Settings**. Keep the fields inside `lsp.servers`.
 
 These settings control TTT's requests and display. The server's own hint preferences still determine which annotations it returns.
 
@@ -431,7 +431,7 @@ This turns on parameter-name inlay hints in `typescript-language-server`, which 
 }
 ```
 
-A `workspace/configuration` request for a section such as `typescript.inlayHints` is answered with that part of `settings`; a section that is not configured is answered with `null`, so the server keeps its own default. Both fields are read when the server starts: after changing them, run **LSP: Server Restart**, or edit `settings.json` in TTT, which restarts the affected server.
+A `workspace/configuration` request for a section such as `typescript.inlayHints` is answered with that part of `settings`; a section that is not configured is answered with `null`, so the server keeps its own default. Both fields are read when the server starts. After editing `settings.json`, save the file and run **Reload Settings** to apply it and restart affected servers. Saving the file alone does not apply the changes.
 
 The server is started lazily on first use. It shuts down when the editor exits, or one minute after the last open file it handles in its folder or project closes, which also clears its diagnostics. Initialization runs in the background without blocking typing. While a server is starting, save-time LSP formatting and code actions are skipped. A failed server stays failed until you explicitly restart it, so each keystroke does not trigger another startup attempt. Run **LSP: Server Restart** from the command palette to restart the server for the current file, for example after it hangs or after installing a dependency it caches. Its diagnostics are cleared and every open file it handles is reopened in the new server.
 
@@ -573,8 +573,9 @@ All LSP settings are nested under `lsp.*` in `settings.json`. Autocomplete setti
 | `lsp.enabled` | boolean | `true` | Enable or disable LSP support entirely |
 | `lsp.hover` | boolean | `true` | Show hover information when the mouse rests over code (toggle from **Options > Code Assist > Hover Information**). Ctrl+K I works either way |
 | `lsp.hoverDelay` | number | `500` | Delay in milliseconds before showing hover info |
+| `lsp.inlayHints` | boolean or null | `null` | Global override for inlay hints. `true` or `false` overrides per-server and per-language settings; omitted or `null` uses those settings, with hints off when none enable them. See [Inlay hints](#inlay-hints). |
 | `lsp.saveOnRename` | boolean | `false` | Auto-save files affected by a rename |
 | `lsp.codeActionsOnSave` | string[] | `[]` | Code actions to run before each save |
 | `lsp.notifyAvailability` | boolean | `true` | Suggest setting up a language server when one is available |
 | `lsp.notifyMissingServer` | boolean | `true` | Warn when a configured language server executable is missing |
-| `lsp.servers` | object | *(25 built-in)* | Custom or overridden language server configurations |
+| `lsp.servers` | object | `{}` | Configured language servers. The built-in Language Tools catalog provides configurations to enable; it does not enable servers by default. |
