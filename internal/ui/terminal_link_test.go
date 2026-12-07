@@ -100,6 +100,11 @@ func TestDetectLinks_URLs(t *testing.T) {
 			input:    "https://example.com/a)b",
 			wantURLs: []string{"https://example.com/a"},
 		},
+		{
+			name:     "parenthesized URLs back to back",
+			input:    "(https://a.com),(https://b.com)",
+			wantURLs: []string{"https://a.com", "https://b.com"},
+		},
 	}
 
 	for _, tt := range tests {

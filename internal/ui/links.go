@@ -61,10 +61,19 @@ type webLink struct {
 
 func webLinks(text string) []webLink {
 	var links []webLink
-	for _, loc := range urlRe.FindAllStringIndex(text, -1) {
-		url := strings.TrimRight(cutUnmatchedParen(text[loc[0]:loc[1]]), ".,;:")
+	for pos := 0; pos < len(text); {
+		loc := urlRe.FindStringIndex(text[pos:])
+		if loc == nil {
+			break
+		}
+		start := pos + loc[0]
+		// An unmatched ")" ends this URL; scanning resumes there so a
+		// following URL in the same match, as in "(a),(b)", is still found.
+		raw := cutUnmatchedParen(text[start : pos+loc[1]])
+		pos = start + len(raw)
+		url := strings.TrimRight(raw, ".,;:")
 		if linkURI(url) != nil {
-			links = append(links, webLink{loc[0], loc[0] + len(url), term.NewHyperlink(url, "")})
+			links = append(links, webLink{start, start + len(url), term.NewHyperlink(url, "")})
 		}
 	}
 	return links
