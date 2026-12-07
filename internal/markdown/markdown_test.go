@@ -115,6 +115,13 @@ func TestRenderCodeBlockHighlightAndFallbackStyles(t *testing.T) {
 	}
 }
 
+func TestRenderPHPFenceWithoutOpeningTag(t *testing.T) {
+	lines := renderCodeBlock([]string{"$total = count($items);"}, "php")
+	if got := styleForText(lines[0], "total"); got != term.StyleSyntaxVariable {
+		t.Fatalf("PHP fence variable style = %v, want syntax variable", got)
+	}
+}
+
 func TestRenderDiffFenceUsesDedicatedStyles(t *testing.T) {
 	lines := renderCodeBlock([]string{"+added line", "-deleted line"}, "diff")
 	if got := styleForText(lines[0], "+added line"); got != term.StyleSyntaxInserted {
