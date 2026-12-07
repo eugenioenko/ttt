@@ -32,6 +32,9 @@ func (m *Manager) scanManifests(pluginDir string, retry startupRetry) iter.Seq2[
 		}
 		for _, entry := range entries {
 			dir := filepath.Join(pluginDir, entry.Name())
+			if pluginDir == m.pluginsDir && isCheckoutArchive(dir) {
+				continue
+			}
 			if !entry.IsDir() {
 				// entry.IsDir reports the link's own type, so a symlinked
 				// plugin dir needs its target checked instead.

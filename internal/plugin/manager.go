@@ -307,7 +307,7 @@ func (m *Manager) revertApproval(p *Plugin, prev *RegistryEntry) error {
 	} else {
 		m.registry.Remove(p.Manifest.Name)
 		if withinDir(m.pluginsDir, p.Dir) {
-			if err := os.RemoveAll(p.Dir); err != nil {
+			if err := removeInstalledPluginDir(p.Dir); err != nil {
 				slog.Error("remove plugin directory", "error", err)
 			}
 		}
@@ -519,7 +519,7 @@ func (m *Manager) InstallContext(ctx context.Context, repoURL, repoPath string) 
 		return nil, err
 	}
 	if _, err := remoteGitOutput(ctx, "clone", repoURL, targetDir); err != nil {
-		_ = os.RemoveAll(targetDir)
+		_ = removeInstalledPluginDir(targetDir)
 		return nil, fmt.Errorf("git clone failed: %w", err)
 	}
 
@@ -528,12 +528,12 @@ func (m *Manager) InstallContext(ctx context.Context, repoURL, repoPath string) 
 		err = checkPluginInstallName(manifest.Name)
 	}
 	if err != nil {
-		_ = os.RemoveAll(targetDir)
+		_ = removeInstalledPluginDir(targetDir)
 		return nil, fmt.Errorf("invalid plugin: %w", err)
 	}
 
 	if err := prepareLanguageSources(ctx, filepath.Dir(m.registryPath), manifest); err != nil {
-		_ = os.RemoveAll(targetDir)
+		_ = removeInstalledPluginDir(targetDir)
 		return nil, fmt.Errorf("prepare language source: %w", err)
 	}
 
@@ -572,12 +572,12 @@ func (m *Manager) installFromSubdir(ctx context.Context, repoURL, repoPath strin
 	}
 
 	if err := copyDir(ctx, srcDir, targetDir); err != nil {
-		_ = os.RemoveAll(targetDir)
+		_ = removeInstalledPluginDir(targetDir)
 		return nil, fmt.Errorf("copy plugin: %w", err)
 	}
 
 	if err := prepareLanguageSources(ctx, filepath.Dir(m.registryPath), manifest); err != nil {
-		_ = os.RemoveAll(targetDir)
+		_ = removeInstalledPluginDir(targetDir)
 		return nil, fmt.Errorf("prepare language source: %w", err)
 	}
 
@@ -677,7 +677,7 @@ func (m *Manager) Uninstall(name string) error {
 	}
 
 	dir := filepath.Join(m.pluginsDir, name)
-	if err := os.RemoveAll(dir); err != nil {
+	if err := removeInstalledPluginDir(dir); err != nil {
 		slog.Error("remove plugin directory", "error", err)
 	}
 	if path, err := storagePath(m.storageDir, name); err == nil {
@@ -721,7 +721,7 @@ func (m *Manager) DenyPlugin(p *Plugin) error {
 		entry = m.registry.Find(p.Name)
 	}
 	if entry == nil && withinDir(m.pluginsDir, p.Dir) {
-		if err := os.RemoveAll(p.Dir); err != nil {
+		if err := removeInstalledPluginDir(p.Dir); err != nil {
 			return fmt.Errorf("remove denied plugin: %w", err)
 		}
 		return nil

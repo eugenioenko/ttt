@@ -10,10 +10,14 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
 const previousCheckoutMarker = "ttt-previous-checkout"
+const archiveBase = ".ttt-plugin-backups"
+const archiveMarker = ".ttt-checkout-archive"
+const archiveFormat = "TTT plugin checkout archive v1\n"
 
 var errCheckoutSlotBusy = errors.New("plugin update in progress")
 
@@ -21,19 +25,20 @@ func checkoutBackupSlot(pluginsDir, name string, create bool) (string, error) {
 	if !filepath.IsLocal(name) || filepath.Base(name) != name || name == "." {
 		return "", fmt.Errorf("invalid plugin backup name %q", name)
 	}
-	root, err := filepath.Abs(pluginsDir)
+	root, _, err := findCheckoutArchive(pluginsDir)
 	if err != nil {
 		return "", err
 	}
-	// A linked plugins directory keeps its archive beside its physical target.
-	root, err = filepath.EvalSymlinks(root)
-	if err != nil {
-		return "", err
+	if root == "" {
+		if !create {
+			return "", os.ErrNotExist
+		}
+		root, err = allocateCheckoutArchive(pluginsDir)
+		if err != nil {
+			return "", err
+		}
 	}
-	if filepath.Dir(root) == root {
-		return "", fmt.Errorf("plugin root %s has no sibling directory for backups", root)
-	}
-	slot := filepath.Join(root+".backups", name)
+	slot := filepath.Join(root, "checkouts", name)
 	for _, dir := range []string{filepath.Dir(slot), slot} {
 		if create {
 			if err := os.Mkdir(dir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
@@ -49,6 +54,99 @@ func checkoutBackupSlot(pluginsDir, name string, create bool) (string, error) {
 		}
 	}
 	return slot, nil
+}
+
+func archiveCandidate(name string) bool {
+	name = strings.ToLower(name)
+	if name == archiveBase {
+		return true
+	}
+	suffix, found := strings.CutPrefix(name, archiveBase+"-")
+	if !found {
+		return false
+	}
+	n, err := strconv.Atoi(suffix)
+	return err == nil && n > 0 && strconv.Itoa(n) == suffix
+}
+
+func isCheckoutArchive(dir string) bool {
+	if !archiveCandidate(filepath.Base(dir)) {
+		return false
+	}
+	info, err := os.Lstat(dir)
+	if err != nil || !info.IsDir() {
+		return false
+	}
+	marker := filepath.Join(dir, archiveMarker)
+	info, err = os.Lstat(marker)
+	if err != nil || !info.Mode().IsRegular() || info.Size() != int64(len(archiveFormat)) {
+		return false
+	}
+	data, err := os.ReadFile(marker)
+	return err == nil && string(data) == archiveFormat
+}
+
+// A stale registry entry or pending install can have the same name as the
+// archive now occupying that path. It has no installed plugin files to remove.
+func removeInstalledPluginDir(dir string) error {
+	if isCheckoutArchive(dir) {
+		return nil
+	}
+	return os.RemoveAll(dir)
+}
+
+// Search every marked candidate before choosing a free name: an older plugin
+// that once occupied the preferred name may since have been uninstalled.
+func findCheckoutArchive(pluginsDir string) (owned, free string, err error) {
+	if dir := filepath.Join(pluginsDir, archiveBase); isCheckoutArchive(dir) {
+		return dir, "", nil
+	}
+	entries, err := os.ReadDir(pluginsDir)
+	if err != nil {
+		return "", "", err
+	}
+	occupied := make(map[string]bool)
+	for _, entry := range entries {
+		if !archiveCandidate(entry.Name()) {
+			continue
+		}
+		occupied[strings.ToLower(entry.Name())] = true
+		dir := filepath.Join(pluginsDir, entry.Name())
+		if isCheckoutArchive(dir) {
+			return dir, "", nil
+		}
+	}
+	name := archiveBase
+	for n := 1; occupied[name]; n++ {
+		name = archiveBase + "-" + strconv.Itoa(n)
+	}
+	return "", filepath.Join(pluginsDir, name), nil
+}
+
+func selectCheckoutArchive(pluginsDir string, install func(string) error) (string, error) {
+	for {
+		owned, free, err := findCheckoutArchive(pluginsDir)
+		if err != nil || owned != "" {
+			return owned, err
+		}
+		err = install(free)
+		if errors.Is(err, os.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		return free, nil
+	}
+}
+
+func writeArchiveMarker(dir string) error {
+	marker, err := os.OpenFile(filepath.Join(dir, archiveMarker), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+	_, err = marker.WriteString(archiveFormat)
+	return errors.Join(err, marker.Close())
 }
 
 func checkoutLockMarker(name string) []byte {
@@ -380,6 +478,9 @@ func replacePluginDirectoryWithRename(ctx context.Context, src, dst string, rena
 }
 
 func swapPluginDirectory(next, dst, previous string, verify func() error, rename func(string, string) error) (keepBackup bool, err error) {
+	if isCheckoutArchive(dst) {
+		return false, fmt.Errorf("cannot replace plugin checkout archive %s", dst)
+	}
 	if err := rename(dst, previous); err != nil {
 		return false, fmt.Errorf("back up installed plugin: %w", err)
 	}

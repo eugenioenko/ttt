@@ -26,27 +26,32 @@ func TestPluginsWithArchiveNames(t *testing.T) {
 		t.Run(tc.root, func(t *testing.T) {
 			configDir := t.TempDir()
 			pluginsDir := filepath.Join(configDir, tc.root)
+			// The parent may already use the sibling name for unrelated data.
+			if err := os.WriteFile(pluginsDir+".backups", []byte("keep"), 0600); err != nil {
+				t.Fatal(err)
+			}
 			m := NewManager(pluginsDir, filepath.Join(configDir, "registry.json"))
 			p, err := m.Install(repo, tc.subdir)
 			if err != nil {
 				t.Fatal(err)
 			}
+			other := writePluginDir(t, pluginsDir, name+"-1")
 			slot, err := checkoutBackupSlot(pluginsDir, name, true)
 			if err != nil {
 				t.Fatal(err)
 			}
-			archive := writePluginDir(t, configDir, tc.root+".backups")
-			if _, err := os.Stat(filepath.Join(archive, name)); err != nil {
+			archive := writePluginDir(t, pluginsDir, name+"-2")
+			if _, err := os.Stat(filepath.Join(archive, "checkouts", name)); err != nil {
 				t.Fatalf("archive slot %s is outside %s: %v", slot, archive, err)
 			}
-			if pending := m.LoadAll(); len(pending) != 1 || pending[0].Dir != p.Dir {
-				t.Fatalf("expected only the installed plugin, got %v", pending)
+			if pending := m.LoadAll(); len(pending) != 2 || pending[0].Dir != p.Dir || pending[1].Dir != other {
+				t.Fatalf("expected both plugins and no archive, got %v", pending)
 			}
 		})
 	}
 }
 
-func TestArchiveBesideLinkedPlugins(t *testing.T) {
+func TestArchiveInLinkedPlugins(t *testing.T) {
 	dir := t.TempDir()
 	pluginsDir := filepath.Join(dir, "plugins")
 	target := pluginsDir + ".backups"
@@ -59,11 +64,43 @@ func TestArchiveBesideLinkedPlugins(t *testing.T) {
 	if _, err := checkoutBackupSlot(pluginsDir, "pack", true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(target+".backups", "pack")); err != nil {
+	if _, err := os.Stat(filepath.Join(target, ".ttt-plugin-backups", "checkouts", "pack")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(target, "pack")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("archive was created in the installed plugins directory: %v", err)
+	if _, err := os.Stat(target + ".backups"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("archive was created outside the configured plugins directory: %v", err)
+	}
+}
+
+func TestConcurrentArchiveInitialization(t *testing.T) {
+	pluginsDir := t.TempDir()
+	type result struct {
+		slot string
+		err  error
+	}
+	const callers = 8
+	start := make(chan struct{})
+	results := make(chan result, callers)
+	for range callers {
+		go func() {
+			<-start
+			slot, err := checkoutBackupSlot(pluginsDir, "pack", true)
+			results <- result{slot, err}
+		}()
+	}
+	close(start)
+	var expected string
+	for range callers {
+		got := <-results
+		if got.err != nil {
+			t.Error(got.err)
+			continue
+		}
+		if expected == "" {
+			expected = got.slot
+		} else if got.slot != expected {
+			t.Errorf("two initializers selected different slots: %s and %s", got.slot, expected)
+		}
 	}
 }
 

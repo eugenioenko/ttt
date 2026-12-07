@@ -52,6 +52,47 @@ func TestPublishingCheckoutPreservesNewLiveEdits(t *testing.T) {
 	}
 }
 
+func TestStalePluginOperationsPreserveCheckoutArchive(t *testing.T) {
+	m, pluginsDir := newTestManager(t)
+	slot, err := checkoutBackupSlot(pluginsDir, "real-plugin", true)
+	requireNoError(t, err)
+	archive := filepath.Dir(filepath.Dir(slot))
+	name := filepath.Base(archive)
+	saved := filepath.Join(slot, "local-edit")
+	requireNoError(t, os.WriteFile(saved, []byte("keep"), 0600))
+	m.registry.AddOrUpdate(name, "", "", "pack", "1", PermissionSet{})
+	requireNoError(t, m.Uninstall(name))
+	requireNoError(t, m.DenyPlugin(&Plugin{Name: name, Dir: archive}))
+	src := writePluginDir(t, t.TempDir(), name)
+	if err := replacePluginDirectory(t.Context(), src, archive); err == nil {
+		t.Fatal("update replaced the checkout archive")
+	}
+	if data, err := os.ReadFile(saved); err != nil || string(data) != "keep" {
+		t.Fatalf("plugin operation changed another checkout's backup: %q, %v", data, err)
+	}
+}
+
+func TestArchiveAllocationKeepsEmptyForeignDirectory(t *testing.T) {
+	pluginsDir := t.TempDir()
+	foreign := filepath.Join(pluginsDir, archiveBase)
+	requireNoError(t, os.Mkdir(foreign, 0700))
+	dir, err := os.Open(foreign)
+	requireNoError(t, err)
+	before, err := dir.Stat()
+	requireNoError(t, err)
+	requireNoError(t, dir.Close())
+	slot, err := checkoutBackupSlot(pluginsDir, "pack", true)
+	requireNoError(t, err)
+	after, err := os.Stat(foreign)
+	requireNoError(t, err)
+	if !os.SameFile(before, after) || isCheckoutArchive(foreign) || filepath.Dir(filepath.Dir(slot)) == foreign {
+		t.Fatal("an empty directory was claimed for backups")
+	}
+	if entries, err := os.ReadDir(foreign); err != nil || len(entries) != 0 {
+		t.Fatalf("an empty directory was modified: %v, %v", entries, err)
+	}
+}
+
 func TestCheckoutRecovery(t *testing.T) {
 	for _, state := range []string{"before-first-rename", "between-renames", "after-publish", "uninstalled", "foreign-lock", "active-publisher"} {
 		t.Run(state, func(t *testing.T) {
@@ -113,7 +154,7 @@ func TestCheckoutRecovery(t *testing.T) {
 				}
 			}
 			// Even a stray manifest at the archive root does not affect recovery or discovery.
-			archive := filepath.Dir(slot)
+			archive := filepath.Dir(filepath.Dir(slot))
 			writePluginDir(t, filepath.Dir(archive), filepath.Base(archive))
 			m.LoadAll()
 			count := 0
@@ -164,7 +205,7 @@ func TestPublishRetainsOnePreviousCheckout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	archive := filepath.Dir(slot)
+	archive := filepath.Dir(filepath.Dir(slot))
 	writePluginDir(t, filepath.Dir(archive), filepath.Base(archive))
 	previous := filepath.Join(slot, "previous")
 	want := "-- noop"
