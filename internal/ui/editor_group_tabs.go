@@ -29,6 +29,26 @@ func (g *EditorGroupWidget) ActiveTabIndex() int {
 	return g.active
 }
 
+func (g *EditorGroupWidget) ActiveTabID() string {
+	if t := g.activeTab(); t != nil {
+		return t.ID
+	}
+	return ""
+}
+
+func (g *EditorGroupWidget) SwitchToTabByID(id string) bool {
+	if id == "" {
+		return false
+	}
+	for i, t := range g.tabs {
+		if t.ID == id {
+			g.SwitchTab(i)
+			return true
+		}
+	}
+	return false
+}
+
 func (g *EditorGroupWidget) TabContent(index int) Widget {
 	if index < 0 || index >= len(g.tabs) {
 		return nil
