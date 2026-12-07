@@ -1,0 +1,117 @@
+package app
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/eugenioenko/ttt/internal/config"
+	"github.com/eugenioenko/ttt/internal/i18n"
+	"github.com/eugenioenko/ttt/internal/plugin"
+	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/internal/view"
+	"github.com/eugenioenko/ttt/internal/widgets"
+)
+
+func TestLanguagePackDownloadRetryAndOfflineUse(t *testing.T) {
+	dir := t.TempDir()
+	prev := config.OverrideConfigDir
+	config.OverrideConfigDir = dir
+	t.Cleanup(func() { config.OverrideConfigDir = prev; i18n.SetCatalog(nil); initText() })
+	a := buildTestApp(t, config.DefaultSettings())
+	a.PluginManager = plugin.NewManager(filepath.Join(dir, "plugins"), filepath.Join(dir, "plugins.ttt.json"))
+	a.PluginManager.LoadAll()
+	t.Cleanup(a.PluginManager.Shutdown)
+	a.WirePluginsPanel(NewPluginsPanel(a.PluginManager))
+	entry := plugin.RemoteRegistryEntry{Name: "ttt-i18n-es", DisplayName: "Español Language Pack", Repo: "https://github.com/example/plugins", Path: "es", Tags: []string{"language-pack", "i18n", "es"}}
+	var calls int
+	a.PluginsPanel.OnInstall = func(repo, path, name string) {
+		if repo != entry.Repo || path != entry.Path || name != entry.Name {
+			t.Fatalf("install source = %s %s %s", repo, path, name)
+		}
+		calls++
+	}
+	a.HandleRemoteRegistryResult(&RemoteRegistryResult{Entries: []plugin.RemoteRegistryEntry{entry, {Name: "unrelated"}}})
+	a.registryRequested = true
+	a.ShowLanguagesSettings()
+	rows := a.languagePackRows()
+	if calls != 0 || len(rows) != 2 || rows[1] != (languagePackRow{Name: "Español", Locale: "es", Plugin: entry.Name}) {
+		t.Fatalf("discovery rows = %+v, downloads = %d", rows, calls)
+	}
+	button := a.settingsView.packButtons["es"]
+	if button == nil || button.Disabled {
+		t.Fatal("available language has no Download button")
+	}
+	button.Config.OnClick()
+	a.downloadLanguagePack(entry.Name)
+	if calls != 1 || !a.languagePackRows()[1].Downloading || !button.Disabled {
+		t.Fatalf("duplicate download or missing progress: calls=%d row=%+v", calls, a.languagePackRows()[1])
+	}
+	a.handlePluginInstallResult(&pluginInstallResult{name: entry.Name, err: errors.New("connection dropped")})
+	if row := a.languagePackRows()[1]; row.Error != "connection dropped" || row.Downloading || a.Settings.Language.Locale != "" {
+		t.Fatalf("after failure: row=%+v language=%+v", row, a.Settings.Language)
+	}
+	if a.settingsView.packButtons["es"] != button || button.Disabled {
+		t.Fatal("failed download did not restore the row action for retry")
+	}
+	button.Config.OnClick()
+	if row := a.languagePackRows()[1]; calls != 2 || !row.Downloading || row.Error != "" {
+		t.Fatalf("retry: row=%+v calls=%d", row, calls)
+	}
+	p := &plugin.Plugin{Name: entry.Name, Dir: t.TempDir(), Repo: entry.Repo, RepoPath: entry.Path, Manifest: plugin.Manifest{
+		Name: entry.Name, Languages: []plugin.Language{{Locale: "es", Name: "Español", Path: "es.json"}},
+	}}
+	requireNoError(t, os.WriteFile(filepath.Join(p.Dir, "es.json"), []byte(`{"general.save":"Guardar"}`), 0644))
+	a.handlePluginInstallResult(&pluginInstallResult{name: entry.Name, plugin: p})
+	a.approvalDialog.(*ui.WidgetAdapter).W.(*widgets.DialogWidget).Buttons[1].Handler()
+	if row := a.languagePackRows()[1]; !row.Installed || row.Downloading || a.Settings.Language.Locale != "" || a.Root.HasModalOverlay() {
+		t.Fatalf("after approval: row=%+v language=%+v", row, a.Settings.Language)
+	}
+	a.downloadLanguagePack(entry.Name)
+	if len(a.language.downloads) != 0 || calls != 2 {
+		t.Fatal("started another download for an installed language")
+	}
+	a.PluginsPanel.SetAvailable(nil)
+	a.HandleRemoteRegistryResult(&RemoteRegistryResult{Err: errors.New("offline")})
+	rows = a.languagePackRows()
+	if len(rows) != 2 || !rows[1].Installed || rows[1].Plugin != entry.Name {
+		t.Fatalf("offline rows = %+v", rows)
+	}
+	a.SetDisplayLanguage(rows[1].Locale)
+	a.uninstallPluginLanguages(entry.Name)
+	a.installPluginLanguages(p)
+	a.Status.DismissNotification()
+	a.SetDisplayLanguage("es")
+	if a.Status.Notification != i18n.Text("status.languageRestartRequired") {
+		t.Fatal("using a reinstalled language skipped the restart notice")
+	}
+	if locale, err := loadDisplayLanguage(config.LoadSettings().Language); err != nil || locale != "es" || i18n.Text("general.save") != "Guardar" {
+		t.Fatalf("offline restart: locale=%s err=%v", locale, err)
+	}
+}
+
+func TestLanguagePackFailedSaveKeepsOfflineCatalog(t *testing.T) {
+	prev := config.OverrideConfigDir
+	config.OverrideConfigDir = t.TempDir()
+	t.Cleanup(func() { config.OverrideConfigDir = prev; i18n.SetCatalog(nil); initText() })
+	settings := config.DefaultSettings()
+	settings.Language.Locale = "es"
+	pack := config.LanguagePackSetting{Locale: "es", Name: "Español", Plugin: "spanish", Path: languageCachePath("spanish", "es")}
+	settings.Language.Packs = []config.LanguagePackSetting{pack}
+	requireNoError(t, replacePluginContributionFiles("languages", "spanish", map[string][]byte{"es.json": []byte(`{"general.save":"Guardar"}`)}))
+	a := buildTestApp(t, settings)
+	a.settingsFile = t.TempDir()
+	p := &plugin.Plugin{Name: "spanish", Dir: t.TempDir(), Manifest: plugin.Manifest{Languages: []plugin.Language{{Name: "Español", Locale: "es", Path: "es.json"}}}}
+	requireNoError(t, os.WriteFile(filepath.Join(p.Dir, "es.json"), []byte(`{"general.save":"New"}`), 0644))
+	if err := a.copyPluginLanguages(p); err == nil {
+		t.Fatal("catalog replacement succeeded despite a settings save failure")
+	}
+	a.uninstallPluginLanguages("spanish")
+	if a.Status.NotifyLevel != view.NotifyError || a.Status.Notification == "" {
+		t.Fatal("uninstall failed without a visible error")
+	}
+	if locale, err := loadDisplayLanguage(a.Settings.Language); err != nil || locale != "es" || i18n.Text("general.save") != "Guardar" {
+		t.Fatalf("failed uninstall invalidated selected catalog: locale=%s err=%v", locale, err)
+	}
+}

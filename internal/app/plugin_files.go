@@ -11,11 +11,20 @@ import (
 )
 
 func replacePluginContributionFiles(kind, name string, files map[string][]byte) error {
+	return commitPluginContributionFiles(kind, name, files, nil)
+}
+
+func commitPluginContributionFiles(kind, name string, files map[string][]byte, save func() error) error {
 	if !isPlainName(name) {
 		return errInvalidPluginName
 	}
 	dir := filepath.Join(kind, "plugins", name)
 	if len(files) == 0 {
+		if save != nil {
+			if err := save(); err != nil {
+				return err
+			}
+		}
 		if _, err := os.Lstat(filepath.Join(config.UserConfigDir(), dir)); os.IsNotExist(err) {
 			return nil
 		}
@@ -67,7 +76,16 @@ func replacePluginContributionFiles(kind, name string, files map[string][]byte) 
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	if err := root.Rename(next, dir); err != nil {
+	err = root.Rename(next, dir)
+	if err == nil && save != nil {
+		if err = save(); err != nil {
+			if rollbackErr := root.Rename(dir, next); rollbackErr != nil {
+				cleanup = false
+				return errors.Join(err, fmt.Errorf("roll back contributions in %s: %w", stage, rollbackErr))
+			}
+		}
+	}
+	if err != nil {
 		if hadPrevious {
 			if rollbackErr := root.Rename(backup, dir); rollbackErr != nil {
 				cleanup = false

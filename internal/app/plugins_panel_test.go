@@ -22,6 +22,7 @@ func TestFeaturedPluginDiscovery(t *testing.T) {
 	pp.SetAvailable([]plugin.RemoteRegistryEntry{
 		{Name: "json", DisplayName: "JSON Viewer", Description: "Browse data", Tags: []string{"data"}},
 		{Name: "pdf", DisplayName: "PDF Viewer", Description: "Read documents", Featured: true},
+		{Name: "ttt-i18n-fr", DisplayName: "Français Language Pack", Tags: []string{"language-pack", "i18n", "fr"}, Featured: true},
 		{Name: "installed", Featured: true},
 		{Name: "docker", DisplayName: "Docker Manager", Description: "Manage containers", Featured: true},
 	})
@@ -37,6 +38,13 @@ func TestFeaturedPluginDiscovery(t *testing.T) {
 	}
 	if got := ids(pp.SearchTree); !slices.Equal(got, []string{"available.json", "available.pdf", "available.docker"}) {
 		t.Fatalf("available plugins without a query = %v", got)
+	}
+	pp.SearchInput.Config.OnChange("language-pack")
+	if len(pp.SearchTree.Config.Items) != 0 {
+		t.Fatal("language packs appeared in plugin search")
+	}
+	if locale, _, ok := pp.available[2].LanguagePack(); !ok || locale != "fr" {
+		t.Fatal("filtering the community lists removed language pack metadata")
 	}
 	pp.SearchInput.Config.OnChange("data")
 	var opened []string

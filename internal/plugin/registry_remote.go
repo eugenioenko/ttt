@@ -5,8 +5,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/eugenioenko/ttt/internal/i18n"
 )
 
 const DefaultRegistryURL = "https://raw.githubusercontent.com/eugenioenko/ttt/main/community-plugins.json"
@@ -59,6 +62,30 @@ func (e RemoteRegistryEntry) Title() string {
 		return e.DisplayName
 	}
 	return e.Name
+}
+
+func (e RemoteRegistryEntry) IsLanguagePack() bool {
+	return slices.Contains(e.Tags, "language-pack")
+}
+
+func (e RemoteRegistryEntry) LanguagePack() (locale, nativeName string, ok bool) {
+	if !e.IsLanguagePack() {
+		return "", "", false
+	}
+	for _, tag := range e.Tags {
+		if tag == "language-pack" || tag == "i18n" || tag == "" {
+			continue
+		}
+		locale, err := i18n.NormalizeLocale(tag)
+		if err == nil && locale != "en" {
+			name := strings.TrimSuffix(e.DisplayName, " Language Pack")
+			if name == "" {
+				name = locale
+			}
+			return locale, name, true
+		}
+	}
+	return "", "", false
 }
 
 func FetchRemoteRegistry(url string) ([]RemoteRegistryEntry, error) {
