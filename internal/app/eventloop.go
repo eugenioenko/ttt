@@ -47,12 +47,12 @@ func RunEventLoop(
 
 	lastGutterFile := ""
 	lastGutterRepo := ""
-	lastTabKey := ""
+	lastTabKey := ui.TabEventKey{}
 	lastOutlineFile := ""
 	lastOutlineLine := -1
 	lastCursorLine := -1
 	lastCursorCol := -1
-	lastCursorKey := ""
+	lastCursorKey := ui.TabEventKey{}
 
 	cursorPosition := func() (int, int) {
 		if app.EditorGroup.IsEditorActive() {
@@ -120,8 +120,8 @@ func RunEventLoop(
 		if tabKey != lastTabKey {
 			lastTabKey = tabKey
 			app.DismissSignatureHelp()
-			if app.PluginManager != nil && tabKey != "" {
-				app.PluginManager.DispatchEvent("tab.change", tabKey)
+			if app.PluginManager != nil && tabKey.Value != "" {
+				app.PluginManager.DispatchEvent("tab.change", tabKey.Value)
 			}
 			app.autoRevealActiveFile()
 		}
@@ -145,7 +145,7 @@ func RunEventLoop(
 			lastCursorLine = line
 			lastCursorCol = col
 			if app.PluginManager != nil {
-				app.PluginManager.DispatchEvent("cursor.change", tabKey)
+				app.PluginManager.DispatchEvent("cursor.change", tabKey.Value)
 			}
 		}
 	}

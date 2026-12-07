@@ -102,6 +102,47 @@ describe("tab.change plugin event", () => {
     }
   });
 
+  it("distinguishes a read-only title from an identical file event value", () => {
+    dir = createTempDir();
+    const file = createTempFile(dir, "same.txt", "hello\n");
+    const plugin = join(dir, "probe.lua");
+    writeFileSync(plugin, `
+      local ttt = require("ttt")
+      local events = require("ttt.events")
+      local path = ${JSON.stringify(file)}
+      local tabs, cursors = 0, 0
+      local function show()
+        ttt.set_status_item("left", "counts", "events[" .. tabs .. ":" .. cursors .. "]", { priority = 10 })
+      end
+      events.on("tab.change", function(value)
+        assert(value == path, "unexpected tab event payload: " .. value)
+        tabs = tabs + 1
+        show()
+      end)
+      events.on("cursor.change", function(value)
+        assert(value == path, "unexpected cursor event payload: " .. value)
+        cursors = cursors + 1
+        show()
+      end)
+      ttt.register({ commands = {
+        { id = "probe.reset", title = "Reset Counts", handler = function() tabs, cursors = 0, 0; show() end },
+        { id = "probe.readonly", title = "Matching Readonly", handler = function()
+          ttt.open_readonly(path, {"hello", ""}, "syntax.txt")
+        end },
+        { id = "probe.file", title = "Original File", handler = function() ttt.open_file(path) end },
+      } })
+    `);
+    tui.start("--plugin", plugin, file);
+    tui.exec("Reset Counts");
+    tui.exec("Matching Readonly");
+    const readonly = tui.snapshot();
+    tui.exec("Original File");
+    const original = tui.snapshot();
+    const { snapshots } = tui.run();
+    expect(snapshots[readonly]).toContain("events[1:1]");
+    expect(snapshots[original]).toContain("events[2:2]");
+  });
+
   it("reports terminals in both places with terminal.change", () => {
     dir = createTempDir();
     const plugin = join(dir, "probe.lua");
