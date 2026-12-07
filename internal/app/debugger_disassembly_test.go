@@ -75,6 +75,15 @@ func TestDisassemblyViewsAndLifetime(t *testing.T) {
 	if !a.canDisassemble() || a.debugViewLabel() != "View" {
 		t.Fatal("valid frame unavailable")
 	}
+	peer.stepping, peer.thread = true, nil
+	if a.debugViewLabel() != "View" {
+		t.Fatal("selector hidden while stepping")
+	}
+	peer.stepping, peer.thread, p.stale = false, &tid, true
+	if a.debugViewLabel() != "View" {
+		t.Fatal("selector hidden while the stopped frame loads")
+	}
+	p.stale = false
 	reply := func() func() {
 		t.Helper()
 		var req struct {

@@ -69,8 +69,14 @@ func (a *App) debugViewLabel() string {
 	if a.State.DebugToolbarViewHidden {
 		return ""
 	}
-	mode := groupDebugMode(a.EditorGroup)
-	if mode == debugSourceOnly && !a.canDisassemble() {
+	r := a.activeDebugPeer()
+	stepping := r != nil && (r.stepping || r.thread != nil && a.debugger.panel.stale)
+	if groupDebugMode(a.EditorGroup) != debugSourceOnly {
+		a.debugger.viewLabelShown = true
+	} else if !stepping {
+		a.debugger.viewLabelShown = a.canDisassemble()
+	}
+	if !a.debugger.viewLabelShown {
 		return ""
 	}
 	return i18n.Text("debug.view")

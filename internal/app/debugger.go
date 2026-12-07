@@ -25,6 +25,7 @@ import (
 type debuggerState struct {
 	assemblyFraction       float64
 	toolbarCorner          ui.ToolbarCorner
+	viewLabelShown         bool
 	lastFolder, lastTarget string
 	picker                 *asynctask.Task[[]dap.Process]
 	panel                  debugSidebar
