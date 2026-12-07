@@ -55,12 +55,13 @@ type editorTab struct {
 	// Keep document lifecycle and language servers independent of the highlighting selection.
 	DetectedLanguage string
 	// Diff shows the tab's own buffer as an editable diff against its base.
-	Diff               *DiffEditorWidget
-	Merge              *MergeEditorWidget
-	conflictPath       string
-	conflictCheck      uint64
-	conflictMarkerSize int
-	mergeViewCheck     struct {
+	Diff                *DiffEditorWidget
+	Merge               *MergeEditorWidget
+	conflictPath        string
+	conflictCheck       uint64
+	conflictMarkerSize  int
+	conflictUnsupported bool
+	mergeViewCheck      struct {
 		buf     *buffer.Buffer
 		version uint64
 		width   int
