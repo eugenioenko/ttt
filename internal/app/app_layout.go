@@ -187,7 +187,9 @@ func (a *App) persistPanelLayout() {
 		return
 	}
 	a.State = next
-	a.savePanelState("status.failedToSavePanelSize")
+	if err := a.savePanelState(); err != nil {
+		a.StatusError(i18n.Format("status.failedToSavePanelSize", i18n.Args{"error": err.Error()}))
+	}
 }
 
 func (a *App) setBottomPanelVisible(visible bool) {
@@ -196,18 +198,16 @@ func (a *App) setBottomPanelVisible(visible bool) {
 		return
 	}
 	a.State.PanelVisible = visible
-	a.savePanelState("status.failedToSavePanelVisibility")
+	if err := a.savePanelState(); err != nil {
+		a.StatusError(i18n.Format("status.failedToSavePanelVisibility", i18n.Args{"error": err.Error()}))
+	}
 }
 
-// savePanelState writes the state and keeps it pending until a save succeeds;
-// failedKey is the status message shown when this save fails.
-func (a *App) savePanelState(failedKey string) {
-	if err := config.SaveState(a.State); err != nil {
-		a.panelStateUnsaved = true
-		a.StatusError(i18n.Format(failedKey, i18n.Args{"error": err.Error()}))
-		return
-	}
-	a.panelStateUnsaved = false
+// savePanelState writes the state and keeps it pending until a save succeeds.
+func (a *App) savePanelState() error {
+	err := config.SaveState(a.State)
+	a.panelStateUnsaved = err != nil
+	return err
 }
 
 // Runs once commands are registered and the layout exists, because a shell
