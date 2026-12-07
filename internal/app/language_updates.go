@@ -19,6 +19,46 @@ type languageState struct {
 	downloads         map[string]languagePackDownload
 	registryErr       error
 	registryLoading   bool
+	registryRequested bool
+}
+
+func (s *languageState) startRegistryFetch() bool {
+	if s.registryLoading {
+		return false
+	}
+	s.registryLoading = true
+	s.registryRequested = true
+	s.registryErr = nil
+	return true
+}
+
+func (s *languageState) finishRegistryFetch(err error) {
+	s.registryRequested = true
+	s.registryLoading = false
+	s.registryErr = err
+}
+
+func (s *languageState) startDownload(name, locale string) bool {
+	if previous, ok := s.downloads[name]; ok && previous.err == nil {
+		return false
+	}
+	if s.downloads == nil {
+		s.downloads = make(map[string]languagePackDownload)
+	}
+	s.downloads[name] = languagePackDownload{locale: locale}
+	return true
+}
+
+func (s *languageState) finishDownload(name string, err error) bool {
+	download, ok := s.downloads[name]
+	active := ok && download.err == nil
+	if err == nil {
+		delete(s.downloads, name)
+	} else if active {
+		download.err = err
+		s.downloads[name] = download
+	}
+	return active
 }
 
 type languageUpdateResult struct {

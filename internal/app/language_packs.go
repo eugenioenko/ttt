@@ -2,10 +2,10 @@ package app
 
 import (
 	"cmp"
-	"fmt"
 	"slices"
 
 	"github.com/eugenioenko/ttt/internal/config"
+	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/plugin"
 )
 
@@ -53,15 +53,12 @@ func (a *App) languagePackRows() []languagePackRow {
 }
 
 func (a *App) requestLanguageRegistry() {
-	if !a.registryRequested && a.PluginsPanel != nil {
+	if !a.language.registryRequested && a.PluginsPanel != nil {
 		a.PluginRefreshRegistry()
 	}
 }
 
 func (a *App) downloadLanguagePack(name string) {
-	if download, ok := a.language.downloads[name]; ok && download.err == nil {
-		return
-	}
 	if a.PluginsPanel == nil || a.PluginsPanel.OnInstall == nil {
 		return
 	}
@@ -73,10 +70,9 @@ func (a *App) downloadLanguagePack(name string) {
 		if slices.ContainsFunc(a.Settings.Language.Packs, func(pack config.LanguagePackSetting) bool { return pack.Locale == locale }) {
 			return
 		}
-		if a.language.downloads == nil {
-			a.language.downloads = make(map[string]languagePackDownload)
+		if !a.language.startDownload(name, locale) {
+			return
 		}
-		a.language.downloads[name] = languagePackDownload{locale: locale}
 		a.refreshLanguagePacksPane()
 		if a.isPluginInstalled(name) {
 			a.PluginUpdateByName(name)
@@ -88,27 +84,40 @@ func (a *App) downloadLanguagePack(name string) {
 }
 
 func (a *App) finishLanguagePackDownload(name string, err error) bool {
-	download, ok := a.language.downloads[name]
-	active := ok && download.err == nil
-	if err == nil {
-		delete(a.language.downloads, name)
-	} else if active {
-		download.err = err
-		a.language.downloads[name] = download
-	}
+	active := a.language.finishDownload(name, err)
 	if active {
 		a.refreshLanguagePacksPane()
 	}
 	return active
 }
 
-func (a *App) checkLanguagePackManifest(name string, p *plugin.Plugin) error {
+func (a *App) requiredLanguagePackLocales(name string) []string {
 	download, ok := a.language.downloads[name]
 	if !ok || download.err != nil {
 		return nil
 	}
-	if p.Name != name || !slices.ContainsFunc(p.Manifest.Languages, func(lang plugin.Language) bool { return lang.Locale == download.locale }) {
-		return fmt.Errorf("plugin %q does not provide the advertised language %q", p.Name, download.locale)
+	locales := []string{download.locale}
+	for _, pack := range a.Settings.Language.Packs {
+		if pack.Plugin == name {
+			locales = append(locales, pack.Locale)
+		}
 	}
-	return nil
+	return locales
+}
+
+func (a *App) checkLanguagePackManifest(name string, p *plugin.Plugin) error {
+	return p.Manifest.CheckLanguagePack(name, a.requiredLanguagePackLocales(name))
+}
+
+func (a *App) confirmEnableLanguagePack(name string) {
+	cancel := func() {
+		a.DismissDialog()
+		a.finishLanguagePackDownload(name, nil)
+	}
+	dialog := a.ShowConfirmDialogEx(i18n.Text("settings.languagePacks"), i18n.Format("settings.enableLanguagePack", i18n.Args{"name": name}),
+		[]string{i18n.Text("general.cancel"), i18n.Text("general.enable")}, []func(){cancel, func() {
+			a.DismissDialog()
+			a.PluginToggleByName(name, true)
+		}})
+	dialog.OnDismiss = cancel
 }

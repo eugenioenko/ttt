@@ -257,9 +257,14 @@ type PluginUpdateResult struct {
 func (a *App) HandlePluginUpdateResult(result *PluginUpdateResult) {
 	var p *plugin.Plugin
 	var needsApproval bool
+	name := result.update.Name()
+	locales := a.requiredLanguagePackLocales(name)
 	err := result.err
 	if err == nil {
-		old := a.PluginManager.FindPlugin(result.update.Name())
+		err = result.update.CheckLanguages(locales)
+	}
+	if err == nil {
+		old := a.PluginManager.FindPlugin(name)
 		p, needsApproval, err = a.PluginManager.ApplyUpdate(result.update)
 		if old != nil && !old.Loaded() {
 			a.ClearPluginSources(old.Name)
@@ -271,13 +276,19 @@ func (a *App) HandlePluginUpdateResult(result *PluginUpdateResult) {
 		}
 	}
 	if err != nil {
-		if a.finishLanguagePackDownload(result.update.Name(), err) {
+		if a.finishLanguagePackDownload(name, err) {
 			return
 		}
 		a.ShowConfirmDialogEx(i18n.Text("plugins.updateFailed"), i18n.Format("plugins.updateFailedReason", i18n.Args{"name": result.update.Name(), "reason": err.Error()}), []string{i18n.Text("general.close")}, []func(){
 			func() { a.DismissDialog() },
 		})
 		return
+	}
+	if len(locales) > 0 {
+		if entry := a.PluginManager.Registry().Find(name); entry != nil && !entry.Enabled {
+			a.confirmEnableLanguagePack(name)
+			return
+		}
 	}
 	if needsApproval && p != nil {
 		if a.pluginUpdateApprovals == nil {
@@ -409,6 +420,7 @@ func (a *App) PluginToggleByName(name string, enabled bool) {
 	p, err := a.PluginManager.SetEnabled(name, enabled)
 	if err != nil {
 		slog.Error("toggle plugin", "error", err)
+		a.finishLanguagePackDownload(name, err)
 	}
 	if p != nil && p.Loaded() {
 		a.WirePlugin(p)
@@ -427,6 +439,7 @@ func (a *App) PluginToggleByName(name string, enabled bool) {
 func (a *App) PluginUpdateByName(name string) {
 	a.StatusNotify(i18n.Format("status.updatingPlugin", i18n.Args{"name": name}))
 	update := a.PluginManager.PrepareUpdate(name)
+	update.RequireLanguages(a.requiredLanguagePackLocales(name))
 	go func() {
 		err := update.Fetch()
 		_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&PluginUpdateResult{update: update, err: err}))
@@ -434,8 +447,7 @@ func (a *App) PluginUpdateByName(name string) {
 }
 
 func (a *App) HandleRemoteRegistryResult(result *RemoteRegistryResult) {
-	a.language.registryLoading = false
-	a.language.registryErr = result.Err
+	a.language.finishRegistryFetch(result.Err)
 	if a.PluginsPanel == nil {
 		return
 	}
@@ -448,12 +460,9 @@ func (a *App) HandleRemoteRegistryResult(result *RemoteRegistryResult) {
 }
 
 func (a *App) PluginRefreshRegistry() {
-	if a.language.registryLoading {
+	if !a.language.startRegistryFetch() {
 		return
 	}
-	a.registryRequested = true
-	a.language.registryLoading = true
-	a.language.registryErr = nil
 	if a.PluginsPanel != nil {
 		a.PluginsPanel.setRegistryStatus(i18n.Text("plugins.loadingPlugins"))
 	}

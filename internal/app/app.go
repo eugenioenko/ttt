@@ -154,8 +154,7 @@ type App struct {
 	toast                  *toastState
 	fileHandlerTabs        map[string]*plugin.Plugin
 	// Set on the first registry request, usually when the Plugins panel opens.
-	registryRequested bool
-	FetchRegistry     func() ([]plugin.RemoteRegistryEntry, error) // Test hook for registry downloads.
+	FetchRegistry func() ([]plugin.RemoteRegistryEntry, error) // Test hook for registry downloads.
 
 	Symbols            *SymbolsPanel
 	symbolsTask        *asynctask.Task[symbolsReply]

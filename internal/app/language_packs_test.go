@@ -1,19 +1,23 @@
 package app
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/plugin"
 	"github.com/eugenioenko/ttt/internal/render"
+	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/eugenioenko/ttt/internal/ui"
 	"github.com/eugenioenko/ttt/internal/view"
 	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/gdamore/tcell/v3"
 )
 
 func TestLanguagePackDownloadRetryAndOfflineUse(t *testing.T) {
@@ -35,7 +39,6 @@ func TestLanguagePackDownloadRetryAndOfflineUse(t *testing.T) {
 		calls++
 	}
 	a.HandleRemoteRegistryResult(&RemoteRegistryResult{Entries: []plugin.RemoteRegistryEntry{entry, {Name: "unrelated"}}})
-	a.registryRequested = true
 	a.ShowLanguagesSettings()
 	rows := a.languagePackRows()
 	if calls != 0 || len(rows) != 2 || rows[1] != (languagePackRow{Name: "Español", Locale: "es", Plugin: entry.Name}) {
@@ -94,6 +97,105 @@ func TestLanguagePackDownloadRetryAndOfflineUse(t *testing.T) {
 	}
 	if locale, err := loadDisplayLanguage(config.LoadSettings().Language); err != nil || locale != "es" || i18n.Text("general.save") != "Guardar" {
 		t.Fatalf("offline restart: locale=%s err=%v", locale, err)
+	}
+}
+
+func TestLanguagePackRetryValidatesBeforeUpdatingAndReenabling(t *testing.T) {
+	for _, subdir := range []string{"", "packs/es"} {
+		t.Run("repo/"+subdir, func(t *testing.T) {
+			dir, repo := t.TempDir(), t.TempDir()
+			prev := config.OverrideConfigDir
+			config.OverrideConfigDir = dir
+			t.Cleanup(func() { config.OverrideConfigDir = prev; i18n.SetCatalog(nil); initText() })
+			runTreeGit(t, repo, "init", "-q")
+			commit := func(name string, editorRead bool, locales ...string) {
+				folder := filepath.Join(repo, subdir)
+				requireNoError(t, os.MkdirAll(folder, 0755))
+				m := plugin.Manifest{Name: name, Version: "1", Permissions: plugin.PermissionSet{EditorRead: editorRead}}
+				for _, locale := range locales {
+					m.Languages = append(m.Languages, plugin.Language{Locale: locale, Name: locale, Path: "messages.json"})
+				}
+				data, err := json.Marshal(m)
+				requireNoError(t, err)
+				requireNoError(t, os.WriteFile(filepath.Join(folder, "plugin.ttt.json"), data, 0644))
+				requireNoError(t, os.WriteFile(filepath.Join(folder, "messages.json"), []byte(`{"general.save":"Guardar"}`), 0644))
+				runTreeGit(t, repo, "add", ".")
+				runTreeGit(t, repo, "-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "commit", "-qm", "update")
+			}
+			commit("pack", false, "es")
+			plugins := filepath.Join(dir, "plugins")
+			installed := filepath.Join(plugins, "pack")
+			requireNoError(t, os.MkdirAll(plugins, 0755))
+			if subdir == "" {
+				runTreeGit(t, plugins, "clone", repo, "pack")
+			} else {
+				requireNoError(t, os.CopyFS(installed, os.DirFS(filepath.Join(repo, subdir))))
+			}
+			a := buildTestApp(t, config.DefaultSettings())
+			sim := term.NewSimScreen()
+			a.Screen = term.NewTcellScreenFrom(sim)
+			a.PluginManager = plugin.NewManager(plugins, filepath.Join(dir, "plugins.ttt.json"))
+			old := a.PluginManager.LoadAll()[0]
+			old.Repo, old.RepoPath = repo, subdir
+			requireNoError(t, a.PluginManager.ApproveAndLoad(old))
+			t.Cleanup(a.PluginManager.Shutdown)
+			a.installPluginLanguages(old)
+			a.SetDisplayLanguage("es")
+			a.WirePluginsPanel(NewPluginsPanel(a.PluginManager))
+			a.PluginsPanel.SetAvailable([]plugin.RemoteRegistryEntry{{Name: "pack", Repo: repo, Path: subdir, Tags: []string{"language-pack", "fr"}}})
+			download := func() {
+				a.downloadLanguagePack("pack")
+				timeout := time.After(10 * time.Second)
+				for {
+					select {
+					case ev := <-sim.EventQ():
+						if result, ok := ev.(*tcell.EventInterrupt).Data().(*PluginUpdateResult); ok {
+							a.HandlePluginUpdateResult(result)
+							return
+						}
+					case <-timeout:
+						t.Fatal("timed out waiting for update")
+					}
+				}
+			}
+			for _, tt := range []struct {
+				name, reason string
+				locales      []string
+			}{
+				{"different", "different", []string{"es", "fr"}},
+				{"pack", "fr", []string{"de", "es"}},
+				{"pack", "es", []string{"fr"}},
+			} {
+				commit(tt.name, true, tt.locales...)
+				download()
+				err := a.language.downloads["pack"].err
+				m, readErr := plugin.LoadManifest(installed)
+				if err == nil || !strings.Contains(err.Error(), tt.reason) || readErr != nil || m.Name != "pack" || len(m.Languages) != 1 || m.Languages[0].Locale != "es" || a.Root.HasModalOverlay() || a.PluginManager.FindPlugin("pack") != old {
+					t.Fatalf("invalid update: download=%v manifest=%+v read=%v", err, m, readErr)
+				}
+			}
+			commit("pack", true, "es", "fr")
+			download()
+			dialog := func() *widgets.DialogWidget {
+				return a.Root.TopOverlayWidget().(*ui.WidgetAdapter).W.(*widgets.DialogWidget)
+			}
+			dialog().Buttons[0].Handler() // Deny the new permission.
+			if a.PluginManager.Registry().Find("pack").Enabled {
+				t.Fatal("denied update was enabled")
+			}
+			download()
+			if dialog().Buttons[1].Label != "&"+i18n.Text("general.enable") {
+				t.Fatal("missing explicit enable action")
+			}
+			dialog().Buttons[1].Handler()
+			if a.PluginManager.Registry().Find("pack").Permissions.EditorRead || dialog().Buttons[1].Label != i18n.Text("general.allowButton") {
+				t.Fatal("enabling a denied update skipped permission approval")
+			}
+			dialog().Buttons[1].Handler()
+			if a.Settings.Language.Locale != "es" || len(a.Settings.Language.Packs) != 2 || len(a.language.downloads) != 0 {
+				t.Fatalf("retry did not install the new locale and preserve the old selection: %+v", a.Settings.Language)
+			}
+		})
 	}
 }
 

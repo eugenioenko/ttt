@@ -695,13 +695,14 @@ func withinDir(parent, child string) bool {
 // PluginUpdate carries an update from Fetch, which may run off the UI goroutine,
 // to ApplyUpdate, which replaces the plugin's Lua state and must run on it.
 type PluginUpdate struct {
-	err       error
-	name      string
-	dir       string
-	repo      string
-	repoPath  string
-	manifest  Manifest
-	sourceDir string
+	requiredLanguages []string
+	err               error
+	name              string
+	dir               string
+	repo              string
+	repoPath          string
+	manifest          Manifest
+	sourceDir         string
 }
 
 func (m *Manager) PrepareUpdate(name string) *PluginUpdate {
@@ -719,6 +720,12 @@ func (m *Manager) PrepareUpdate(name string) *PluginUpdate {
 
 func (u *PluginUpdate) Name() string { return u.name }
 
+func (u *PluginUpdate) RequireLanguages(locales []string) { u.requiredLanguages = locales }
+
+func (u *PluginUpdate) CheckLanguages(locales []string) error {
+	return u.manifest.CheckLanguagePack(u.name, locales)
+}
+
 func (u *PluginUpdate) Fetch() error {
 	if u.err != nil {
 		return u.err
@@ -730,20 +737,61 @@ func (u *PluginUpdate) Fetch() error {
 		return u.fetchFromSubdir()
 	}
 
-	cmd := remoteGitCommand("-C", u.dir, "pull")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("git pull failed: %s: %s", err, strings.TrimSpace(string(out)))
+	if len(u.requiredLanguages) != 0 {
+		if err := u.fastForwardLanguagePack(); err != nil {
+			return err
+		}
+	} else {
+		cmd := remoteGitCommand("-C", u.dir, "pull")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("git pull failed: %s: %s", err, strings.TrimSpace(string(out)))
+		}
 	}
 
 	manifest, err := LoadManifest(u.dir)
 	if err != nil {
 		return fmt.Errorf("invalid manifest after update: %w", err)
 	}
+	if err := manifest.CheckLanguagePack(u.name, u.requiredLanguages); err != nil {
+		return err
+	}
 	if err := prepareLanguageSources(u.sourceDir, manifest); err != nil {
 		return fmt.Errorf("prepare language source: %w", err)
 	}
 	u.manifest = manifest
 	return nil
+}
+
+func (u *PluginUpdate) fastForwardLanguagePack() error {
+	git := func(args ...string) ([]byte, error) {
+		cmd := remoteGitCommand(append([]string{"-C", u.dir}, args...)...)
+		out, err := cmd.Output()
+		if e, ok := errors.AsType[*exec.ExitError](err); ok {
+			return nil, fmt.Errorf("%w: %s", err, strings.TrimSpace(string(e.Stderr)))
+		}
+		return out, err
+	}
+	if _, err := git("fetch"); err != nil {
+		return err
+	}
+	upstream, err := git("rev-parse", "@{upstream}")
+	if err != nil {
+		return err
+	}
+	commit := strings.TrimSpace(string(upstream))
+	data, err := git("show", commit+":plugin.ttt.json")
+	if err != nil {
+		return err
+	}
+	manifest, err := parseManifest(u.dir, data)
+	if err != nil {
+		return err
+	}
+	if err := manifest.CheckLanguagePack(u.name, u.requiredLanguages); err != nil {
+		return err
+	}
+	_, err = git("merge", "--ff-only", commit)
+	return err
 }
 
 func (u *PluginUpdate) fetchFromSubdir() error {
@@ -766,6 +814,9 @@ func (u *PluginUpdate) fetchFromSubdir() error {
 	manifest, err := LoadManifest(srcDir)
 	if err != nil {
 		return fmt.Errorf("invalid manifest after update: %w", err)
+	}
+	if err := manifest.CheckLanguagePack(u.name, u.requiredLanguages); err != nil {
+		return err
 	}
 
 	if err := prepareLanguageSources(u.sourceDir, manifest); err != nil {

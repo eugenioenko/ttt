@@ -12,7 +12,7 @@ Language packs translate TTT's menus, commands, settings, and dialogs. English i
 3. Once the pack is installed, choose **Use language**. You can also select it from **Change Display Language**, or choose it under **Settings → General → Display language** and click **Apply**.
 4. Restart TTT when prompted to apply your selection.
 
-You can download several packs and keep using your current language. Only selecting a different display language requires a restart.
+You can download several packs and keep using your current language. Restart TTT when you want to apply a different display language.
 
 ## Available languages
 
@@ -59,7 +59,7 @@ Your terminal's support for bidirectional text and character shaping affects how
 
 Installed translations are cached locally and work offline. If an update cannot be downloaded, TTT keeps the cached translations. Missing or outdated messages fall back to English individually, so a recently added command or setting may appear in English until the pack is updated.
 
-To update or uninstall a pack, open **Settings → Languages** and choose **Manage…** beside the installed pack. To turn off automatic language updates, disable **Update languages on upgrade** in Settings. See the [display language settings](/reference/settings/#display-language) for JSON configuration.
+To update or uninstall a pack, open **Settings → Languages** and choose **Manage…** beside the installed pack. After manually updating your current language, restart TTT to load the new translations. To turn off automatic language updates, disable **Update languages on upgrade** in Settings. See the [display language settings](/reference/settings/#display-language) for JSON configuration.
 
 Language packs translate TTT's interface. Copy supplied by other plugins is maintained by those plugins.
 

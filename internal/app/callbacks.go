@@ -82,7 +82,7 @@ func registerWidgetCallbacks(app *App) {
 		if id == "explorer" {
 			app.Explorer.Reload()
 		}
-		if id == "plugins" && !app.registryRequested {
+		if id == "plugins" && !app.language.registryRequested {
 			app.PluginRefreshRegistry()
 		}
 	}

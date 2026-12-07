@@ -18,29 +18,34 @@ func commitPluginContributionFiles(kind, name string, files map[string][]byte, s
 	if !isPlainName(name) {
 		return errInvalidPluginName
 	}
+	if save == nil {
+		save = func() error { return nil }
+	}
 	dir := filepath.Join(kind, "plugins", name)
-	if len(files) == 0 {
-		if save != nil {
-			if err := save(); err != nil {
-				return err
-			}
+	removing := len(files) == 0
+	if !removing {
+		if err := os.MkdirAll(config.UserConfigDir(), 0755); err != nil {
+			return err
 		}
-		if _, err := os.Lstat(filepath.Join(config.UserConfigDir(), dir)); os.IsNotExist(err) {
-			return nil
-		}
-	} else if err := os.MkdirAll(config.UserConfigDir(), 0755); err != nil {
-		return err
 	}
 	root, err := os.OpenRoot(config.UserConfigDir())
+	if removing && os.IsNotExist(err) {
+		return save()
+	}
 	if err != nil {
 		return err
 	}
 	defer func() { _ = root.Close() }()
 	for _, dir := range []string{kind, filepath.Join(kind, "plugins")} {
-		if err := root.Mkdir(dir, 0755); err != nil && !os.IsExist(err) {
-			return err
+		if !removing {
+			if err := root.Mkdir(dir, 0755); err != nil && !os.IsExist(err) {
+				return err
+			}
 		}
 		info, err := root.Lstat(dir)
+		if removing && os.IsNotExist(err) {
+			return save()
+		}
 		if err != nil {
 			return err
 		}
@@ -48,10 +53,22 @@ func commitPluginContributionFiles(kind, name string, files map[string][]byte, s
 			return fmt.Errorf("contribution directory %s must not be a symlink", dir)
 		}
 	}
-	if len(files) == 0 {
-		return root.RemoveAll(dir)
-	}
 	stage := filepath.Join(kind, "plugins", ".stage-"+rand.Text())
+	if removing {
+		if err := root.Rename(dir, stage); err != nil {
+			if os.IsNotExist(err) {
+				return save()
+			}
+			return err
+		}
+		if err := save(); err != nil {
+			if restoreErr := root.Rename(stage, dir); restoreErr != nil {
+				return errors.Join(err, fmt.Errorf("restore contributions from %s: %w", stage, restoreErr))
+			}
+			return err
+		}
+		return root.RemoveAll(stage)
+	}
 	if err := root.Mkdir(stage, 0755); err != nil {
 		return err
 	}
@@ -77,7 +94,7 @@ func commitPluginContributionFiles(kind, name string, files map[string][]byte, s
 		return err
 	}
 	err = root.Rename(next, dir)
-	if err == nil && save != nil {
+	if err == nil {
 		if err = save(); err != nil {
 			if rollbackErr := root.Rename(dir, next); rollbackErr != nil {
 				cleanup = false

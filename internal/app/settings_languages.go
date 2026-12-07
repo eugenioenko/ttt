@@ -128,14 +128,36 @@ func (v *settingsView) languagePackControls(pack languagePackRow) widgets.Widget
 		} else {
 			primary(i18n.Text("settings.useLanguage"), func() { a.SetDisplayLanguage(pack.Locale) })
 		}
-		if a.PluginManager != nil && a.PluginManager.Registry() != nil && a.PluginManager.Registry().Find(pack.Plugin) != nil && !a.PluginManager.IsSystemPlugin(pack.Plugin) {
+		if a.canManageLanguagePlugin(pack.Plugin) {
 			row.Children = append(row.Children, v.packButton("manage:"+pack.Locale, i18n.Text("settings.manageLanguage"), func() { a.manageLanguagePack(pack) }))
+		} else if a.canRemoveCachedLanguages(pack.Plugin) {
+			row.Children = append(row.Children, v.packButton("remove:"+pack.Locale, i18n.Text("general.uninstall"), func() { a.confirmRemoveCachedLanguages(pack.Plugin) }))
 		}
 	default:
 		primary(i18n.Text("settings.downloadLanguage"), download)
 	}
 	label.Config.Text = name + "  ·  " + status
 	return row
+}
+
+func (a *App) canManageLanguagePlugin(name string) bool {
+	m := a.PluginManager
+	return isPlainName(name) && m != nil && m.Registry() != nil && m.Registry().Find(name) != nil && !m.IsSystemPlugin(name)
+}
+
+func (a *App) canRemoveCachedLanguages(name string) bool {
+	m := a.PluginManager
+	return isPlainName(name) && m != nil && m.Registry() != nil && m.Registry().Find(name) == nil && m.FindPlugin(name) == nil && !m.IsSystemPlugin(name)
+}
+
+func (a *App) confirmRemoveCachedLanguages(name string) {
+	a.ShowConfirmDialogEx(i18n.Text("plugins.confirmUninstall"), i18n.Format("settings.removeCachedLanguages", i18n.Args{"name": name}),
+		[]string{i18n.Text("general.cancel"), i18n.Text("general.uninstall")}, []func(){a.DismissDialog, func() {
+			a.DismissDialog()
+			if a.canRemoveCachedLanguages(name) {
+				a.uninstallPluginLanguages(name)
+			}
+		}})
 }
 
 func (a *App) manageLanguagePack(pack languagePackRow) {

@@ -2,9 +2,11 @@ package plugin
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/eugenioenko/ttt/internal/i18n"
@@ -40,6 +42,21 @@ type Language struct {
 	Path         string `json:"path"`
 	SourceCommit string `json:"sourceCommit,omitempty"`
 	TTTVersion   string `json:"tttVersion,omitempty"`
+}
+
+func (m Manifest) CheckLanguagePack(name string, locales []string) error {
+	if len(locales) == 0 {
+		return nil
+	}
+	if m.Name != name {
+		return errors.New(i18n.Format("settings.languagePackNameMismatch", i18n.Args{"actual": m.Name, "expected": name}))
+	}
+	for _, locale := range locales {
+		if !slices.ContainsFunc(m.Languages, func(lang Language) bool { return lang.Locale == locale }) {
+			return errors.New(i18n.Format("settings.languagePackMissingLocale", i18n.Args{"name": name, "locale": locale}))
+		}
+	}
+	return nil
 }
 
 func (p *Plugin) LanguageFile(path string) (string, error) {
@@ -106,7 +123,10 @@ func LoadManifest(dir string) (Manifest, error) {
 	if err != nil {
 		return Manifest{}, fmt.Errorf("read manifest: %w", err)
 	}
+	return parseManifest(dir, data)
+}
 
+func parseManifest(dir string, data []byte) (Manifest, error) {
 	var m Manifest
 	if err := json.Unmarshal(data, &m); err != nil {
 		return Manifest{}, fmt.Errorf("parse manifest: %w", err)
