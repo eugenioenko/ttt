@@ -17,6 +17,8 @@ Open **View > Language Tools** or **Options > Code Assist > Language Tools**, or
 - TTT only looks tools up while this list is open, starting with the tools you already checked. A progress bar shows while lookups run. Tools found by an earlier lookup but not checked show as **Available**.
 - If a server failed to start because its executable was missing, opening the list after you install it restarts the server.
 
+Language Tools replaces the configuration-only `lsp-*` plugins previously listed in the community registry. If you uninstall one of these plugins, enable its server again in Language Tools afterward (uncheck and recheck if necessary), because uninstalling the plugin removes its server settings. Re-enabling restores the catalog defaults; preserve and restore any custom commands or server options separately. Servers outside the catalog, including Tailwind CSS, require manual configuration in `lsp.servers`.
+
 The commands below install each server.
 
 ## Built-in Language Support
