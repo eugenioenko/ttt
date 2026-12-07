@@ -26,7 +26,7 @@ type linkSpan struct {
 }
 
 var (
-	urlRe      = regexp.MustCompile(`https?://[^\s)>\]'"` + "`" + `]+`)
+	urlRe      = regexp.MustCompile(`https?://[^\s>\]'"` + "`" + `]+`)
 	fileLineRe = regexp.MustCompile(`(?:^|[\s(])((?:[A-Za-z]:[\\/])?[^\s:*?"<>|]+):(\d+)(?::(\d+))?`)
 )
 
@@ -62,12 +62,29 @@ type webLink struct {
 func webLinks(text string) []webLink {
 	var links []webLink
 	for _, loc := range urlRe.FindAllStringIndex(text, -1) {
-		url := strings.TrimRight(text[loc[0]:loc[1]], ".,;:")
+		url := strings.TrimRight(cutUnmatchedParen(text[loc[0]:loc[1]]), ".,;:")
 		if linkURI(url) != nil {
 			links = append(links, webLink{loc[0], loc[0] + len(url), term.NewHyperlink(url, "")})
 		}
 	}
 	return links
+}
+
+// cutUnmatchedParen ends a URL at the first ")" that closes nothing in it.
+func cutUnmatchedParen(s string) string {
+	depth := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '(':
+			depth++
+		case ')':
+			if depth == 0 {
+				return s[:i]
+			}
+			depth--
+		}
+	}
+	return s
 }
 
 func detectURLCandidates(text string) []linkSpan {

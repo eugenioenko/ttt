@@ -75,6 +75,31 @@ func TestDetectLinks_URLs(t *testing.T) {
 			input:    "https://example.com/page#section",
 			wantURLs: []string{"https://example.com/page#section"},
 		},
+		{
+			name:     "URL with balanced parentheses",
+			input:    "See https://en.wikipedia.org/wiki/Go_(programming_language) for details",
+			wantURLs: []string{"https://en.wikipedia.org/wiki/Go_(programming_language)"},
+		},
+		{
+			name:     "URL with parentheses inside parentheses",
+			input:    "(see https://en.wikipedia.org/wiki/Go_(programming_language))",
+			wantURLs: []string{"https://en.wikipedia.org/wiki/Go_(programming_language)"},
+		},
+		{
+			name:     "URL with parentheses before punctuation",
+			input:    "Read https://example.com/a_(b).",
+			wantURLs: []string{"https://example.com/a_(b)"},
+		},
+		{
+			name:     "markdown link",
+			input:    "[docs](https://example.com/path) and more",
+			wantURLs: []string{"https://example.com/path"},
+		},
+		{
+			name:     "unmatched closing parenthesis ends URL",
+			input:    "https://example.com/a)b",
+			wantURLs: []string{"https://example.com/a"},
+		},
 	}
 
 	for _, tt := range tests {
