@@ -71,12 +71,17 @@ func (a *App) refreshLanguagePacksPane() {
 		return
 	}
 	var rows []widgets.Widget
+	addError := func(reason string) {
+		detail := widgets.NewParagraphWidget(reason)
+		detail.Style = term.StyleWarning
+		rows = append(rows, detail)
+	}
 	switch {
 	case a.language.registryErr != nil:
-		msg := i18n.Text("plugins.couldNotLoadRegistry") + ": " + a.language.registryErr.Error()
-		banner := widgets.NewHStackWidget(widgets.NewLabelWidget(widgets.LabelConfig{Text: msg, Style: term.StyleWarning}), v.packButton("registry:retry", i18n.Text("settings.retryLanguage"), a.PluginRefreshRegistry))
+		banner := widgets.NewHStackWidget(widgets.NewLabelWidget(widgets.LabelConfig{Text: i18n.Text("plugins.couldNotLoadRegistry"), Style: term.StyleWarning}), v.packButton("registry:retry", i18n.Text("settings.retryLanguage"), a.PluginRefreshRegistry))
 		banner.FixedHeight = 1
 		rows = append(rows, banner)
+		addError(a.language.registryErr.Error())
 	case a.language.registryLoading:
 		rows = append(rows, widgets.NewLabelWidget(widgets.LabelConfig{Text: i18n.Text("general.loading"), Style: term.StyleMuted}))
 	case a.PluginsPanel == nil:
@@ -85,7 +90,7 @@ func (a *App) refreshLanguagePacksPane() {
 	for _, pack := range a.languagePackRows() {
 		rows = append(rows, v.languagePackControls(pack))
 		if pack.Error != "" {
-			rows = append(rows, widgets.NewLabelWidget(widgets.LabelConfig{Text: pack.Error, Style: term.StyleWarning}))
+			addError(pack.Error)
 		}
 	}
 	v.languages.Children = rows

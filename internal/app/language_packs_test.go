@@ -4,11 +4,13 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/plugin"
+	"github.com/eugenioenko/ttt/internal/render"
 	"github.com/eugenioenko/ttt/internal/ui"
 	"github.com/eugenioenko/ttt/internal/view"
 	"github.com/eugenioenko/ttt/internal/widgets"
@@ -48,8 +50,11 @@ func TestLanguagePackDownloadRetryAndOfflineUse(t *testing.T) {
 	if calls != 1 || !a.languagePackRows()[1].Downloading || !button.Disabled {
 		t.Fatalf("duplicate download or missing progress: calls=%d row=%+v", calls, a.languagePackRows()[1])
 	}
-	a.handlePluginInstallResult(&pluginInstallResult{name: entry.Name, err: errors.New("connection dropped")})
-	if row := a.languagePackRows()[1]; row.Error != "connection dropped" || row.Downloading || a.Settings.Language.Locale != "" {
+	const sourceURL = "https://raw.githubusercontent.com/example/translation-packs/main/languages/community/registry.json"
+	downloadErr := errors.New("Get " + sourceURL + ": ECONNREFUSED")
+	a.handlePluginInstallResult(&pluginInstallResult{name: entry.Name, err: downloadErr})
+	assertLanguageErrorVisible(t, a, "Download failed", "ECONNREFUSED")
+	if row := a.languagePackRows()[1]; row.Error != downloadErr.Error() || row.Downloading || a.Settings.Language.Locale != "" {
 		t.Fatalf("after failure: row=%+v language=%+v", row, a.Settings.Language)
 	}
 	if a.settingsView.packButtons["es"] != button || button.Disabled {
@@ -73,7 +78,8 @@ func TestLanguagePackDownloadRetryAndOfflineUse(t *testing.T) {
 		t.Fatal("started another download for an installed language")
 	}
 	a.PluginsPanel.SetAvailable(nil)
-	a.HandleRemoteRegistryResult(&RemoteRegistryResult{Err: errors.New("offline")})
+	a.HandleRemoteRegistryResult(&RemoteRegistryResult{Err: errors.New("fetch registry: Get " + sourceURL + ": ENETUNREACH")})
+	assertLanguageErrorVisible(t, a, "Could not load registry", "ENETUNREACH")
 	rows = a.languagePackRows()
 	if len(rows) != 2 || !rows[1].Installed || rows[1].Plugin != entry.Name {
 		t.Fatalf("offline rows = %+v", rows)
@@ -88,6 +94,26 @@ func TestLanguagePackDownloadRetryAndOfflineUse(t *testing.T) {
 	}
 	if locale, err := loadDisplayLanguage(config.LoadSettings().Language); err != nil || locale != "es" || i18n.Text("general.save") != "Guardar" {
 		t.Fatalf("offline restart: locale=%s err=%v", locale, err)
+	}
+}
+
+func assertLanguageErrorVisible(t *testing.T, a *App, heading, cause string) {
+	t.Helper()
+	rect := ui.Rect{W: 76, H: 18}
+	grid := new(render.Renderer).NextFrame(rect.W, rect.H)
+	a.settingsView.adapter.SetRect(rect)
+	a.settingsView.adapter.Render(ui.NewRenderSurface(grid, rect))
+	var screen strings.Builder
+	for _, row := range grid {
+		for _, cell := range row {
+			screen.WriteRune(cell.Ch)
+		}
+		screen.WriteByte('\n')
+	}
+	for _, want := range []string{heading, cause, "[Retry]"} {
+		if !strings.Contains(screen.String(), want) {
+			t.Fatalf("missing %q from Languages pane:\n%s", want, screen.String())
+		}
 	}
 }
 
