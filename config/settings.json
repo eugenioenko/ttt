@@ -91,7 +91,8 @@
     "tabStyle": "label"
   },
   "git": {
-    "fileView": "list"
+    "fileView": "list",
+    "pollInterval": 10
   },
   "terminal": {
     "scrollback": 1000,

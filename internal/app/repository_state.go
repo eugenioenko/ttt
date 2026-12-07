@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/scm"
 	"github.com/eugenioenko/ttt/internal/view"
 	"github.com/gdamore/tcell/v3"
@@ -24,7 +25,6 @@ const (
 	RepositoryStatus = RepositoryWorktree
 
 	repositoryRefreshDebounce         = 150 * time.Millisecond
-	repositoryPollInterval            = 2 * time.Second
 	repositoryStatusTimeout           = 10 * time.Second
 	repositoryPathIdentityMaxAttempts = 8
 )
@@ -156,7 +156,7 @@ func NewRepositoryState(changes *ChangesPanel, dirs []string) *RepositoryState {
 			return readRepositoryIdentity(ctx, provider, path, seq)
 		},
 		debounceWait:       repositoryRefreshDebounce,
-		pollWait:           repositoryPollInterval,
+		pollWait:           config.DefaultGitSettings().PollDuration(),
 		statusWait:         repositoryStatusTimeout,
 		lastGroups:         make(map[string]changesGroup),
 		lastRevisions:      make(map[string]string),
@@ -243,6 +243,17 @@ func (s *RepositoryState) SetVisible(visible bool) {
 		return
 	}
 	s.armPoll()
+}
+
+func (s *RepositoryState) SetPollInterval(interval time.Duration) {
+	if s == nil || s.closed || interval <= 0 || interval == s.pollWait {
+		return
+	}
+	s.pollWait = interval
+	if s.pollTimer != nil {
+		s.stopPoll()
+		s.armPoll()
+	}
 }
 
 func (s *RepositoryState) InvalidateAll(resources RepositoryResource) {

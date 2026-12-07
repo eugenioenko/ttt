@@ -410,6 +410,7 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	app.diagBackground = make(map[string]*asynctask.Task[[]backgroundPull])
 	app.inlayHints = newInlayHintOwner(app)
 	app.Repository = NewRepositoryState(changes, ws.Paths())
+	app.Repository.SetPollInterval(cfg.Settings.Git.PollDuration())
 	app.Repository.onStatusWarning = app.reportSCMStatusWarning
 	app.Repository.SetExplorer(explorer)
 	app.Repository.SetCurrentChangesHandler(app.ApplyCurrentChanges)
