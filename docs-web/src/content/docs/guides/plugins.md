@@ -68,9 +68,9 @@ Click an installed plugin in the Plugins panel to toggle it. A green **●** mea
 
 Click the **↑** button next to an installed plugin, or run **Plugins: Update** from the command palette. TTT prepares the update in a temporary directory and asks for approval if the new version requests additional permissions.
 
-- **Standalone Git clone.** TTT copies the checkout, including local changes, and pulls into that copy. If TTT detects that the installed checkout changed while it prepared the update, it asks you to retry. After a successful update, the previous checkout is available at `plugins/.ttt-plugin-backups/<plugin>/previous` inside your TTT configuration directory until the next successful update. Check that copy if an editor saved a file it had open before the update.
+- **Standalone Git clone.** TTT copies the checkout, including local changes, and pulls into that copy. If it detects changes to the installed checkout while preparing the update, it asks you to retry. To recover edits saved through an old open file, look in `plugins/.ttt-plugin-backups/<plugin>/previous` under your TTT configuration directory. TTT keeps this copy until the next successful update. If archiving was interrupted, check the adjacent `pending` directory for the latest copy.
 - **Plugin from a repository subdirectory.** TTT replaces the installed directory with a fresh copy of that subdirectory. Save your local changes elsewhere before updating.
-- **Linked Git worktree or shared Git storage.** Update the checkout directly with Git and restart TTT. At startup, TTT prompts you to approve any additional permissions before loading the updated plugin.
+- **Linked Git worktree or shared Git storage.** Update the checkout directly with Git and restart TTT. TTT asks you to approve additional permissions when it loads the updated plugin. For a disabled plugin, this happens the next time you enable it.
 
 ### Uninstalling
 

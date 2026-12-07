@@ -128,13 +128,6 @@ func (m *Manager) LoadAll() []*Plugin {
 		reg = &Registry{path: regPath}
 	}
 	m.registry = reg
-	for _, entry := range reg.Entries {
-		if !entry.SystemManaged && !entry.SystemApproval && entry.Path == "" {
-			if err := recoverPluginCheckout(m.pluginsDir, entry.Name); err != nil {
-				m.discoveryError(m.pluginsDir, err)
-			}
-		}
-	}
 	m.loadSystemRegistry()
 
 	var needsApproval []*Plugin
@@ -142,7 +135,7 @@ func (m *Manager) LoadAll() []*Plugin {
 
 	dirs := m.pluginDirs()
 	for _, pluginDir := range dirs {
-		for dir, manifest := range m.pluginManifests(pluginDir) {
+		for dir, manifest := range m.scanManifests(pluginDir, true) {
 			if seen[manifest.Name] {
 				continue
 			}
@@ -527,6 +520,9 @@ func (m *Manager) InstallContext(ctx context.Context, repoURL, repoPath string) 
 	}
 
 	manifest, err := LoadManifest(targetDir)
+	if err == nil {
+		err = checkPluginInstallName(manifest.Name)
+	}
 	if err != nil {
 		_ = os.RemoveAll(targetDir)
 		return nil, fmt.Errorf("invalid plugin: %w", err)
@@ -590,9 +586,19 @@ func (m *Manager) installFromSubdir(ctx context.Context, repoURL, repoPath strin
 	}, nil
 }
 
-func (m *Manager) createInstallDir(name string) (string, error) {
+func checkPluginInstallName(name string) error {
+	if strings.EqualFold(name, pluginBackupDir) {
+		return fmt.Errorf("plugin name %q is reserved for update backups", name)
+	}
 	if !filepath.IsLocal(name) || filepath.Base(name) != name || name == "." {
-		return "", fmt.Errorf("invalid plugin name %q", name)
+		return fmt.Errorf("invalid plugin name %q", name)
+	}
+	return nil
+}
+
+func (m *Manager) createInstallDir(name string) (string, error) {
+	if err := checkPluginInstallName(name); err != nil {
+		return "", err
 	}
 	if err := os.MkdirAll(m.pluginsDir, 0755); err != nil {
 		return "", err

@@ -14,6 +14,9 @@ import (
 )
 
 const pluginBackupDir = ".ttt-plugin-backups"
+const previousCheckoutMarker = "ttt-previous-checkout"
+
+var errCheckoutSlotBusy = errors.New("plugin update in progress")
 
 func checkoutBackupSlot(pluginsDir, name string, create bool) (string, error) {
 	if !filepath.IsLocal(name) || filepath.Base(name) != name || name == "." || strings.EqualFold(name, pluginBackupDir) {
@@ -33,6 +36,12 @@ func checkoutBackupSlot(pluginsDir, name string, create bool) (string, error) {
 		}
 		if !info.IsDir() {
 			return "", fmt.Errorf("plugin backup path is not a directory: %s", dir)
+		}
+		if part == pluginBackupDir && legacyPluginBackupDir(dir) {
+			if !create {
+				return "", os.ErrNotExist
+			}
+			return "", fmt.Errorf("cannot store plugin backups: %s is an installed plugin", dir)
 		}
 	}
 	return dir, nil
@@ -55,7 +64,10 @@ func lockCheckoutSlot(slot string) (*os.File, error) {
 	}
 	if err := tryCheckoutLock(f); err != nil {
 		_ = f.Close()
-		return nil, fmt.Errorf("another plugin update may be in progress at %s: %w", slot, err)
+		if isCheckoutSlotBusy(err) {
+			return nil, fmt.Errorf("%w at %s: %w", errCheckoutSlotBusy, slot, err)
+		}
+		return nil, fmt.Errorf("lock plugin backup at %s: %w", slot, err)
 	}
 	return f, nil
 }
@@ -146,38 +158,105 @@ func releaseCheckoutLock(path string, owner os.FileInfo) error {
 	return err
 }
 
+func previousCheckoutExists(slot string) (bool, error) {
+	previous := filepath.Join(slot, "previous")
+	name := filepath.Base(slot)
+	if _, err := os.Lstat(previous); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return false, nil
+		}
+		return false, err
+	}
+	ownLock := markedCheckoutFile(previous, "index.lock", name)
+	if ownLock == nil && markedCheckoutFile(previous, previousCheckoutMarker, name) == nil {
+		return false, fmt.Errorf("unrecognized previous plugin checkout at %s", previous)
+	}
+	if _, err := os.Lstat(filepath.Join(previous, ".git", "index.lock")); !errors.Is(err, os.ErrNotExist) && ownLock == nil {
+		return false, fmt.Errorf("previous plugin checkout has a Git lock at %s", previous)
+	}
+	return true, nil
+}
+
 func retainPreviousCheckout(slot string, owner os.FileInfo) error {
 	pending := filepath.Join(slot, "pending")
 	previous := filepath.Join(slot, "previous")
 	name := filepath.Base(slot)
-	const archived = "ttt-previous-checkout"
 	if lock := markedCheckoutFile(pending, "index.lock", name); owner == nil || lock == nil || !os.SameFile(lock, owner) {
 		return fmt.Errorf("plugin checkout lock changed at %s", pending)
 	}
-	_, statErr := os.Lstat(previous)
-	if statErr == nil && markedCheckoutFile(previous, archived, name) == nil && markedCheckoutFile(previous, "index.lock", name) == nil {
-		return fmt.Errorf("unrecognized previous plugin checkout at %s", previous)
-	} else if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
-		return statErr
-	}
-	if _, err := os.Lstat(filepath.Join(previous, ".git", "index.lock")); !errors.Is(err, os.ErrNotExist) && markedCheckoutFile(previous, "index.lock", name) == nil {
-		return fmt.Errorf("previous plugin checkout has a Git lock at %s", previous)
-	}
-	if err := os.RemoveAll(previous); err != nil {
+	exists, err := previousCheckoutExists(slot)
+	if err != nil {
 		return err
+	}
+	if exists {
+		retired, err := retirePreviousCheckout(previous)
+		if err != nil {
+			return err
+		}
+		defer func() {
+			if err := os.RemoveAll(retired); err != nil {
+				slog.Warn("clean up retired plugin checkout", "path", retired, "error", err)
+			}
+		}()
 	}
 	if err := os.Rename(pending, previous); err != nil {
 		return err
 	}
 	lock := filepath.Join(previous, ".git", "index.lock")
-	marker := filepath.Join(previous, ".git", archived)
+	marker := filepath.Join(previous, ".git", previousCheckoutMarker)
 	if _, err := os.Lstat(marker); !errors.Is(err, os.ErrNotExist) {
-		if markedCheckoutFile(previous, archived, name) != nil {
+		if markedCheckoutFile(previous, previousCheckoutMarker, name) != nil {
 			return releaseCheckoutLock(lock, owner)
 		}
 		return fmt.Errorf("archive marker already exists at %s", marker)
 	}
 	return os.Rename(lock, marker)
+}
+
+// Remove old archives outside the recovery path. Even a partial deletion can
+// then leave recovery free to publish the new previous checkout.
+func retirePreviousCheckout(previous string) (string, error) {
+	retired, err := os.MkdirTemp(filepath.Dir(previous), ".retired-*")
+	if err != nil {
+		return "", err
+	}
+	if err := os.Rename(previous, filepath.Join(retired, "checkout")); err != nil {
+		_ = os.Remove(retired)
+		return "", err
+	}
+	return retired, nil
+}
+
+// Git observes either no index.lock or the entire marker. A failed hard link
+// leaves an existing Git lock and the installed checkout untouched.
+func linkCheckoutLock(slot, dst string) (os.FileInfo, error) {
+	name := filepath.Base(dst)
+	root, err := os.OpenRoot(filepath.Dir(dst))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
+	marker, err := os.CreateTemp(slot, ".index-marker-*")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = os.Remove(marker.Name()) }()
+	_, writeErr := marker.Write(checkoutLockMarker(name))
+	owner, statErr := marker.Stat()
+	if err := errors.Join(writeErr, statErr, marker.Close()); err != nil {
+		return nil, err
+	}
+	for _, dir := range []string{name, filepath.Join(name, ".git")} {
+		info, err := root.Lstat(dir)
+		if err != nil || !info.IsDir() {
+			return nil, fmt.Errorf("cannot lock linked or missing plugin checkout %s", dst)
+		}
+	}
+	src := filepath.Join(pluginBackupDir, name, filepath.Base(marker.Name()))
+	if err := root.Link(src, filepath.Join(name, ".git", "index.lock")); err != nil {
+		return nil, fmt.Errorf("install plugin checkout lock: %w", err)
+	}
+	return owner, nil
 }
 
 func verifyStagedGitPaths(ctx context.Context, stage string) error {
@@ -221,28 +300,20 @@ func publishPluginCheckout(ctx context.Context, stage, dst string, initial [sha2
 	if _, err := os.Lstat(filepath.Join(slot, "pending")); !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("resolve the pending plugin update in %s before publishing", slot)
 	}
-	root, err := os.OpenRoot(dst)
-	if err != nil {
+	if _, err := previousCheckoutExists(slot); err != nil {
 		return err
 	}
-	lockName := filepath.Join(".git", "index.lock")
-	lock, err := root.OpenFile(lockName, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-	_ = root.Close()
+	owner, err := linkCheckoutLock(slot, dst)
 	if err != nil {
 		return fmt.Errorf("lock plugin checkout for update: %w", err)
 	}
-	_, writeErr := lock.Write(checkoutLockMarker(name))
-	owner, statErr := lock.Stat()
-	closeErr := lock.Close()
+	lockName := filepath.Join(".git", "index.lock")
 	lockPath := filepath.Join(dst, lockName)
 	defer func() {
 		if err := releaseCheckoutLock(lockPath, owner); err != nil {
 			slog.Warn("release plugin checkout lock", "path", lockPath, "error", err)
 		}
 	}()
-	if err := errors.Join(writeErr, statErr, closeErr); err != nil {
-		return err
-	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}

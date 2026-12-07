@@ -36,6 +36,10 @@ func TestStagedPluginUpdateUsesRelativeRemote(t *testing.T) {
 			commit("1")
 			git(root, "clone", "-o", remote, repo, installed)
 			git(installed, "remote", "set-url", remote, "../local.git")
+			// Neither rule applies to the installed checkout's relative URL.
+			wrong := "url." + filepath.ToSlash(filepath.Join(root, "wrong.git")) + ".insteadOf"
+			git(installed, "config", "--add", wrong, filepath.ToSlash(installed)+"/")
+			git(installed, "config", "--add", wrong, "file://")
 			update := &PluginUpdate{name: "pack", dir: installed}
 			if remote != "origin" {
 				git(installed, "remote", "add", "origin", "../unused.git")
