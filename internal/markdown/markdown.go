@@ -495,9 +495,16 @@ func (r *renderer) walkInline(n ast.Node, style term.Style, segs *inlineLines) {
 	}
 }
 
+// The php grammar is for whole files and leaves code outside <?php ?> as
+// HTML; fenced snippets rarely open with that tag.
+var fenceLanguages = map[string]string{"php": "php-source"}
+
 func renderCodeBlock(block []string, lang string) []Line {
 	var h *highlight.Highlighter
 	if lang != "" {
+		if mapped, ok := fenceLanguages[strings.ToLower(lang)]; ok {
+			lang = mapped
+		}
 		h = highlight.NewForLanguage(lang)
 		h.Synchronous()
 	}

@@ -113,6 +113,43 @@ func TestHighlightMDX(t *testing.T) {
 	assertSpanStyle(t, h, "some **bold** text", term.StyleSyntaxBold)
 }
 
+func TestHighlightPHPFileEmbedsMarkup(t *testing.T) {
+	h := New("index.php")
+	if h == nil {
+		t.Fatal("expected highlighter for .php files")
+	}
+	defer h.Close()
+	if h.Language() != "PHP" || h.LanguageID() != "php" {
+		t.Fatalf("language = %q (%q), want PHP (php)", h.Language(), h.LanguageID())
+	}
+	lines := []string{
+		"<?php $title = 'Hi'; ?>",
+		`<div class="card">`,
+		"<style>",
+		"  .card { color: red; }",
+		"</style>",
+		"<script>",
+		"  const total = 1;",
+		"</script>",
+		"<?php if ($title): ?>",
+	}
+	for _, tc := range []struct {
+		line, col int
+		want      term.Style
+	}{
+		{0, 7, term.StyleSyntaxVariable},
+		{1, 1, term.StyleSyntaxTag},
+		{1, 5, term.StyleSyntaxAttribute},
+		{3, 2, term.StyleSyntaxSelector},
+		{6, 2, term.StyleSyntaxStorage},
+		{8, 6, term.StyleSyntaxControl},
+	} {
+		if got := styleAt(h.HighlightLineAt(lines, tc.line), tc.col); got != tc.want {
+			t.Errorf("%q col %d = %v, want %v", lines[tc.line], tc.col, got, tc.want)
+		}
+	}
+}
+
 func TestHighlightDiff(t *testing.T) {
 	h := New("changes.diff")
 	if h == nil {

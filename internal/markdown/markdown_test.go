@@ -4,7 +4,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/eugenioenko/ttt/internal/highlight"
 	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/eugenioenko/ttt/internal/textwidth"
 )
@@ -112,6 +114,17 @@ func TestRenderCodeBlockHighlightAndFallbackStyles(t *testing.T) {
 	empty := renderCodeBlock([]string{""}, "go")
 	if len(empty[0].Spans) != 1 || empty[0].Spans[0] != (Span{Text: "", Style: term.StyleHoverCode}) {
 		t.Fatalf("empty known fence spans = %#v, want empty hover-code fallback span", empty[0].Spans)
+	}
+}
+
+func TestRenderPHPFenceWithoutOpeningTag(t *testing.T) {
+	// The first line pays for compiling source.php, which can exceed the
+	// default limit under the race detector.
+	highlight.SetTimeLimit(10 * time.Second)
+	t.Cleanup(func() { highlight.SetTimeLimit(0) })
+	lines := renderCodeBlock([]string{"$total = count($items);"}, "php")
+	if got := styleForText(lines[0], "total"); got != term.StyleSyntaxVariable {
+		t.Fatalf("PHP fence variable style = %v, want syntax variable", got)
 	}
 }
 
