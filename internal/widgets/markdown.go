@@ -122,8 +122,8 @@ func (m *MarkdownWidget) Height() int { return 0 }
 func (m *MarkdownWidget) Width() int  { return 0 }
 
 type markdownScrollSizeKey struct {
-	w, h, boxW, boxH int
-	wrapGen          uint64
+	w, h, boxW, boxH, maxWidth int
+	wrapGen                    uint64
 }
 
 func (m *MarkdownWidget) ScrollSize() (int, int) {
@@ -135,7 +135,7 @@ func (m *MarkdownWidget) ScrollSize() (int, int) {
 	if w <= 0 {
 		w = 80
 	}
-	key := markdownScrollSizeKey{w: w, h: h, boxW: m.BoxOverheadW(), boxH: m.BoxOverheadH(), wrapGen: m.wrapGen}
+	key := markdownScrollSizeKey{w: w, h: h, boxW: m.BoxOverheadW(), boxH: m.BoxOverheadH(), maxWidth: m.MaxWidth, wrapGen: m.wrapGen}
 	if m.wrapped != nil && key == m.scrollSizeKey {
 		return m.scrollSizeW, m.scrollSizeH
 	}

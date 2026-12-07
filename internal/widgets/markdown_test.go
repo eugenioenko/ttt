@@ -659,6 +659,10 @@ func TestMarkdownScrollSizeBelowMaxWidthDoesNotRewrapEachCall(t *testing.T) {
 	if m.wrapGen != gen {
 		t.Fatalf("ScrollSize rewrapped %d more times with an unchanged viewport", m.wrapGen-gen)
 	}
+	m.MaxWidth = 20
+	if _, got := m.ScrollSize(); got <= h {
+		t.Fatalf("ScrollSize height = %d after narrowing MaxWidth, want more than %d", got, h)
+	}
 	m.SetContent("short")
 	if _, got := m.ScrollSize(); got >= h {
 		t.Fatalf("ScrollSize height = %d after shrinking content, want less than %d", got, h)
