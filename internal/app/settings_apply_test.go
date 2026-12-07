@@ -2,6 +2,7 @@ package app
 
 import (
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/eugenioenko/ttt/internal/config"
@@ -357,5 +358,23 @@ func TestFullLineSelectionAppliesLiveToEditorsAndDiffs(t *testing.T) {
 		if !group.Editor.FullLineSelection {
 			t.Fatal("full line selection did not reach a new split")
 		}
+	}
+}
+
+func TestChangedLSPServersReportsAddedEditedAndRemovedKeys(t *testing.T) {
+	prev := map[string]config.LSPServerConfig{
+		"go":     {Command: []string{"gopls"}},
+		"python": {Command: []string{"pyright-langserver", "--stdio"}},
+		"zig":    {Command: []string{"zls"}},
+	}
+	next := map[string]config.LSPServerConfig{
+		"go":     {Command: []string{"gopls"}},
+		"python": {Command: []string{"ruff", "server"}},
+		"rust":   {Command: []string{"rust-analyzer"}},
+	}
+	got := changedLSPServers(prev, next)
+	want := []string{"python", "rust", "zig"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("changedLSPServers = %v, want %v", got, want)
 	}
 }

@@ -108,7 +108,6 @@ func (e *EditorPaneWidget) moveHorizontal(right, extend bool) {
 	e.scrollViewport()
 }
 
-// With multiple cursors Home and End clear the selections.
 func (e *EditorPaneWidget) MoveToLineEdge(end, shift bool) {
 	if e.Buf == nil || len(e.Buf.Lines) == 0 {
 		return
@@ -116,7 +115,7 @@ func (e *EditorPaneWidget) MoveToLineEdge(end, shift bool) {
 	e.ResetCursorGoal()
 	e.Cursor.Line = e.Buf.ClampLine(e.Cursor.Line)
 	if e.isMultiActive() {
-		e.multiMoveAll(false, func(cs *multicursor.CursorState) {
+		e.multiMoveAll(shift, func(cs *multicursor.CursorState) {
 			runes := []rune(e.Buf.Lines[cs.Line])
 			if end {
 				cs.Col = len(runes)
@@ -146,8 +145,8 @@ func (e *EditorPaneWidget) MoveToLineEdge(end, shift bool) {
 
 func (e *EditorPaneWidget) MoveWordLeft(shift bool) {
 	e.ResetCursorGoal()
-	if e.isMultiActive() && !shift {
-		e.multiMoveAll(false, func(cs *multicursor.CursorState) {
+	if e.isMultiActive() {
+		e.multiMoveAll(shift, func(cs *multicursor.CursorState) {
 			if cs.Col == 0 {
 				if cs.Line > 0 {
 					cs.Line--
@@ -178,8 +177,8 @@ func (e *EditorPaneWidget) MoveWordLeft(shift bool) {
 
 func (e *EditorPaneWidget) MoveWordRight(shift bool) {
 	e.ResetCursorGoal()
-	if e.isMultiActive() && !shift {
-		e.multiMoveAll(false, func(cs *multicursor.CursorState) {
+	if e.isMultiActive() {
+		e.multiMoveAll(shift, func(cs *multicursor.CursorState) {
 			runes := []rune(e.Buf.Lines[cs.Line])
 			if cs.Col >= len(runes) {
 				if cs.Line < len(e.Buf.Lines)-1 {

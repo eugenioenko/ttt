@@ -3,6 +3,7 @@ package delve
 import (
 	"context"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -56,7 +57,7 @@ func (Provider) Arguments(t dap.Target) (map[string]any, error) {
 	}
 	switch out["console"] {
 	case nil, "internalConsole":
-	case "externalTerminal":
+	case "integratedTerminal", "externalTerminal":
 		out["outputMode"] = "local"
 	default:
 		return nil, fmt.Errorf("%s: unsupported Go console %v", t.Name, out["console"])
@@ -107,29 +108,20 @@ func (p Provider) Open(ctx context.Context, t dap.Target, args map[string]any, o
 		args["output"] = filepath.Join(dir, "debuggee")
 	}
 	var session *dap.Session
-	if t.Request != "launch" || t.Arguments["console"] != "externalTerminal" {
-		session, err = p.Adapter.Open(ctx, t, args, onEvent, options)
-	} else {
-		session, err = dap.ReverseProcess(ctx, filepath.Join(dir, "adapter.sock"), t.Folder, func(address string) (*exec.Cmd, bool, error) {
-			cmd, err := p.Process(t.Folder)
+	socket := filepath.Join(dir, "adapter.sock")
+	switch {
+	case t.Request == "launch" && t.Arguments["console"] == "integratedTerminal":
+		session, err = p.openIntegrated(ctx, t, socket, onEvent, options)
+	case t.Request == "launch" && t.Arguments["console"] == "externalTerminal":
+		session, err = dap.ReverseProcess(ctx, socket, t.Folder, func(address string) (*exec.Cmd, bool, error) {
+			cmd, err := p.reverseCommand(t.Folder, address)
 			if err != nil {
 				return nil, false, err
 			}
-			args := cmd.Args[:1]
-			for i := 1; i < len(cmd.Args); i++ {
-				arg := cmd.Args[i]
-				switch {
-				case strings.HasPrefix(arg, "--listen="):
-					continue
-				case arg == "--listen":
-					i++
-					continue
-				}
-				args = append(args, arg)
-			}
-			cmd.Args = append(args, "--client-addr", address)
 			return externalCommand(cmd, dir, p.Env)
 		}, onEvent, options)
+	default:
+		session, err = p.Adapter.Open(ctx, t, args, onEvent, options)
 	}
 	if err != nil {
 		_ = os.RemoveAll(dir)
@@ -137,4 +129,61 @@ func (p Provider) Open(ctx context.Context, t dap.Target, args map[string]any, o
 	}
 	session.OnCleanup(func() { _ = os.RemoveAll(dir) })
 	return session, nil
+}
+
+func (p Provider) reverseCommand(folder, address string) (*exec.Cmd, error) {
+	cmd, err := p.Process(folder)
+	if err != nil {
+		return nil, err
+	}
+	args := cmd.Args[:1]
+	for i := 1; i < len(cmd.Args); i++ {
+		arg := cmd.Args[i]
+		switch {
+		case strings.HasPrefix(arg, "--listen="):
+			continue
+		case arg == "--listen":
+			i++
+			continue
+		}
+		args = append(args, arg)
+	}
+	cmd.Args = append(args, "--client-addr", address)
+	return cmd, cmd.Err
+}
+
+func (p Provider) openIntegrated(ctx context.Context, t dap.Target, socket string, onEvent func(dap.Event), options dap.SessionOptions) (*dap.Session, error) {
+	if options.RunInTerminal == nil {
+		return nil, fmt.Errorf("integrated terminal unavailable")
+	}
+	cmd, err := p.reverseCommand(t.Folder, "unix:"+socket)
+	if err != nil {
+		return nil, err
+	}
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = listener.Close() }()
+	env := make(map[string]*string, len(p.Env))
+	for _, entry := range cmd.Environ() {
+		key, value, _ := strings.Cut(entry, "=")
+		if _, configured := p.Env[key]; configured {
+			env[key] = &value
+		}
+	}
+	req := dap.TerminalRequest{Kind: "integrated", Title: t.Name, Cwd: cmd.Dir, Args: append([]string{cmd.Path}, cmd.Args[1:]...), Env: env}
+	if _, err := options.RunInTerminal(ctx, req); err != nil {
+		return nil, err
+	}
+	stop := context.AfterFunc(ctx, func() { _ = listener.Close() })
+	defer stop()
+	conn, err := listener.Accept()
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, err
+	}
+	return dap.SocketSession(conn, func() {}, onEvent, options), nil
 }

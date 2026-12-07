@@ -30,7 +30,8 @@ type debugCapabilities struct {
 		Filter  string
 		Default bool
 	}
-	SupportsRestartRequest bool
+	SupportsRestartRequest   bool
+	SupportsClipboardContext bool
 }
 
 func (c debugCapabilities) withOverrides(overrides debugadapter.Overrides) debugCapabilities {
@@ -62,6 +63,7 @@ type debugRun struct {
 	busy, stepping    bool
 	attached          bool
 	evaluateForHovers bool
+	clipboardContext  bool
 	disassembles      bool
 	exceptionInfo     bool
 	viewInitialized   bool

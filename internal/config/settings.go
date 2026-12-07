@@ -110,23 +110,37 @@ func DefaultAutocompleteSettings() AutocompleteSettings {
 }
 
 type LSPServerConfig struct {
-	Command     []string          `json:"command"`
-	Languages   map[string]string `json:"languages,omitempty"`
-	RootMarkers []string          `json:"rootMarkers,omitempty"`
+	InlayHints           *bool             `json:"inlayHints,omitempty"`
+	InlayHintsByLanguage map[string]bool   `json:"inlayHintsByLanguage,omitempty"`
+	Command              []string          `json:"command"`
+	Languages            map[string]string `json:"languages,omitempty"`
+	RootMarkers          []string          `json:"rootMarkers,omitempty"`
+	// InitializationOptions is sent verbatim as initializationOptions of the
+	// initialize request. Settings is sent as workspace/didChangeConfiguration
+	// after initialization and answers the server's workspace/configuration
+	// requests by section. Both are server specific, so they are free-form.
+	InitializationOptions any `json:"initializationOptions,omitempty"`
+	Settings              any `json:"settings,omitempty"`
 }
 
 type LSPSettings struct {
-	Enabled            *bool                      `json:"enabled,omitempty"`
-	Hover              *bool                      `json:"hover,omitempty"`
-	Servers            map[string]LSPServerConfig `json:"servers,omitempty"`
-	SaveOnRename       bool                       `json:"saveOnRename"`
-	CodeActionsOnSave  []string                   `json:"codeActionsOnSave,omitempty"`
-	HoverDelay         int                        `json:"hoverDelay,omitempty"`
-	NotifyAvailability *bool                      `json:"notifyAvailability,omitempty"`
+	Enabled             *bool                      `json:"enabled,omitempty"`
+	Hover               *bool                      `json:"hover,omitempty"`
+	InlayHints          *bool                      `json:"inlayHints,omitempty"`
+	Servers             map[string]LSPServerConfig `json:"servers,omitempty"`
+	SaveOnRename        bool                       `json:"saveOnRename"`
+	CodeActionsOnSave   []string                   `json:"codeActionsOnSave,omitempty"`
+	HoverDelay          int                        `json:"hoverDelay,omitempty"`
+	NotifyMissingServer *bool                      `json:"notifyMissingServer,omitempty"`
+	NotifyAvailability  *bool                      `json:"notifyAvailability,omitempty"`
 }
 
 func (l LSPSettings) ShouldNotifyAvailability() bool {
 	return l.NotifyAvailability == nil || *l.NotifyAvailability
+}
+
+func (l LSPSettings) ShouldNotifyMissingServer() bool {
+	return l.NotifyMissingServer == nil || *l.NotifyMissingServer
 }
 
 func (l LSPSettings) IsEnabled() bool {
@@ -135,6 +149,17 @@ func (l LSPSettings) IsEnabled() bool {
 
 func (l LSPSettings) IsHoverEnabled() bool {
 	return l.Hover == nil || *l.Hover
+}
+
+func (l LSPSettings) IsInlayHintsEnabled(server, languageID string) bool {
+	if l.InlayHints != nil {
+		return *l.InlayHints
+	}
+	cfg := l.Servers[server]
+	if enabled, ok := cfg.InlayHintsByLanguage[languageID]; ok {
+		return enabled
+	}
+	return cfg.InlayHints != nil && *cfg.InlayHints
 }
 
 func DefaultLSPSettings() LSPSettings {
@@ -394,6 +419,26 @@ type AppearanceSettings struct {
 	PointerShapes              *bool             `json:"pointerShapes,omitempty"`
 	HighlightActiveGroupBorder bool              `json:"highlightActiveGroupBorder"`
 	HighlightDividers          bool              `json:"highlightDividers"`
+	Animations                 *bool             `json:"animations,omitempty"`
+	AnimationDuration          int               `json:"animationDuration,omitempty"`
+}
+
+const (
+	DefaultAnimationDuration = 150
+	MaxAnimationDuration     = 2000
+)
+
+func (a AppearanceSettings) IsAnimationsEnabled() bool {
+	return a.Animations != nil && *a.Animations
+}
+
+// AnimationDurationMs falls back to the default for unset or invalid values,
+// so a hand-edited 0 never makes animations instant while still enabled.
+func (a AppearanceSettings) AnimationDurationMs() int {
+	if a.AnimationDuration <= 0 {
+		return DefaultAnimationDuration
+	}
+	return min(a.AnimationDuration, MaxAnimationDuration)
 }
 
 func DefaultAppearanceSettings() AppearanceSettings {
@@ -403,6 +448,8 @@ func DefaultAppearanceSettings() AppearanceSettings {
 		PointerShapes:              boolPtr(true),
 		HighlightActiveGroupBorder: true,
 		HighlightDividers:          true,
+		Animations:                 boolPtr(false),
+		AnimationDuration:          DefaultAnimationDuration,
 	}
 }
 
@@ -477,12 +524,14 @@ func (p PluginSettings) IsEnabled() bool {
 }
 
 type MarkdownSettings struct {
-	WrapWidth int `json:"wrapWidth,omitempty"`
+	WrapWidth         int  `json:"wrapWidth,omitempty"`
+	RememberViewState bool `json:"rememberViewState"`
 }
 
 func DefaultMarkdownSettings() MarkdownSettings {
 	return MarkdownSettings{
-		WrapWidth: 80,
+		WrapWidth:         80,
+		RememberViewState: true,
 	}
 }
 

@@ -10,7 +10,9 @@ import (
 	"github.com/eugenioenko/ttt/internal/ui"
 	"github.com/eugenioenko/ttt/internal/widgets"
 	"github.com/gdamore/tcell/v3"
+	"maps"
 	"reflect"
+	"slices"
 	"time"
 )
 
@@ -125,6 +127,13 @@ func (a *App) ApplySettings(s config.Settings) {
 	// before calling in, so reading it here would always compare s against itself.
 	prev := a.appliedSettings
 	a.appliedSettings = s
+	// Toggles edit *a.Settings in place, so without a copy prev would share the
+	// servers map with s and never see a server change.
+	a.appliedSettings.LSP.Servers = maps.Clone(s.LSP.Servers)
+	for key, server := range a.appliedSettings.LSP.Servers {
+		server.InlayHintsByLanguage = maps.Clone(server.InlayHintsByLanguage)
+		a.appliedSettings.LSP.Servers[key] = server
+	}
 	if s.Language.Locale != a.language.requested {
 		a.language.requested = s.Language.Locale
 		if locale, _ := i18n.NormalizeLocale(s.Language.Locale); locale != a.language.locale {
@@ -138,6 +147,7 @@ func (a *App) ApplySettings(s config.Settings) {
 	a.refreshDebugControls()
 	a.Root.SetControlModifiers(controlModifiers(s.Keyboard.ModifierKey))
 	a.Root.HighlightDividers = s.Appearance.HighlightDividers
+	a.applyAnimationSettings(s)
 	if prev.Terminal.ForwardShortcuts != s.Terminal.ForwardShortcuts {
 		a.Root.SetForwardShortcuts(s.Terminal.ForwardShortcuts)
 	}
@@ -172,10 +182,14 @@ func (a *App) ApplySettings(s config.Settings) {
 		tab.Widget.NativeLinks = s.Links.Native
 		tab.Widget.CtrlVPastes = s.Terminal.CtrlVPastes
 		tab.Widget.SuperShortcuts = a.Root.ControlModifiers&tcell.ModMeta != 0
-		if tab.Tab != nil {
-			tab.Tab.PaddingX = s.Terminal.PaddingX
+		editorTab := tab.Tab
+		if editorTab == nil {
+			editorTab = tab.detachedEditorTab
+		}
+		if editorTab != nil {
+			editorTab.PaddingX = s.Terminal.PaddingX
 			if tab.Widget.PaddingX != nil {
-				tab.Tab.PaddingX = max(*tab.Widget.PaddingX, 0)
+				editorTab.PaddingX = max(*tab.Widget.PaddingX, 0)
 			}
 		}
 	}
@@ -204,6 +218,19 @@ func (a *App) ApplySettings(s config.Settings) {
 	a.Search.Icons = s.Appearance.Icons
 	if s.LSP.IsHoverEnabled() != prev.LSP.IsHoverEnabled() || s.LSP.IsEnabled() != prev.LSP.IsEnabled() {
 		a.DismissHover()
+	}
+	changedServers := changedLSPServers(prev.LSP.Servers, s.LSP.Servers)
+	inlayChanged := !reflect.DeepEqual(s.LSP.InlayHints, prev.LSP.InlayHints) ||
+		s.LSP.IsEnabled() != prev.LSP.IsEnabled() || len(changedServers) > 0
+	if inlayChanged {
+		a.inlayHints.Shutdown()
+		a.inlayHints.ClearAll()
+	}
+	for _, key := range changedServers {
+		a.reloadLSPServer(key)
+	}
+	if inlayChanged {
+		a.inlayHints.Schedule(true)
 	}
 
 	if s.Editor.IsGitGutterEnabled() != prev.Editor.IsGitGutterEnabled() {
@@ -333,4 +360,20 @@ func applyEditorGroupSettings(group *ui.EditorGroupWidget, s, prev config.Settin
 			group.Editor.InvalidateBracketColors()
 		}
 	}
+}
+
+func changedLSPServers(prev, next map[string]config.LSPServerConfig) []string {
+	var changed []string
+	for key, cfg := range next {
+		if old, ok := prev[key]; !ok || !reflect.DeepEqual(old, cfg) {
+			changed = append(changed, key)
+		}
+	}
+	for key := range prev {
+		if _, ok := next[key]; !ok {
+			changed = append(changed, key)
+		}
+	}
+	slices.Sort(changed)
+	return changed
 }

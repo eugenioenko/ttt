@@ -50,6 +50,7 @@ type App struct {
 	settingsFile   string
 	State          config.State
 	settingsView   *settingsView
+	languageTools  *languageToolsTab
 	language       languageState
 	loadedGrammars []config.GrammarSetting
 	// Last applied snapshot. Callers may mutate Settings before ApplySettings.
@@ -61,6 +62,7 @@ type App struct {
 	Sidebar               *ui.SidebarWidget
 	SplitPanel            *ui.SplitPanelWidget
 	ContentSplit          *ui.ContentSplitWidget
+	anim                  animationState
 	BottomPanel           *ui.BottomPanelWidget
 	panelResizing         bool
 	panelResizeFromClosed bool
@@ -140,6 +142,9 @@ type App struct {
 	appsSearch    *asynctask.Task[[]config.Application]
 	appTerminals  map[appLaunchKey]string // Last terminal launched for each app and path.
 
+	borderTracer        *borderTracer
+	borderTracerOptions borderTracerOptions
+
 	PluginManager          *plugin.Manager
 	PluginsPanel           *PluginsPanel
 	PendingPluginApprovals []*plugin.Plugin
@@ -149,6 +154,7 @@ type App struct {
 	pluginDrawer           ui.Widget
 	pluginDrawerPanel      *plugin.PluginPanelWidget
 	pluginDialog           *pluginDialogState
+	toast                  *toastState
 	fileHandlerTabs        map[string]*plugin.Plugin
 	// Set on the first registry request, usually when the Plugins panel opens.
 	registryRequested bool
@@ -169,6 +175,7 @@ type App struct {
 	Problems               *ui.ProblemsWidget
 	diagPull               *asynctask.Task[pulledDiagnostics]
 	diagBackground         map[string]*asynctask.Task[[]backgroundPull] // One task per server.
+	inlayHints             *inlayHintOwner
 	// State of the last applied pull per path. UI goroutine only.
 	lastPulled map[string]pullKey
 	// Publishing roots for idle diagnostic cleanup. UI goroutine only.
@@ -331,6 +338,7 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 	}
 	a.EditorGroup.FlushNotifications()
 	a.EditorGroup.OnFileOpen = func(path, lang string, lines []string) {
+		a.updateDebugSource(path, a.editorBufferForPath(path))
 		a.NotifyLSPOpen(path, lang, lines)
 		a.RequestGitGutterForActiveFile()
 		if a.PluginManager != nil {
@@ -338,7 +346,7 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 		}
 	}
 	a.EditorGroup.OnFileClose = func(path, lang string) {
-		a.rememberClosedDebugSource(path)
+		a.inlayHints.Clear(path)
 		a.NotifyLSPClose(path, lang)
 		if a.PluginManager != nil {
 			a.PluginManager.DispatchEvent("file.close", path)
@@ -347,9 +355,11 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 	a.EditorGroup.OnContentTabClose = func(id string) {
 		a.cleanupPluginDetailTab(id)
 		a.cleanupSettingsTab(id)
+		a.cleanupLanguageToolsTab(id)
 		a.closeFileHandlerTab(id)
 	}
 	if path := a.EditorGroup.ActiveFilePath(); path != "" {
+		a.updateDebugSource(path, a.EditorGroup.ActiveBuffer())
 		if lang := a.EditorGroup.ActiveLanguage(); lang != "" {
 			a.NotifyLSPOpen(path, lang, a.EditorGroup.Editor.Buf.Lines)
 		}
@@ -367,6 +377,7 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 		a.ScheduleDiagnosticPull(false)
 		a.ScheduleAutocomplete()
 		a.CheckSignatureHelpTrigger(changeDone)
+		a.inlayHints.Schedule(false)
 		a.ScheduleGitGutter()
 		a.scheduleFindRefresh()
 		if a.PluginManager != nil {
@@ -410,6 +421,9 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 
 	lspManager.OnDiagnosticRefresh = func(server string) {
 		_ = screen.PostEvent(tcell.NewEventInterrupt(&LSPDiagnosticRefresh{Server: server}))
+	}
+	lspManager.OnInlayHintRefresh = func(server string) {
+		_ = screen.PostEvent(tcell.NewEventInterrupt(&LSPInlayHintRefresh{Server: server}))
 	}
 
 	lspManager.OnDiagnostics = func(server, root string, params lsp.PublishDiagnosticsParams) {

@@ -5,7 +5,7 @@ description: Source control features built into TTT.
 
 The changes panel in the sidebar (**Ctrl+K C**) provides a full staging workflow.
 
-TTT refreshes repository status after editor and source-control mutations. While the Changes panel is visible, it also polls the working tree and `HEAD`, so changes made by external tools appear without a manual refresh. Status-only polls reload commit history when `HEAD` changes; a manual refresh forces both.
+TTT refreshes repository status after editor and source-control mutations. It also watches Git metadata (`index`, `HEAD`, reflogs, and branch refs), so commits, staging, checkouts, and fetches made by external tools or the integrated terminal show up within a moment. While the Changes panel is visible it keeps polling the working tree and `HEAD` as a fallback. Status-only refreshes reload commit history when `HEAD` changes; a manual refresh forces both.
 
 ## Staging & Unstaging
 
@@ -119,6 +119,8 @@ The status bar shows inline blame info for the current line: author, relative ti
 ## Jujutsu (jj)
 
 TTT also works with [Jujutsu](https://jj-vcs.github.io/jj/) repositories. When a folder is inside a jj workspace and the `jj` binary is on your `PATH`, the changes panel, diffs, commit history, explorer colors, and gutter use jj instead of git. A colocated workspace, which has both `.jj` and `.git`, uses jj. No jj configuration is required.
+
+In a non-colocated jj repository, Explorer doesn't mute ignored files.
 
 jj has no staging area, so the panel shows a single **Changes** section:
 

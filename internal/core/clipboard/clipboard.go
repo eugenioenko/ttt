@@ -18,6 +18,7 @@ const clipboardTimeout = time.Second
 
 var (
 	content   string
+	version   uint64
 	useSystem = true
 	oscWriter io.Writer
 )
@@ -34,11 +35,14 @@ func SetOSCWriter(w io.Writer) {
 }
 
 func Set(s string) {
+	version++
 	content = s
 	if useSystem {
 		writeSystemClipboard(s)
 	}
 }
+
+func Version() uint64 { return version }
 
 func Get() string {
 	if useSystem {

@@ -10,6 +10,11 @@ import (
 	"github.com/eugenioenko/ttt/internal/widgets"
 )
 
+func (a *App) ToggleMarkdownRememberViewState() {
+	a.Settings.Markdown.RememberViewState = !a.Settings.Markdown.RememberViewState
+	a.SaveAndApplySettings()
+}
+
 func markdownWordWrapItems() []widgets.SelectItem {
 	return []widgets.SelectItem{
 		{ID: "inherit", Label: i18n.Text("markdown.useEditorDefault")},

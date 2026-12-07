@@ -1,0 +1,109 @@
+{
+  "name": "bash-bashdb",
+  "requires": [
+    "install/bash-debug.sh"
+  ],
+  "source": "fixtures/bash-counter/main.sh",
+  "settings": {
+    "debug": {
+      "adapters": {
+        "bashdb": {
+          "command": [
+            "node",
+            "${tools}/bash-debug/extension/out/bashDebug.js"
+          ],
+          "transport": "stdio",
+          "languages": [
+            "shellscript"
+          ]
+        }
+      }
+    }
+  },
+  "launch": {
+    "name": "bash-bashdb",
+    "type": "bashdb",
+    "request": "launch",
+    "program": "${workspaceFolder}/main.sh",
+    "cwd": "${workspaceFolder}",
+    "pathBash": "bash",
+    "pathBashdb": "${tools}/bash-debug/extension/bashdb_dir/bashdb",
+    "pathBashdbLib": "${tools}/bash-debug/extension/bashdb_dir",
+    "pathCat": "cat",
+    "pathMkfifo": "mkfifo",
+    "pathPkill": "pkill",
+    "args": [],
+    "argsString": "",
+    "env": {
+      "BASH_ENV": ""
+    },
+    "terminalKind": "debugConsole"
+  },
+  "breakpoint": {
+    "line": 8
+  },
+  "watches": [
+    "$count",
+    "$value"
+  ],
+  "inspection": [
+    {
+      "line": 8,
+      "variable": "$count = '41'"
+    },
+    {
+      "key": "f10",
+      "line": 9,
+      "variable": "$count = '42'"
+    },
+    {
+      "key": "f11",
+      "line": 2,
+      "variable": "$count = '42'"
+    },
+    {
+      "key": "f10",
+      "line": 3,
+      "variable": "$count = '42'"
+    },
+    {
+      "key": "f10",
+      "line": 4,
+      "variable": "$value = '42'"
+    },
+    {
+      "key": "shift+f11",
+      "line": 10,
+      "variable": "$count = '43'"
+    }
+  ],
+  "output": "count = 43",
+  "service": {
+    "source": "fixtures/bash-service/main.sh",
+    "line": 6,
+    "entryLine": 2
+  },
+  "lifecycle": {
+    "program": "${workspaceFolder}/main.sh",
+    "cwd": "${workspaceFolder}",
+    "pathBash": "bash",
+    "pathBashdb": "${tools}/bash-debug/extension/bashdb_dir/bashdb",
+    "pathBashdbLib": "${tools}/bash-debug/extension/bashdb_dir",
+    "pathCat": "cat",
+    "pathMkfifo": "mkfifo",
+    "pathPkill": "pkill",
+    "args": [],
+    "argsString": "",
+    "env": {
+      "BASH_ENV": ""
+    },
+    "terminalKind": "debugConsole"
+  },
+  "pidAttach": {
+    "skip": "Bash Debug supports launch only; it cannot attach to an existing shell."
+  },
+  "addressAttach": {
+    "skip": "Bash Debug supports launch only; it has no debug server attach mode."
+  },
+  "entryLine": 7
+}

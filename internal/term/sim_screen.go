@@ -63,6 +63,12 @@ func (s *SimScreen) Fill(r rune, style tcell.Style) {
 	s.cells.Fill(r, style)
 }
 
+func (s *SimScreen) FillArea(x, y, width, height int, r rune, style tcell.Style) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cells.FillArea(x, y, width, height, r, style)
+}
+
 func (s *SimScreen) Put(x, y int, str string, style tcell.Style) (string, int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

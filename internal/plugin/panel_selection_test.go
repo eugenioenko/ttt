@@ -14,7 +14,7 @@ import (
 
 func newTextPanel(t *testing.T) (*PluginPanelWidget, *mockSurface) {
 	t.Helper()
-	p := &Plugin{Name: "test", Granted: PermissionSet{PanelSidebar: true}}
+	p := &Plugin{Enabled: true, Name: "test", Granted: PermissionSet{PanelSidebar: true}}
 	p.State = NewSandbox()
 	t.Cleanup(p.State.Close)
 	setupTTTModule(p.State, p)
@@ -113,7 +113,7 @@ func TestPanelPressWhoseReleaseWentElsewhereIsForgotten(t *testing.T) {
 
 func newInputPanel(t *testing.T) (*PluginPanelWidget, *mockSurface) {
 	t.Helper()
-	p := &Plugin{Name: "test", Granted: PermissionSet{PanelSidebar: true}}
+	p := &Plugin{Enabled: true, Name: "test", Granted: PermissionSet{PanelSidebar: true}}
 	p.State = NewSandbox()
 	t.Cleanup(p.State.Close)
 	setupTTTModule(p.State, p)
@@ -185,7 +185,7 @@ func TestPanelLeavesInputDragsToTheInput(t *testing.T) {
 		t.Fatal("the input did not capture its drag")
 	}
 	mouse(pw, 8, 1, tcell.ButtonNone)
-	if pw.sel.active || !pw.FocusedInput().HasSelection() {
+	if pw.sel.Active() || !pw.FocusedInput().HasSelection() {
 		t.Fatal("a drag inside the input should select only input text")
 	}
 }
@@ -193,7 +193,7 @@ func TestPanelLeavesInputDragsToTheInput(t *testing.T) {
 func TestFocusedInputSelectionWinsOverPanelSelection(t *testing.T) {
 	clipboard.DisableSystem()
 	pw, _ := newInputPanel(t)
-	pw.sel.selectAll()
+	pw.sel.SelectAll()
 	pw.FocusedInput().SelectAll()
 	clipboard.Set("before")
 	if pw.CopyTextSelection() {
@@ -208,8 +208,8 @@ func TestFocusedInputSelectionWinsOverPanelSelection(t *testing.T) {
 func TestSelectAllSelectsTheFocusedInput(t *testing.T) {
 	pw, _ := newInputPanel(t)
 	pw.SelectAllText()
-	if pw.sel.active || !pw.FocusedInput().HasSelection() {
-		t.Fatalf("panel selection %v, input selection %v: want only the input selected", pw.sel.active, pw.FocusedInput().HasSelection())
+	if pw.sel.Active() || !pw.FocusedInput().HasSelection() {
+		t.Fatalf("panel selection %v, input selection %v: want only the input selected", pw.sel.Active(), pw.FocusedInput().HasSelection())
 	}
 }
 
@@ -217,7 +217,9 @@ func TestCopyingAnEmptySelectionClearsTheClipboard(t *testing.T) {
 	clipboard.DisableSystem()
 	clipboard.Set("stale")
 	pw, _ := newTextPanel(t)
-	pw.sel.anchor, pw.sel.end, pw.sel.active = cellPos{x: 15, y: 2}, cellPos{x: 18, y: 2}, true
+	mouse(pw, 25, 7, tcell.Button1)
+	mouse(pw, 28, 7, tcell.Button1)
+	mouse(pw, 28, 7, tcell.ButtonNone)
 	if !pw.CopyTextSelection() || clipboard.Get() != "" {
 		t.Fatalf("clipboard = %q, want it emptied by a blank selection", clipboard.Get())
 	}
@@ -225,7 +227,7 @@ func TestCopyingAnEmptySelectionClearsTheClipboard(t *testing.T) {
 
 func TestSelectionAfterARenderErrorCopiesTheError(t *testing.T) {
 	clipboard.DisableSystem()
-	p := &Plugin{Name: "test", Granted: PermissionSet{PanelSidebar: true}}
+	p := &Plugin{Enabled: true, Name: "test", Granted: PermissionSet{PanelSidebar: true}}
 	p.State = NewSandbox()
 	t.Cleanup(p.State.Close)
 	setupTTTModule(p.State, p)
@@ -254,7 +256,7 @@ func TestSelectionAfterARenderErrorCopiesTheError(t *testing.T) {
 
 func newTablePanel(t *testing.T) (*PluginPanelWidget, *mockSurface, *Plugin) {
 	t.Helper()
-	p := &Plugin{Name: "test", Granted: PermissionSet{PanelSidebar: true}}
+	p := &Plugin{Enabled: true, Name: "test", Granted: PermissionSet{PanelSidebar: true}}
 	p.State = NewSandbox()
 	t.Cleanup(p.State.Close)
 	setupTTTModule(p.State, p)
@@ -337,7 +339,7 @@ func TestPanelTableCellCopiesFullValue(t *testing.T) {
 }
 
 func TestPanelDrawsWidgetSelectionsInPluginSelectionStyle(t *testing.T) {
-	p := &Plugin{Name: "test", Granted: PermissionSet{PanelSidebar: true}}
+	p := &Plugin{Enabled: true, Name: "test", Granted: PermissionSet{PanelSidebar: true}}
 	p.State = NewSandbox()
 	t.Cleanup(p.State.Close)
 	setupTTTModule(p.State, p)

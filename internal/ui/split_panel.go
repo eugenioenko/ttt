@@ -1,6 +1,9 @@
 package ui
 
 import (
+	"time"
+
+	"github.com/eugenioenko/ttt/internal/anim"
 	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/eugenioenko/ttt/internal/widgets"
 	"log/slog"
@@ -25,11 +28,15 @@ type leftTopBorderProvider interface {
 
 type SplitPanelWidget struct {
 	BaseWidget
-	Left                      Widget
-	Right                     Widget
-	DividerPos                int
-	Borders                   *term.BorderSet
+	Left       Widget
+	Right      Widget
+	DividerPos int
+	Borders    *term.BorderSet
+	// ShowLeft is the state the sidebar is in or heading to; while it
+	// animates, leftShown and dividerPos say what is drawn.
 	ShowLeft                  bool
+	Anim                      *anim.Engine
+	reveal                    panelReveal
 	RightBorderStartY         int
 	OnResize                  func(width int)
 	OnResizeEnd               func()
@@ -51,6 +58,34 @@ func NewSplitPanelWidget() *SplitPanelWidget {
 
 func (s *SplitPanelWidget) Focusable() bool { return false }
 
+// AnimateLeft shows or hides the left panel, sliding it when Anim is enabled.
+func (s *SplitPanelWidget) AnimateLeft(show bool, duration time.Duration) {
+	s.reveal.start(s.Anim, s.leftShown(), show, duration)
+	s.ShowLeft = show
+}
+
+// StopAnimation jumps a running slide to its end, as a drag must.
+func (s *SplitPanelWidget) StopAnimation() { s.reveal.stop() }
+
+func (s *SplitPanelWidget) Animating() bool {
+	_, ok := s.reveal.progress()
+	return ok
+}
+
+func (s *SplitPanelWidget) dividerPos() int {
+	if p, ok := s.reveal.progress(); ok {
+		return revealSize(p, s.DividerPos)
+	}
+	return s.DividerPos
+}
+
+func (s *SplitPanelWidget) leftShown() bool {
+	if _, ok := s.reveal.progress(); ok {
+		return s.dividerPos() >= 1
+	}
+	return s.ShowLeft
+}
+
 func (s *SplitPanelWidget) Render(surface Surface) {
 	w, h := surface.Size()
 	if w < 4 || h < 3 {
@@ -66,7 +101,7 @@ func (s *SplitPanelWidget) Render(surface Surface) {
 	r := s.GetRect()
 	registerDivider(surface, s)
 
-	if !s.ShowLeft {
+	if !s.leftShown() {
 		widgets.InvalidatePointerInteraction(s.Left)
 		if s.capturedChild == s.Left {
 			s.capturedChild = nil
@@ -240,6 +275,7 @@ func (s *SplitPanelWidget) HandleEvent(ev tcell.Event) EventResult {
 	inBounds := my >= r.Y && my < r.Y+r.H && mx >= r.X && mx < r.X+r.W
 
 	if s.dragging {
+		s.reveal.stop()
 		if pressed {
 			if s.OnResize != nil {
 				newWidth := mx - r.X - 1
@@ -270,7 +306,7 @@ func (s *SplitPanelWidget) HandleEvent(ev tcell.Event) EventResult {
 
 	isClick := pressed
 
-	if s.ShowLeft {
+	if s.leftShown() {
 		divX := s.DividerScreenX()
 		slog.Debug("splitPanel", "action", "route", "mx", mx, "divX", divX, "showLeft", true)
 		if freshClick && mx == divX && s.OnResize != nil {
@@ -338,7 +374,7 @@ func (s *SplitPanelWidget) HandleEvent(ev tcell.Event) EventResult {
 // testing lines up with what's actually drawn when a restored DividerPos
 // exceeds the viewport.
 func (s *SplitPanelWidget) clampedDividerX(w int) int {
-	divX := s.DividerPos + 1
+	divX := s.dividerPos() + 1
 	if divX < 2 {
 		divX = 2
 	}
@@ -353,7 +389,7 @@ func (s *SplitPanelWidget) OverDivider(mx, my int) bool {
 	if my < r.Y || my >= r.Y+r.H {
 		return false
 	}
-	if !s.ShowLeft {
+	if !s.leftShown() {
 		return mx == r.X
 	}
 	divX := s.DividerScreenX()

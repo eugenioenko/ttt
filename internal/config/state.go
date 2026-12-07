@@ -23,6 +23,7 @@ func (b *SavedBreakpoint) UnmarshalJSON(data []byte) error {
 }
 
 type State struct {
+	MarkdownPreview        bool                                    `json:"markdownPreview,omitempty"`
 	WatchExpressions       map[string][]string                     `json:"watchExpressions,omitempty"`
 	DebugToolbarViewHidden bool                                    `json:"debugToolbarViewHidden,omitempty"`
 	DebugView              string                                  `json:"debugView,omitempty"`
@@ -38,6 +39,7 @@ type State struct {
 	RecentFolders          []string                                `json:"recentFolders,omitempty"`
 	RecentCommands         []string                                `json:"recentCommands,omitempty"`
 	LastUpdateCheckAt      string                                  `json:"lastUpdateCheckAt,omitempty"`
+	LanguageToolsFound     []string                                `json:"languageToolsFound,omitempty"`
 }
 
 func LoadState() State {

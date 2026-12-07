@@ -95,6 +95,7 @@ func (a *App) RemovePluginPanels(name string) {
 
 func (a *App) closePluginDrawerAndTabs(name string) {
 	a.closePluginDialog(name, false)
+	a.closeToast(name)
 	if a.pluginDrawerPanel != nil && a.pluginDrawerPanel.PluginName() == name {
 		a.ClosePluginDrawer()
 	}

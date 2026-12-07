@@ -11,6 +11,8 @@ if (!tracePath) {
 const flags = new Set(process.argv.slice(3));
 const pullMode = flags.has("--pull");
 const pushMode = !pullMode || flags.has("--push");
+// --inlay advertises and answers textDocument/inlayHint.
+const inlayMode = flags.has("--inlay");
 let retriggerPending = flags.has("--retrigger-first");
 
 writeFileSync(tracePath, "", "utf8");
@@ -108,6 +110,7 @@ function handle(message) {
             retriggerCharacters: [","],
           },
           documentSymbolProvider: true,
+          ...(inlayMode && { inlayHintProvider: true }),
           ...(pullMode && {
             diagnosticProvider: {
               identifier: "fake",
@@ -139,6 +142,12 @@ function handle(message) {
       break;
     case "textDocument/didChange":
       documentText = message.params.contentChanges[0].text;
+      break;
+    case "textDocument/inlayHint":
+      respond(message.id, [
+        { position: { line: 0, character: 5 }, label: "int", kind: 1, paddingLeft: true },
+        { position: { line: 0, character: 10 }, label: "(unused)", kind: 1, paddingLeft: true },
+      ]);
       break;
     case "textDocument/completion":
       respondMaybeLate(message, { isIncomplete: false, items: [completionItem()] });

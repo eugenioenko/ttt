@@ -52,7 +52,7 @@ func (a *App) cancelFindPreview() {
 
 func (a *App) wireFindPreview(bar *ui.FindBarSearch) {
 	group := a.EditorGroup
-	group.OnRescanFind = func(query string, opts ui.SearchOptions, apply func([]ui.FindMatch)) {
+	group.OnRescanFind = func(query string, opts ui.SearchOptions, apply func(ui.FindResults, bool)) {
 		if group != a.EditorGroup {
 			return
 		}
@@ -60,11 +60,7 @@ func (a *App) wireFindPreview(bar *ui.FindBarSearch) {
 			visible.Refresh()
 			return
 		}
-		a.startFindPreview(query, opts, nil, func(result ui.FindResults, done bool) {
-			if done {
-				apply(result.Matches)
-			}
-		})
+		a.startFindPreview(query, opts, nil, apply)
 	}
 	bar.OnActive = group.SetSearchActive
 	bar.OnCancel = a.cancelFindPreview
@@ -82,6 +78,14 @@ func (a *App) startFindPreview(query string, opts ui.SearchOptions, slow func(),
 	a.stopFindPreview()
 	a.clearFindRefresh()
 	group := a.EditorGroup
+	if md := group.ActiveMarkdownPreview(); md != nil {
+		result, err := ui.ScanFindBatch(context.Background(), md.SearchLines(), 0, 0, query, opts)
+		if err != nil {
+			a.StatusWarn(i18n.Format("status.invalidRegex", i18n.Args{"error": err.Error()}))
+		}
+		apply(result, true)
+		return
+	}
 	if query == "" || !group.IsEditorActive() {
 		apply(ui.FindResults{}, true)
 		return
@@ -114,6 +118,7 @@ func (a *App) scanFindBatch(req *findRequest, start, size int) {
 	}, func(batch ui.FindResults, err error) {
 		if a.EditorGroup != req.group || !req.group.IsEditorActive() || req.group.SearchPane() != req.pane ||
 			req.pane.Buf != req.buf || req.buf.Version() != req.version || req.pane.SearchQuery != req.visibleQuery {
+			req.group.CancelFindPreview()
 			a.stopFindPreview()
 			return
 		}

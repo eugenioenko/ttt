@@ -12,7 +12,9 @@
     "scrollbarGlyphs": "blocks",
     "pointerShapes": true,
     "highlightActiveGroupBorder": true,
-    "highlightDividers": true
+    "highlightDividers": true,
+    "animations": false,
+    "animationDuration": 150
   },
   "editor": {
     "autoClosing": {
@@ -112,7 +114,8 @@
     "signatureHelp": true
   },
   "markdown": {
-    "wrapWidth": 80
+    "wrapWidth": 80,
+    "rememberViewState": true
   },
   "image": {
     "protocol": "auto"

@@ -68,7 +68,7 @@ scoop install ttt
 
 ### Go Install
 
-Requires [Go](https://go.dev/) 1.25 or newer:
+Requires [Go](https://go.dev/) 1.26 or newer:
 
 ```sh
 go install github.com/eugenioenko/ttt/cmd/ttt@latest
@@ -124,7 +124,7 @@ Once installed, bind it to a key (e.g. `Ctrl+b e`) to launch TTT in the active w
 - **Auto-completion** — LSP-powered completions with live filtering, debounce, and auto-import support
 - **Signature help** — parameter hints shown automatically on `(` and `,`
 - **Diagnostics** — inline curly underline squiggles, problems panel, hover popup, and status bar counts
-- **Document formatting** — format document, format selection, and format-on-save via LSP or external formatters
+- **Document formatting** — format document, format selection, and format-on-save via LSP or external formatters. Ctrl+L F runs the external formatter; Ctrl+L E runs the LSP formatter.
 - **Git blame** — inline blame info for the current line shown in the status bar (author, relative time, summary)
 - **Line numbers** with current-line highlighting
 - **Diff-based renderer** for efficient terminal updates (double-buffered cell grid)
@@ -616,6 +616,26 @@ TTT is better because of the people who took the time to try it, report bugs, re
   <a href="https://github.com/prawel"><img src="https://avatars.githubusercontent.com/u/26386354?v=4&amp;s=96" width="48" height="48" alt="@prawel" title="@prawel" /></a>
   <a href="https://github.com/raphaelchinchilla"><img src="https://avatars.githubusercontent.com/u/43302296?v=4&amp;s=96" width="48" height="48" alt="@raphaelchinchilla" title="@raphaelchinchilla" /></a>
   <a href="https://github.com/soderluk"><img src="https://avatars.githubusercontent.com/u/6086071?v=4&amp;s=96" width="48" height="48" alt="@soderluk" title="@soderluk" /></a>
+  <a href="https://github.com/TruTruMaster"><img src="https://avatars.githubusercontent.com/u/238554143?v=4&amp;s=96" width="48" height="48" alt="@TruTruMaster" title="@TruTruMaster" /></a>
+  <a href="https://github.com/redwing509"><img src="https://avatars.githubusercontent.com/u/201856840?v=4&amp;s=96" width="48" height="48" alt="@redwing509" title="@redwing509" /></a>
+  <a href="https://github.com/alboumKW"><img src="https://avatars.githubusercontent.com/u/131019295?v=4&amp;s=96" width="48" height="48" alt="@alboumKW" title="@alboumKW" /></a>
+  <a href="https://github.com/aplatogg"><img src="https://avatars.githubusercontent.com/u/271895649?v=4&amp;s=96" width="48" height="48" alt="@aplatogg" title="@aplatogg" /></a>
+  <a href="https://github.com/s1reyash"><img src="https://avatars.githubusercontent.com/u/123615823?v=4&amp;s=96" width="48" height="48" alt="@s1reyash" title="@s1reyash" /></a>
+  <a href="https://github.com/abedinm"><img src="https://avatars.githubusercontent.com/u/97920417?v=4&amp;s=96" width="48" height="48" alt="@abedinm" title="@abedinm" /></a>
+  <a href="https://github.com/Pratham2511"><img src="https://avatars.githubusercontent.com/u/145864145?v=4&amp;s=96" width="48" height="48" alt="@Pratham2511" title="@Pratham2511" /></a>
+  <a href="https://github.com/statertly"><img src="https://avatars.githubusercontent.com/u/306174247?v=4&amp;s=96" width="48" height="48" alt="@statertly" title="@statertly" /></a>
+  <a href="https://github.com/ZYZ666-RGB"><img src="https://avatars.githubusercontent.com/u/219110351?v=4&amp;s=96" width="48" height="48" alt="@ZYZ666-RGB" title="@ZYZ666-RGB" /></a>
+  <a href="https://github.com/rvyyv-n"><img src="https://avatars.githubusercontent.com/u/296653698?v=4&amp;s=96" width="48" height="48" alt="@rvyyv-n" title="@rvyyv-n" /></a>
+  <a href="https://github.com/dedonnodev"><img src="https://avatars.githubusercontent.com/u/41230012?v=4&amp;s=96" width="48" height="48" alt="@dedonnodev" title="@dedonnodev" /></a>
+  <a href="https://github.com/brixtonpham"><img src="https://avatars.githubusercontent.com/u/117471232?v=4&amp;s=96" width="48" height="48" alt="@brixtonpham" title="@brixtonpham" /></a>
+  <a href="https://github.com/Beehtrix"><img src="https://avatars.githubusercontent.com/u/26940511?v=4&amp;s=96" width="48" height="48" alt="@Beehtrix" title="@Beehtrix" /></a>
+  <a href="https://github.com/amalsaidov"><img src="https://avatars.githubusercontent.com/u/58995855?v=4&amp;s=96" width="48" height="48" alt="@amalsaidov" title="@amalsaidov" /></a>
+  <a href="https://github.com/Muimi272"><img src="https://avatars.githubusercontent.com/u/242979678?v=4&amp;s=96" width="48" height="48" alt="@Muimi272" title="@Muimi272" /></a>
+  <a href="https://github.com/mokshupadhyay"><img src="https://avatars.githubusercontent.com/u/83757186?v=4&amp;s=96" width="48" height="48" alt="@mokshupadhyay" title="@mokshupadhyay" /></a>
+  <a href="https://github.com/LumenGNU"><img src="https://avatars.githubusercontent.com/u/3802247?v=4&amp;s=96" width="48" height="48" alt="@LumenGNU" title="@LumenGNU" /></a>
+  <a href="https://github.com/leeb003"><img src="https://avatars.githubusercontent.com/u/5447395?v=4&amp;s=96" width="48" height="48" alt="@leeb003" title="@leeb003" /></a>
+  <a href="https://github.com/juankalleo"><img src="https://avatars.githubusercontent.com/u/64290690?v=4&amp;s=96" width="48" height="48" alt="@juankalleo" title="@juankalleo" /></a>
+  <a href="https://github.com/shashank4412"><img src="https://avatars.githubusercontent.com/u/28898059?v=4&amp;s=96" width="48" height="48" alt="@shashank4412" title="@shashank4412" /></a>
 </p>
 
 Want to help? Bug reports, feature requests, and pull requests are all welcome — open an [issue](https://github.com/eugenioenko/ttt/issues) or a PR.

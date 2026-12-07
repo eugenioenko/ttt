@@ -158,7 +158,7 @@ func initTerminalScreen(listen bool) (*term.TcellScreen, *app.TerminalPalette, *
 		}
 		panic(err)
 	}
-	screen, osc, err := term.NewTerminfoScreenFromTty(tty)
+	screen, osc, err := term.NewTerminfoScreenFromTty(tty, term.ColorOptions(os.Getenv)...)
 	if err != nil {
 		if listen {
 			panic(fmt.Errorf("--listen needs a real terminal (TTY); for headless use --exec instead: %w", err))

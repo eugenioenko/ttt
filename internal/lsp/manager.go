@@ -53,6 +53,7 @@ type Manager struct {
 	OnApplyEdit   func(server string, edit WorkspaceEdit) ApplyWorkspaceEditResult
 	// OnDiagnosticRefresh is called off the UI goroutine.
 	OnDiagnosticRefresh func(server string)
+	OnInlayHintRefresh  func(server string)
 
 	// OnLog receives server-reported messages. Called from the client's stderr
 	// and read-loop goroutines, so the handler must be goroutine-safe.
@@ -236,6 +237,7 @@ func (m *Manager) startClient(ctx context.Context, server, key, lang, workDir st
 		return nil, fmt.Errorf("start LSP for %s: %w", lang, err)
 	}
 	start.starting.Store(client)
+	client.configure(serverCfg.InitializationOptions, serverCfg.Settings)
 	client.OnDiagnostics = func(params PublishDiagnosticsParams) {
 		if m.OnDiagnostics != nil {
 			m.OnDiagnostics(server, workDir, params)
@@ -250,6 +252,11 @@ func (m *Manager) startClient(ctx context.Context, server, key, lang, workDir st
 	client.OnDiagnosticRefresh = func() {
 		if m.OnDiagnosticRefresh != nil {
 			m.OnDiagnosticRefresh(server)
+		}
+	}
+	client.OnInlayHintRefresh = func() {
+		if m.OnInlayHintRefresh != nil {
+			m.OnInlayHintRefresh(server)
 		}
 	}
 

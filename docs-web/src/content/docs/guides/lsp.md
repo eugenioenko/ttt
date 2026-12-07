@@ -5,9 +5,25 @@ description: Language Server Protocol support in TTT.
 
 TTT has built-in LSP support for language-aware editing features. Language servers run as external processes and communicate over JSON-RPC 2.0 via stdio.
 
+## Language Tools
+
+Open **View > Language Tools** or **Options > Code Assist > Language Tools**, or run **Language Tools** from the command palette. The **Language Tools** tab lists the language servers, debug adapters, and external formatters TTT knows how to configure. The settings editor has the same list on its **Tooling** tab. To copy text, such as the name of a tool to install, drag across it or double-click a cell to select its full value, then press `Ctrl+C`.
+
+- Check a tool to add it to `lsp.servers`, `debug.adapters`, or `formatters`. TTT then looks for its executable and shows **Installed** or **Not found**. A missing tool stays configured and starts once you install it. Below the count of missing tools, the tab links each one's official install page; click a link to open it in your browser.
+- Type in the search field above the table to filter by language, tool name, or type (for example, `python formatter`). Clear it to show all tools. Auto-detect still scans the whole catalog.
+- Formatter choices include gofmt, Black, Ruff, clang-format, shfmt, StyLua, and Prettier. Checking one configures its listed language’s extensions; unchecking it removes only commands for that formatter. Settings changes take effect on **Apply**.
+- A language uses one server, so checking an alternative such as `ruff` replaces `pyright`.
+- **Auto-detect** looks up every tool and configures available tools only where their settings are unconfigured. If multiple formatters claim an extension, the first available catalog choice wins. It never replaces a server, debug adapter, or formatter command you already configured.
+- TTT only looks tools up while this list is open, starting with the tools you already checked. A progress bar shows while lookups run. Tools found by an earlier lookup but not checked show as **Available**.
+- If a server failed to start because its executable was missing, opening the list after you install it restarts the server.
+
+The commands below install each server.
+
 ## Built-in Language Support
 
-TTT ships with 25 built-in language server configurations. You just need to install the server binary and TTT will detect and use it automatically. If a server isn't installed, TTT shows a brief notification when you open a file of that language (disable this with `lsp.notifyAvailability: false`).
+When you open a file with a language server available in the catalog but none configured, TTT shows a toast with **Don’t show again** and **Language Tools** actions. **Don’t show again** saves `lsp.notifyAvailability: false` for all setup suggestions. The **×** dismisses only the current toast.
+
+If a configured server's executable is missing (including after uninstalling it), TTT shows a separate warning toast with **Don’t show again** and **Language Tools** actions. This is controlled independently by `lsp.notifyMissingServer` (default `true`); its **Don’t show again** action saves `lsp.notifyMissingServer: false`. Notices appear once per server per session; detecting the executable again resets the missing-server warning so a later removal can be reported. TTT checks when opening a matching file, rather than watching installed binaries. Previously, `lsp.notifyAvailability` controlled the missing-binary notice; use `lsp.notifyMissingServer` to suppress that warning now. Toasts dismiss automatically after 15 seconds.
 
 To disable LSP entirely, set `lsp.enabled` to `false` in your settings:
 
@@ -306,6 +322,51 @@ Matching by highlighter name depends on which grammar highlights the file, and t
 }
 ```
 
+### Inlay hints
+
+Inlay hints are **off by default**: TTT sends no hint requests until you opt in, even if the server advertises support. Enable them for a whole server with `inlayHints`, or choose individual LSP language IDs with `inlayHintsByLanguage`:
+
+```json
+{
+  "lsp": {
+    "servers": {
+      "rust": {
+        "command": ["rust-analyzer"],
+        "inlayHints": true
+      },
+      "typescript": {
+        "command": ["typescript-language-server", "--stdio"],
+        "languages": {
+          ".ts": "typescript",
+          ".tsx": "typescriptreact",
+          ".js": "javascript",
+          ".jsx": "javascriptreact"
+        },
+        "inlayHintsByLanguage": {
+          "typescript": true,
+          "typescriptreact": true
+        }
+      }
+    }
+  }
+}
+```
+
+This enables Rust and TypeScript hints while leaving JavaScript and other languages off. Server entries replace the built-in entry, so preserve its command and extension mappings when customizing one.
+
+Precedence, from highest to lowest:
+
+1. An explicit global `lsp.inlayHints` value (`true` or `false`).
+2. The matching server's `inlayHintsByLanguage` entry for the file's LSP language ID.
+3. The server's `inlayHints` value.
+4. Off.
+
+A language-specific `false` disables hints even if its server has `inlayHints: true`. **Options → Code Assist → Inlay Hints** and **Toggle Inlay Hints** in the command palette show/toggle the active file's effective setting and save an explicit **global** override. Global off immediately clears hints from all files and cancels pending requests; late replies cannot restore them. Existing saved global values keep their meaning.
+
+To return to per-language behavior, remove the top-level `inlayHints` field inside `lsp` from `settings.json` (or set it to `null`), then save the file and run **Reload Settings**. Keep the fields inside `lsp.servers`.
+
+These settings control TTT's requests and display. The server's own hint preferences still determine which annotations it returns.
+
 ### Project roots: the `rootMarkers` field
 
 By default a server starts in the workspace folder that contains the file. In a multi-folder workspace, each folder gets its own server.
@@ -329,6 +390,48 @@ Some servers need to start in the project's own directory, for example when one 
 Markers are tried in order. An earlier marker anywhere above the file wins over a later marker in a nearer directory. Here a `go.work` workspace uses one server for all its modules, and a standalone module uses its own `go.mod`. If no marker is found, the server starts in the workspace folder.
 
 An open file stays on the server it was opened with. A marker added or removed later applies when the file is reopened, or to all files after **LSP: Server Restart**.
+
+### Server options: `initializationOptions` and `settings`
+
+Many servers take their options in one of two ways: as `initializationOptions` in the `initialize` request, or as `settings` that the client sends with `workspace/didChangeConfiguration` and answers in `workspace/configuration` requests. Each `lsp.servers` entry accepts both fields; their contents are passed to that server as is, so use the shape the server's own documentation describes. Entries without them behave as before.
+
+This turns on parameter-name inlay hints in `typescript-language-server`, which reads them from `settings` (the `preferences` block goes through `initializationOptions`):
+
+```json
+{
+  "lsp": {
+    "servers": {
+      "typescript": {
+        "command": ["typescript-language-server", "--stdio"],
+        "inlayHints": true,
+        "languages": {
+          ".ts": "typescript",
+          ".tsx": "typescriptreact",
+          ".js": "javascript",
+          ".jsx": "javascriptreact",
+          ".mjs": "javascript",
+          ".mts": "typescript",
+          ".cjs": "javascript",
+          ".cts": "typescript"
+        },
+        "initializationOptions": {
+          "preferences": { "includeInlayParameterNameHints": "all" }
+        },
+        "settings": {
+          "typescript": {
+            "inlayHints": { "includeInlayParameterNameHints": "all" }
+          },
+          "javascript": {
+            "inlayHints": { "includeInlayParameterNameHints": "all" }
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+A `workspace/configuration` request for a section such as `typescript.inlayHints` is answered with that part of `settings`; a section that is not configured is answered with `null`, so the server keeps its own default. Both fields are read when the server starts. After editing `settings.json`, save the file and run **Reload Settings** to apply it and restart affected servers. Saving the file alone does not apply the changes.
 
 The server is started lazily on first use. It shuts down when the editor exits, or one minute after the last open file it handles in its folder or project closes, which also clears its diagnostics. Initialization runs in the background without blocking typing. While a server is starting, save-time LSP formatting and code actions are skipped. A failed server stays failed until you explicitly restart it, so each keystroke does not trigger another startup attempt. Run **LSP: Server Restart** from the command palette to restart the server for the current file, for example after it hangs or after installing a dependency it caches. Its diagnostics are cleared and every open file it handles is reopened in the new server.
 
@@ -359,7 +462,7 @@ You can also run **LSP: Show Server Log** from the command palette. It opens the
 | Find References | Ctrl+L R | Find all references (results in bottom panel) |
 | Rename Symbol | F2 | Rename across all files in the workspace |
 | Hover | Ctrl+K I | Show type information and documentation |
-| Format Document | Ctrl+L F | Format the entire document |
+| Format Document | Ctrl+L E | Format the entire document |
 | Format Selection | Ctrl+L S | Format the selected range |
 | Organize Imports | Ctrl+L O | Organize imports via code action |
 | Fix All | Ctrl+L X | Apply all available fixes |
@@ -399,7 +502,27 @@ Some servers, such as TypeScript 7, send diagnostics only when asked. TTT asks f
 
 ## Formatting
 
-- **Format Document** (Ctrl+L F) formats the entire file
+Formatting support depends on the language server. Once the server initializes, the editor right-click menu hides document and selection formatting independently when the server does not support them. Before initialization, these actions remain available to start the configured server.
+
+For `vscode-json-language-server`, `vscode-css-language-server`, and `vscode-html-language-server`, set `initializationOptions.provideFormatter` to `true` so the server advertises formatting during initialization. Language Tools includes this option when enabling these servers. For an existing or hand-written `lsp.servers` entry, add it yourself, keeping any other initialization options:
+
+```json
+{
+  "lsp": {
+    "servers": {
+      "json": {
+        "command": ["vscode-json-language-server", "--stdio"],
+        "languages": {".json": "json", ".jsonc": "jsonc"},
+        "initializationOptions": {"provideFormatter": true}
+      }
+    }
+  }
+}
+```
+
+Run **Reload Settings** after editing `settings.json` to apply the change. The same option applies to CSS and HTML server entries.
+
+- **Format Document** (Ctrl+L E) formats the entire file
 - **Format Selection** (Ctrl+L S) formats only the selected range
 - **Format on Save** can be enabled in settings
 
@@ -450,7 +573,9 @@ All LSP settings are nested under `lsp.*` in `settings.json`. Autocomplete setti
 | `lsp.enabled` | boolean | `true` | Enable or disable LSP support entirely |
 | `lsp.hover` | boolean | `true` | Show hover information when the mouse rests over code (toggle from **Options > Code Assist > Hover Information**). Ctrl+K I works either way |
 | `lsp.hoverDelay` | number | `500` | Delay in milliseconds before showing hover info |
+| `lsp.inlayHints` | boolean or null | `null` | Global override for inlay hints. `true` or `false` overrides per-server and per-language settings; omitted or `null` uses those settings, with hints off when none enable them. See [Inlay hints](#inlay-hints). |
 | `lsp.saveOnRename` | boolean | `false` | Auto-save files affected by a rename |
 | `lsp.codeActionsOnSave` | string[] | `[]` | Code actions to run before each save |
-| `lsp.notifyAvailability` | boolean | `true` | Show a notification when a language server is not installed |
-| `lsp.servers` | object | *(25 built-in)* | Custom or overridden language server configurations |
+| `lsp.notifyAvailability` | boolean | `true` | Suggest setting up a language server when one is available |
+| `lsp.notifyMissingServer` | boolean | `true` | Warn when a configured language server executable is missing |
+| `lsp.servers` | object | `{}` | Configured language servers. The built-in Language Tools catalog provides configurations to enable; it does not enable servers by default. |

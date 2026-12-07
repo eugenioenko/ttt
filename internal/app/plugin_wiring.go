@@ -32,6 +32,7 @@ func (a *App) WirePlugin(p *plugin.Plugin) {
 	a.installPluginThemes(p)
 	a.installPluginLanguages(p)
 	a.wirePluginDialogs(p)
+	a.wirePluginToasts(p)
 	a.wirePluginChanges(p)
 	id := "plugin." + p.Name
 	var sidebar, bottom *plugin.PluginPanelWidget
@@ -405,6 +406,7 @@ func (a *App) WirePlugin(p *plugin.Plugin) {
 }
 
 func (a *App) wirePluginLog(p *plugin.Plugin) {
+	// Lua runs on the UI thread; waking it here makes render-time logs loop.
 	p.Log = func(level, message string) {
 		a.Output.AddLine(ui.OutputLine{
 			Time:       time.Now().Format("15:04:05"),
@@ -412,7 +414,6 @@ func (a *App) wirePluginLog(p *plugin.Plugin) {
 			Level:      level,
 			Message:    message,
 		})
-		_ = a.Screen.PostEvent(tcell.NewEventInterrupt(nil))
 	}
 }
 

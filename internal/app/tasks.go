@@ -54,6 +54,7 @@ func (a *App) initTaskDelivery(screen *term.TcellScreen) {
 }
 
 func (a *App) CloseTasks() {
+	a.closeToast("")
 	if run := a.debugger.run; run != nil {
 		run.relaunch = false
 		run.cancel()

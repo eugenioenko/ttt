@@ -143,12 +143,17 @@ func registerWidgetCallbacks(app *App) {
 		if app.EditorGroup.CanMoveActiveTab(1) {
 			tabContextMenu = append(tabContextMenu, ui.ContextMenuItem{Label: i18n.Text("menu.moveTabRight"), Command: "tab.moveRight"})
 		}
-		tabContextMenu = append(tabContextMenu,
-			ui.MenuSep(),
-			ui.ContextMenuItem{Label: i18n.Text("menu.copyAbsolutePath"), Command: "file.copyAbsolutePath"},
-			ui.ContextMenuItem{Label: i18n.Text("menu.copyRelativePath"), Command: "file.copyRelativePath"},
-			ui.ContextMenuItem{Label: i18n.Text("menu.revealInExplorer"), Command: "explorer.revealActiveFile"},
-		)
+		tabContextMenu = app.appendEditorTerminalMenuItems(tabContextMenu)
+		if app.EditorGroup.ActiveTabHasFilePath() {
+			tabContextMenu = append(tabContextMenu,
+				ui.MenuSep(),
+				ui.ContextMenuItem{Label: i18n.Text("menu.copyAbsolutePath"), Command: "file.copyAbsolutePath"},
+				ui.ContextMenuItem{Label: i18n.Text("menu.copyRelativePath"), Command: "file.copyRelativePath"},
+			)
+			if app.revealableActiveFile() != "" {
+				tabContextMenu = append(tabContextMenu, ui.ContextMenuItem{Label: i18n.Text("menu.revealInExplorer"), Command: "explorer.revealActiveFile"})
+			}
+		}
 		if app.EditorGroup.IsEditorActive() {
 			tabContextMenu = append(tabContextMenu, ui.ContextMenuItem{Label: i18n.Text("menu.openToSide"), Command: "editor.openToSide"})
 		}
@@ -326,12 +331,15 @@ func registerWidgetCallbacks(app *App) {
 			items := []ui.ContextMenuItem{
 				{Label: i18n.Text("menu.newTerminal"), Command: "terminal.new"},
 				ui.MenuSep(),
-				{Label: i18n.Text("menu.closeTerminal"), Command: "terminal.close"},
-				{Label: i18n.Text("menu.closeAllTerminals"), Command: "terminal.closeAll"},
+			}
+			items = app.appendMoveToEditorMenuItem(items)
+			items = append(items,
+				ui.ContextMenuItem{Label: i18n.Text("menu.closeTerminal"), Command: "terminal.close"},
+				ui.ContextMenuItem{Label: i18n.Text("menu.closeAllTerminals"), Command: "terminal.closeAll"},
 				ui.MenuSep(),
 				dock,
-				{Label: i18n.Text("menu.closePanel"), Command: "panel.toggle"},
-			}
+				ui.ContextMenuItem{Label: i18n.Text("menu.closePanel"), Command: "panel.toggle"},
+			)
 			openContextMenu(app, items, sx, sy)
 		}},
 	}

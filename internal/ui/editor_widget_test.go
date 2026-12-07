@@ -59,7 +59,11 @@ func TestEditorIndentGuidesFollowIndentationStops(t *testing.T) {
 	for _, row := range []int{0, 1} {
 		for _, col := range []int{0, 4} {
 			cell := grid[row][g+col]
-			if cell.Ch != '│' || cell.Style != term.StyleIndentGuide {
+			want := term.StyleIndentGuide
+			if col == 4 {
+				want = term.StyleIndentGuideActive
+			}
+			if cell.Ch != '│' || cell.Style != want {
 				t.Errorf("row %d col %d = %+v, want indent guide", row, col, cell)
 			}
 		}
@@ -89,12 +93,22 @@ func TestEditorIndentGuidesStayConnectedAcrossBlankLines(t *testing.T) {
 	e.Render(NewRenderSurface(grid, Rect{W: 20, H: 6}))
 
 	g := e.GutterWidth()
-	for _, row := range []int{1, 2, 4} {
+	for _, row := range []int{1, 2} {
 		for _, col := range []int{0, 4} {
 			cell := grid[row][g+col]
-			if cell.Ch != '│' || cell.Style != term.StyleIndentGuide {
+			want := term.StyleIndentGuide
+			if col == 4 {
+				want = term.StyleIndentGuideActive
+			}
+			if cell.Ch != '│' || cell.Style != want {
 				t.Errorf("blank row %d col %d = %+v, want connected indent guide", row, col, cell)
 			}
+		}
+	}
+	// Row 4 sits outside the cursor's block, after its header line.
+	for _, col := range []int{0, 4} {
+		if cell := grid[4][g+col]; cell.Ch != '│' || cell.Style != term.StyleIndentGuide {
+			t.Errorf("blank row 4 col %d = %+v, want plain indent guide", col, cell)
 		}
 	}
 }
@@ -211,9 +225,9 @@ func TestEditorIndentGuidesSkipSecondaryCursor(t *testing.T) {
 	grid := renderGrid(e)
 	g := e.GutterWidth()
 
-	// Line 0 col 0 should be an indent guide
-	if c := grid[0][g+0]; c.Ch != '│' || c.Style != term.StyleIndentGuide {
-		t.Fatalf("row 0 col 0 = %+v, want indent guide", c)
+	// Line 0 col 0 is the active guide of the cursor's block.
+	if c := grid[0][g+0]; c.Ch != '│' || c.Style != term.StyleIndentGuideActive {
+		t.Fatalf("row 0 col 0 = %+v, want active indent guide", c)
 	}
 	// Line 1 col 0 has a secondary cursor and must preserve StyleReverse
 	if c := grid[1][g+0]; c.Style != term.StyleReverse {
@@ -235,6 +249,80 @@ func TestEditorIndentGuidesSkipSearchMatches(t *testing.T) {
 
 	if c := grid[1][g+0]; c.Style != term.StyleSearchMatch {
 		t.Fatalf("row 1 col 0 = %+v, want search match style, got %+v", c, c.Style)
+	}
+}
+
+func TestEditorActiveIndentGuideSpansCursorBlock(t *testing.T) {
+	e := newRowsEditor([]string{
+		"    before",
+		"func f() {",
+		"    a",
+		"    b",
+		"}",
+		"    after",
+	}, 20, 6)
+	e.TabSize = 4
+	e.IndentGuides = true
+	e.Cursor.Line, e.Cursor.Col = 3, 4
+
+	grid := renderGrid(e)
+	g := e.GutterWidth()
+	for _, row := range []int{2, 3} {
+		if c := grid[row][g]; c.Ch != '│' || c.Style != term.StyleIndentGuideActive {
+			t.Errorf("row %d col 0 = %+v, want active indent guide", row, c)
+		}
+	}
+	for _, row := range []int{0, 5} {
+		if c := grid[row][g]; c.Ch != '│' || c.Style != term.StyleIndentGuide {
+			t.Errorf("row %d col 0 = %+v, want guide outside the cursor block", row, c)
+		}
+	}
+}
+
+func TestEditorActiveIndentGuideHighlightsInnermostBlock(t *testing.T) {
+	e := newRowsEditor([]string{
+		"func f() {",
+		"    if x {",
+		"        one",
+		"        two",
+		"    }",
+		"    tail",
+		"}",
+	}, 20, 7)
+	e.TabSize = 4
+	e.IndentGuides = true
+	e.Cursor.Line, e.Cursor.Col = 3, 8
+
+	grid := renderGrid(e)
+	g := e.GutterWidth()
+	for _, row := range []int{2, 3} {
+		if c := grid[row][g+4]; c.Ch != '│' || c.Style != term.StyleIndentGuideActive {
+			t.Errorf("row %d col 4 = %+v, want active indent guide", row, c)
+		}
+		if c := grid[row][g]; c.Style != term.StyleIndentGuide {
+			t.Errorf("row %d col 0 = %+v, want plain indent guide", row, c)
+		}
+	}
+	if c := grid[5][g]; c.Style != term.StyleIndentGuide {
+		t.Errorf("row 5 col 0 = %+v, want plain indent guide outside the cursor block", c)
+	}
+}
+
+func TestActiveIndentGuideBlockBounds(t *testing.T) {
+	lines := []string{
+		"class A:",
+		"    def f():",
+		"        one",
+		"        two",
+		"    def g():",
+		"        three",
+	}
+	level, start, end, ok := activeIndentGuide(lines, 3, 4)
+	if !ok || level != 4 || start != 2 || end != 3 {
+		t.Fatalf("activeIndentGuide = level %d [%d,%d] ok %v, want 4 [2,3]", level, start, end, ok)
+	}
+	if _, _, _, ok := activeIndentGuide([]string{"plain"}, 0, 4); ok {
+		t.Fatal("an unindented line has no active indent guide")
 	}
 }
 

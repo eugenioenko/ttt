@@ -7,6 +7,7 @@ import (
 )
 
 func (a *App) ShowSidebar() {
+	a.SplitPanel.AnimateLeft(true, a.animationDuration())
 	a.showSidebar()
 	a.persistSidebarLayout()
 }
@@ -22,6 +23,7 @@ func (a *App) showSidebar() {
 }
 
 func (a *App) HideSidebar() {
+	a.SplitPanel.AnimateLeft(false, a.animationDuration())
 	a.hideSidebar()
 	a.persistSidebarLayout()
 }
@@ -72,6 +74,7 @@ func (a *App) SetSidebarWidth(w int) {
 }
 
 func (a *App) resizeSidebar(w int) {
+	a.SplitPanel.StopAnimation()
 	if w <= 0 {
 		a.hideSidebar()
 		return
@@ -114,6 +117,7 @@ func (a *App) SetPanelPosition(pos ui.SplitPosition) {
 	if a.ContentSplit.Position == pos {
 		return
 	}
+	a.ContentSplit.StopAnimation()
 	a.ContentSplit.Position = pos
 
 	name := "bottom"
@@ -138,6 +142,7 @@ func (a *App) ensureUsablePanelSize() {
 }
 
 func (a *App) resizePanel(size int) {
+	a.ContentSplit.StopAnimation()
 	if !a.panelResizing {
 		a.panelResizing = true
 		a.panelResizeFromClosed = !a.ContentSplit.ShowBottom
@@ -186,7 +191,7 @@ func (a *App) persistPanelLayout() {
 }
 
 func (a *App) setBottomPanelVisible(visible bool) {
-	a.ContentSplit.ShowBottom = visible
+	a.ContentSplit.AnimateBottom(visible, a.animationDuration())
 	if a.State.PanelVisible == visible && !a.panelStateUnsaved {
 		return
 	}

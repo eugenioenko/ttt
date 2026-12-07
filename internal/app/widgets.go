@@ -4,6 +4,7 @@ import (
 	"errors"
 	"github.com/eugenioenko/ttt/internal/highlight"
 	"github.com/eugenioenko/ttt/internal/i18n"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -243,7 +244,11 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	bracketStyles := ResolveBracketColorStyles(cfg.Theme.Editor.BracketColors)
 
 	highlight.SetTimeLimit(time.Duration(cfg.Settings.Editor.HighlightTimeLimit) * time.Millisecond)
+	state, stateErr := config.ReadState()
 	editorGroup := newEditorGroup(&cfg.Settings, borders, bracketStyles)
+	editorGroup.MarkdownPreviewDefault = func() bool {
+		return cfg.Settings.Markdown.RememberViewState && state.MarkdownPreview
+	}
 	grammarErrs := loadGrammarSettings(cfg.Settings.Editor.Grammars)
 	_, _ = openFileTargets(editorGroup, openFiles)
 
@@ -285,7 +290,6 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	changes := NewChangesPanel(ws.Paths()...)
 	changes.SetFileView(cfg.Settings.Git.FileView)
 	changes.SetIcons(cfg.Settings.Appearance.Icons)
-	state, stateErr := config.ReadState()
 	if h := state.CommitHistoryHeight; h > 0 {
 		changes.SetHistoryHeight(h)
 	} else if h := cfg.Settings.Sidebar.CommitHistoryHeight; h > 0 {
@@ -363,6 +367,7 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	root.SetFocus(editorGroup)
 
 	app := &App{
+		anim:                newAnimationState(),
 		Root:                root,
 		RootBox:             rootBox,
 		EditorGroup:         editorGroup,
@@ -395,13 +400,17 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 		LspNotified:         make(map[string]bool),
 		pluginDetailWidgets: make(map[string]*pluginDetailState),
 	}
+	app.wireMarkdownViewState(editorGroup)
+	app.wireAnimations()
 	root.MergeToolbar = &ui.MergeToolbar{Group: func() *ui.EditorGroupWidget { return app.EditorGroup }, Position: app.mergeToolbarCorner, OnAction: app.mergeToolbarAction}
 	root.OnMouseMove = app.updateAutoHiddenTabs
 	app.wireEditorTabAutoHide(editorGroup)
 	app.setExplorerSearchDebounce(cfg.Settings.Search.Debounce)
 	app.diagPull = NewTask[pulledDiagnostics](app, asynctask.TaskOptions{Delay: pullDiagnosticsDelay})
 	app.diagBackground = make(map[string]*asynctask.Task[[]backgroundPull])
+	app.inlayHints = newInlayHintOwner(app)
 	app.Repository = NewRepositoryState(changes, ws.Paths())
+	app.Repository.onStatusWarning = app.reportSCMStatusWarning
 	app.Repository.SetExplorer(explorer)
 	app.Repository.SetCurrentChangesHandler(app.ApplyCurrentChanges)
 	app.applyMenuBarVisibility(cfg.Settings.Editor.IsMenuBarVisible())
@@ -428,6 +437,7 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	editorGroup.FoldDelay = NewTask[struct{}](app, asynctask.TaskOptions{Delay: ui.FoldRecomputeDelay})
 	root.DividerHoverTask = NewTask[struct{}](app, asynctask.TaskOptions{Delay: ui.DividerHighlightDelay})
 	app.appliedSettings.Terminal.ForwardShortcuts = cfg.Settings.Terminal.ForwardShortcuts
+	app.appliedSettings.LSP.Servers = maps.Clone(cfg.Settings.LSP.Servers)
 	if stateErr != nil {
 		app.StatusWarn(i18n.Format("state.loadFailed", i18n.Args{"error": stateErr.Error()}))
 	}
@@ -474,6 +484,7 @@ func openFileTargets(g *ui.EditorGroupWidget, targets []FileTarget) ([]FileTarge
 		// the viewport has no height yet, and ApplyFileTargets frames the file
 		// left active once the first render has run.
 		if f.Line > 0 {
+			g.ShowMarkdownSource()
 			g.PlaceCursor(f.Line, f.Col)
 		}
 	}

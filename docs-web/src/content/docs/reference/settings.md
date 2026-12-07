@@ -14,7 +14,7 @@ If `settings.json` cannot be parsed, ttt reports the error and preserves the fil
 There are two ways to change settings:
 
 - **Settings editor** — **View → Settings**, **Ctrl+K ,**, or **Settings: Open Editor Settings** from the command palette (**Ctrl+P**). Opens a form in an editor tab, grouped into tabs by area, with headed sections inside each: **General** (plugins, debugging), **Editor** (indentation, auto closing, display, on save, completion), **Appearance** (theme, window, code, markdown), **Explorer** (files and appearance), **Sidebar** (shared look, source control, quick open, search), **Terminal** and **Diff**. It opens on General. Edits are held until you press **Apply** (also available as **Settings: Apply Changes**), which writes `settings.json` and live-applies everything that does not require a restart. **Cancel** (also **Settings: Discard Changes**) closes the tab and drops them. Rows marked *(restart)* only take effect on next launch.
-- **Raw JSON** — **Settings: Open settings.json** opens the file itself. Needed for the `lsp` settings and `formatters`, neither of which is exposed in the form.
+- **Raw JSON** — **Settings: Open settings.json** opens the file itself. Use it for custom language server, debug adapter, and formatter commands. The **Tooling** tab configures tools from the built-in catalog.
 
 Apply saves only values changed in the form. Changes made through Options, theme selection, or Reload Settings while the form is open are preserved for untouched fields. If both change the same field, the form edit wins. After a successful Apply, the controls refresh to the merged settings.
 
@@ -81,6 +81,8 @@ Lua plugin key hooks receive enabled Super/Cmd shortcuts as Ctrl shortcuts in `"
 | `appearance.pointerShapes` | bool | `true` | Change the mouse pointer shape (I-beam, hand, resize divider, dragging hand) via terminal OSC 22 sequences. Set to `false` for compatibility with terminals or multiplexers that do not support OSC 22 or if you prefer a static pointer. Mouse clicks, selection, scrolling, drag gestures, and mouse reporting remain enabled when false. |
 | `appearance.highlightActiveGroupBorder` | bool | `true` | Highlight the active editor group’s border when editors are split. Changes apply immediately. Also in **Settings > Appearance > Window**. |
 | `appearance.highlightDividers` | bool | `true` | Highlight a resizable divider (sidebar, bottom or side panel, editor splits) once the pointer has stayed over it for 300 ms, and immediately while it is being dragged. Uses the theme's `borderHover` color. Changes apply immediately. Also in **Settings > Appearance > Window**. |
+| `appearance.animations` | bool | `false` | Slide the sidebar and the bottom or side panel open and closed, and unroll menu bar dropdowns and right-click menus as they open, including when moving to another menu bar menu. Dragging a divider always resizes at once. `false` shows and hides them instantly. Headless `--exec` runs never animate, so each scripted step shows its result. Changes apply immediately. Also in **Settings > Appearance > Window**. |
+| `appearance.animationDuration` | int | `150` | How long the sidebar and the bottom or side panel take to slide open or closed, and a menu takes to unroll, in milliseconds, from 1 to 2000. Changes apply immediately. Also in **Settings > Appearance > Window**. |
 
 ## Icon overrides
 
@@ -356,10 +358,12 @@ The last attempt is stored as `lastUpdateCheckAt` in `state.json`, not in `setti
 | `lsp.enabled` | bool | `true` | Enable LSP support |
 | `lsp.hover` | bool | `true` | Show hover information from the language server when the mouse rests over code. `editor.hover` (Ctrl+K I) works regardless |
 | `lsp.hoverDelay` | int | `500` | Milliseconds to wait before showing hover information |
+| `lsp.inlayHints` | bool or null | `null` | Global override for inlay hints. `true` or `false` overrides per-server and per-language settings; omitted or `null` uses those settings, with hints off when none enable them. See [Inlay hints](/guides/lsp/#inlay-hints). |
 | `lsp.saveOnRename` | bool | `false` | Auto-save files affected by a rename operation |
 | `lsp.codeActionsOnSave` | string[] | `[]` | Code actions to run before save (e.g. `"source.organizeImports"`) |
-| `lsp.notifyAvailability` | bool | `true` | Show a notification when a language server binary is not installed |
-| `lsp.servers` | object | `{}` | Map of server key to `{ "command": [...], "languages": {...} }`. Configured automatically by LSP plugins (e.g. `lsp-go`, `lsp-typescript`). The optional `languages` field maps file extensions to language IDs for servers handling multiple file types. The optional `rootMarkers` field lists files or globs, in priority order, that mark a project root; each root gets its own server ([Project roots](/guides/lsp/#project-roots-the-rootmarkers-field)). |
+| `lsp.notifyAvailability` | bool | `true` | Suggest setting up a language server when one is available |
+| `lsp.notifyMissingServer` | bool | `true` | Warn when a configured language server executable is missing |
+| `lsp.servers` | object | `{}` | Map of server key to `{ "command": [...], "languages": {...} }`. Configured from [Language Tools](/guides/lsp/#language-tools) or by LSP plugins (e.g. `lsp-go`, `lsp-typescript`). The optional `languages` field maps file extensions to language IDs for servers handling multiple file types. The optional `rootMarkers` field lists files or globs, in priority order, that mark a project root; each root gets its own server ([Project roots](/guides/lsp/#project-roots-the-rootmarkers-field)). The optional `initializationOptions` object is sent with the `initialize` request and the optional `settings` object with `workspace/didChangeConfiguration`; `settings` also answers the server's `workspace/configuration` requests ([Server options](/guides/lsp/#server-options-initializationoptions-and-settings)). |
 
 ## Debug adapters
 
@@ -406,7 +410,7 @@ Local stdio adapters and adapters using a ttt-owned private socket can use DAP `
 
 Adapters can request a child session with `startDebugging`. Each child reconnects to the same adapter endpoint or starts another instance of the configured stdio command. Breakpoints are shared, while stepping and variable inspection use the session that stopped.
 
-The `delve` provider supports local PID attach, headless server attach, and Go launches with `console: "externalTerminal"`. The `jsdebug` provider supports Node and source-mapped TypeScript. To attach by PID, start Node with a loopback inspector and set `port` if it differs from 9229. The `debugpy` provider uses the workspace’s `.venv` interpreter when available and accepts a `python` override. Use `${python}` in the adapter command to run debugpy with that interpreter.
+The `delve` provider supports local PID attach, headless server attach, and Go launches with `console` set to `"integratedTerminal"` or `"externalTerminal"`. The `jsdebug` provider supports Node and source-mapped TypeScript. To attach by PID, start Node with a loopback inspector and set `port` if it differs from 9229. The `debugpy` provider uses the workspace’s `.venv` interpreter when available and accepts a `python` override. Use `${python}` in the adapter command to run debugpy with that interpreter.
 
 ## Search
 
@@ -427,6 +431,7 @@ The `delve` provider supports local PID attach, headless server attach, and Go l
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `markdown.wrapWidth` | int | `80` | Column width at which prose wraps in rendered markdown (hover popups and plugin markdown widgets) |
+| `markdown.rememberViewState` | bool | `true` | Remember the last preview/source choice across restarts and use it for all newly opened Markdown files. Available in Settings > Markdown and Options > Markdown. When disabled, files open in source view and the saved choice is left unchanged |
 
 ## Autocomplete
 
@@ -522,7 +527,7 @@ To open the current document independently of Explorer selection, run **File: Op
 
 ## Formatters
 
-External code formatters configured per file extension. Each formatter receives the buffer content via stdin and must write the formatted output to stdout. Use `{file}` as a placeholder for the file path (needed by formatters like prettier for filetype detection).
+Configure common formatters through [Language Tools](/guides/lsp/#language-tools), or set custom commands in `settings.json`. External code formatters are configured per file extension. Each formatter receives the buffer content via stdin and must write the formatted output to stdout. Use `{file}` as a placeholder for the file path (needed by formatters like prettier for filetype detection).
 
 If a formatter produces empty output for a nonempty document, ttt rejects the result and reports a formatting error instead of replacing the document with empty text. This also applies when final-newline handling makes the output empty.
 
@@ -547,7 +552,7 @@ When `editor.formatOnSave` is `true`, external formatters take priority over LSP
 }
 ```
 
-**Keybinding:** `Ctrl+L E` runs the external formatter. `Ctrl+L F` runs the LSP formatter.
+**Keybinding:** `Ctrl+L F` runs the external formatter. `Ctrl+L E` runs the LSP formatter.
 
 ## Full Example
 
@@ -634,6 +639,7 @@ When `editor.formatOnSave` is `true`, external formatters take priority over LSP
     "hoverDelay": 500,
     "saveOnRename": false,
     "notifyAvailability": true,
+    "notifyMissingServer": true,
     "codeActionsOnSave": [
       "source.organizeImports",
       "source.fixAll"

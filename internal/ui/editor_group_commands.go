@@ -123,12 +123,13 @@ func (g *EditorGroupWidget) ActiveSelection() (active bool, sl, sc, el, ec int) 
 }
 
 // PlaceCursor moves the cursor to a 1-based line and column, clamping both to
-// the buffer and expanding any fold hiding the line. It reports whether an
-// editor was active. Unlike GoToLineCol it never touches the viewport, so it is
+// the buffer and expanding any fold hiding the line. It reports whether a
+// source buffer was available, leaving Markdown previews visible.
+// Unlike GoToLineCol it never touches the viewport, so it is
 // safe before the first render: a scroll computed against a zero-height
 // viewport leaves the tab mis-framed for as long as it stays open.
 func (g *EditorGroupWidget) PlaceCursor(line, col int) bool {
-	if !g.IsEditorActive() {
+	if !g.IsEditorActive() && !g.canPreviewMarkdown() {
 		return false
 	}
 	p := g.SearchPane()
@@ -144,6 +145,7 @@ func (g *EditorGroupWidget) GoToLine(line int) {
 }
 
 func (g *EditorGroupWidget) GoToLineCol(line, col int) {
+	g.ShowMarkdownSource()
 	if !g.PlaceCursor(line, col) {
 		return
 	}
@@ -172,6 +174,15 @@ func (g *EditorGroupWidget) syncMergeNavigation() {
 func (g *EditorGroupWidget) ScrollToCursor() {
 	if g.IsEditorActive() {
 		g.Editor.scrollViewport()
+	}
+}
+
+// RevealCursorIfNeeded scrolls the active pane just enough to show the caret,
+// which inline previews can push past the viewport edge. The viewport stays
+// where it is while the caret is visible.
+func (g *EditorGroupWidget) RevealCursorIfNeeded() {
+	if g.IsEditorActive() && !g.Editor.cursorInViewport() {
+		g.Editor.EnsureCursorVisible()
 	}
 }
 

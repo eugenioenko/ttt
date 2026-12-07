@@ -538,9 +538,33 @@ func registerViewCommands(app *App) {
 	})
 
 	reg.Register(command.Command{
+		ID: "terminal.rename", Title: i18n.Text("command.terminalRename"),
+		Keywords: []string{"terminal", "rename", "name", "title", "tab"},
+		Handler:  app.RenameActiveEditorTerminal,
+	})
+
+	reg.Register(command.Command{
+		ID: "terminal.moveToPanel", Title: i18n.Text("command.terminalMoveToPanel"),
+		Keywords: []string{"terminal", "panel", "sidepanel", "move"},
+		Handler:  app.moveActiveEditorTerminalToPanel,
+	})
+
+	reg.Register(command.Command{
+		ID: "terminal.moveToEditor", Title: i18n.Text("command.terminalMoveToEditor"),
+		Keywords: []string{"terminal", "editor", "move"},
+		Handler:  app.moveActivePanelTerminalToEditor,
+	})
+
+	reg.Register(command.Command{
 		ID: "terminal.closeAll", Title: i18n.Text("command.terminalCloseAll"),
 		Keywords: []string{"terminal", "shell"},
 		Handler:  app.CloseAllTerminals,
+	})
+
+	reg.Register(command.Command{
+		ID: "view.borderAnimation", Title: i18n.Text("general.borderAnimation"),
+		Keywords: []string{"view", "border", "frame", "animation", "rgb"},
+		Handler:  app.ShowBorderAnimation,
 	})
 
 	reg.Register(command.Command{

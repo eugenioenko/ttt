@@ -41,6 +41,30 @@ func TestPluginTabKeyIsSeparateFromFilePath(t *testing.T) {
 	}
 }
 
+func TestSetPluginTabTitleKeepsContentAndActiveTab(t *testing.T) {
+	group := NewEditorGroupWidget(nil, 4, true, "relative")
+	closed := false
+	content := NewCommitDetailWidget("/repo", "ref", "abcdef0", false)
+	content.OnClose = func() { closed = true }
+	group.OpenPluginTab("a", "Old", content)
+	index := group.ActiveTabIndex()
+	group.NewFile()
+	active := group.ActiveTabIndex()
+
+	if !group.SetPluginTabTitle("a", "New") {
+		t.Fatal("SetPluginTabTitle did not find the tab")
+	}
+	if group.TabBar.Tabs[index].Name != "New" || group.tabs[index].Content != content || closed {
+		t.Fatal("SetPluginTabTitle must retitle the tab without replacing its content")
+	}
+	if group.ActiveTabIndex() != active {
+		t.Fatal("SetPluginTabTitle changed the active tab")
+	}
+	if group.SetPluginTabTitle("missing", "X") || group.SetPluginTabTitle("", "X") {
+		t.Fatal("SetPluginTabTitle reported a tab that does not exist")
+	}
+}
+
 type focusProbeWidget struct {
 	mockWidget
 	focused bool
