@@ -87,6 +87,57 @@ func TestEventsEditorWithoutPermission(t *testing.T) {
 	}
 }
 
+func TestEventsCommandWithoutPermission(t *testing.T) {
+	p, cleanup := setupTestPluginForEvents(PermissionSet{})
+	defer cleanup()
+
+	err := p.State.DoString(`
+		local events = require("ttt.events")
+		events.on("command.execute", function() end)
+	`)
+	if err == nil {
+		t.Fatal("expected error when events.command not granted")
+	}
+}
+
+func TestEventsOnCommandExecute(t *testing.T) {
+	p, cleanup := setupTestPluginForEvents(PermissionSet{EventsCommand: true})
+	defer cleanup()
+
+	err := p.State.DoString(`
+		local events = require("ttt.events")
+		events.on("command.execute", function(ev)
+			_G.command_id = ev.id
+			_G.command_source = ev.source
+			_G.command_binding = ev.binding
+			_G.command_field_count = 0
+			for _ in pairs(ev) do
+				_G.command_field_count = _G.command_field_count + 1
+			end
+		end)
+	`)
+	if err != nil {
+		t.Fatalf("error: %v", err)
+	}
+	if len(p.EventListeners["command.execute"]) != 1 {
+		t.Fatalf("expected 1 listener, got %d", len(p.EventListeners["command.execute"]))
+	}
+	m := &Manager{plugins: []*Plugin{p}}
+	m.DispatchEvent("command.execute", map[string]string{"id": "editor.deleteLine", "source": "key", "binding": "Ctrl+D"})
+	if got := p.State.GetGlobal("command_id").String(); got != "editor.deleteLine" {
+		t.Fatalf("event id = %q, want editor.deleteLine", got)
+	}
+	if got := p.State.GetGlobal("command_source").String(); got != "key" {
+		t.Fatalf("event source = %q, want key", got)
+	}
+	if got := p.State.GetGlobal("command_binding").String(); got != "Ctrl+D" {
+		t.Fatalf("event binding = %q, want Ctrl+D", got)
+	}
+	if got := p.State.GetGlobal("command_field_count").String(); got != "3" {
+		t.Fatalf("event field count = %q, want 3", got)
+	}
+}
+
 func TestEventsUnknownEvent(t *testing.T) {
 	p, cleanup := setupTestPluginForEvents(PermissionSet{EventsFile: true, EventsEditor: true})
 	defer cleanup()

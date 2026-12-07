@@ -1,11 +1,12 @@
 package app
 
 import (
+	"slices"
+
 	"github.com/eugenioenko/ttt/internal/command"
 	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/scm"
 	"github.com/eugenioenko/ttt/internal/ui"
-	"slices"
 )
 
 func (a *App) BuildChangesPanelMenu() []ui.ContextMenuItem {
@@ -96,9 +97,9 @@ func (a *App) ShowGroupMenu(dir string, sx, sy int) {
 		{Label: i18n.Text("menu.push"), Command: "git.push." + dir},
 		{Label: i18n.Text("menu.sync"), Command: "git.sync." + dir},
 	}
-	registerDirGitCmd := func(id, title string, ops []RepoOp, progress, done string) {
+	registerDirGitCmd := func(id, eventID, title string, ops []RepoOp, progress, done string) {
 		reg.Register(command.Command{
-			ID: id, Title: title,
+			ID: id, EventID: eventID, Title: title,
 			Handler: func() {
 				a.RunRepoTask(RepoTask{
 					Progress: progress, Done: done,
@@ -107,8 +108,8 @@ func (a *App) ShowGroupMenu(dir string, sx, sy int) {
 			},
 		})
 	}
-	registerDirGitCmd("git.pull."+dir, i18n.Text("git.pull"), []RepoOp{OpPull}, i18n.Text("git.pulling"), i18n.Text("git.pulledSuccessfully"))
-	registerDirGitCmd("git.push."+dir, i18n.Text("git.push"), []RepoOp{OpPush}, i18n.Text("git.pushing"), i18n.Text("git.pushedSuccessfully"))
-	registerDirGitCmd("git.sync."+dir, i18n.Text("git.sync"), []RepoOp{OpPull, OpPush}, i18n.Text("git.syncing"), i18n.Text("git.syncedSuccessfully"))
+	registerDirGitCmd("git.pull."+dir, "git.pull", i18n.Text("git.pull"), []RepoOp{OpPull}, i18n.Text("git.pulling"), i18n.Text("git.pulledSuccessfully"))
+	registerDirGitCmd("git.push."+dir, "git.push", i18n.Text("git.push"), []RepoOp{OpPush}, i18n.Text("git.pushing"), i18n.Text("git.pushedSuccessfully"))
+	registerDirGitCmd("git.sync."+dir, "git.sync", i18n.Text("git.sync"), []RepoOp{OpPull, OpPush}, i18n.Text("git.syncing"), i18n.Text("git.syncedSuccessfully"))
 	openContextMenu(a, items, sx, sy)
 }

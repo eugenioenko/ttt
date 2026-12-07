@@ -452,6 +452,12 @@ func (m *Manager) DispatchEvent(name string, args ...interface{}) {
 				largs = append(largs, lua.LNumber(v))
 			case bool:
 				largs = append(largs, lua.LBool(v))
+			case map[string]string:
+				table := p.State.NewTable()
+				for key, value := range v {
+					table.RawSetString(key, lua.LString(value))
+				}
+				largs = append(largs, table)
 			}
 		}
 		p.DispatchEvent(name, largs...)

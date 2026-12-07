@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/eugenioenko/ttt/internal/command"
 	"github.com/eugenioenko/ttt/internal/config"
 
 	"github.com/gdamore/tcell/v3"
@@ -348,7 +349,7 @@ func execCommand(a *App, args string) error {
 		if !ok {
 			return invalidExec("command %q not found", title)
 		}
-		if !a.Reg.Execute(cmd.ID) {
+		if !a.Reg.ExecuteWithSource(cmd.ID, command.ExecutionSourceScript) {
 			return failedExec("command %q disappeared before execution", title)
 		}
 		a.FlushEditorOnChange()
