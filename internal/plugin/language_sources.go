@@ -97,13 +97,13 @@ func loadLanguageSource(ctx context.Context, client *http.Client, configDir, com
 	return data, nil
 }
 
-func prepareLanguageSources(configDir string, manifest Manifest) error {
+func prepareLanguageSources(ctx context.Context, configDir string, manifest Manifest) error {
 	for _, contribution := range manifest.Languages {
 		if contribution.SourceCommit != "" {
-			if _, err := loadLanguageSource(context.Background(), languageHTTPClient(), configDir, contribution.SourceCommit); err != nil {
+			if _, err := loadLanguageSource(ctx, languageHTTPClient(), configDir, contribution.SourceCommit); err != nil {
 				return err
 			}
 		}
 	}
-	return nil
+	return ctx.Err()
 }

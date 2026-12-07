@@ -16,7 +16,7 @@ func gitCommandContext(ctx context.Context, args ...string) *exec.Cmd {
 	return gitCommandWithSignal(ctx, syscall.SIGKILL, readOnlyArgs(args)...)
 }
 
-func gitMutationCommandContext(ctx context.Context, args ...string) *exec.Cmd {
+func MutationCommandContext(ctx context.Context, args ...string) *exec.Cmd {
 	// Let Git remove index.lock before WaitDelay escalates to a forced kill.
 	return gitCommandWithSignal(ctx, syscall.SIGTERM, args...)
 }

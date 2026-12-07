@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -8,11 +9,11 @@ import (
 	"path/filepath"
 )
 
-func replacePluginDirectory(src, dst string) error {
-	return replacePluginDirectoryWithRename(src, dst, os.Rename)
+func replacePluginDirectory(ctx context.Context, src, dst string) error {
+	return replacePluginDirectoryWithRename(ctx, src, dst, os.Rename)
 }
 
-func replacePluginDirectoryWithRename(src, dst string, rename func(string, string) error) error {
+func replacePluginDirectoryWithRename(ctx context.Context, src, dst string, rename func(string, string) error) error {
 	stage, err := os.MkdirTemp(filepath.Dir(dst), ".ttt-plugin-update-*")
 	if err != nil {
 		return fmt.Errorf("stage plugin update: %w", err)
@@ -26,8 +27,11 @@ func replacePluginDirectoryWithRename(src, dst string, rename func(string, strin
 		}
 	}()
 	next := filepath.Join(stage, "next")
-	if err := copyDir(src, next); err != nil {
+	if err := copyDir(ctx, src, next); err != nil {
 		return fmt.Errorf("stage plugin files: %w", err)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	previous := filepath.Join(stage, "previous")
 	if err := rename(dst, previous); err != nil {

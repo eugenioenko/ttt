@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -13,6 +14,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/eugenioenko/ttt/internal/git"
 	"github.com/gdamore/tcell/v3"
 	lua "github.com/yuin/gopher-lua"
 )
@@ -460,19 +462,38 @@ func (m *Manager) DispatchEvent(name string, args ...interface{}) {
 
 // The editor owns the tty, so a git credential prompt would hang invisibly
 // instead of failing.
-func remoteGitCommand(args ...string) *exec.Cmd {
-	cmd := exec.Command("git", args...)
+func remoteGitOutput(ctx context.Context, args ...string) ([]byte, error) {
+	cmd := git.MutationCommandContext(ctx, args...)
+	if ctx.Done() != nil {
+		configureRemoteGitCancel(cmd)
+	}
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
-	return cmd
+	out, err := cmd.Output()
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if e, ok := errors.AsType[*exec.ExitError](err); ok {
+			return nil, fmt.Errorf("%w: %s", err, strings.TrimSpace(string(e.Stderr)))
+		}
+	}
+	return out, err
 }
 
 func (m *Manager) Install(repoURL, repoPath string) (*Plugin, error) {
+	return m.InstallContext(context.Background(), repoURL, repoPath)
+}
+
+func (m *Manager) InstallContext(ctx context.Context, repoURL, repoPath string) (*Plugin, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if !strings.HasPrefix(repoURL, "https://") {
 		return nil, fmt.Errorf("only https:// URLs are allowed for plugin install")
 	}
 
 	if repoPath != "" {
-		return m.installFromSubdir(repoURL, repoPath)
+		return m.installFromSubdir(ctx, repoURL, repoPath)
 	}
 
 	name := filepath.Base(repoURL)
@@ -481,14 +502,13 @@ func (m *Manager) Install(repoURL, repoPath string) (*Plugin, error) {
 		return nil, fmt.Errorf("invalid repository URL")
 	}
 
-	targetDir := filepath.Join(m.pluginsDir, name)
-	if _, err := os.Stat(targetDir); err == nil {
-		return nil, fmt.Errorf("plugin %q already exists", name)
+	targetDir, err := m.createInstallDir(name)
+	if err != nil {
+		return nil, err
 	}
-
-	cmd := remoteGitCommand("clone", repoURL, targetDir)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return nil, fmt.Errorf("git clone failed: %s: %s", err, strings.TrimSpace(string(out)))
+	if _, err := remoteGitOutput(ctx, "clone", repoURL, targetDir); err != nil {
+		_ = os.RemoveAll(targetDir)
+		return nil, fmt.Errorf("git clone failed: %w", err)
 	}
 
 	manifest, err := LoadManifest(targetDir)
@@ -497,7 +517,7 @@ func (m *Manager) Install(repoURL, repoPath string) (*Plugin, error) {
 		return nil, fmt.Errorf("invalid plugin: %w", err)
 	}
 
-	if err := prepareLanguageSources(filepath.Dir(m.registryPath), manifest); err != nil {
+	if err := prepareLanguageSources(ctx, filepath.Dir(m.registryPath), manifest); err != nil {
 		_ = os.RemoveAll(targetDir)
 		return nil, fmt.Errorf("prepare language source: %w", err)
 	}
@@ -510,16 +530,15 @@ func (m *Manager) Install(repoURL, repoPath string) (*Plugin, error) {
 	}, nil
 }
 
-func (m *Manager) installFromSubdir(repoURL, repoPath string) (*Plugin, error) {
+func (m *Manager) installFromSubdir(ctx context.Context, repoURL, repoPath string) (*Plugin, error) {
 	tmpDir, err := os.MkdirTemp("", "ttt-plugin-*")
 	if err != nil {
 		return nil, fmt.Errorf("create temp dir: %w", err)
 	}
 	defer func() { _ = os.RemoveAll(tmpDir) }()
 
-	cmd := remoteGitCommand("clone", "--depth", "1", repoURL, tmpDir)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return nil, fmt.Errorf("git clone failed: %s: %s", err, strings.TrimSpace(string(out)))
+	if _, err := remoteGitOutput(ctx, "clone", "--depth", "1", repoURL, tmpDir); err != nil {
+		return nil, fmt.Errorf("git clone failed: %w", err)
 	}
 
 	srcDir := filepath.Join(tmpDir, repoPath)
@@ -532,17 +551,17 @@ func (m *Manager) installFromSubdir(repoURL, repoPath string) (*Plugin, error) {
 		return nil, fmt.Errorf("invalid plugin: %w", err)
 	}
 
-	targetDir := filepath.Join(m.pluginsDir, manifest.Name)
-	if _, err := os.Stat(targetDir); err == nil {
-		return nil, fmt.Errorf("plugin %q already exists", manifest.Name)
+	targetDir, err := m.createInstallDir(manifest.Name)
+	if err != nil {
+		return nil, err
 	}
 
-	if err := copyDir(srcDir, targetDir); err != nil {
+	if err := copyDir(ctx, srcDir, targetDir); err != nil {
 		_ = os.RemoveAll(targetDir)
 		return nil, fmt.Errorf("copy plugin: %w", err)
 	}
 
-	if err := prepareLanguageSources(filepath.Dir(m.registryPath), manifest); err != nil {
+	if err := prepareLanguageSources(ctx, filepath.Dir(m.registryPath), manifest); err != nil {
 		_ = os.RemoveAll(targetDir)
 		return nil, fmt.Errorf("prepare language source: %w", err)
 	}
@@ -556,7 +575,24 @@ func (m *Manager) installFromSubdir(repoURL, repoPath string) (*Plugin, error) {
 	}, nil
 }
 
-func copyDir(src, dst string) error {
+func (m *Manager) createInstallDir(name string) (string, error) {
+	if !filepath.IsLocal(name) || filepath.Base(name) != name || name == "." {
+		return "", fmt.Errorf("invalid plugin name %q", name)
+	}
+	if err := os.MkdirAll(m.pluginsDir, 0755); err != nil {
+		return "", err
+	}
+	dir := filepath.Join(m.pluginsDir, name)
+	if err := os.Mkdir(dir, 0755); err != nil {
+		if os.IsExist(err) {
+			return "", fmt.Errorf("plugin %q already exists", name)
+		}
+		return "", err
+	}
+	return dir, nil
+}
+
+func copyDir(ctx context.Context, src, dst string) error {
 	if err := os.MkdirAll(dst, 0755); err != nil {
 		return err
 	}
@@ -565,10 +601,13 @@ func copyDir(src, dst string) error {
 		return err
 	}
 	for _, e := range entries {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		srcPath := filepath.Join(src, e.Name())
 		dstPath := filepath.Join(dst, e.Name())
 		if e.IsDir() {
-			if err := copyDir(srcPath, dstPath); err != nil {
+			if err := copyDir(ctx, srcPath, dstPath); err != nil {
 				return err
 			}
 		} else {
@@ -727,6 +766,13 @@ func (u *PluginUpdate) CheckLanguages(locales []string) error {
 }
 
 func (u *PluginUpdate) Fetch() error {
+	return u.FetchContext(context.Background())
+}
+
+func (u *PluginUpdate) FetchContext(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if u.err != nil {
 		return u.err
 	}
@@ -734,17 +780,16 @@ func (u *PluginUpdate) Fetch() error {
 		return fmt.Errorf("plugin %q not found", u.name)
 	}
 	if u.repoPath != "" {
-		return u.fetchFromSubdir()
+		return u.fetchFromSubdir(ctx)
 	}
 
 	if len(u.requiredLanguages) != 0 {
-		if err := u.fastForwardLanguagePack(); err != nil {
+		if err := u.fastForwardLanguagePack(ctx); err != nil {
 			return err
 		}
 	} else {
-		cmd := remoteGitCommand("-C", u.dir, "pull")
-		if out, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("git pull failed: %s: %s", err, strings.TrimSpace(string(out)))
+		if _, err := remoteGitOutput(ctx, "-C", u.dir, "pull"); err != nil {
+			return fmt.Errorf("git pull failed: %w", err)
 		}
 	}
 
@@ -755,31 +800,26 @@ func (u *PluginUpdate) Fetch() error {
 	if err := manifest.CheckLanguagePack(u.name, u.requiredLanguages); err != nil {
 		return err
 	}
-	if err := prepareLanguageSources(u.sourceDir, manifest); err != nil {
+	if err := prepareLanguageSources(ctx, u.sourceDir, manifest); err != nil {
 		return fmt.Errorf("prepare language source: %w", err)
 	}
 	u.manifest = manifest
 	return nil
 }
 
-func (u *PluginUpdate) fastForwardLanguagePack() error {
-	git := func(args ...string) ([]byte, error) {
-		cmd := remoteGitCommand(append([]string{"-C", u.dir}, args...)...)
-		out, err := cmd.Output()
-		if e, ok := errors.AsType[*exec.ExitError](err); ok {
-			return nil, fmt.Errorf("%w: %s", err, strings.TrimSpace(string(e.Stderr)))
-		}
-		return out, err
+func (u *PluginUpdate) fastForwardLanguagePack(ctx context.Context) error {
+	run := func(args ...string) ([]byte, error) {
+		return remoteGitOutput(ctx, append([]string{"-C", u.dir}, args...)...)
 	}
-	if _, err := git("fetch"); err != nil {
+	if _, err := run("fetch"); err != nil {
 		return err
 	}
-	upstream, err := git("rev-parse", "@{upstream}")
+	upstream, err := run("rev-parse", "@{upstream}")
 	if err != nil {
 		return err
 	}
 	commit := strings.TrimSpace(string(upstream))
-	data, err := git("show", commit+":plugin.ttt.json")
+	data, err := run("show", commit+":plugin.ttt.json")
 	if err != nil {
 		return err
 	}
@@ -790,11 +830,14 @@ func (u *PluginUpdate) fastForwardLanguagePack() error {
 	if err := manifest.CheckLanguagePack(u.name, u.requiredLanguages); err != nil {
 		return err
 	}
-	_, err = git("merge", "--ff-only", commit)
+	if err := prepareLanguageSources(ctx, u.sourceDir, manifest); err != nil {
+		return fmt.Errorf("prepare language source: %w", err)
+	}
+	_, err = run("merge", "--ff-only", commit)
 	return err
 }
 
-func (u *PluginUpdate) fetchFromSubdir() error {
+func (u *PluginUpdate) fetchFromSubdir(ctx context.Context) error {
 	if u.repo == "" {
 		return fmt.Errorf("plugin %q has no repository URL", u.name)
 	}
@@ -805,9 +848,8 @@ func (u *PluginUpdate) fetchFromSubdir() error {
 	}
 	defer func() { _ = os.RemoveAll(tmpDir) }()
 
-	cmd := remoteGitCommand("clone", "--depth", "1", u.repo, tmpDir)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("git clone failed: %s: %s", err, strings.TrimSpace(string(out)))
+	if _, err := remoteGitOutput(ctx, "clone", "--depth", "1", u.repo, tmpDir); err != nil {
+		return fmt.Errorf("git clone failed: %w", err)
 	}
 
 	srcDir := filepath.Join(tmpDir, u.repoPath)
@@ -819,11 +861,11 @@ func (u *PluginUpdate) fetchFromSubdir() error {
 		return err
 	}
 
-	if err := prepareLanguageSources(u.sourceDir, manifest); err != nil {
+	if err := prepareLanguageSources(ctx, u.sourceDir, manifest); err != nil {
 		return fmt.Errorf("prepare language source: %w", err)
 	}
 
-	if err := replacePluginDirectory(srcDir, u.dir); err != nil {
+	if err := replacePluginDirectory(ctx, srcDir, u.dir); err != nil {
 		return err
 	}
 	u.manifest = manifest

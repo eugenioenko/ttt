@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -234,15 +235,50 @@ func TestLanguageDownloadWaitsForSamePluginUpdateAndApproval(t *testing.T) {
 	}
 	a.PendingPluginApprovals = nil
 	a.downloadLanguagePack("pack")
-	active := a.pendingPluginUpdates["pack"]
+	active := nextPluginUpdateResult(t, sim)
 	a.PluginUpdateByName("pack")
 	a.HandlePluginUpdateResult(ordinary)
-	if active == nil || a.pendingPluginUpdates["pack"] != active || a.language.downloads["pack"].err != nil || a.Root.HasModalOverlay() {
+	if !a.pluginTransfers.updating("pack") || a.language.downloads["pack"].err != nil || a.Root.HasModalOverlay() {
 		t.Fatal("another update or a stale result took over the language download")
 	}
-	a.HandlePluginUpdateResult(nextPluginUpdateResult(t, sim))
+	a.HandlePluginUpdateResult(active)
 	if a.language.downloads["pack"].err == nil || a.Root.HasModalOverlay() {
 		t.Fatal("language download failure did not stay in its row")
+	}
+}
+
+func TestCloseTasksCancelsPluginTransfers(t *testing.T) {
+	a := buildTestApp(t, config.DefaultSettings())
+	sim := term.NewSimScreen()
+	a.Screen = term.NewTcellScreenFrom(sim)
+	started := make(chan context.Context, 1)
+	exited := make(chan struct{})
+	a.pluginTransfers.run(a.Screen, func(ctx context.Context) any {
+		started <- ctx
+		<-ctx.Done()
+		close(exited)
+		return &pluginInstallResult{err: ctx.Err()}
+	})
+	ctx := <-started
+	if deadline, ok := ctx.Deadline(); !ok || time.Until(deadline) > 2*time.Minute {
+		t.Fatal("plugin transfer has no bounded work deadline")
+	}
+	manager := plugin.NewManager(t.TempDir(), filepath.Join(t.TempDir(), "plugins.ttt.json"))
+	a.pluginTransfers.startUpdate(a.Screen, manager.PrepareUpdate("pack"))
+	a.language.startDownload("pack", "fr")
+	a.CloseTasks()
+	select {
+	case <-exited:
+	default:
+		t.Fatal("transfer still running after shutdown")
+	}
+	if ctx.Err() != context.Canceled || a.pluginTransfers.updating("pack") || len(a.language.downloads) != 0 {
+		t.Fatal("shutdown retained a plugin transfer")
+	}
+	a.handlePluginInstallResult(&pluginInstallResult{err: errors.New("late result")})
+	a.PluginUpdateByName("pack")
+	if a.Root.HasModalOverlay() || a.pluginTransfers.updating("pack") {
+		t.Fatal("late result or new request applied after shutdown")
 	}
 }
 

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"slices"
@@ -112,16 +113,7 @@ func (a *App) showPluginList() {
 
 func (a *App) pluginInstall() {
 	a.ShowInputDialogEx(i18n.Text("plugins.installPlugin"), i18n.Text("plugins.repositoryURL"), "", i18n.Text("general.install"), func(repoURL string) {
-		go func() {
-			p, err := a.PluginManager.Install(repoURL, "")
-			if p != nil {
-				p.InstalledFromURL = true
-			}
-			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&pluginInstallResult{
-				plugin: p,
-				err:    err,
-			}))
-		}()
+		a.installPlugin(repoURL, "", "", true)
 	})
 }
 
@@ -132,6 +124,9 @@ type pluginInstallResult struct {
 }
 
 func (a *App) handlePluginInstallResult(result *pluginInstallResult) {
+	if a.pluginTransfers.closed {
+		return
+	}
 	if result.err == nil {
 		if err := a.checkLanguagePackManifest(result.name, result.plugin); err != nil {
 			result.err = errors.Join(err, a.PluginManager.DenyPlugin(result.plugin))
@@ -259,10 +254,9 @@ func (a *App) HandlePluginUpdateResult(result *PluginUpdateResult) {
 	var p *plugin.Plugin
 	var needsApproval bool
 	name := result.update.Name()
-	if a.pendingPluginUpdates[name] != result.update {
+	if !a.pluginTransfers.finishUpdate(result.update) {
 		return
 	}
-	delete(a.pendingPluginUpdates, name)
 	locales := a.requiredLanguagePackLocales(name)
 	err := result.err
 	if err == nil {
@@ -397,14 +391,18 @@ type RemoteRegistryResult struct {
 }
 
 func (a *App) PluginInstallFromURL(repoURL, repoPath, name string) {
-	go func() {
-		p, err := a.PluginManager.Install(repoURL, repoPath)
-		_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&pluginInstallResult{
-			plugin: p,
-			name:   name,
-			err:    err,
-		}))
-	}()
+	a.installPlugin(repoURL, repoPath, name, false)
+}
+
+func (a *App) installPlugin(repoURL, repoPath, name string, fromURL bool) {
+	manager := a.PluginManager
+	a.pluginTransfers.run(a.Screen, func(ctx context.Context) any {
+		p, err := manager.InstallContext(ctx, repoURL, repoPath)
+		if p != nil {
+			p.InstalledFromURL = fromURL
+		}
+		return &pluginInstallResult{plugin: p, name: name, err: err}
+	})
 }
 
 func (a *App) PluginUninstallByName(name string) {
@@ -449,8 +447,11 @@ func (a *App) PluginUpdateByName(name string) {
 }
 
 func (a *App) canStartPluginUpdate(name string) bool {
+	if a.pluginTransfers.closed {
+		return false
+	}
 	download, downloading := a.language.downloads[name]
-	if a.pendingPluginUpdates[name] != nil || (downloading && download.err == nil) ||
+	if a.pluginTransfers.updating(name) || (downloading && download.err == nil) ||
 		slices.ContainsFunc(a.PendingPluginApprovals, func(p *plugin.Plugin) bool { return p.Name == name }) {
 		a.StatusNotify(i18n.Format("plugins.operationInProgress", i18n.Args{"name": name}))
 		return false
@@ -461,15 +462,8 @@ func (a *App) canStartPluginUpdate(name string) bool {
 func (a *App) startPluginUpdate(name string) {
 	a.StatusNotify(i18n.Format("status.updatingPlugin", i18n.Args{"name": name}))
 	update := a.PluginManager.PrepareUpdate(name)
-	if a.pendingPluginUpdates == nil {
-		a.pendingPluginUpdates = make(map[string]*plugin.PluginUpdate)
-	}
-	a.pendingPluginUpdates[name] = update
 	update.RequireLanguages(a.requiredLanguagePackLocales(name))
-	go func() {
-		err := update.Fetch()
-		_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&PluginUpdateResult{update: update, err: err}))
-	}()
+	a.pluginTransfers.startUpdate(a.Screen, update)
 }
 
 func (a *App) HandleRemoteRegistryResult(result *RemoteRegistryResult) {

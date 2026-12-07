@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -9,6 +10,21 @@ import (
 	"strings"
 	"testing"
 )
+
+func TestPrepareLanguageSourcesCancelsRequest(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	previous := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = previous })
+	http.DefaultTransport = languageTransport(func(request *http.Request) (*http.Response, error) {
+		cancel()
+		return nil, request.Context().Err()
+	})
+	manifest := Manifest{Languages: []Language{{Locale: "es", SourceCommit: strings.Repeat("a", 40)}}}
+	if err := prepareLanguageSources(ctx, t.TempDir(), manifest); !errors.Is(err, context.Canceled) {
+		t.Fatalf("source request returned %v, want cancellation", err)
+	}
+}
 
 func TestEnglishSourceIsSharedAndWorksOffline(t *testing.T) {
 	dir, commit := t.TempDir(), strings.Repeat("a", 40)
@@ -30,7 +46,7 @@ func TestEnglishSourceIsSharedAndWorksOffline(t *testing.T) {
 	if _, err := loadLanguageSource(context.Background(), client, dir, commit); err != nil {
 		t.Fatal(err)
 	}
-	if err := prepareLanguageSources(dir, Manifest{Languages: []Language{{Locale: "es", SourceCommit: commit}, {Locale: "fr", SourceCommit: commit}}}); err != nil {
+	if err := prepareLanguageSources(t.Context(), dir, Manifest{Languages: []Language{{Locale: "es", SourceCommit: commit}, {Locale: "fr", SourceCommit: commit}}}); err != nil {
 		t.Fatal(err)
 	}
 	entries, err := os.ReadDir(filepath.Join(dir, "languages", "sources"))
