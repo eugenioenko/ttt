@@ -16,6 +16,7 @@ const (
 
 type Command struct {
 	ID           string
+	EventID      string
 	Title        string
 	DisplayTitle string
 	Shortcut     string

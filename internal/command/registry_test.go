@@ -25,6 +25,19 @@ func TestRegisterAndExecute(t *testing.T) {
 	}
 }
 
+func TestGetEventID(t *testing.T) {
+	r := NewRegistry()
+	r.Register(Command{ID: "git.pull./repo", EventID: "git.pull", Handler: func() {}})
+
+	cmd, ok := r.Get("git.pull./repo")
+	if !ok {
+		t.Fatal("Get returned false for dynamic command")
+	}
+	if cmd.EventID != "git.pull" {
+		t.Fatalf("EventID = %q, want git.pull", cmd.EventID)
+	}
+}
+
 func TestExecuteWithSource(t *testing.T) {
 	r := NewRegistry()
 	var gotSource ExecutionSource

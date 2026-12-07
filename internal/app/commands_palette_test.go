@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/eugenioenko/ttt/internal/command"
@@ -46,6 +47,57 @@ func explorerCommandApp(t *testing.T) *App {
 	a.Reg = command.NewRegistry()
 	registerExplorerCommands(a)
 	return a
+}
+
+func TestShowGroupMenuUsesStableEventIDs(t *testing.T) {
+	a := buildTestApp(t, config.DefaultSettings())
+	a.Reg = command.NewRegistry()
+	dir := "/home/user/repo"
+	a.ShowGroupMenu(dir, 1, 1)
+
+	for _, tc := range []struct{ internal, eventID string }{
+		{"git.pull." + dir, "git.pull"},
+		{"git.push." + dir, "git.push"},
+		{"git.sync." + dir, "git.sync"},
+	} {
+		cmd, ok := a.Reg.Get(tc.internal)
+		if !ok {
+			t.Fatalf("missing dynamic command %q", tc.internal)
+		}
+		if cmd.EventID != tc.eventID {
+			t.Fatalf("%s EventID = %q, want %q", tc.internal, cmd.EventID, tc.eventID)
+		}
+		payload := a.commandEventPayload(tc.internal, command.ExecutionSourceMenu)
+		if payload["id"] != tc.eventID {
+			t.Fatalf("%s event id = %q, want %q", tc.internal, payload["id"], tc.eventID)
+		}
+		for _, value := range payload {
+			if strings.Contains(value, dir) {
+				t.Fatalf("%s event payload leaked repository path: %v", tc.internal, payload)
+			}
+		}
+	}
+}
+
+func TestCommandEventPayloadUsesStableDynamicID(t *testing.T) {
+	a := &App{Reg: command.NewRegistry()}
+	a.Reg.Register(command.Command{ID: "git.pull./home/user/repo", EventID: "git.pull", Shortcut: "Ctrl+P", Handler: func() {}})
+
+	payload := a.commandEventPayload("git.pull./home/user/repo", command.ExecutionSourceMenu)
+	if payload["id"] != "git.pull" {
+		t.Fatalf("event id = %q, want git.pull", payload["id"])
+	}
+	if payload["source"] != "menu" {
+		t.Fatalf("event source = %q, want menu", payload["source"])
+	}
+	if payload["binding"] != "Ctrl+P" {
+		t.Fatalf("event binding = %q, want Ctrl+P", payload["binding"])
+	}
+	for _, value := range payload {
+		if strings.Contains(value, "/home/user/repo") {
+			t.Fatalf("event payload leaked repository path: %v", payload)
+		}
+	}
 }
 
 func commandIDs(cmds []command.Command) []string {

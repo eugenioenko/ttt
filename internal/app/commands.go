@@ -12,15 +12,7 @@ import (
 func RegisterCommands(app *App) {
 	app.Reg.OnExecuted = func(id string, source command.ExecutionSource) {
 		if app.PluginManager != nil {
-			binding := ""
-			if cmd, ok := app.Reg.Get(id); ok {
-				binding = cmd.Shortcut
-			}
-			app.PluginManager.DispatchEvent("command.execute", map[string]string{
-				"id":      id,
-				"source":  string(source),
-				"binding": binding,
-			})
+			app.PluginManager.DispatchEvent("command.execute", app.commandEventPayload(id, source))
 		}
 	}
 	registerViewCommands(app)
@@ -45,6 +37,22 @@ func RegisterCommands(app *App) {
 	app.syncApps()
 	app.restoreEditorSession()
 	app.restorePanelOnStartup()
+}
+
+func (a *App) commandEventPayload(id string, source command.ExecutionSource) map[string]string {
+	binding := ""
+	eventID := id
+	if cmd, ok := a.Reg.Get(id); ok {
+		binding = cmd.Shortcut
+		if cmd.EventID != "" {
+			eventID = cmd.EventID
+		}
+	}
+	return map[string]string{
+		"id":      eventID,
+		"source":  string(source),
+		"binding": binding,
+	}
 }
 
 func (a *App) RebindKeys() {
