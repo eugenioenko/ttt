@@ -118,7 +118,7 @@ func (a *App) showDebugFrameSource(f debugFrame) {
 		if group.ActiveDisassemblyPane() == pane && f.Line > 0 {
 			if group.SwitchToTabByPath(path) || group.OpenFile(path) == nil {
 				group.SetDisassemblyPane(pane)
-				group.GoToLine(f.Line)
+				group.GoToLine(a.debugRuntimeBufferLine(path, f.Line))
 				continue
 			}
 		}
@@ -126,7 +126,7 @@ func (a *App) showDebugFrameSource(f debugFrame) {
 		pane.Close()
 	}
 	if f.Line > 0 && groupDebugMode(g) != debugAssemblyOnly {
-		a.revealDebugLocation(path, f.Line)
+		a.revealDebugLocation(path, a.debugRuntimeBufferLine(path, f.Line))
 	}
 }
 

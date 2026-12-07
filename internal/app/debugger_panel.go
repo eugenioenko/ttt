@@ -226,8 +226,8 @@ func (a *App) refreshDebugPanel() {
 	var points []*widgets.TreeNode
 	p.breakNodes = make(map[*widgets.TreeNode]debugLocation)
 	for _, path := range slices.Sorted(maps.Keys(a.debugger.points)) {
-		for _, line := range slices.Sorted(maps.Keys(a.debugger.points[path])) {
-			pt := a.debugger.points[path][line]
+		index := 0
+		for line, pt := range a.debugger.points[path].each() {
 			label := fmt.Sprintf("%s:%d", filepath.Base(path), line)
 			b := a.bindingFor(path, pt)
 			switch {
@@ -247,7 +247,8 @@ func (a *App) refreshDebugPanel() {
 					label += "  " + b.Message
 				}
 			}
-			n := &widgets.TreeNode{ID: fmt.Sprintf("%s:%d", path, line), Label: label, IconName: a.breakpointIcon(path, pt), IconStyle: term.StyleDebugBreakpoint, SelectedIconStyle: term.StyleDebugBreakpoint}
+			n := &widgets.TreeNode{ID: fmt.Sprintf("%s:%d:%d", path, line, index), Label: label, IconName: a.breakpointIcon(path, pt), IconStyle: term.StyleDebugBreakpoint, SelectedIconStyle: term.StyleDebugBreakpoint}
+			index++
 			points = append(points, n)
 			p.breakNodes[n] = debugLocation{path, line}
 		}
@@ -353,6 +354,7 @@ func (a *App) loadDebugFrame(r *debugRun, next *debugInspection, f debugFrame) {
 	next.loading = make(map[*widgets.TreeNode]bool)
 	next.pages = make(map[*widgets.TreeNode]debugVariablePage)
 	a.debugger.file, a.debugger.line = f.Source.Path, f.Line
+	a.updateDebugExecutionLine(f.Source.Path)
 	a.showDebugFrameSource(f)
 	expanded := make(map[string]bool)
 	for n := range a.debugger.panel.values {
@@ -545,6 +547,7 @@ func (a *App) showDebugStop(r *debugRun, tid int, frames []debugFrame) {
 	}
 	f := frames[0]
 	a.debugger.file, a.debugger.line = f.Source.Path, f.Line
+	a.updateDebugExecutionLine(f.Source.Path)
 	if exception == nil && f.Source.Path != "" && f.Line > 0 {
 		a.StatusNotify(i18n.Format("debug.stoppedAt", i18n.Args{"file": filepath.Base(f.Source.Path), "line": f.Line}))
 	}
