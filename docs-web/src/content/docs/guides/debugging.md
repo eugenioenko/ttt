@@ -30,7 +30,9 @@ For adapters that accept hover evaluation but do not advertise it, such as NetCo
 
 ## Launch a program
 
-Choose **Configure** in the sidebar to create and open `.ttt/launch.json`. TTT asks which configured adapter to use. Adapters whose `languages` include the active file's language come first, then adapters whose `markers` match a file in the workspace folder; both are labelled *detected*, and the first is preselected. The new file holds the adapter's `configurations`, or a launch entry for the active file from its `fileLaunch` recipe. For a C program built with debug symbols as `bin/example`, use:
+Choose **Configure** in the sidebar to create and open `.ttt/launch.json`. A dialog asks for the adapter and the first configuration's fields. Adapters whose `languages` include the active file's language come first, then adapters whose `markers` match a file in the workspace folder; both are labelled *detected*, and the first is preselected.
+
+The fields are prefilled from the adapter's first `configurations` entry for the chosen request, or for a launch from the active file's `fileLaunch` recipe; an attach defaults to picking a process. Changing the adapter or request refills only the fields you have not edited. Launch shows program, arguments (quoted like a shell command line), working directory, environment (`KEY=value` pairs), console and stop on entry; attach shows process ID, host and port, written as `connect` for debugpy and `address` for js-debug. Empty fields are left out, keys the form does not show are kept from the template, and the adapter's other `configurations` follow the new entry. For a C program built with debug symbols as `bin/example`, use:
 
 ```json
 {
