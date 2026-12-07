@@ -3199,11 +3199,11 @@ end)
 |--------------------|----------------------------------------------|
 | `command.execute` | A registered command finished executing.    |
 
-The callback receives a table containing only `id` (the resolved command ID) and `source` (`"key"`, `"palette"`, `"menu"`, `"plugin"`, `"script"`, or `"internal"`). It does not include command arguments, key text, or file information.
+The callback receives a table containing `id` (the resolved command ID), `source` (`"key"`, `"palette"`, `"menu"`, `"plugin"`, `"script"`, or `"internal"`), and `binding` (the registered display shortcut, or `""` when unbound). It does not include command arguments, raw key text, or file information.
 
 ```lua
 events.on("command.execute", function(ev)
-  ttt.log(ev.source .. ": " .. ev.id)
+  ttt.log(ev.source .. ": " .. ev.id .. " (" .. ev.binding .. ")")
 end)
 ```
 

@@ -108,6 +108,7 @@ func TestEventsOnCommandExecute(t *testing.T) {
 		events.on("command.execute", function(ev)
 			_G.command_id = ev.id
 			_G.command_source = ev.source
+			_G.command_binding = ev.binding
 			_G.command_field_count = 0
 			for _ in pairs(ev) do
 				_G.command_field_count = _G.command_field_count + 1
@@ -121,15 +122,18 @@ func TestEventsOnCommandExecute(t *testing.T) {
 		t.Fatalf("expected 1 listener, got %d", len(p.EventListeners["command.execute"]))
 	}
 	m := &Manager{plugins: []*Plugin{p}}
-	m.DispatchEvent("command.execute", map[string]string{"id": "editor.deleteLine", "source": "key"})
+	m.DispatchEvent("command.execute", map[string]string{"id": "editor.deleteLine", "source": "key", "binding": "Ctrl+D"})
 	if got := p.State.GetGlobal("command_id").String(); got != "editor.deleteLine" {
 		t.Fatalf("event id = %q, want editor.deleteLine", got)
 	}
 	if got := p.State.GetGlobal("command_source").String(); got != "key" {
 		t.Fatalf("event source = %q, want key", got)
 	}
-	if got := p.State.GetGlobal("command_field_count").String(); got != "2" {
-		t.Fatalf("event field count = %q, want 2", got)
+	if got := p.State.GetGlobal("command_binding").String(); got != "Ctrl+D" {
+		t.Fatalf("event binding = %q, want Ctrl+D", got)
+	}
+	if got := p.State.GetGlobal("command_field_count").String(); got != "3" {
+		t.Fatalf("event field count = %q, want 3", got)
 	}
 }
 

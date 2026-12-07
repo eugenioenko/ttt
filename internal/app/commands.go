@@ -12,7 +12,15 @@ import (
 func RegisterCommands(app *App) {
 	app.Reg.OnExecuted = func(id string, source command.ExecutionSource) {
 		if app.PluginManager != nil {
-			app.PluginManager.DispatchEvent("command.execute", map[string]string{"id": id, "source": string(source)})
+			binding := ""
+			if cmd, ok := app.Reg.Get(id); ok {
+				binding = cmd.Shortcut
+			}
+			app.PluginManager.DispatchEvent("command.execute", map[string]string{
+				"id":      id,
+				"source":  string(source),
+				"binding": binding,
+			})
 		}
 	}
 	registerViewCommands(app)
