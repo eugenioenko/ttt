@@ -9,7 +9,6 @@ Behavior that looks like a bug but is intended, or was reviewed and won't be fix
 | Confirm dialogs list the negative action first and focus item 0. "Save changes?" shows Discard / Cancel / Save with Discard focused. | App-wide dialog convention. | #1496 (finding 4) |
 | Format on save does nothing for files with no recognized language, even with a `formatters.<ext>` entry. | No language means no format on save. Run the formatter by hand instead. | #1496 (finding 24) |
 | Configured chords and reserved shortcuts take priority over the PTY while the terminal is focused, unless `terminal.forwardShortcuts` is on. | Documented in the terminal guide. Editor-scoped commands are excluded (#1520). | #1491 |
-| With multiple cursors, Shift+arrows, Shift+Home and Shift+End move the cursors without extending selections. | Not supported; not promised by the docs. | #1496 |
 | Duplicate Line and Delete Line act on the primary cursor only when multiple cursors are active. | Multi-cursor collapses before line commands. | #1496 |
 | End on a soft-wrapped line moves to the end of the logical line. | Logical-line navigation. | #1496 |
 | Custom `tab` / `shift+tab` bindings don't fire while the editor is focused. | The editor owns indent and outdent. Bindings work from other focus targets. | #1496 |
