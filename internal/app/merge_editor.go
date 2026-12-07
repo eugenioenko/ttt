@@ -58,6 +58,7 @@ func (a *App) showMerge(r *diffOpenResult) {
 		return
 	}
 	if r.MergeUnsupported {
+		a.EditorGroup.EndMerge()
 		a.EditorGroup.SetFileConflicted(r.Path, true, 0)
 		a.StatusWarn(i18n.Text("merge.unsupported"))
 		return
@@ -73,7 +74,7 @@ func (a *App) showMerge(r *diffOpenResult) {
 // reading the index must still leave Complete Merge available.
 func (a *App) detectTextConflict() {
 	g := a.EditorGroup
-	if g == nil || g.MergeEditor() != nil || !g.HasTextMerge() {
+	if g == nil || g.MergeEditor() != nil || !g.CanCheckTextConflict() {
 		return
 	}
 	path := g.ActiveFilePath()
