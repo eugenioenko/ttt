@@ -669,22 +669,23 @@ func (a *App) ApplyCommitDetail(result *CommitDetailResult) {
 }
 
 type diffOpenResult struct {
-	MergeGroup    *ui.EditorGroupWidget
-	MergeTarget   *buffer.Buffer
-	MergeVersion  uint64
-	MergeComplete bool
-	Merge         *scm.ConflictInputs
-	MergeView     string
-	Canceled      bool
-	Conflict      string
-	Warn          string
-	TabName       string
-	Title         string
-	Path          string
-	Diff          diff.FileDiff
-	OldLines      []string
-	NewLines      []string
-	Extended      bool
+	MergeGroup       *ui.EditorGroupWidget
+	MergeTarget      *buffer.Buffer
+	MergeVersion     uint64
+	MergeComplete    bool
+	MergeUnsupported bool
+	Merge            *scm.ConflictInputs
+	MergeView        string
+	Canceled         bool
+	Conflict         string
+	Warn             string
+	TabName          string
+	Title            string
+	Path             string
+	Diff             diff.FileDiff
+	OldLines         []string
+	NewLines         []string
+	Extended         bool
 }
 
 func (a *App) cancelPendingDiff() {
@@ -731,12 +732,12 @@ func (a *App) applyDiffOpen(origin string, result *diffOpenResult) {
 	if result.Canceled || a.EditorGroup.ActiveFilePath() != origin {
 		return
 	}
-	if result.Warn != "" {
-		a.StatusWarn(result.Warn)
+	if result.Merge != nil || result.MergeUnsupported {
+		a.showMerge(result)
 		return
 	}
-	if result.Merge != nil {
-		a.showMerge(result)
+	if result.Warn != "" {
+		a.StatusWarn(result.Warn)
 		return
 	}
 	if result.Conflict != "" {

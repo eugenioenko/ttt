@@ -152,8 +152,8 @@ In find/replace dialogs, use Alt+C to toggle case sensitivity and Alt+R (or Alt+
 | F12 | `editor.goToDefinition` | Go to definition |
 | Shift+F12 | `editor.goToImplementation` | Go to implementation |
 | Ctrl+L I | `editor.goToImplementation` | Go to implementation |
-| Ctrl+L F | `editor.formatDocument` | Format document (LSP) |
-| Ctrl+L E | `editor.formatExternal` | Format document (external formatter) |
+| Ctrl+L E | `editor.formatDocument` | Format document (LSP) |
+| Ctrl+L F | `editor.formatExternal` | Format document (external formatter) |
 | Ctrl+L S | `editor.formatSelection` | Format selection |
 | Ctrl+L O | `editor.organizeImports` | Organize imports |
 | Ctrl+L X | `editor.fixAll` | Fix all |

@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/gdamore/tcell/v3"
@@ -356,5 +357,27 @@ func TestEventsGutterClickWithoutPermission(t *testing.T) {
 	`)
 	if err == nil {
 		t.Fatal("expected error when editor.bookmarks not granted")
+	}
+}
+
+func TestKeyPressErrorsRemainVisibleAfterDisable(t *testing.T) {
+	p, cleanup := setupTestPluginForEvents(PermissionSet{Keybindings: true, PanelSidebar: true})
+	defer cleanup()
+	if err := p.State.DoString(`
+require("ttt.events").on("key.press", function() error("key failed") end)
+require("ttt").register({sidebar={title="Test",render=function(panel) panel:label("normal") end}})
+`); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < maxPluginErrors; i++ {
+		p.DispatchKeyEvent(p.State.NewTable())
+	}
+	if p.Enabled || p.LastError == nil || !strings.Contains(p.LastError.Error(), "key failed") {
+		t.Fatal("key failure not retained at auto-disable")
+	}
+	surface := newMockSurface(80, 10)
+	NewPluginPanelWidget(p, p.RenderFunc, nil).Render(surface)
+	if !strings.Contains(surface.row(0), "key failed") {
+		t.Fatal("disabled panel did not display the key error")
 	}
 }

@@ -105,6 +105,36 @@ func TestBuildStyleMapIncludesIndentGuideStyle(t *testing.T) {
 	}
 }
 
+func TestBuildStyleMapIncludesActiveIndentGuideStyle(t *testing.T) {
+	theme := config.DefaultTheme()
+	theme.Editor.IndentGuide = config.StyleDef{Fg: "#654321"}
+	theme.Editor.IndentGuideActive = config.StyleDef{Fg: "#abcdef"}
+	styles := BuildStyleMap(theme)
+	if got := styles[term.StyleIndentGuideActive].GetForeground(); got != tcell.GetColor("#abcdef") {
+		t.Fatalf("active indent guide foreground = %v, want theme indentGuideActive foreground", got)
+	}
+}
+
+func TestResolveColorsDerivesActiveIndentGuide(t *testing.T) {
+	theme := config.DefaultTheme()
+	theme.Default.Fg = "#ffffff"
+	theme.Editor.LineNumber.Fg = "#808080"
+	theme.ResolveColors()
+	if got := theme.Editor.IndentGuideActive.Fg; got != "#b9b9b9" {
+		t.Fatalf("active indent guide fg = %q, want the guide brightened toward the text color", got)
+	}
+
+	custom := config.DefaultTheme()
+	custom.Default.Fg = "#ffffff"
+	custom.Editor.LineNumber.Fg = "#808080"
+	custom.Editor.IndentGuide = config.StyleDef{Fg: "#333333"}
+	custom.Editor.IndentGuideActive = config.StyleDef{Fg: "#00ff00"}
+	custom.ResolveColors()
+	if got := custom.Editor.IndentGuideActive.Fg; got != "#00ff00" {
+		t.Fatalf("explicit active indent guide fg = %q, want it kept", got)
+	}
+}
+
 func TestPanelTabsReadableOnPanelBackground(t *testing.T) {
 	theme := config.DefaultTheme()
 	theme.Default = config.StyleDef{Fg: "#eeeeee", Bg: "#111111"}

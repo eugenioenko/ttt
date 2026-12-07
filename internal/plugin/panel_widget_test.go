@@ -64,6 +64,7 @@ func (s *mockSurface) row(y int) string {
 
 func TestPluginPanelWidgetRender(t *testing.T) {
 	p := &Plugin{
+		Enabled: true,
 		Name:    "test",
 		Granted: PermissionSet{PanelSidebar: true},
 	}
@@ -100,6 +101,7 @@ func TestPluginPanelWidgetRender(t *testing.T) {
 
 func TestPanelTextPastMidpointReachesRightEdge(t *testing.T) {
 	p := &Plugin{
+		Enabled: true,
 		Name:    "test",
 		Granted: PermissionSet{PanelSidebar: true},
 	}
@@ -137,6 +139,7 @@ func TestPanelTextPastMidpointReachesRightEdge(t *testing.T) {
 
 func TestPluginPanelWidgetRenderError(t *testing.T) {
 	p := &Plugin{
+		Enabled: true,
 		Name:    "broken",
 		Granted: PermissionSet{PanelSidebar: true},
 	}
@@ -177,6 +180,7 @@ func TestPluginPanelWidgetRenderError(t *testing.T) {
 
 func TestPluginPanelWidgetCellAPI(t *testing.T) {
 	p := &Plugin{
+		Enabled: true,
 		Name:    "cell-test",
 		Granted: PermissionSet{PanelSidebar: true},
 	}
@@ -220,6 +224,7 @@ func TestPluginPanelWidgetCellAPI(t *testing.T) {
 
 func TestTitleWidgetLuaFields(t *testing.T) {
 	p := &Plugin{
+		Enabled: true,
 		Name:    "title-test",
 		Granted: PermissionSet{PanelSidebar: true},
 	}
@@ -286,6 +291,7 @@ func TestTitleWidgetLuaFields(t *testing.T) {
 
 func TestPluginWidgetMenusParseOptionalCheckedState(t *testing.T) {
 	p := &Plugin{
+		Enabled: true,
 		Name:    "checked-menu-test",
 		Granted: PermissionSet{PanelSidebar: true},
 	}

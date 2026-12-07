@@ -70,6 +70,7 @@ type debugSidebar struct {
 	frameNodes               map[*widgets.TreeNode]debugFrame
 	breakNodes               map[*widgets.TreeNode]debugLocation
 	epoch                    uint64
+	copyRequest              uint64
 }
 type debugLocation struct {
 	path string
@@ -226,8 +227,8 @@ func (a *App) refreshDebugPanel() {
 	var points []*widgets.TreeNode
 	p.breakNodes = make(map[*widgets.TreeNode]debugLocation)
 	for _, path := range slices.Sorted(maps.Keys(a.debugger.points)) {
-		for _, line := range slices.Sorted(maps.Keys(a.debugger.points[path])) {
-			pt := a.debugger.points[path][line]
+		index := 0
+		for line, pt := range a.debugger.points[path].each() {
 			label := fmt.Sprintf("%s:%d", filepath.Base(path), line)
 			b := a.bindingFor(path, pt)
 			switch {
@@ -247,7 +248,8 @@ func (a *App) refreshDebugPanel() {
 					label += "  " + b.Message
 				}
 			}
-			n := &widgets.TreeNode{ID: fmt.Sprintf("%s:%d", path, line), Label: label, IconName: a.breakpointIcon(path, pt), IconStyle: term.StyleDebugBreakpoint, SelectedIconStyle: term.StyleDebugBreakpoint}
+			n := &widgets.TreeNode{ID: fmt.Sprintf("%s:%d:%d", path, line, index), Label: label, IconName: a.breakpointIcon(path, pt), IconStyle: term.StyleDebugBreakpoint, SelectedIconStyle: term.StyleDebugBreakpoint}
+			index++
 			points = append(points, n)
 			p.breakNodes[n] = debugLocation{path, line}
 		}
@@ -353,6 +355,7 @@ func (a *App) loadDebugFrame(r *debugRun, next *debugInspection, f debugFrame) {
 	next.loading = make(map[*widgets.TreeNode]bool)
 	next.pages = make(map[*widgets.TreeNode]debugVariablePage)
 	a.debugger.file, a.debugger.line = f.Source.Path, f.Line
+	a.updateDebugExecutionLine(f.Source.Path)
 	a.showDebugFrameSource(f)
 	expanded := make(map[string]bool)
 	for n := range a.debugger.panel.values {
@@ -428,12 +431,19 @@ func (a *App) expandDebugNode(n *widgets.TreeNode) {
 	}
 }
 
+func (a *App) focusedDebugTerminal() bool {
+	if tw := a.focusedTerminalWidget(); tw != nil && a.debugger.run != nil {
+		return slices.Contains(a.debugger.run.terminalIDs, tw.ID)
+	}
+	return false
+}
+
 func (a *App) revealDebugLocation(path string, line int) {
 	if a.Root.HasModalOverlay() {
 		return
 	}
 	focus := a.Root.Focused
-	follow := focus == a.EditorGroup || focus == a.debugger.panel.adapter
+	follow := focus == a.EditorGroup || focus == a.debugger.panel.adapter || a.focusedDebugTerminal()
 	if a.EditorGroup.ActiveFilePath() != path {
 		for _, g := range a.editorGroups() {
 			if g.BufferForPath(path) != nil {
@@ -458,8 +468,9 @@ func (a *App) revealDebugLocation(path string, line int) {
 
 func (a *App) showDebugVariableMenu(_ []widgets.MenuEntry, n *widgets.TreeNode, x, y int) {
 	p := &a.debugger.panel
+	peer, epoch := a.activeDebugPeer(), p.epoch
 	v, ok := p.values[n]
-	if !ok || slices.Contains(p.scopes, n) || slices.Contains(p.registers, n) || slices.Contains(p.flagScopes, n) {
+	if p.stale || !ok || slices.Contains(p.scopes, n) || slices.Contains(p.registers, n) || slices.Contains(p.flagScopes, n) {
 		return
 	}
 	entries := []widgets.MenuEntry{
@@ -485,7 +496,10 @@ func (a *App) showDebugVariableMenu(_ []widgets.MenuEntry, n *widgets.TreeNode, 
 		case "copyKey":
 			clipboard.Set(v.Name)
 		case "copyValue":
-			clipboard.Set(v.Value)
+			if a.activeDebugPeer() != peer || p.epoch != epoch {
+				return
+			}
+			a.copyDebugValue(v)
 		}
 	})
 }
@@ -538,6 +552,7 @@ func (a *App) showDebugStop(r *debugRun, tid int, frames []debugFrame) {
 	}
 	f := frames[0]
 	a.debugger.file, a.debugger.line = f.Source.Path, f.Line
+	a.updateDebugExecutionLine(f.Source.Path)
 	if exception == nil && f.Source.Path != "" && f.Line > 0 {
 		a.StatusNotify(i18n.Format("debug.stoppedAt", i18n.Args{"file": filepath.Base(f.Source.Path), "line": f.Line}))
 	}
@@ -611,4 +626,25 @@ func (a *App) showDebugToolbarDropdown(x, y int) {
 		ui.ContextMenuItem{Label: i18n.Text("debug.toolbarHidden"), Command: "debug.toggleToolbar"},
 	)
 	openContextMenu(a, items, x, y)
+}
+
+func (a *App) copyDebugValue(v debugVariable) {
+	a.debugger.panel.copyRequest++
+	request, version := a.debugger.panel.copyRequest, clipboard.Version()
+	r := a.debugExpressionPeer()
+	if r == nil || !r.clipboardContext || v.EvaluateName == "" {
+		clipboard.Set(v.Value)
+		return
+	}
+	args := map[string]any{"expression": v.EvaluateName, "frameId": a.debugger.panel.frameID, "context": "clipboard"}
+	debugQueryResult(a, r, "evaluate", args, func(reply struct{ Result string }, err error) {
+		if a.debugger.panel.copyRequest != request || clipboard.Version() != version {
+			return
+		}
+		value := v.Value
+		if err == nil {
+			value = reply.Result
+		}
+		clipboard.Set(value)
+	})
 }

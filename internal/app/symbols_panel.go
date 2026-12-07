@@ -189,12 +189,8 @@ func (a *App) fallbackSymbols(path, lang string) []lsp.DocumentSymbol {
 	if !a.EditorGroup.IsEditorActive() || a.EditorGroup.ActiveFilePath() != path {
 		return nil
 	}
-	lines := a.EditorGroup.Editor.Buf.Lines
-	switch {
-	case isMarkdown(path, lang):
-		return markdownSymbols(lines)
-	case isGoFile(path, lang):
-		return goSymbols(strings.Join(lines, "\n"))
+	if isMarkdown(path, lang) {
+		return markdownSymbols(a.EditorGroup.Editor.Buf.Lines)
 	}
 	return nil
 }
@@ -205,10 +201,6 @@ func isMarkdown(path, lang string) bool {
 	}
 	ext := strings.ToLower(filepath.Ext(path))
 	return ext == ".md" || ext == ".markdown"
-}
-
-func isGoFile(path, lang string) bool {
-	return strings.EqualFold(lang, "go") || strings.ToLower(filepath.Ext(path)) == ".go"
 }
 
 type mdHeading struct {

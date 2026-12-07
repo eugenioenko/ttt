@@ -56,6 +56,9 @@ func (a *App) SyncWatched() {
 	for _, group := range a.editorGroups() {
 		paths = append(paths, group.OpenFilePaths()...)
 	}
+	if a.Repository != nil {
+		paths = append(paths, a.Repository.WatchPaths()...)
+	}
 	a.Watcher.Sync(paths)
 	if a.Explorer != nil {
 		a.Watcher.SyncDirs(a.Explorer.WatchedDirs())
@@ -115,8 +118,14 @@ func (a *App) handleFileChanged(path string, stat func(string) (os.FileInfo, err
 func (a *App) reloadFile(path string) {
 	reloaded := false
 	for _, group := range a.editorGroups() {
+		buf := group.BufferForPath(path)
+		external := buf != nil && buf.DiskChanged(path)
 		if group.ReloadFile(path) {
-			a.updateDebugSource(path, group.BufferForPath(path))
+			if external {
+				a.reloadDebugSource(path, buf)
+			} else {
+				a.resetDebugSource(path, buf)
+			}
 			reloaded = true
 			break
 		}

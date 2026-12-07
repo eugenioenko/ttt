@@ -7,13 +7,13 @@ import * as tui from "../../functional/tui.js";
 import {cases, copyTarget, executionMarker, startEditor} from "./harness.js";
 
 for (const spec of cases) {
-  for (const external of spec.externalTerminal ? [false, true] : [false]) {
-    test(`[${spec.name}] launch${external ? " via external terminal" : ""}, hit a breakpoint, and stop`, () => {
+  for (const terminal of [undefined, ...(spec.terminals || [])]) {
+    test(`[${spec.name}] launch${terminal ? " via " + terminal : ""}, hit a breakpoint, and stop`, () => {
       const dir = mkdtempSync(join(tmpdir(), "ttt-dap-launch-"));
       try {
         const file = copyTarget(dir, spec);
-        startEditor(dir, file, spec, external ? {...spec.launch, console: "externalTerminal"} : spec.launch);
-        if (external) {
+        startEditor(dir, file, spec, terminal ? {...spec.launch, console: terminal} : spec.launch);
+        if (terminal === "externalTerminal") {
           const bin = join(dir, "bin");
           mkdirSync(bin);
           // Emulate the terminal launcher on headless CI. Delve and its target are real.
@@ -32,14 +32,19 @@ for (const spec of cases) {
         const breakpoint = execution.replace("▶", "⦁");
         tui.waitFor(breakpoint);
         tui.exec("Start Debugging");
+        if (spec.entryLine) {
+          tui.waitFor(executionMarker(dir, file)(spec.entryLine), 90000);
+          tui.exec("Debug: Continue");
+        }
         tui.waitFor(execution, 90000);
         const stopped = tui.snapshot();
+        if (terminal === "integratedTerminal") tui.click(50, 4 + line - 1);
         for (const {key, line: expected, variable} of spec.inspection) {
           if (key) tui.press(key);
           tui.waitFor(executionMarker(dir, file)(expected), 10000);
-          tui.waitFor(`│  ${variable} `, 10000);
+          tui.waitFor(`│${spec.watches ? " " : "  "}${variable} `, 10000);
         }
-        if (external) {
+        if (terminal) {
           tui.exec("Stop Debugging");
         } else {
           tui.exec("Debug: Continue");
@@ -51,7 +56,7 @@ for (const spec of cases) {
         const {snapshots} = tui.run(120000);
         assert.ok(readFileSync(join(dir, file), "utf8").length > before.length);
         assert.ok(snapshots[stopped].includes(execution));
-        if (external) assert.ok(snapshots[ended].includes(breakpoint));
+        if (terminal) assert.ok(snapshots[ended].includes(breakpoint));
       } finally {
         rmSync(dir, {recursive: true, force: true});
       }

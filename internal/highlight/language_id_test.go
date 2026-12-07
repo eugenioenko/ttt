@@ -5,6 +5,8 @@ import "testing"
 func TestDetectLanguageID(t *testing.T) {
 	for _, tc := range []struct{ path, first, want string }{
 		{"main.ts", "", "typescript"}, {"README.md", "", "markdown"},
+		{"docs/page.mdx", "", "markdown"}, {"PAGE.MDX", "", "markdown"},
+		{"page.mdx.bak", "", "markdown"},
 		{"main.go", "", "go"}, {"main.tsx", "", "typescriptreact"},
 		{"main.jsx", "", "javascriptreact"}, {"README.md.bak", "", "markdown"},
 		{"header.h", "", "cpp"},

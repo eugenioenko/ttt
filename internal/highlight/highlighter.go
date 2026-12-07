@@ -79,6 +79,10 @@ var extraFilenames = map[string]string{
 	"jenkinsfile": "groovy",
 }
 
+var extraExtensions = map[string]string{
+	".mdx": "markdown",
+}
+
 var backupSuffixes = []string{".bak", ".orig", ".old", "~"}
 
 // New returns nil when no grammar matches the file name.

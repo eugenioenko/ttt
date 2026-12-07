@@ -75,13 +75,7 @@ func (a *App) newFindBar() *ui.FindBarWidget {
 	findBar.AnchorRect = a.activeEditorContentRect
 	a.wireFindPreview(&findBar.FindBarSearch)
 	findBar.OnNavigate = func(match ui.FindMatch) {
-		a.EditorGroup.SearchPane().ResetCursorGoal()
-		a.EditorGroup.SetSearchActive(findBar.Current)
-		a.EditorGroup.SearchPane().Selection.Clear()
-		a.EditorGroup.SearchPane().ExpandFoldContaining(match.Line)
-		a.EditorGroup.SearchPane().Cursor.Line = match.Line
-		a.EditorGroup.SearchPane().Cursor.Col = match.Col
-		a.EditorGroup.SearchPane().EnsureCursorVisible()
+		a.EditorGroup.NavigateSearchMatch(match, findBar.Current)
 	}
 	findBar.OnDismiss = func() {
 		a.cancelFindPreview()
@@ -167,6 +161,7 @@ func (a *App) refreshFind() {
 type findBar interface {
 	Query() string
 	Refresh()
+	RefreshNearLine(line int)
 	CurrentMatch() int
 	NavigateMatch(delta int)
 }
@@ -177,6 +172,7 @@ func (a *App) findBar() findBar {
 }
 
 func (a *App) closeFindBarOnGroupChange() {
+	a.cancelFindPreview()
 	for _, overlay := range a.Root.Overlays {
 		var dismiss func()
 		switch bar := overlay.Widget.(type) {
@@ -235,7 +231,7 @@ func (a *App) readOnlyMergeSource() bool {
 }
 
 func (a *App) OpenFindReplace() {
-	if a.readOnlyMergeSource() {
+	if a.readOnlyMergeSource() || a.EditorGroup.ActiveMarkdownPreview() != nil {
 		a.OpenFind()
 		return
 	}
@@ -256,20 +252,14 @@ func (a *App) OpenFindReplace() {
 
 func (a *App) newReplaceBar() *ui.ReplaceBarWidget {
 	bar := ui.NewReplaceBarWidget()
-	bar.CanReplace = func() bool { return !a.readOnlyMergeSource() }
+	bar.CanReplace = func() bool { return !a.readOnlyMergeSource() && a.EditorGroup.ActiveMarkdownPreview() == nil }
 	bar.SearchInput.ControlModifiers = &a.Root.ControlModifiers
 	bar.ReplaceInput.ControlModifiers = &a.Root.ControlModifiers
 	bar.Borders = a.Borders
 	bar.AnchorRect = a.activeEditorContentRect
 	a.wireFindPreview(&bar.FindBarSearch)
 	bar.OnNavigate = func(match ui.FindMatch) {
-		a.EditorGroup.SearchPane().ResetCursorGoal()
-		a.EditorGroup.SetSearchActive(bar.Current)
-		a.EditorGroup.SearchPane().Selection.Clear()
-		a.EditorGroup.SearchPane().ExpandFoldContaining(match.Line)
-		a.EditorGroup.SearchPane().Cursor.Line = match.Line
-		a.EditorGroup.SearchPane().Cursor.Col = match.Col
-		a.EditorGroup.SearchPane().EnsureCursorVisible()
+		a.EditorGroup.NavigateSearchMatch(match, bar.Current)
 	}
 	bar.OnReplace = func(match ui.FindMatch, replacement string) {
 		a.EditorGroup.ReplaceMatch(match, replacement)
@@ -289,7 +279,7 @@ func (a *App) newReplaceBar() *ui.ReplaceBarWidget {
 func (a *App) linkFindReplaceBars(find *ui.FindBarWidget, replace *ui.ReplaceBarWidget) {
 	find.CanReplace = replace.CanReplace
 	find.OnToggleReplace = func() {
-		if a.readOnlyMergeSource() {
+		if a.readOnlyMergeSource() || a.EditorGroup.ActiveMarkdownPreview() != nil {
 			return
 		}
 

@@ -12,6 +12,8 @@ func (r *Root) PointerShapeAt(mx, my int) string {
 	target := r.Main
 	if top := r.TopOverlayWidget(); top != nil {
 		target = top
+	} else if r.toastAt(mx, my) && !r.PointerCaptureActive() {
+		return r.Toast.PointerShapeAt(mx, my)
 	} else if r.MergeToolbar.Contains(mx, my) && !r.PointerCaptureActive() {
 		if hint, _ := r.MergeToolbar.HintAt(mx, my); hint != "" {
 			return term.PointerHand
@@ -72,7 +74,7 @@ func (cs *ContentSplitWidget) PointerShapeAt(mx, my int) string {
 	if cs.OverDivider(mx, my) {
 		return cs.ResizeShape()
 	}
-	if cs.ShowBottom && cs.Bottom != nil && cs.Bottom.GetRect().Contains(mx, my) {
+	if cs.bottomShown() && cs.Bottom.GetRect().Contains(mx, my) {
 		return widgets.PointerShapeAt(cs.Bottom, mx, my)
 	}
 	return widgets.PointerShapeAt(cs.Top, mx, my)

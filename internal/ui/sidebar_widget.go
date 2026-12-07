@@ -10,7 +10,9 @@ import (
 type SidebarWidget struct {
 	BaseWidget
 	TabbedPanel
-	Visible                   bool
+	Visible bool
+	// Sliding keeps a hidden sidebar drawn while its parent slides it closed.
+	Sliding                   func() bool
 	Borders                   *term.BorderSet
 	capturedChild             Widget
 	pointerCaptureInvalidated func()
@@ -34,7 +36,8 @@ func (s *SidebarWidget) Render(surface Surface) {
 	r := s.GetRect()
 
 	tabH := 2
-	if !s.Visible || w <= 0 || h <= tabH {
+	drawn := s.Visible || (s.Sliding != nil && s.Sliding())
+	if !drawn || w <= 0 || h <= tabH {
 		s.InvalidatePointerInteraction()
 		return
 	}

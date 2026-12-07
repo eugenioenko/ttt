@@ -237,13 +237,19 @@ func (a *AutocompleteWidget) Render(surface Surface) {
 		return
 	}
 	sw, sh := surface.Size()
+	if sw < 2 {
+		a.scrollbar = Scrollbar{}
+		a.SetRect(Rect{})
+		return
+	}
 
 	vis := a.visibleCount()
 	menuW := a.menuWidth()
-	hasScroll := len(a.Items) > vis
+	hasScroll := len(a.Items) > vis && sw >= 3
 	if hasScroll {
 		menuW++
 	}
+	menuW = min(menuW, sw)
 	menuH := vis + 2
 
 	x := a.AnchorX
@@ -296,20 +302,32 @@ func (a *AutocompleteWidget) Render(surface Surface) {
 		if idx == a.Selected {
 			iconCell.BgStyle = term.StylePaletteSelected
 		}
-		surface.SetCell(x+2, row, iconCell)
-		labelDrawnEnd := surface.DrawText(x+4, row, it.Label, clipEnd, style)
-
+		if x+2+textwidth.Rune(iconCell.Ch) <= clipEnd {
+			surface.SetCell(x+2, row, iconCell)
+		}
+		labelX := x + 4
+		labelW := max(0, clipEnd-labelX)
+		detail := ""
 		if it.Detail != "" {
-			detailX := contentEnd - textwidth.String(it.Detail)
-			labelEnd := labelDrawnEnd + 1
-			if detailX < labelEnd {
-				detailX = labelEnd
-			}
+			minLabelW := min(10, textwidth.String(it.Label))
+			detail = textwidth.Truncate(it.Detail, max(0, labelW-minLabelW-1), "…")
+		}
+		detailW := textwidth.String(detail)
+		if detailW > 0 {
+			labelW -= detailW + 1
+		}
+		if labelW > 0 {
+			label := textwidth.Truncate(it.Label, labelW, "…")
+			surface.DrawText(labelX, row, label, labelX+labelW, style)
+		}
+
+		if detailW > 0 {
+			detailX := contentEnd - detailW
 			cell := term.Cell{Style: term.StyleSyntaxComment}
 			if idx == a.Selected {
 				cell.BgStyle = term.StylePaletteSelected
 			}
-			for _, ch := range it.Detail {
+			for _, ch := range detail {
 				w := textwidth.Rune(ch)
 				if detailX+w > clipEnd {
 					break
@@ -329,6 +347,8 @@ func (a *AutocompleteWidget) Render(surface Surface) {
 		a.scrollbar.X = ox + x + menuW - 2
 		a.scrollbar.Y = oy + y + 1
 		a.scrollbar.Render(surface, x+menuW-2, y+1)
+	} else {
+		a.scrollbar = Scrollbar{}
 	}
 
 	a.SetRect(Rect{X: ox + x, Y: oy + y, W: menuW, H: menuH})

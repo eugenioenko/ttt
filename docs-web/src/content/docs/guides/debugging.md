@@ -22,9 +22,11 @@ Install the debugger executable for your language and add its command to `debug.
 }
 ```
 
-The adapter name (here, `gdb`) is the `type` used in launch configurations. The compatibility suite also exercises CodeLLDB with C, C++ and Rust, LLVM lldb-dap with C, Delve with Go, js-debug with JavaScript and source-mapped TypeScript, debugpy with Python, NetCoreDbg with C#, and PHP Debug with Xdebug. Adapter-specific hooks and transport options are described in the [settings reference](/reference/settings/#debug-adapters).
+The adapter name (here, `gdb`) is the `type` used in launch configurations. The compatibility suite also exercises Bash Debug with Bash, CodeLLDB with C, C++ and Rust, LLVM lldb-dap with C, Delve with Go, js-debug with JavaScript and source-mapped TypeScript, debugpy with Python, NetCoreDbg with C#, and PHP Debug with Xdebug. Adapter-specific hooks and transport options are described in the [settings reference](/reference/settings/#debug-adapters).
 
 For adapters that accept hover evaluation but do not advertise it, such as NetCoreDbg, add `"overrides": {"evaluateForHovers": true}` to the adapter entry. Runtime value hovers use the debugger and do not require an LSP server. Omit the override to follow the adapter's advertised capability, or set it to `false` to disable runtime value hovers.
+
+[Language Tools](/guides/lsp/#language-tools) can also add the common adapters (Delve, CodeLLDB, GDB, LLDB, debugpy, netcoredbg and the PHP debug adapter) and tell you whether each one is installed.
 
 ## Launch a program
 
@@ -50,7 +52,7 @@ Choose **Run & Debug** to run a workspace target. If several are configured, TTT
 
 ## Breakpoints and session controls
 
-Click the left half of the line-number gutter to toggle a breakpoint, or use **Toggle Breakpoint** from the command palette. Breakpoints apply to the adapter’s configured languages. TTT remembers breakpoint lines per workspace. A hollow marker indicates that a breakpoint needs confirmation or the adapter has yet to verify it. The Breakpoints section shows any location or explanation returned by the adapter. When the program stops, the execution marker shows the current line.
+Click the left half of the line-number gutter to toggle a breakpoint, or use **Toggle Breakpoint** from the command palette. Breakpoints apply to the adapter’s configured languages. TTT remembers breakpoint lines per workspace. A hollow marker indicates that a breakpoint needs confirmation or the adapter has yet to verify it. The Breakpoints section shows any location or explanation returned by the adapter. When the program stops, the execution marker shows the current line. Breakpoint and execution markers follow unsaved line edits. Saving updates the remembered breakpoint positions; discarding local edits restores their saved positions. Reloading externally changed content requires breakpoint confirmation and keeps markers within the file. Saving during a debug session preserves the execution marker and frame-navigation mapping to the running executable until the next run. Deleting a breakpoint line leaves it needing confirmation. When markers overlap, each toggle confirms one pending marker first, or removes one confirmed marker; the other markers keep their saved positions. Call Stack and stop notifications keep the adapter’s original line number.
 
 Use **F5** to start debugging or continue a paused session and **Shift+F5** to stop. Select a frame in **Call Stack** to inspect its **Variables**. Expand a value to see its children, or right-click it to copy its name or value. Drag the dividers to resize the sidebar sections. Select the Watch, Call Stack, or Breakpoints heading to collapse or expand it. Use **F10** to step over, **F11** to step in, and **Shift+F11** to step out. The sidebar also provides pause, continue, and stop controls.
 
@@ -74,4 +76,4 @@ Add a target with `"request": "attach"`. GDB accepts `"pid": "${command:pickProc
 
 ## Debug TTT itself
 
-Install Delve and configure the `go` adapter with the `delve` provider. Open this repository and choose **Run & Debug → Launch ttt**. The checked-in target starts a separate interactive editor in an external terminal, using `.config/ttt-debug` in the workspace for its settings.
+Install Delve and configure the `go` adapter with the `delve` provider. Open this repository and choose **Run & Debug → Launch ttt**. The checked-in target starts a separate interactive editor in an external terminal, using `.config/ttt-debug` in the workspace for its settings. To run that editor in ttt’s integrated terminal, set `"console": "integratedTerminal"` in the launch configuration.

@@ -26,15 +26,23 @@ type Client struct {
 	closing  atomic.Bool
 	waitOnce sync.Once
 
+	// Per server from lsp.servers, sent during initialize.
+	initializationOptions any
+	settings              any
+
 	completionTriggers  []string
 	signatureTriggers   []string
 	signatureRetriggers []string
 	diagnosticProvider  *DiagnosticOptions
+	inlayHints          bool
+	formatting          bool
+	rangeFormatting     bool
 
 	hooks ClientHooks
 
 	OnDiagnostics       func(params PublishDiagnosticsParams)
 	OnDiagnosticRefresh func()
+	OnInlayHintRefresh  func()
 	OnApplyEdit         func(edit WorkspaceEdit) ApplyWorkspaceEditResult
 }
 
@@ -83,6 +91,7 @@ func NewClient(command []string, workDir string, hooks ClientHooks) (*Client, er
 
 func newClient(r io.Reader, w io.Writer, hooks ClientHooks) *Client {
 	c := &Client{hooks: hooks}
+	c.configure(nil, nil)
 	// Closing stdin is the only way to release a write blocked on a server
 	// that stopped reading, so keep it when the transport supports it.
 	if closer, ok := w.(io.Closer); ok {
@@ -145,7 +154,11 @@ func (c *Client) answer(method string, params json.RawMessage) (any, error) {
 	case "workspace/configuration":
 		var p ConfigurationParams
 		_ = json.Unmarshal(params, &p)
-		return make([]any, len(p.Items)), nil
+		result := make([]any, len(p.Items))
+		for i, item := range p.Items {
+			result[i] = configurationSection(c.settings, item.Section)
+		}
+		return result, nil
 	case "workspace/applyEdit":
 		var p ApplyWorkspaceEditParams
 		if err := json.Unmarshal(params, &p); err != nil {
@@ -160,6 +173,11 @@ func (c *Client) answer(method string, params json.RawMessage) (any, error) {
 	case "workspace/diagnostic/refresh":
 		if c.OnDiagnosticRefresh != nil {
 			c.OnDiagnosticRefresh()
+		}
+		return nil, nil
+	case "workspace/inlayHint/refresh":
+		if c.OnInlayHintRefresh != nil {
+			c.OnInlayHintRefresh()
 		}
 		return nil, nil
 	}
@@ -226,10 +244,41 @@ func (c *Client) Initialize(rootURI string) error {
 	return c.initialize(context.Background(), rootURI)
 }
 
+// configure sets the server specific initializationOptions and settings from
+// lsp.servers. It must run before initialize, which sends both.
+func (c *Client) configure(initializationOptions, settings any) {
+	c.initializationOptions = initializationOptions
+	c.settings = settings
+}
+
+// configurationSection answers one workspace/configuration item: the dotted
+// section path is looked up in settings, an empty section is all of them, and a
+// missing section is null so the server falls back to its own defaults.
+func configurationSection(settings any, section string) any {
+	if settings == nil {
+		return nil
+	}
+	if section == "" {
+		return settings
+	}
+	cur := settings
+	for _, part := range strings.Split(section, ".") {
+		obj, ok := cur.(map[string]any)
+		if !ok {
+			return nil
+		}
+		if cur, ok = obj[part]; !ok {
+			return nil
+		}
+	}
+	return cur
+}
+
 func (c *Client) initialize(ctx context.Context, rootURI string) error {
 	result, err := c.callContext(ctx, "initialize", InitializeParams{
-		ProcessID: os.Getpid(),
-		RootURI:   rootURI,
+		ProcessID:             os.Getpid(),
+		RootURI:               rootURI,
+		InitializationOptions: c.initializationOptions,
 		Capabilities: ClientCapabilities{
 			TextDocument: &TextDocumentClientCapabilities{
 				Completion: &CompletionClientCapabilities{
@@ -253,13 +302,16 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 					},
 				},
 				Diagnostic: &DiagnosticClientCapabilities{},
+				InlayHint:  &InlayHintClientCapabilities{},
 			},
 			Workspace: &WorkspaceClientCapabilities{
-				ApplyEdit: true,
+				ApplyEdit:     true,
+				Configuration: true,
 				ExecuteCommand: &ExecuteCommandClientCapabilities{
 					DynamicRegistration: false,
 				},
 				Diagnostics: &DiagnosticWorkspaceClientCapabilities{RefreshSupport: true},
+				InlayHint:   &InlayHintWorkspaceClientCapabilities{RefreshSupport: true},
 			},
 		},
 	})
@@ -281,8 +333,19 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 		c.signatureRetriggers = caps.SignatureHelpProvider.RetriggerCharacters
 	}
 	c.diagnosticProvider = caps.DiagnosticProvider
+	c.inlayHints = bool(caps.InlayHintProvider)
+	c.formatting = bool(caps.DocumentFormattingProvider)
+	c.rangeFormatting = bool(caps.DocumentRangeFormattingProvider)
 
-	return c.notify("initialized", struct{}{})
+	if err := c.notify("initialized", struct{}{}); err != nil {
+		return err
+	}
+	// Servers that read settings only on this notification (for example
+	// typescript-language-server) need it before the first document opens.
+	if c.settings != nil {
+		return c.notify("workspace/didChangeConfiguration", DidChangeConfigurationParams{Settings: c.settings})
+	}
+	return nil
 }
 
 func (c *Client) DidOpen(uri, languageID, text string) error {
@@ -337,6 +400,41 @@ func (c *Client) SupportsPullDiagnostics() bool {
 
 func (c *Client) InterFileDependencies() bool {
 	return c.diagnosticProvider != nil && c.diagnosticProvider.InterFileDependencies
+}
+
+func (c *Client) SupportsInlayHints() bool {
+	return c.inlayHints
+}
+
+func (c *Client) SupportsFormatting() bool {
+	return c.formatting
+}
+
+func (c *Client) SupportsRangeFormatting() bool {
+	return c.rangeFormatting
+}
+
+// InlayHints asks for the annotations the server draws inside r. A server that
+// did not advertise support is never asked, as the protocol requires.
+func (c *Client) InlayHints(ctx context.Context, uri string, r Range) ([]InlayHint, error) {
+	if !c.inlayHints {
+		return nil, nil
+	}
+	result, err := c.callContext(ctx, "textDocument/inlayHint", InlayHintParams{
+		TextDocument: TextDocumentIdentifier{URI: uri},
+		Range:        r,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if isNullResult(result) {
+		return nil, nil
+	}
+	var hints []InlayHint
+	if err := json.Unmarshal(result, &hints); err != nil {
+		return nil, fmt.Errorf("parse inlayHint result: %w", err)
+	}
+	return hints, nil
 }
 
 // ok is false for an "unchanged" report, whose diagnostics the caller should

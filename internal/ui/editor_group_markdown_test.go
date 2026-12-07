@@ -25,6 +25,74 @@ func renderMarkdownGroup(g *EditorGroupWidget, w, h int) string {
 	return text.String()
 }
 
+func TestRestoredMarkdownPreviewUsesLateBoundModifiers(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "readme.md")
+	g := newRenameGroup(t, path, "**text**")
+	g.MarkdownPreviewDefault = func() bool { return true }
+	g.CloseTab()
+	if err := g.OpenFile(path); err != nil {
+		t.Fatal(err)
+	}
+	modifiers := tcell.ModMeta
+	g.ControlModifiers = &modifiers
+	renderMarkdownGroup(g, 60, 15)
+	p := g.activeTab().previewView
+	if p == nil || p.markdown.ControlModifiers != &modifiers {
+		t.Fatal("startup preview did not acquire the configured shortcut modifiers")
+	}
+}
+
+func TestRestoredMarkdownPreviewFocusAfterTabReplacement(t *testing.T) {
+	dir := t.TempDir()
+	g := newRenameGroup(t, filepath.Join(dir, "first.md"), "first")
+	g.PreviewTabs = true
+	g.MarkdownPreviewDefault = func() bool { return true }
+	g.SetFocused(true)
+	for _, name := range []string{"second.md", "third.md"} {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("<details><summary>More</summary>\n\nHidden text\n\n</details>"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := g.OpenFile(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := g.activeTab().previewView
+	if p == nil || !p.markdown.IsFocused() || p.markdown.FocusedDetailID() == 0 {
+		t.Fatal("replacement preview did not focus its first detail")
+	}
+	g.HandleEvent(tcell.NewEventKey(tcell.KeyEnter, "", tcell.ModNone))
+	if text := renderMarkdownGroup(g, 60, 15); !strings.Contains(text, "Hidden text") {
+		t.Fatalf("Enter did not expand the focused detail:\n%s", text)
+	}
+}
+
+func TestReadOnlyMarkdownOpensUsePreviewDefault(t *testing.T) {
+	for _, fromBuffer := range []bool{false, true} {
+		t.Run(map[bool]string{false: "file", true: "buffer"}[fromBuffer], func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "readme.md")
+			g := newRenameGroup(t, path, "**text**")
+			g.MarkdownPreviewDefault = func() bool { return true }
+			open := func() {
+				if fromBuffer {
+					g.OpenBufferReadOnly("Readme", path, []string{"**text**"})
+				} else if err := g.OpenFileReadOnly(path, "Readme"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			open()
+			if g.activeTab().previewView == nil {
+				t.Fatal("read-only Markdown did not restore preview")
+			}
+			g.ShowMarkdownSource()
+			open()
+			if !g.IsEditorActive() {
+				t.Fatal("reopening an existing read-only tab changed its view")
+			}
+		})
+	}
+}
+
 func TestMarkdownPreviewPreservesDocument(t *testing.T) {
 	clipboard.DisableSystem()
 	g := newRenameGroup(t, filepath.Join(t.TempDir(), "readme.md"), "**original**\nsecond line")
@@ -84,7 +152,7 @@ func TestMarkdownPreviewPreservesDocument(t *testing.T) {
 }
 
 func TestMarkdownPreviewEligibilityAndIndependentSplits(t *testing.T) {
-	for _, name := range []string{"readme.md", "readme.markdown", "notes.txt"} {
+	for _, name := range []string{"readme.md", "readme.markdown", "readme.mdx", "notes.txt"} {
 		t.Run(name, func(t *testing.T) {
 			g := newRenameGroup(t, filepath.Join(t.TempDir(), name), "**text**")
 			defer g.CloseAllTabs()
@@ -188,5 +256,40 @@ func TestMarkdownPreviewTabSwitchEndsSelectionDrag(t *testing.T) {
 	g.HandleEvent(tcell.NewEventMouse(13, y, tcell.ButtonNone, 0))
 	if !g.ActiveTextSelection().CopyTextSelection() || clipboard.Get() != "bravo" {
 		t.Fatalf("new drag extended stale selection: %q", clipboard.Get())
+	}
+}
+
+func TestMarkdownPreviewFindInitialNavigation(t *testing.T) {
+	for _, newTab := range []bool{false, true} {
+		for _, delta := range []int{-1, 1} {
+			g := newRenameGroup(t, filepath.Join(t.TempDir(), "first.md"), "needle one\n\nneedle two\n\nneedle three")
+			g.PreviewTabs = false
+			g.ToggleMarkdownPreview()
+			g.SetFindSearch("needle", nil, SearchOptions{})
+			if newTab {
+				matches, err := FindInLines(g.ActiveMarkdownPreview().SearchLines(), "needle", SearchOptions{})
+				requireNoError(t, err)
+				g.SetFindSearch("needle", matches, SearchOptions{})
+				g.SetSearchActive(1)
+				path := filepath.Join(t.TempDir(), "second.md")
+				requireNoError(t, os.WriteFile(path, []byte("needle A\n\nneedle B\n\nneedle C"), 0644))
+				requireNoError(t, g.OpenFile(path))
+				g.ToggleMarkdownPreview()
+			}
+			g.ClearFindHighlights()
+			if delta > 0 {
+				g.FindNext()
+			} else {
+				g.FindPrev()
+			}
+			want := 0
+			if delta < 0 {
+				want = 2
+			}
+			if g.find.activeMatch != want {
+				t.Fatalf("newTab=%v delta=%d: active=%d, want %d", newTab, delta, g.find.activeMatch, want)
+			}
+			g.CloseAllTabs()
+		}
 	}
 }

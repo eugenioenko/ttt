@@ -249,9 +249,9 @@ func (e *EditorPaneWidget) TextPosAt(mx, my int) (line, col int, ok bool) {
 	if row.isPhantom() || row.bufLine < 0 || row.bufLine >= len(e.Buf.Lines) {
 		return 0, 0, false
 	}
-	x, onGhost := e.textXAt(row, mx-r.X-e.GutterWidth())
+	x, ghostCol, onGhost := e.textXAt(row, mx-r.X-e.GutterWidth())
 	if onGhost {
-		return row.bufLine, e.ghostTextAt(row).col, false
+		return row.bufLine, ghostCol, false
 	}
 	line, col = e.mouseToPos(r, mx, my)
 	if e.WordWrap {
@@ -279,9 +279,9 @@ func (e *EditorPaneWidget) mouseToPos(r Rect, mx, my int) (line, col int) {
 		line = len(e.Buf.Lines) - 1
 	}
 	tabW := e.resolveTabSize()
-	x, onGhost := e.textXAt(row, mx-r.X-gutterW)
+	x, ghostCol, onGhost := e.textXAt(row, mx-r.X-gutterW)
 	if onGhost {
-		return line, e.ghostTextAt(row).col
+		return line, ghostCol
 	}
 	if e.WordWrap {
 		segVisCol := x
@@ -306,10 +306,13 @@ func (e *EditorPaneWidget) mouseToPos(r Rect, mx, my int) (line, col int) {
 	return
 }
 
-func (e *EditorPaneWidget) textXAt(row editorRow, x int) (int, bool) {
-	ghost := e.ghostTextAt(row)
-	if ghost.text == "" {
-		return x, false
+// textXAt maps a screen column inside the text area to the column the buffer
+// text at that position starts at. A point on an inline preview reports the
+// column the preview is anchored to, since the preview has no buffer column.
+func (e *EditorPaneWidget) textXAt(row editorRow, x int) (int, int, bool) {
+	ghosts := e.ghostTextsAt(row, e.Viewport.Width)
+	if len(ghosts) == 0 {
+		return x, 0, false
 	}
 	tabW := e.resolveTabSize()
 	line := e.Buf.Lines[row.bufLine]
@@ -317,12 +320,18 @@ func (e *EditorPaneWidget) textXAt(row editorRow, x int) (int, bool) {
 	if !e.WordWrap {
 		leftCol = e.Viewport.LeftCol
 	}
-	start, end := ghost.screenRange(line[runeByteOffset(line, row.startCol):], row.startCol, tabW, leftCol)
-	if x < start {
-		return x, false
+	segment := line[runeByteOffset(line, row.startCol):]
+	shift := 0
+	for _, ghost := range ghosts {
+		start, end := ghost.screenRange(segment, row.startCol, tabW, leftCol)
+		start, end = start+shift, end+shift
+		if x < start {
+			return x - shift, ghost.col, false
+		}
+		if x < end {
+			return start - shift, ghost.col, true
+		}
+		shift += end - start
 	}
-	if x < end {
-		return start, true
-	}
-	return x - (end - start), false
+	return x - shift, 0, false
 }

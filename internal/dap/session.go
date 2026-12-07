@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"sync"
 
 	"github.com/eugenioenko/ttt/internal/jsonrpc"
@@ -244,10 +245,14 @@ func (s *Session) call(ctx context.Context, command string, args, out any, after
 		}
 	}
 	if !p.Success {
+		message := p.errorMessage()
 		if p.Message == ErrNotStopped.Error() {
+			if message != p.Message {
+				return fmt.Errorf("%s: %s (%w)", command, message, ErrNotStopped)
+			}
 			return fmt.Errorf("%s: %w", command, ErrNotStopped)
 		}
-		return fmt.Errorf("%s: %s", command, p.Message)
+		return fmt.Errorf("%s: %s", command, message)
 	}
 	if out != nil {
 		return json.Unmarshal(p.Body, out)
@@ -259,4 +264,21 @@ func (s *Session) Disconnect(ctx context.Context, terminateDebuggee bool) error 
 	s.cancelReverse()
 	defer s.Close()
 	return s.Call(ctx, "disconnect", map[string]bool{"terminateDebuggee": terminateDebuggee}, nil)
+}
+
+func (p packet) errorMessage() string {
+	var body struct {
+		Error *struct {
+			Format    string            `json:"format"`
+			Variables map[string]string `json:"variables"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(p.Body, &body) != nil || body.Error == nil || body.Error.Format == "" {
+		return p.Message
+	}
+	pairs := make([]string, 0, 2*len(body.Error.Variables))
+	for name, value := range body.Error.Variables {
+		pairs = append(pairs, "{"+name+"}", value)
+	}
+	return strings.NewReplacer(pairs...).Replace(body.Error.Format)
 }

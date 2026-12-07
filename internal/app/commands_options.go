@@ -229,6 +229,11 @@ func (a *App) ToggleTransparentBackground() {
 	a.SaveAndApplySettings()
 }
 
+func (a *App) ToggleAnimations() {
+	a.Settings.Appearance.Animations = boolPtr(!a.Settings.Appearance.IsAnimationsEnabled())
+	a.SaveAndApplySettings()
+}
+
 func (a *App) ToggleLSP() {
 	enabled := !a.Settings.LSP.IsEnabled()
 	a.Settings.LSP.Enabled = &enabled
@@ -241,6 +246,12 @@ func (a *App) ToggleLSPHover() {
 	if !enabled {
 		a.DismissHover()
 	}
+	a.SaveAndApplySettings()
+}
+
+func (a *App) ToggleLSPInlayHints() {
+	enabled := !a.activeInlayHintsEnabled()
+	a.Settings.LSP.InlayHints = &enabled
 	a.SaveAndApplySettings()
 }
 
@@ -519,6 +530,7 @@ func (a *App) BuildOptionsMenu() []ui.ContextMenuItem {
 			{Label: i18n.Text("menu.fontIcons"), Command: "options.toggleFontIcons", Checked: fontIconsChecked},
 			{Label: i18n.Text("menu.menuBar"), Command: menuBarToggleCommand, Checked: menuBarChecked},
 			{Label: i18n.Text("menu.transparentBG"), Command: "options.toggleTransparentBackground", Checked: transparentBgChecked},
+			{Label: i18n.Text("menu.animations"), Command: "options.toggleAnimations", Checked: menuChecked(a.Settings.Appearance.IsAnimationsEnabled())},
 			ui.MenuSep(),
 			{Label: i18n.Text("menu.gutterStyle"), Command: "options.gutterStyle"},
 			{Label: i18n.Text("menu.tabBarStyle"), Command: "options.tabBarStyle"},
@@ -551,12 +563,16 @@ func (a *App) BuildOptionsMenu() []ui.ContextMenuItem {
 		{Label: i18n.Text("menu.codeAssist"), Submenu: []ui.ContextMenuItem{
 			{Label: i18n.Text("menu.lSPCodeAssist"), Command: "options.toggleLSP", Checked: lspChecked},
 			{Label: i18n.Text("menu.lSPHover"), Command: "options.toggleLSPHover", Checked: menuChecked(a.Settings.LSP.IsHoverEnabled())},
+			{Label: i18n.Text("menu.inlayHints"), Command: "options.toggleLSPInlayHints", Checked: menuChecked(a.activeInlayHintsEnabled())},
+			ui.MenuSep(),
+			{Label: i18n.Text("menu.languageTools"), Command: "languageTools.show"},
 		}},
 		{Label: i18n.Text("menu.diffViews"), Submenu: a.BuildDiffViewOptions()},
 		{Label: i18n.Text("menu.gitFiles"), Submenu: a.BuildGitFileOptions()},
 		{Label: i18n.Text("settings.markdown"), Submenu: []ui.ContextMenuItem{
 			{Label: i18n.Text("markdown.wordWrapMenu"), Command: "options.markdownWordWrap"},
 			{Label: i18n.Text("markdown.wrapWidthMenu"), Command: "options.markdownWrapWidth"},
+			{Label: i18n.Text("markdown.rememberViewState"), Command: "options.toggleMarkdownRememberViewState", Checked: menuChecked(a.Settings.Markdown.RememberViewState)},
 		}},
 		{Label: i18n.Text("settings.terminal"), Submenu: []ui.ContextMenuItem{
 			{Label: i18n.Text("menu.forwardShortcuts"), Command: "options.toggleTerminalForwardShortcuts", Checked: menuChecked(a.Root.ForwardShortcuts)},
@@ -654,6 +670,11 @@ func registerOptionsCommands(app *App) {
 		Handler:  app.ToggleExplorerDimStagedGitColors,
 	})
 
+	reg.Register(command.Command{
+		ID: "options.toggleMarkdownRememberViewState", Title: i18n.Text("markdown.toggleRememberViewState"),
+		Keywords: []string{"preferences", "settings", "preview", "source"},
+		Handler:  app.ToggleMarkdownRememberViewState,
+	})
 	reg.Register(command.Command{
 		ID: "options.markdownWordWrap", Title: i18n.Text("markdown.wordWrapTitle"),
 		Keywords: []string{"preferences", "settings", "editor", "override"},
@@ -821,6 +842,12 @@ func registerOptionsCommands(app *App) {
 	})
 
 	reg.Register(command.Command{
+		ID: "options.toggleAnimations", Title: i18n.Text("command.toggleAnimations"),
+		Keywords: []string{"preferences", "settings", "appearance", "animation", "motion", "slide"},
+		Handler:  app.ToggleAnimations,
+	})
+
+	reg.Register(command.Command{
 		ID: "options.toggleLSP", Title: i18n.Text("command.toggleLSP"),
 		Keywords: []string{"preferences", "settings", "language", "server", "autocomplete"},
 		Handler:  app.ToggleLSP,
@@ -830,6 +857,18 @@ func registerOptionsCommands(app *App) {
 		ID: "options.toggleLSPHover", Title: i18n.Text("command.toggleLSPHover"),
 		Keywords: []string{"preferences", "settings", "language", "server", "hover", "mouse", "tooltip"},
 		Handler:  app.ToggleLSPHover,
+	})
+
+	reg.Register(command.Command{
+		ID: "options.toggleLSPInlayHints", Title: i18n.Text("command.toggleLSPInlayHints"),
+		Keywords: []string{"preferences", "settings", "language", "server", "inlay", "hints", "types", "annotations"},
+		Handler:  app.ToggleLSPInlayHints,
+	})
+
+	reg.Register(command.Command{
+		ID: "languageTools.show", Title: i18n.Text("command.languageTools"),
+		Keywords: []string{"language", "server", "lsp", "debugger", "dap", "install", "detect", "binary"},
+		Handler:  app.ShowLanguageTools,
 	})
 
 	reg.Register(command.Command{

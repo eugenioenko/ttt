@@ -9,6 +9,9 @@ type ProgressConfig struct {
 	Value float64
 	Style term.Style
 	Char  rune
+	// Neutral draws the filled part in the default text style instead of
+	// falling back to the success color when Style is unset.
+	Neutral bool
 }
 
 type ProgressWidget struct {
@@ -31,7 +34,7 @@ func (p *ProgressWidget) Render(surface Surface) {
 	}
 
 	style := p.Config.Style
-	if style == 0 {
+	if style == 0 && !p.Config.Neutral {
 		style = term.StyleSuccess
 	}
 

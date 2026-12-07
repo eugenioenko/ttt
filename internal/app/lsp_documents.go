@@ -3,14 +3,7 @@ package app
 import (
 	"fmt"
 	"log/slog"
-	"os/exec"
 	"strings"
-	"time"
-
-	"github.com/eugenioenko/ttt/internal/i18n"
-	"github.com/eugenioenko/ttt/internal/view"
-
-	"github.com/gdamore/tcell/v3"
 )
 
 // EnsureLSPOpen sends didOpen for a file that became active without going
@@ -33,31 +26,13 @@ func (a *App) EnsureLSPOpen(path string) {
 func (a *App) NotifyLSPOpen(path, lang string, lines []string) {
 	serverKey, langID, ok := a.lspResolve(path, lang)
 	if !ok {
+		a.suggestLanguageTools(path, lang)
 		return
 	}
 
 	serverCfg := a.LspManager.ServerConfig(serverKey)
-	if len(serverCfg.Command) > 0 {
-		if _, err := exec.LookPath(serverCfg.Command[0]); err != nil {
-			if !a.LspNotified[serverKey] && a.Settings.LSP.ShouldNotifyAvailability() {
-				a.LspNotified[serverKey] = true
-				msg := i18n.Format("lsp.installServerHint", i18n.Args{"lang": lang})
-				anchor := serverKey
-				a.Status.SetNotificationWithAction(msg, view.NotifyWarning, 10*time.Second, i18n.Text("status.docs"), func() {
-					OpenURL("https://tttedit.dev/guides/lsp/#" + anchor)
-				})
-				a.Status.SecondaryLabel = i18n.Text("lsp.donTShowAgain")
-				a.Status.SecondaryAction = func() {
-					v := false
-					a.Settings.LSP.NotifyAvailability = &v
-					a.persistSettings()
-				}
-				time.AfterFunc(10*time.Second, func() {
-					_ = a.Screen.PostEvent(tcell.NewEventInterrupt(nil))
-				})
-			}
-			return
-		}
+	if !a.lspBinaryAvailable(serverKey, serverCfg.Command) {
+		return
 	}
 
 	text := strings.Join(lines, "\n")

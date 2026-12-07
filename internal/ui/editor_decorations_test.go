@@ -5,10 +5,12 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/eugenioenko/ttt/internal/core/diff"
 	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/gdamore/tcell/v3"
 )
 
 func TestAnnotationLineBgTintsLines(t *testing.T) {
@@ -452,7 +454,7 @@ func TestSplitSelectionCursorsStayAtGhostTextAnchor(t *testing.T) {
 
 func TestGhostTextClipsWideRuneAtPaneEdge(t *testing.T) {
 	e := newRowsEditor([]string{"a"}, 2, 1)
-	cells, _ := e.renderLineSegmentToScreen("a", nil, "", 0, 4, 0, 2, ghostText{col: 1, text: "界"})
+	cells, _ := e.renderLineSegmentToScreen("a", nil, "", 0, 4, 0, 2, []ghostText{{col: 1, text: "界"}})
 	if cells[1].ch != ' ' {
 		t.Fatalf("clipped preview cell = %q", cells[1].ch)
 	}
@@ -500,6 +502,203 @@ func TestGhostTextAtRuneColumn(t *testing.T) {
 	}
 }
 
+func TestSeveralGhostTextsOnOneLine(t *testing.T) {
+	g, dir := newDecoratedGroup(t, map[string]string{"x.txt": "f(a, b)"})
+	path := filepath.Join(dir, "x.txt")
+	openCommitted(t, g, path)
+	e := g.Editor
+	e.SetRect(Rect{W: 32, H: 4})
+	e.Viewport.Width, e.Viewport.Height = 32, 4
+	g.SetDecorations("plugin:test", path, []Decoration{
+		{StartCol: 2, GhostAtCol: true, GhostText: "x: "},
+		{StartCol: 5, GhostAtCol: true, GhostText: "y: "},
+	})
+
+	if got := renderRows(e)[0]; got != "f(x: a, y: b)" {
+		t.Fatalf("row with two previews = %q", got)
+	}
+	gutter := e.GutterWidth()
+	if _, col, ok := e.TextPosAt(gutter+3, 0); ok || col != 2 {
+		t.Fatalf("first preview mapped to col %d, text = %v", col, ok)
+	}
+	if _, col, ok := e.TextPosAt(gutter+9, 0); ok || col != 5 {
+		t.Fatalf("second preview mapped to col %d, text = %v", col, ok)
+	}
+	if _, col, ok := e.TextPosAt(gutter+11, 0); !ok || col != 5 {
+		t.Fatalf("shifted text mapped to col %d, text = %v", col, ok)
+	}
+	e.Cursor.Col = 6
+	renderGrid(e)
+	if e.CursorX != gutter+12 {
+		t.Fatalf("cursor x = %d, want %d", e.CursorX, gutter+12)
+	}
+}
+
+func TestWrappedGhostTextFitsOrIsOmitted(t *testing.T) {
+	e := newRowsEditor([]string{"ab"}, 12, 3)
+	e.WordWrap = true
+	o := NewAnnotationOverlay()
+	o.GhostText[0] = []ghostText{{col: 0, text: "<>"}}
+	e.SetDiffOverlay(o)
+	if got := renderRows(e)[0]; got != "<>ab" {
+		t.Fatalf("preview that fits = %q, want %q", got, "<>ab")
+	}
+
+	// A preview wider than the row must not push source characters out of
+	// the wrapped rows that follow.
+	e.Buf.SetLine(0, "ABCDEFGHIJKLMNOP")
+	o = NewAnnotationOverlay()
+	o.GhostText[0] = []ghostText{{col: 0, text: "[a long preview]"}}
+	e.SetDiffOverlay(o)
+	rows := renderRows(e)
+	joined := strings.Join(rows, "")
+	if strings.Contains(joined, "[") {
+		t.Fatalf("overflowing preview was drawn: %q", rows)
+	}
+	for _, ch := range "ABCDEFGHIJKLMNOP" {
+		if !strings.Contains(joined, string(ch)) {
+			t.Fatalf("source character %q vanished across wrapped rows: %q", ch, rows)
+		}
+	}
+}
+
+func TestPreviewWidthCountsTowardMaxLineWidthAndClamp(t *testing.T) {
+	e := newRowsEditor([]string{"abc"}, 8, 3)
+	renderGrid(e)
+	if got := e.computeMaxLineWidth(); got != 3 {
+		t.Fatalf("max line width without previews = %d, want 3", got)
+	}
+
+	o := NewAnnotationOverlay()
+	o.GhostText[0] = []ghostText{{col: 0, text: "<hint>"}}
+	e.SetDiffOverlay(o)
+	if got := e.computeMaxLineWidth(); got != 9 {
+		t.Fatalf("max line width with previews = %d, want 9", got)
+	}
+	e.Viewport.LeftCol = 99
+	e.clampLeftCol()
+	if want := 9 - e.Viewport.Width; e.Viewport.LeftCol != want {
+		t.Fatalf("LeftCol = %d, want %d", e.Viewport.LeftCol, want)
+	}
+}
+
+func TestPreviewWidthKeepsCaretRevealed(t *testing.T) {
+	e := newRowsEditor([]string{"x"}, 16, 3)
+	renderGrid(e)
+	width := e.Viewport.Width
+	line := strings.Repeat("a", width+3)
+	e.Buf.SetLines([]string{line})
+	e.Cursor.Line, e.Cursor.Col = 0, len(line)
+	e.Viewport.LeftCol = 0
+	e.EnsureCursorVisible()
+	renderGrid(e)
+	gutter := e.GutterWidth()
+	caretX := func() int { return e.CursorX - e.GetRect().X - gutter }
+	if x := caretX(); x < 0 || x >= width {
+		t.Fatalf("caret x = %d, outside the %d-column text area", x, width)
+	}
+
+	// The preview before the caret shifts it right, so revealing it needs a
+	// further LeftCol than the text alone would ask for.
+	o := NewAnnotationOverlay()
+	o.GhostText[0] = []ghostText{{col: 0, text: "XY"}}
+	e.SetDiffOverlay(o)
+	e.Viewport.LeftCol = 0
+	e.EnsureCursorVisible()
+	renderGrid(e)
+	if got := e.Viewport.LeftCol; got != 6 {
+		t.Fatalf("LeftCol with previews = %d, want 6", got)
+	}
+	if x := caretX(); x < 0 || x >= width {
+		t.Fatalf("caret x = %d, outside the %d-column text area", x, width)
+	}
+}
+
+func TestPreviewWidthCacheKeepsLinesOutsideTheViewport(t *testing.T) {
+	// Only the first line is sampled; the third one is outside the viewport.
+	e := newRowsEditor([]string{"ab", "cd", "ef"}, 10, 1)
+	renderGrid(e)
+	wide := func() *DiffOverlay {
+		o := NewAnnotationOverlay()
+		o.GhostText[2] = []ghostText{{col: 0, text: "01234567"}}
+		return o
+	}
+	both := wide()
+	both.GhostText[0] = []ghostText{{col: 0, text: "01234567"}}
+	e.SetDiffOverlay(both)
+	if got := e.computeMaxLineWidth(); got != 10 {
+		t.Fatalf("width with two preview lines = %d, want 10", got)
+	}
+
+	// Line 0 loses its previews; the off-screen line keeps the extent.
+	e.SetDiffOverlay(wide())
+	if got := e.computeMaxLineWidth(); got != 10 {
+		t.Fatalf("width after removing the visible line's previews = %d, want 10", got)
+	}
+
+	e.SetDiffOverlay(nil)
+	if got := e.computeMaxLineWidth(); got != 2 {
+		t.Fatalf("width after removing every preview = %d, want 2", got)
+	}
+}
+
+func TestRemovingPreviewsClampsLeftCol(t *testing.T) {
+	e := newRowsEditor([]string{"ab", "01234567"}, 10, 2)
+	renderGrid(e)
+	o := NewAnnotationOverlay()
+	o.GhostText[0] = []ghostText{{col: 0, text: "0123456789"}}
+	e.SetDiffOverlay(o)
+	e.Viewport.LeftCol = 2
+	e.clampLeftCol()
+	if e.Viewport.LeftCol != 2 {
+		t.Fatalf("LeftCol with previews = %d, want 2", e.Viewport.LeftCol)
+	}
+
+	e.SetDiffOverlay(nil)
+	if got := e.computeMaxLineWidth(); got != 8 {
+		t.Fatalf("width without previews = %d, want 8", got)
+	}
+	if e.Viewport.LeftCol != 0 {
+		t.Fatalf("LeftCol after removing the previews = %d, want 0", e.Viewport.LeftCol)
+	}
+}
+
+func TestRevealCursorIfNeededPreservesViewportWhileCaretIsVisible(t *testing.T) {
+	line := strings.Repeat("a", 20)
+	g, dir := newDecoratedGroup(t, map[string]string{"x.txt": line + "\n"})
+	path := filepath.Join(dir, "x.txt")
+	openCommitted(t, g, path)
+	e := g.Editor
+	e.SetRect(Rect{W: 16, H: 4})
+	e.Viewport.Width, e.Viewport.Height = 16, 4
+	e.Cursor.Line, e.Cursor.Col = 0, len(line)
+	e.EnsureCursorVisible()
+	left := e.Viewport.LeftCol
+	if left == 0 {
+		t.Fatalf("caret setup did not scroll: LeftCol = 0")
+	}
+
+	// This preview starts at the caret, so it does not move it.
+	g.SetDecorations("plugin:test", path, []Decoration{{StartCol: len(line), GhostAtCol: true, GhostText: " (hint)"}})
+	g.RevealCursorIfNeeded()
+	if e.Viewport.LeftCol != left {
+		t.Fatalf("viewport moved although the caret is visible: LeftCol = %d, want %d", e.Viewport.LeftCol, left)
+	}
+
+	// A preview in front of the caret pushes it past the right edge.
+	g.SetDecorations("plugin:test", path, []Decoration{{StartCol: 0, GhostAtCol: true, GhostText: strings.Repeat("h", 8)}})
+	if e.cursorInViewport() {
+		t.Fatal("previews in front of the caret should put it outside the viewport")
+	}
+	g.RevealCursorIfNeeded()
+	if e.Viewport.LeftCol == left {
+		t.Fatal("caret was not revealed by scrolling")
+	}
+	if !e.cursorInViewport() {
+		t.Fatal("caret is still outside the viewport after the reveal")
+	}
+}
+
 func TestGhostTextPreservesIndentGuides(t *testing.T) {
 	g, dir := newDecoratedGroup(t, map[string]string{"x.txt": "        a\n\n        b"})
 	path := filepath.Join(dir, "x.txt")
@@ -515,7 +714,46 @@ func TestGhostTextPreservesIndentGuides(t *testing.T) {
 	if row[0].Ch != '界' || row[0].Style != term.StyleMuted || row[1].Ch != ' ' {
 		t.Fatalf("indent guide overlaps ghost text: %+v", row[:2])
 	}
-	if x := 2 + e.resolveTabSize(); row[x].Style != term.StyleIndentGuide {
-		t.Fatalf("expected indent guide at column %d after ghost text: %+v", x, row[x])
+	if x := 2 + e.resolveTabSize(); row[x].Style != term.StyleIndentGuideActive {
+		t.Fatalf("expected active indent guide at column %d after ghost text: %+v", x, row[x])
+	}
+}
+
+func TestPreviewRefreshPreservesEndOfLineCaretCell(t *testing.T) {
+	for _, hint := range []string{"parameter: ", "変数: "} {
+		e := newRowsEditor([]string{strings.Repeat("x", 40)}, 24, 3)
+		renderGrid(e)
+		o := NewAnnotationOverlay()
+		o.GhostText[0] = []ghostText{{col: 0, text: hint}, {col: 20, text: hint}}
+		e.SetDiffOverlay(o)
+		e.Cursor.Col = len([]rune(e.Buf.Lines[0]))
+		e.EnsureCursorVisible()
+		for _, text := range []string{"", "QQQ"} {
+			if text != "" {
+				e.HandleEvent(tcell.NewEventKey(tcell.KeyRune, text, 0))
+			}
+			e.SetDiffOverlay(o)
+			renderGrid(e)
+			x := e.CursorX - e.GetRect().X - e.GutterWidth()
+			if x < 0 || x >= e.Viewport.Width {
+				t.Fatalf("hint=%q text=%q: caret column %d outside width %d", hint, text, x, e.Viewport.Width)
+			}
+		}
+	}
+}
+
+func TestArrivingPreviewsKeepCaretVisibleWhenScrollbarsAppear(t *testing.T) {
+	e := newRowsEditor([]string{strings.Repeat("x", 18), "", ""}, 24, 3)
+	renderGrid(e)
+	e.Cursor.Col = 18
+	e.EnsureCursorVisible()
+	o := NewAnnotationOverlay()
+	o.GhostText[0] = []ghostText{{col: 0, text: "parameter: "}, {col: 10, text: "parameter: "}}
+	e.SetDiffOverlay(o)
+	e.EnsureCursorVisible()
+	renderGrid(e)
+	x := e.CursorX - e.GetRect().X - e.GutterWidth()
+	if x < 0 || x >= e.Viewport.Width {
+		t.Fatalf("caret column %d outside narrowed width %d", x, e.Viewport.Width)
 	}
 }

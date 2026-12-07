@@ -334,3 +334,52 @@ func TestRemoveLastAfterCursorMovementOrToggle(t *testing.T) {
 		t.Fatalf("expected 1 cursor remaining, got %d", len(mc.Cursors))
 	}
 }
+
+func TestRemoveLastPreservesPrimaryWhenRemovingEarlierCursor(t *testing.T) {
+	mc := New(5, 0)
+	mc.Add(8, 0)
+	mc.Add(2, 0)
+
+	if got := mc.PrimaryCursor(); got.Line != 5 || got.Col != 0 {
+		t.Fatalf("primary before RemoveLast = (%d,%d), want (5,0)", got.Line, got.Col)
+	}
+
+	removed, ok := mc.RemoveLast()
+	if !ok || removed.Line != 2 || removed.Col != 0 {
+		t.Fatalf("RemoveLast = (%d,%d) ok=%v, want (2,0) ok=true", removed.Line, removed.Col, ok)
+	}
+	if mc.Primary != 0 {
+		t.Fatalf("primary index = %d, want 0", mc.Primary)
+	}
+	if got := mc.PrimaryCursor(); got.Line != 5 || got.Col != 0 {
+		t.Fatalf("primary after RemoveLast = (%d,%d), want (5,0)", got.Line, got.Col)
+	}
+}
+
+func TestRemoveLastAfterSelectionChanges(t *testing.T) {
+	mc := New(0, 0)
+	mc.Add(1, 5)
+	mc.Cursors[1].Sel.Start(1, 10)
+	removed, ok := mc.RemoveLast()
+	if !ok || removed.Line != 1 || len(mc.Cursors) != 1 {
+		t.Fatalf("remove changed selection: removed=%+v ok=%v cursors=%+v", removed, ok, mc.Cursors)
+	}
+}
+
+func TestRemoveLastAfterMovingSharedPositionSelections(t *testing.T) {
+	mc := New(0, 5)
+	mc.Cursors[0].Sel.Start(0, 10)
+	mc.AddWithSelection(0, 5, selection.Selection{Active: true, Anchor: selection.Position{Line: 0, Col: 0}})
+	for i := range mc.Cursors {
+		mc.Cursors[i].Line++
+		mc.Cursors[i].Sel.Anchor.Line++
+	}
+	mc.MergeSelections()
+	removed, ok := mc.RemoveLast()
+	if !ok || removed.Line != 1 || removed.Sel.Anchor.Col != 0 || len(mc.Cursors) != 1 {
+		t.Fatalf("remove moved adjacent selection: removed=%+v ok=%v cursors=%+v", removed, ok, mc.Cursors)
+	}
+	if got := mc.PrimaryCursor(); got.Col != 5 || got.Sel.Anchor != (selection.Position{Line: 1, Col: 10}) {
+		t.Fatalf("lost original backward selection: %+v", got)
+	}
+}

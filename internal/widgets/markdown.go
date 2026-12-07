@@ -19,6 +19,16 @@ type MarkdownWidget struct {
 	lines             []markdown.Line
 	wrapWidth         int
 	wrapped           []markdown.Line
+	wrappedMaxW       int
+	hasDivider        bool
+	wrapGen           uint64
+	scrollSizeKey     markdownScrollSizeKey
+	scrollSizeW       int
+	scrollSizeH       int
+	wrappedOrigins    []selection.Position
+	searchMatches     map[int][]MarkdownSearchMatch
+	searchActive      MarkdownSearchMatch
+	searchVersion     uint64
 
 	doc             *markdown.Document
 	focusedDetailID int
@@ -99,6 +109,8 @@ func (m *MarkdownWidget) SetContent(text string) {
 	m.rawText = text
 	m.doc = markdown.Parse(text)
 	m.lines = m.doc.Render()
+	m.searchVersion++
+	m.ClearSearch()
 	m.wrapWidth = 0
 	m.wrapped = nil
 	m.sel.Clear()
@@ -109,6 +121,11 @@ func (m *MarkdownWidget) SetContent(text string) {
 func (m *MarkdownWidget) Height() int { return 0 }
 func (m *MarkdownWidget) Width() int  { return 0 }
 
+type markdownScrollSizeKey struct {
+	w, h, boxW, boxH, maxWidth int
+	wrapGen                    uint64
+}
+
 func (m *MarkdownWidget) ScrollSize() (int, int) {
 	w, h := m.GetRect().W, 0
 	if m.scrollParent != nil {
@@ -118,16 +135,25 @@ func (m *MarkdownWidget) ScrollSize() (int, int) {
 	if w <= 0 {
 		w = 80
 	}
+	key := markdownScrollSizeKey{w: w, h: h, boxW: m.BoxOverheadW(), boxH: m.BoxOverheadH(), maxWidth: m.MaxWidth, wrapGen: m.wrapGen}
+	if m.wrapped != nil && key == m.scrollSizeKey {
+		return m.scrollSizeW, m.scrollSizeH
+	}
+	contentW, contentH := m.measureScrollSize(w, h)
+	key.wrapGen = m.wrapGen
+	m.scrollSizeKey, m.scrollSizeW, m.scrollSizeH = key, contentW, contentH
+	return contentW, contentH
+}
+
+// Below MaxWidth this wraps at two widths, either side of the scrollbar, and
+// the wrap cache holds one: ScrollSize must cache the result or every call rewraps twice.
+func (m *MarkdownWidget) measureScrollSize(w, h int) (int, int) {
 	wrapW := max(1, w-m.BoxOverheadW())
 	for {
 		m.rewrap(wrapW)
-		contentW := 0
-		for _, line := range m.wrapped {
-			if line.Kind == markdown.KindDivider {
-				contentW = max(contentW, wrapW)
-			} else {
-				contentW = max(contentW, textwidth.String(line.Text()))
-			}
+		contentW := m.wrappedMaxW
+		if m.hasDivider {
+			contentW = max(contentW, wrapW)
 		}
 		contentW += m.BoxOverheadW()
 		contentH := len(m.wrapped) + m.BoxOverheadH()
@@ -151,13 +177,32 @@ func (m *MarkdownWidget) rewrap(width int) {
 		return
 	}
 	m.wrapWidth = width
+	m.wrapGen++
 	m.wrapped = nil
-	for _, line := range m.lines {
-		if !line.Kind.Wrappable() || textwidth.String(line.Text()) <= width {
-			m.wrapped = append(m.wrapped, line)
+	m.wrappedOrigins = nil
+	m.wrappedMaxW = 0
+	m.hasDivider = false
+	for i, line := range m.lines {
+		if lineW := textwidth.String(line.Text()); !line.Kind.Wrappable() || lineW <= width {
+			m.appendWrapped(line, selection.Position{Line: i}, lineW)
 			continue
 		}
-		m.wrapped = append(m.wrapped, markdown.WrapLine(line, width)...)
+		col := 0
+		for _, row := range markdown.WrapLine(line, width) {
+			text := row.Text()
+			m.appendWrapped(row, selection.Position{Line: i, Col: col}, textwidth.String(text))
+			col += len([]rune(text)) - row.PrefixRunes
+		}
+	}
+}
+
+func (m *MarkdownWidget) appendWrapped(line markdown.Line, origin selection.Position, width int) {
+	m.wrapped = append(m.wrapped, line)
+	m.wrappedOrigins = append(m.wrappedOrigins, origin)
+	if line.Kind == markdown.KindDivider {
+		m.hasDivider = true
+	} else {
+		m.wrappedMaxW = max(m.wrappedMaxW, width)
 	}
 }
 
@@ -195,7 +240,12 @@ func (m *MarkdownWidget) Render(surface Surface) {
 		m.rewrap(w)
 	}
 
-	for y := 0; y < h && y < len(m.wrapped); y++ {
+	firstY, lastY := 0, min(h, len(m.wrapped))
+	if vs, ok := surface.(interface{ VisibleRect() Rect }); ok {
+		v := vs.VisibleRect()
+		firstY, lastY = max(firstY, v.Y), min(lastY, v.Y+v.H)
+	}
+	for y := firstY; y < lastY; y++ {
 		line := m.wrapped[y]
 		if line.Kind == markdown.KindDivider {
 			if m.FullWidthDividers {
@@ -229,6 +279,9 @@ func (m *MarkdownWidget) Render(surface Surface) {
 				}
 				width := textwidth.Rune(ch)
 				cell := term.Cell{Ch: ch, Style: span.Style}
+				if style := m.searchStyle(y, col); style != 0 {
+					cell.Style = style
+				}
 				if x+width > w {
 					cell.Ch = ' '
 					width = 1
@@ -495,6 +548,8 @@ func (m *MarkdownWidget) toggleDetail(detailID int) {
 	}
 	if m.doc.Toggle(detailID) {
 		m.lines = m.doc.Render()
+		m.searchVersion++
+		m.ClearSearch()
 		m.wrapWidth = 0
 		m.wrapped = nil
 		m.sel.Clear()
