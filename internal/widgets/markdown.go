@@ -19,6 +19,8 @@ type MarkdownWidget struct {
 	lines             []markdown.Line
 	wrapWidth         int
 	wrapped           []markdown.Line
+	wrappedMaxW       int
+	hasDivider        bool
 	wrappedOrigins    []selection.Position
 	searchMatches     map[int][]MarkdownSearchMatch
 	searchActive      MarkdownSearchMatch
@@ -127,13 +129,9 @@ func (m *MarkdownWidget) ScrollSize() (int, int) {
 	wrapW := max(1, w-m.BoxOverheadW())
 	for {
 		m.rewrap(wrapW)
-		contentW := 0
-		for _, line := range m.wrapped {
-			if line.Kind == markdown.KindDivider {
-				contentW = max(contentW, wrapW)
-			} else {
-				contentW = max(contentW, textwidth.String(line.Text()))
-			}
+		contentW := m.wrappedMaxW
+		if m.hasDivider {
+			contentW = max(contentW, wrapW)
 		}
 		contentW += m.BoxOverheadW()
 		contentH := len(m.wrapped) + m.BoxOverheadH()
@@ -159,18 +157,29 @@ func (m *MarkdownWidget) rewrap(width int) {
 	m.wrapWidth = width
 	m.wrapped = nil
 	m.wrappedOrigins = nil
+	m.wrappedMaxW = 0
+	m.hasDivider = false
 	for i, line := range m.lines {
-		if !line.Kind.Wrappable() || textwidth.String(line.Text()) <= width {
-			m.wrapped = append(m.wrapped, line)
-			m.wrappedOrigins = append(m.wrappedOrigins, selection.Position{Line: i})
+		if lineW := textwidth.String(line.Text()); !line.Kind.Wrappable() || lineW <= width {
+			m.appendWrapped(line, selection.Position{Line: i}, lineW)
 			continue
 		}
 		col := 0
 		for _, row := range markdown.WrapLine(line, width) {
-			m.wrapped = append(m.wrapped, row)
-			m.wrappedOrigins = append(m.wrappedOrigins, selection.Position{Line: i, Col: col})
-			col += len([]rune(row.Text())) - row.PrefixRunes
+			text := row.Text()
+			m.appendWrapped(row, selection.Position{Line: i, Col: col}, textwidth.String(text))
+			col += len([]rune(text)) - row.PrefixRunes
 		}
+	}
+}
+
+func (m *MarkdownWidget) appendWrapped(line markdown.Line, origin selection.Position, width int) {
+	m.wrapped = append(m.wrapped, line)
+	m.wrappedOrigins = append(m.wrappedOrigins, origin)
+	if line.Kind == markdown.KindDivider {
+		m.hasDivider = true
+	} else {
+		m.wrappedMaxW = max(m.wrappedMaxW, width)
 	}
 }
 
@@ -208,7 +217,12 @@ func (m *MarkdownWidget) Render(surface Surface) {
 		m.rewrap(w)
 	}
 
-	for y := 0; y < h && y < len(m.wrapped); y++ {
+	firstY, lastY := 0, min(h, len(m.wrapped))
+	if vs, ok := surface.(interface{ VisibleRect() Rect }); ok {
+		v := vs.VisibleRect()
+		firstY, lastY = max(firstY, v.Y), min(lastY, v.Y+v.H)
+	}
+	for y := firstY; y < lastY; y++ {
 		line := m.wrapped[y]
 		if line.Kind == markdown.KindDivider {
 			if m.FullWidthDividers {
