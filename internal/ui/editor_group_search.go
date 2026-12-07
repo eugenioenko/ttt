@@ -10,7 +10,16 @@ import (
 )
 
 // findSession keeps the editor query after its bar closes and tracks which buffer version the matches describe.
+type findRescan struct {
+	pane           *EditorPaneWidget
+	buf            *buffer.Buffer
+	version        uint64
+	current, steps int
+	matches        []FindMatch
+}
+
 type findSession struct {
+	rescan          *findRescan
 	markdown        *widgets.MarkdownWidget
 	markdownVersion uint64
 	query           string
@@ -92,6 +101,7 @@ func (g *EditorGroupWidget) ClearSearch() {
 
 // F3 must retry a cancelled scan that stopped before publishing its first hit.
 func (g *EditorGroupWidget) CancelFindPreview() {
+	g.find.rescan = nil
 	if len(g.find.matches) == 0 {
 		g.find.matchesBuffer = nil
 	}
@@ -186,33 +196,61 @@ func (g *EditorGroupWidget) navigateFind(delta int) {
 		g.stepFind(delta)
 		return
 	}
+	if req := g.find.rescan; req != nil && req.pane == p && req.buf == p.Buf && req.version == p.Buf.Version() {
+		req.steps += delta
+		g.moveRescanFind(req, false)
+		return
+	}
 	session := g.find
-	restore := func(matches []FindMatch) {
-		active := session.activeMatch
-		if active < 0 || active >= len(matches) {
-			active = 0
-		}
+	if g.FindTargetChanged() {
+		active := max(0, session.activeMatch)
 		if session.matchesBuffer != p.Buf {
 			active = 0
 			if delta > 0 {
 				active = -1
 			}
 		}
-		g.SetFindSearch(session.query, matches, session.options)
-		g.SetSearchActive(active)
-		g.stepFind(delta)
-	}
-	if g.FindTargetChanged() {
+		req := &findRescan{pane: p, buf: p.Buf, version: p.Buf.Version(), current: active, steps: delta}
+		g.SetFindSearch(session.query, nil, session.options)
+		g.find.rescan = req
+		apply := func(result FindResults, done bool) {
+			if g.find.rescan != req || g.SearchPane() != p || p.Buf != req.buf || p.Buf.Version() != req.version {
+				return
+			}
+			req.matches = result.Matches
+			if done && req.steps == 0 && req.current >= len(req.matches) {
+				req.current = 0
+			}
+			g.SetFindSearch(session.query, req.matches, session.options)
+			if !done {
+				g.find.rescan = req
+			}
+			g.moveRescanFind(req, done)
+		}
 		if g.OnRescanFind != nil {
-			g.OnRescanFind(session.query, session.options, restore)
+			g.OnRescanFind(session.query, session.options, apply)
 		} else {
 			result, _ := ScanFindBatch(context.Background(), p.Buf.Lines, 0, 0, session.query, session.options)
-			restore(result.Matches)
+			apply(result, true)
 		}
-	} else if p.SearchQuery != session.query {
-		restore(session.matches)
 	} else {
+		if p.SearchQuery != session.query {
+			g.SetFindSearch(session.query, session.matches, session.options)
+			g.SetSearchActive(max(0, session.activeMatch))
+		}
 		g.stepFind(delta)
+	}
+}
+
+func (g *EditorGroupWidget) moveRescanFind(req *findRescan, done bool) {
+	current, steps := req.current, req.steps
+	req.current, req.steps = advanceFind(current, steps, len(req.matches), done)
+	if req.current < 0 || req.current >= len(req.matches) {
+		return
+	}
+	g.SetSearchActive(req.current)
+	if req.current != current || req.steps != steps {
+		g.NavigateSearchMatch(req.matches[req.current], req.current)
 	}
 }
 
@@ -222,7 +260,7 @@ func (g *EditorGroupWidget) stepFind(delta int) {
 	if n == 0 || delta == 0 {
 		return
 	}
-	cur := (p.SearchActive + delta + n) % n
+	cur := ((p.SearchActive+delta)%n + n) % n
 	g.SetSearchActive(cur)
 	m := p.SearchMatches[cur]
 	p.ResetCursorGoal()

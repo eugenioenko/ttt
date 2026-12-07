@@ -171,6 +171,7 @@ func (a *App) findBar() findBar {
 }
 
 func (a *App) closeFindBarOnGroupChange() {
+	a.cancelFindPreview()
 	for _, overlay := range a.Root.Overlays {
 		var dismiss func()
 		switch bar := overlay.Widget.(type) {

@@ -174,3 +174,49 @@ func TestFindBatchHonorsRemainingPreviewCapacity(t *testing.T) {
 		}
 	}
 }
+
+func TestFindPendingNavigationClearsOnCancelAndQueryChange(t *testing.T) {
+	for _, cancel := range []bool{true, false} {
+		bar := NewFindBarWidget()
+		var publish func(FindResults, bool)
+		bar.OnSearch = func(_ string, _ SearchOptions, apply func(FindResults, bool)) { publish = apply }
+		bar.OnCancel = func() {}
+		bar.Input.SetText("first")
+		publish(FindResults{Matches: []FindMatch{{Line: 1}}}, false)
+		bar.NavigateMatch(3)
+		if cancel {
+			bar.ShowCancel()
+			bar.cancel()
+			bar.NavigateMatch(1)
+		} else {
+			bar.Input.SetText("second")
+			publish(FindResults{Matches: []FindMatch{{Line: 2}, {Line: 3}}}, true)
+		}
+		if bar.Current != 0 || bar.steps != 0 {
+			t.Fatalf("cancel=%v: pending navigation leaked: current=%d steps=%d", cancel, bar.Current, bar.steps)
+		}
+	}
+}
+
+func TestFindBackwardNavigationReachesPublishedRangeDuringRefresh(t *testing.T) {
+	for _, presses := range []int{2, 4} {
+		search := FindBarSearch{Current: 5, query: func() string { return "match" }}
+		var publish func(FindResults, bool)
+		search.OnSearch = func(_ string, _ SearchOptions, apply func(FindResults, bool)) { publish = apply }
+		line := -1
+		search.OnNavigate = func(m FindMatch) { line = m.Line }
+		search.Refresh()
+		matches := []FindMatch{{Line: 10}, {Line: 20}, {Line: 30}, {Line: 40}}
+		publish(FindResults{Matches: matches[:2]}, false)
+		for range presses {
+			search.NavigateMatch(-1)
+		}
+		if presses == 4 && (search.Current != 1 || line != 20) {
+			t.Fatalf("pending backward navigation: index=%d line=%d", search.Current, line)
+		}
+		publish(FindResults{Matches: matches}, true)
+		if search.Current != 5-presses || search.steps != 0 {
+			t.Fatalf("presses=%d: completion changed target: index=%d pending=%d", presses, search.Current, search.steps)
+		}
+	}
+}
