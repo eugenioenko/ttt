@@ -294,6 +294,13 @@ func (s *RepositoryState) InvalidatePath(path string, resources RepositoryResour
 			return
 		}
 	}
+	for _, path := range s.WatchPaths() {
+		metadata, err := s.resolvePathIdentity(path)
+		if err == nil && metadata == identity {
+			s.InvalidateAll(resources)
+			return
+		}
+	}
 }
 
 func (s *RepositoryState) RefreshNow(resources RepositoryResource) {

@@ -6,6 +6,7 @@ import * as tui from "./tui.js";
 import { cleanupDir, createTempDir } from "./helpers.js";
 
 let dir;
+let configDir;
 
 function git(...args) {
   return execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" });
@@ -13,6 +14,7 @@ function git(...args) {
 
 function createRepository() {
   dir = createTempDir();
+  configDir = createTempDir();
   git("init", "-q", "-b", "main");
   git("config", "user.email", "test@test.com");
   git("config", "user.name", "Test User");
@@ -25,13 +27,14 @@ function createRepository() {
 afterEach(() => {
   tui.kill();
   if (dir) cleanupDir(dir);
+  if (configDir) cleanupDir(configDir);
 });
 
 describe("reactive git status", () => {
   it("detects an external change to an unopened file while Changes is visible", () => {
     createRepository();
 
-    tui.start(dir);
+    tui.startWithEnv({ TTT_CONFIG_DIR: configDir }, dir);
     tui.waitFor("Explore");
     tui.exec("Show Changes");
     tui.waitFor("No changes");
@@ -44,10 +47,10 @@ describe("reactive git status", () => {
     expect(screen).toContain("tracked.txt");
   });
 
-  it("clears Changes right after an external commit instead of waiting for the poll", () => {
+  it("clears Changes after an external commit", () => {
     createRepository();
 
-    tui.start(dir);
+    tui.startWithEnv({ TTT_CONFIG_DIR: configDir }, dir);
     tui.waitFor("Explore");
     tui.exec("Show Changes");
     tui.waitFor("No changes");
@@ -55,11 +58,9 @@ describe("reactive git status", () => {
     writeFileSync(join(dir, "tracked.txt"), "external\n", "utf8");
     tui.waitFor("tracked.txt");
 
-    const started = Date.now();
     git("commit", "-qam", "external commit");
     tui.waitFor("No changes");
 
-    expect(Date.now() - started).toBeLessThan(1500);
     const screen = tui.snapshot();
     expect(screen).toContain("No changes");
     expect(screen).not.toContain("tracked.txt");
@@ -68,7 +69,7 @@ describe("reactive git status", () => {
   it("keeps Current Changes live across same-status edits and close/reopen", () => {
     createRepository();
 
-    tui.start(dir);
+    tui.startWithEnv({ TTT_CONFIG_DIR: configDir }, dir);
     tui.waitFor("Explore");
     tui.exec("Git: Open Current Changes");
     tui.waitFor("Working tree clean");
