@@ -295,6 +295,13 @@ func (s *RepositoryState) InvalidatePath(path string, resources RepositoryResour
 			return
 		}
 	}
+	for _, path := range s.WatchPaths() {
+		metadata, err := s.resolvePathIdentity(path)
+		if err == nil && metadata == identity {
+			s.InvalidateAll(resources)
+			return
+		}
+	}
 }
 
 func (s *RepositoryState) RefreshNow(resources RepositoryResource) {
@@ -324,6 +331,38 @@ func (s *RepositoryState) RefreshNow(resources RepositoryResource) {
 		return
 	}
 	s.startStatus()
+}
+
+// WatchPaths returns the source-control metadata files whose modification
+// signals a repository change made outside this process, so the app watcher can
+// refresh status without waiting for the poll. Repositories without metadata
+// support are skipped and keep the poll as their only trigger.
+func (s *RepositoryState) WatchPaths() []string {
+	if s == nil || s.closed {
+		return nil
+	}
+	seen := make(map[string]bool, len(s.lastGroups)+len(s.repositories))
+	var paths []string
+	add := func(repo scm.Repository) {
+		if repo == nil {
+			return
+		}
+		root := repo.Root()
+		if root == "" || seen[root] {
+			return
+		}
+		seen[root] = true
+		if watch, ok := repo.(scm.MetadataWatch); ok {
+			paths = append(paths, watch.WatchPaths()...)
+		}
+	}
+	for _, group := range s.lastGroups {
+		add(group.Repository)
+	}
+	for _, repo := range s.repositories {
+		add(repo)
+	}
+	return paths
 }
 
 func (s *RepositoryState) startStatus() {

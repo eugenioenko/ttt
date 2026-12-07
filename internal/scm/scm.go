@@ -65,6 +65,14 @@ type ChangeReader interface {
 	ReadChange(context.Context, Change) (ChangeDiff, error)
 }
 
+// MetadataWatch optionally reports filesystem paths whose modification means the
+// repository changed outside this process, such as a commit, stage, checkout, or
+// fetch. Paths are absolute and may not exist yet, so consumers watch the parent
+// directory and a creation must count as a change too.
+type MetadataWatch interface {
+	WatchPaths() []string
+}
+
 type FileContent struct {
 	Content string
 	Exists  bool
