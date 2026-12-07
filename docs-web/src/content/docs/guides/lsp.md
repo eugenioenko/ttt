@@ -504,6 +504,24 @@ Some servers, such as TypeScript 7, send diagnostics only when asked. TTT asks f
 
 Formatting support depends on the language server. Once the server initializes, the editor right-click menu hides document and selection formatting independently when the server does not support them. Before initialization, these actions remain available to start the configured server.
 
+For `vscode-json-language-server`, `vscode-css-language-server`, and `vscode-html-language-server`, set `initializationOptions.provideFormatter` to `true` so the server advertises formatting during initialization. Language Tools includes this option when enabling these servers. For an existing or hand-written `lsp.servers` entry, add it yourself, keeping any other initialization options:
+
+```json
+{
+  "lsp": {
+    "servers": {
+      "json": {
+        "command": ["vscode-json-language-server", "--stdio"],
+        "languages": {".json": "json", ".jsonc": "jsonc"},
+        "initializationOptions": {"provideFormatter": true}
+      }
+    }
+  }
+}
+```
+
+Run **Reload Settings** after editing `settings.json` to apply the change. The same option applies to CSS and HTML server entries.
+
 - **Format Document** (Ctrl+L E) formats the entire file
 - **Format Selection** (Ctrl+L S) formats only the selected range
 - **Format on Save** can be enabled in settings
