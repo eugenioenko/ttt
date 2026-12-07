@@ -644,3 +644,23 @@ func TestMarkdownWidgetFocusNavigationAPI(t *testing.T) {
 		t.Fatalf("expected focusedDetailID to stay 1, got %d", m.focusedDetailID)
 	}
 }
+
+func TestMarkdownScrollSizeBelowMaxWidthDoesNotRewrapEachCall(t *testing.T) {
+	m := NewMarkdownWidget()
+	m.SetContent(strings.Repeat("a paragraph long enough to wrap at a narrow width, and then some more words\n\n", 40))
+	sv := NewScrollViewWidget(m)
+	m.SetScrollParent(sv)
+	sv.SetRect(Rect{W: 40, H: 10})
+	_, h := m.ScrollSize()
+	gen := m.wrapGen
+	for range 3 {
+		m.ScrollSize()
+	}
+	if m.wrapGen != gen {
+		t.Fatalf("ScrollSize rewrapped %d more times with an unchanged viewport", m.wrapGen-gen)
+	}
+	m.SetContent("short")
+	if _, got := m.ScrollSize(); got >= h {
+		t.Fatalf("ScrollSize height = %d after shrinking content, want less than %d", got, h)
+	}
+}
