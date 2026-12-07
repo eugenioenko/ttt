@@ -103,6 +103,20 @@ func TestEditorIndentGuidesDisableFirstIndentGuideHighlight(t *testing.T) {
 	if got := grid[1][g+4]; got.Ch != '│' || got.Style != term.StyleIndentGuideActive {
 		t.Errorf("row 1 col 4 = %+v, want active StyleIndentGuideActive", got)
 	}
+
+	e.Cursor.Line, e.Cursor.Col = 0, 4
+	for _, disabled := range []bool{false, true} {
+		e.DisableFirstIndentGuideHighlight = disabled
+		grid := makeGrid(20, 2)
+		e.Render(NewRenderSurface(grid, Rect{W: 20, H: 2}))
+		want := term.StyleIndentGuideActive
+		if disabled {
+			want = term.StyleIndentGuide
+		}
+		if got := grid[0][e.GutterWidth()]; got.Ch != '│' || got.Style != want {
+			t.Errorf("disabled=%v: first guide = %+v, want style %v", disabled, got, want)
+		}
+	}
 }
 
 func TestEditorIndentGuidesStayConnectedAcrossBlankLines(t *testing.T) {

@@ -160,31 +160,32 @@ type CommitDetailWidget struct {
 	messageMaxLineW  int
 	maxLeftCol       int
 
-	SyntaxHighlight    bool
-	Icons              string
-	TopLine            int
-	LeftCol            int
-	wrapMode           DiffWrapMode
-	wrapExplicit       bool
-	mode               DiffMode
-	modeExplicit       bool
-	contextMode        DiffContextMode
-	contextExplicit    bool
-	highContrast       bool
-	emphasizeGaps      bool
-	signs              bool
-	signsColor         bool
-	gutterHighlight    bool
-	colorNumbers       bool
-	indentGuides       bool
-	fullLineSelection  bool
-	chevronCollapsed   rune
-	chevronExpanded    rune
-	gutterStyle        string
-	collapsedFiles     []bool
-	focused            bool
-	keyboardDisclosure bool
-	selectedDisclosure detailDisclosure
+	SyntaxHighlight                  bool
+	Icons                            string
+	TopLine                          int
+	LeftCol                          int
+	wrapMode                         DiffWrapMode
+	wrapExplicit                     bool
+	mode                             DiffMode
+	modeExplicit                     bool
+	contextMode                      DiffContextMode
+	contextExplicit                  bool
+	highContrast                     bool
+	emphasizeGaps                    bool
+	signs                            bool
+	signsColor                       bool
+	gutterHighlight                  bool
+	colorNumbers                     bool
+	disableFirstIndentGuideHighlight bool
+	indentGuides                     bool
+	fullLineSelection                bool
+	chevronCollapsed                 rune
+	chevronExpanded                  rune
+	gutterStyle                      string
+	collapsedFiles                   []bool
+	focused                          bool
+	keyboardDisclosure               bool
+	selectedDisclosure               detailDisclosure
 
 	rows            []commitDetailRow
 	visualRows      []commitDetailVisualRow
@@ -356,6 +357,15 @@ func (d *CommitDetailWidget) SetIndentGuides(enabled bool) {
 	}
 }
 
+func (d *CommitDetailWidget) SetHighlightFirstIndentGuide(enabled bool) {
+	d.disableFirstIndentGuideHighlight = !enabled
+	for i := range d.Files {
+		if d.Files[i].view != nil {
+			d.Files[i].view.SetHighlightFirstIndentGuide(enabled)
+		}
+	}
+}
+
 func (d *CommitDetailWidget) SetFullLineSelection(enabled bool) {
 	d.fullLineSelection = enabled
 	for i := range d.Files {
@@ -398,6 +408,7 @@ func (d *CommitDetailWidget) applyViewOptions() {
 		v.gapChevron = d.chevronCollapsed
 		v.minGutter = d.gutterW
 		v.SetIndentGuides(d.indentGuides)
+		v.SetHighlightFirstIndentGuide(!d.disableFirstIndentGuideHighlight)
 		v.SetFullLineSelection(d.fullLineSelection)
 		v.applyOverlayOptions()
 	}
@@ -874,6 +885,7 @@ func (d *CommitDetailWidget) fileView(file *CommitDetailFile) *DiffEditorWidget 
 	}
 	v.SetSyntaxHighlight(d.SyntaxHighlight && file.Path != "")
 	v.SetIndentGuides(d.indentGuides)
+	v.SetHighlightFirstIndentGuide(!d.disableFirstIndentGuideHighlight)
 	v.SetFullLineSelection(d.fullLineSelection)
 	v.divider.fraction = d.divider.fraction
 	v.mode = d.mode
