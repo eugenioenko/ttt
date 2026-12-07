@@ -128,6 +128,13 @@ func (m *Manager) LoadAll() []*Plugin {
 		reg = &Registry{path: regPath}
 	}
 	m.registry = reg
+	for _, entry := range reg.Entries {
+		if !entry.SystemManaged && !entry.SystemApproval && entry.Path == "" {
+			if err := recoverPluginCheckout(m.pluginsDir, entry.Name); err != nil {
+				m.discoveryError(m.pluginsDir, err)
+			}
+		}
+	}
 	m.loadSystemRegistry()
 
 	var needsApproval []*Plugin
@@ -784,6 +791,11 @@ func (u *PluginUpdate) FetchContext(ctx context.Context) error {
 	if u.err != nil {
 		return u.err
 	}
+	if u.repoPath == "" {
+		if err := recoverPluginCheckout(filepath.Dir(u.dir), u.name); err != nil {
+			return err
+		}
+	}
 	if _, err := os.Stat(u.dir); os.IsNotExist(err) {
 		return fmt.Errorf("plugin %q not found", u.name)
 	}
@@ -824,8 +836,13 @@ func (u *PluginUpdate) FetchContext(ctx context.Context) error {
 }
 
 func (u *PluginUpdate) updateStagedCheckout(ctx context.Context, stage string) (Manifest, error) {
+	config, err := stagedRemoteConfig(ctx, stage, u.dir)
+	if err != nil {
+		return Manifest{}, err
+	}
+	base := append([]string{"-C", stage, "-c", "maintenance.auto=false", "-c", "gc.auto=0", "-c", "core.fsmonitor=false"}, config...)
 	run := func(args ...string) ([]byte, error) {
-		return remoteGitOutput(ctx, append([]string{"-C", stage, "-c", "maintenance.auto=false", "-c", "gc.auto=0", "-c", "core.fsmonitor=false"}, args...)...)
+		return remoteGitOutput(ctx, append(base, args...)...)
 	}
 	var prepared Manifest
 	if len(u.requiredLanguages) == 0 {

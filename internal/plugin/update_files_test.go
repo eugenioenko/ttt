@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -48,6 +49,185 @@ func TestPublishingCheckoutPreservesNewLiveEdits(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(live, ".git", "index.lock")); !os.IsNotExist(err) {
 		t.Fatalf("update left its index lock: %v", err)
+	}
+}
+
+func TestCheckoutRecovery(t *testing.T) {
+	for _, state := range []string{"before-first-rename", "between-renames", "after-publish", "uninstalled", "foreign-lock", "active-publisher"} {
+		t.Run(state, func(t *testing.T) {
+			m, pluginsDir := newTestManager(t)
+			const name = "pack"
+			m.registry.AddOrUpdate(name, "", "", "", "1", PermissionSet{})
+			m.registry.SetEnabled(name, false)
+			if err := m.registry.Save(); err != nil {
+				t.Fatal(err)
+			}
+			live := writePluginDir(t, pluginsDir, name)
+			if err := os.Mkdir(filepath.Join(live, ".git"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			slot, err := checkoutBackupSlot(pluginsDir, name, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			lock := filepath.Join(".git", "index.lock")
+			marker := checkoutLockMarker(name)
+			if state == "foreign-lock" {
+				marker = checkoutLockMarker("another-plugin")
+			}
+			if err := os.WriteFile(filepath.Join(live, lock), marker, 0600); err != nil {
+				t.Fatal(err)
+			}
+			pending := filepath.Join(slot, "pending")
+			if state != "before-first-rename" {
+				if err := os.Rename(live, pending); err != nil {
+					t.Fatal(err)
+				}
+			}
+			switch state {
+			case "uninstalled":
+				if err := os.Rename(pending, filepath.Join(slot, "previous")); err != nil {
+					t.Fatal(err)
+				}
+			case "after-publish":
+				writePluginDir(t, pluginsDir, name)
+				if err := os.WriteFile(filepath.Join(live, "main.ttt.lua"), []byte("new"), 0644); err != nil {
+					t.Fatal(err)
+				}
+			case "active-publisher":
+				guard, err := lockCheckoutSlot(slot)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := recoverPluginCheckout(pluginsDir, name); err == nil {
+					t.Fatal("recovery interfered with an active publication")
+				}
+				if err := guard.Close(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// Even a manifest directly in the reserved backup directory must not load.
+			writePluginDir(t, pluginsDir, pluginBackupDir)
+			m.LoadAll()
+			count := 0
+			for dir := range m.pluginManifests(pluginsDir) {
+				if dir != live {
+					t.Fatalf("discovered backup at %s", dir)
+				}
+				count++
+			}
+			if state == "uninstalled" || state == "foreign-lock" {
+				if count != 0 {
+					t.Fatal("restored a checkout without a pending update")
+				}
+				if state == "foreign-lock" {
+					if data, err := os.ReadFile(filepath.Join(pending, lock)); err != nil || string(data) != string(marker) {
+						t.Fatalf("changed an unrelated lock: %q, %v", data, err)
+					}
+				}
+				return
+			}
+			if count != 1 {
+				t.Fatalf("discovered %d checkouts", count)
+			}
+			if _, err := os.Lstat(filepath.Join(live, lock)); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("recovered checkout still locked: %v", err)
+			}
+			want := "-- noop"
+			if state == "after-publish" {
+				want = "new"
+				if _, err := os.Stat(filepath.Join(slot, "previous", "main.ttt.lua")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if data, err := os.ReadFile(filepath.Join(live, "main.ttt.lua")); err != nil || string(data) != want {
+				t.Fatalf("recovered code = %q, %v", data, err)
+			}
+		})
+	}
+}
+
+func TestPublishRetainsOnePreviousCheckout(t *testing.T) {
+	pluginsDir := t.TempDir()
+	live := writePluginDir(t, pluginsDir, "pack")
+	if err := os.Mkdir(filepath.Join(live, ".git"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	previous := filepath.Join(pluginsDir, pluginBackupDir, "pack", "previous")
+	want := "-- noop"
+	for _, update := range []string{"second", "third"} {
+		stage := t.TempDir()
+		initial, err := snapshotPluginCheckout(t.Context(), live, stage, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(stage, "main.ttt.lua"), []byte(update), 0644); err != nil {
+			t.Fatal(err)
+		}
+		var opened *os.File
+		if runtime.GOOS != "windows" {
+			// A POSIX editor can keep writing through its handle after the rename.
+			opened, err = os.OpenFile(filepath.Join(live, "main.ttt.lua"), os.O_APPEND|os.O_WRONLY, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = opened.Close() })
+		}
+		if err := publishPluginCheckout(t.Context(), stage, live, initial); err != nil {
+			t.Fatal(err)
+		}
+		if opened != nil {
+			if _, err := opened.WriteString(" late edit"); err != nil {
+				t.Fatal(err)
+			}
+			want += " late edit"
+		}
+		if data, err := os.ReadFile(filepath.Join(previous, "main.ttt.lua")); err != nil || string(data) != want {
+			t.Fatalf("previous generation = %q, %v, want %q", data, err, want)
+		}
+		if _, err := os.Stat(filepath.Join(previous, ".git", "index.lock")); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("retained checkout still locked: %v", err)
+		}
+		want = update
+	}
+}
+
+func TestRecoveryPreservesUnownedPaths(t *testing.T) {
+	pluginsDir := t.TempDir()
+	if err := recoverPluginCheckout(pluginsDir, filepath.Join("..", "outside")); err == nil {
+		t.Fatal("accepted a plugin name outside the plugin directory")
+	}
+	slot, err := checkoutBackupSlot(pluginsDir, "pack", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := writePluginDir(t, slot, "previous")
+	pending := filepath.Join(slot, "pending")
+	if err := os.MkdirAll(filepath.Join(pending, ".git"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pending, ".git", "index.lock"), checkoutLockMarker("pack"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := retainPreviousCheckout(slot, markedCheckoutFile(pending, "index.lock", "pack")); err == nil {
+		t.Fatal("accepted unowned previous checkout")
+	}
+	if _, err := os.Stat(filepath.Join(previous, "plugin.ttt.json")); err != nil {
+		t.Fatal(err)
+	}
+	outside := t.TempDir()
+	linkedSlot, err := checkoutBackupSlot(pluginsDir, "linked", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(linkedSlot, "pending")); err != nil {
+		t.Skipf("cannot create directory symlinks: %v", err)
+	}
+	if err := recoverPluginCheckout(pluginsDir, "linked"); err == nil {
+		t.Fatal("recognized a linked backup as the original checkout")
+	}
+	if _, err := os.Stat(outside); err != nil {
+		t.Fatal(err)
 	}
 }
 

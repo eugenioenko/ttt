@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 func (m *Manager) pluginManifests(pluginDir string) iter.Seq2[string, Manifest] {
@@ -19,6 +20,9 @@ func (m *Manager) pluginManifests(pluginDir string) iter.Seq2[string, Manifest] 
 			return
 		}
 		for _, entry := range entries {
+			if pluginDir == m.pluginsDir && strings.EqualFold(entry.Name(), pluginBackupDir) {
+				continue
+			}
 			dir := filepath.Join(pluginDir, entry.Name())
 			if !entry.IsDir() {
 				// entry.IsDir reports the link's own type, so a symlinked

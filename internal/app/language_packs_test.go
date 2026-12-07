@@ -146,6 +146,22 @@ func TestLanguagePackRetryValidatesBeforeUpdatingAndReenabling(t *testing.T) {
 			a.PluginsPanel.SetAvailable([]plugin.RemoteRegistryEntry{{Name: "pack", Repo: repo, Path: subdir, Tags: []string{"language-pack", "fr"}}})
 			download := func() {
 				a.downloadLanguagePack("pack")
+				if running := a.PluginManager.FindPlugin("pack"); running != nil {
+					for _, action := range []func(){
+						a.pluginReload, a.pluginReloadAll,
+						func() { a.PluginToggleByName("pack", false) },
+						func() { a.doPluginUninstall("pack") },
+					} {
+						a.Status.Notification = ""
+						action()
+						if !running.Loaded() || a.PluginManager.FindPlugin("pack") != running {
+							t.Fatal("plugin action interrupted an in-flight update")
+						}
+						if a.Status.Notification != i18n.Format("plugins.operationInProgress", i18n.Args{"name": "pack"}) {
+							t.Fatalf("missing update notification: %q", a.Status.Notification)
+						}
+					}
+				}
 				a.HandlePluginUpdateResult(nextPluginUpdateResult(t, sim))
 			}
 			for _, tt := range []struct {
@@ -167,6 +183,10 @@ func TestLanguagePackRetryValidatesBeforeUpdatingAndReenabling(t *testing.T) {
 			commit("pack", true, "es", "fr")
 			download()
 			dialog := func() *widgets.DialogWidget {
+				t.Helper()
+				if !a.Root.HasModalOverlay() {
+					t.Fatalf("missing approval dialog; download error: %v", a.language.downloads["pack"].err)
+				}
 				return a.Root.TopOverlayWidget().(*ui.WidgetAdapter).W.(*widgets.DialogWidget)
 			}
 			dialog().Buttons[0].Handler() // Deny the new permission.
@@ -184,6 +204,11 @@ func TestLanguagePackRetryValidatesBeforeUpdatingAndReenabling(t *testing.T) {
 			dialog().Buttons[1].Handler()
 			if a.Settings.Language.Locale != "es" || len(a.Settings.Language.Packs) != 2 || len(a.language.downloads) != 0 {
 				t.Fatalf("retry did not install the new locale and preserve the old selection: %+v", a.Settings.Language)
+			}
+			running := a.PluginManager.FindPlugin("pack")
+			a.pluginReload()
+			if reloaded := a.PluginManager.FindPlugin("pack"); reloaded == nil || reloaded == running || !reloaded.Loaded() {
+				t.Fatal("reload stayed blocked after the update finished")
 			}
 		})
 	}

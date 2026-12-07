@@ -191,6 +191,9 @@ func (a *App) ClearPluginSources(name string) {
 }
 
 func (a *App) doPluginUninstall(name string) {
+	if a.skipUpdatingPlugin(name) {
+		return
+	}
 	if a.PluginManager.IsSystemPlugin(name) {
 		a.StatusWarn(i18n.Text("plugins.systemManaged"))
 		return
@@ -200,7 +203,9 @@ func (a *App) doPluginUninstall(name string) {
 			func() { a.DismissDialog() },
 			func() {
 				a.DismissDialog()
-				a.removePlugin(name)
+				if !a.skipUpdatingPlugin(name) {
+					a.removePlugin(name)
+				}
 			},
 		})
 		return
@@ -339,6 +344,9 @@ func (a *App) pluginReload() {
 }
 
 func (a *App) doPluginReload(name string) {
+	if a.skipUpdatingPlugin(name) {
+		return
+	}
 	a.RemovePluginPanels(name)
 	a.ClearPluginSources(name)
 
@@ -416,6 +424,9 @@ func (a *App) PluginUninstallByName(name string) {
 }
 
 func (a *App) PluginToggleByName(name string, enabled bool) {
+	if a.skipUpdatingPlugin(name) {
+		return
+	}
 	if !enabled {
 		a.RemovePluginPanels(name)
 		a.ClearPluginSources(name)
@@ -446,12 +457,20 @@ func (a *App) PluginUpdateByName(name string) {
 	a.startPluginUpdate(name)
 }
 
+func (a *App) skipUpdatingPlugin(name string) bool {
+	if !a.pluginTransfers.updating(name) {
+		return false
+	}
+	a.StatusNotify(i18n.Format("plugins.operationInProgress", i18n.Args{"name": name}))
+	return true
+}
+
 func (a *App) canStartPluginUpdate(name string) bool {
-	if a.pluginTransfers.closed {
+	if a.pluginTransfers.closed || a.skipUpdatingPlugin(name) {
 		return false
 	}
 	download, downloading := a.language.downloads[name]
-	if a.pluginTransfers.updating(name) || (downloading && download.err == nil) ||
+	if (downloading && download.err == nil) ||
 		slices.ContainsFunc(a.PendingPluginApprovals, func(p *plugin.Plugin) bool { return p.Name == name }) {
 		a.StatusNotify(i18n.Format("plugins.operationInProgress", i18n.Args{"name": name}))
 		return false
