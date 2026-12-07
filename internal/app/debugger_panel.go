@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eugenioenko/ttt/internal/command"
 	"github.com/eugenioenko/ttt/internal/core/clipboard"
 	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/icons"
@@ -115,7 +116,9 @@ func (a *App) ensureDebugPanel() {
 	more := widgets.NewDropdownWidget(widgets.DropdownConfig{
 		Entries: []widgets.MenuEntry{{Label: i18n.Text("debug.clearBreakpoints"), Command: "debug.clearBreakpoints"}},
 		OnMenu: func(entries []widgets.MenuEntry, x, y int) {
-			a.showWidgetMenu(entries, x, y, func(cmd string) { a.Reg.Execute(cmd) })
+			a.showWidgetMenu(entries, x, y, func(cmd string) {
+				a.Reg.ExecuteWithSource(cmd, command.ExecutionSourceMenu)
+			})
 		},
 	})
 
