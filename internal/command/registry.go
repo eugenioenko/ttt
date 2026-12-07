@@ -24,7 +24,8 @@ func (c Command) PaletteTitle() string {
 }
 
 type Registry struct {
-	commands map[string]Command
+	commands      map[string]Command
+	executionHook func(string)
 }
 
 func NewRegistry() *Registry {
@@ -44,8 +45,15 @@ func (r *Registry) Execute(id string) bool {
 	if !ok {
 		return false
 	}
+	if r.executionHook != nil {
+		r.executionHook(id)
+	}
 	cmd.Handler()
 	return true
+}
+
+func (r *Registry) SetExecutionHook(hook func(string)) {
+	r.executionHook = hook
 }
 
 func (r *Registry) Get(id string) (Command, bool) {

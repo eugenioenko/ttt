@@ -24,6 +24,20 @@ func registerDebugCommands(app *App) {
 	reg := app.Reg
 
 	reg.Register(command.Command{
+		ID:       "debug.commandFrequency.show",
+		Title:    i18n.Text("command.debugShowCommandFrequency"),
+		Keywords: []string{"debug", "command", "frequency", "usage"},
+		Handler:  app.debugShowCommandFrequency,
+	})
+
+	reg.Register(command.Command{
+		ID:       "debug.commandFrequency.reset",
+		Title:    i18n.Text("command.debugResetCommandFrequency"),
+		Keywords: []string{"debug", "command", "frequency", "reset"},
+		Handler:  app.debugResetCommandFrequency,
+	})
+
+	reg.Register(command.Command{
 		ID:       "debug.simulateClick",
 		Title:    i18n.Text("command.debugSimulateClick"),
 		Keywords: []string{"debug", "click", "mouse", "test"},
