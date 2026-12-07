@@ -160,7 +160,7 @@ func (a *App) WirePlugin(p *plugin.Plugin) {
 		a.Status.EchoText = text
 	}
 	p.ExecCommand = func(id string) bool {
-		return a.Reg.Execute(id)
+		return a.Reg.ExecuteWithSource(id, command.ExecutionSourcePlugin)
 	}
 	p.ShowCommandLine = func(opts plugin.CommandLineOptions) {
 		w := a.ShowCommandLine(opts.Prefix, opts.OnChange, opts.OnSubmit, opts.OnCancel)
@@ -477,7 +477,7 @@ func (a *App) registerPluginCommandsAndKeys(p *plugin.Plugin) {
 		} else {
 			key, mod, rn := comboToTcell(steps[0])
 			a.Root.AddGlobalKey(key, mod, rn, func() {
-				a.Reg.Execute(cmdID)
+				a.Reg.ExecuteWithSource(cmdID, command.ExecutionSourceKey)
 			})
 		}
 		a.Reg.SetShortcut(cmdID, FormatKeyBinding(kb.Key, a.Root.ControlModifiers))

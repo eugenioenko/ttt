@@ -3106,7 +3106,7 @@ Call `cancel()` to stop waiting and prevent queued events from applying. Claimed
 
 ## Events API
 
-The `ttt.events` module lets plugins react to editor lifecycle events.
+The `ttt.events` module lets plugins react to editor and command execution events.
 
 ```lua
 local events = require("ttt.events")
@@ -3192,6 +3192,20 @@ end)
 ```
 
 `key.press` fires only when the editor itself has focus, and it is bypassed entirely while an overlay is open — a dialog, the command palette, or `ttt.command_line`. Force keys (such as the terminal toggle) and any chord already in flight also outrank it, so a plugin can never trap the user.
+
+**Command events** (require `events.command` permission):
+
+| Event              | Description                                  |
+|--------------------|----------------------------------------------|
+| `command.execute` | A registered command finished executing.    |
+
+The callback receives a table containing only `id` (the resolved command ID) and `source` (`"key"`, `"palette"`, `"menu"`, `"plugin"`, `"script"`, or `"internal"`). It does not include command arguments, key text, or file information.
+
+```lua
+events.on("command.execute", function(ev)
+  ttt.log(ev.source .. ": " .. ev.id)
+end)
+```
 
 **Example:**
 
@@ -3449,6 +3463,7 @@ Permissions are declared in the manifest's `permissions` object. Boolean permiss
 | `network.http`   | boolean \| string[] | Make outbound HTTP requests (`ttt.net`). `true` allows any destination, local services included; an array (`["api.github.com", "127.0.0.1:4250"]`) restricts requests to those hosts or IPs, each with an optional port. See [Network host scoping](#network-host-scoping). |
 | `events.file`    | boolean  | Listen for file events: `file.open`, `file.close`, `file.save`. |
 | `events.editor`  | boolean  | Listen for editor events: `editor.change`, `cursor.change`, `tab.change`, `terminal.change`. |
+| `events.command` | boolean  | Listen for command execution events: `command.execute`. |
 | `settings`       | boolean  | Read/write editor settings (`ttt.settings`).      |
 | `settings_keys`  | string[] | Allowed settings key patterns. Use `group.*` for prefix match or exact key. |
 | `storage`        | boolean  | Persist private plugin data (`ttt.storage`).      |

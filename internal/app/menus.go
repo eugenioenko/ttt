@@ -271,7 +271,7 @@ func openContextMenu(app *App, items []ui.ContextMenuItem, x, y int) {
 	menu.OnExec = func(cmd string) {
 		app.Root.PopOverlay()
 		app.restoreMenuFocus()
-		reg.Execute(cmd)
+		reg.ExecuteWithSource(cmd, command.ExecutionSourceMenu)
 		app.ExplorerContextNode = nil
 	}
 	menu.OnDismiss = func() {
@@ -310,7 +310,7 @@ func openMenuBarDropdown(app *App, index int) {
 		app.Root.PopOverlay()
 		app.MenuBar.Selected = -1
 		app.restoreMenuFocus()
-		reg.Execute(cmd)
+		reg.ExecuteWithSource(cmd, command.ExecutionSourceMenu)
 	}
 	menu.OnDismiss = func() {
 		app.Root.PopOverlay()
@@ -493,7 +493,7 @@ func openEditorContextMenu(app *App, mx, my int) {
 			}
 			return
 		}
-		reg.Execute(cmd)
+		reg.ExecuteWithSource(cmd, command.ExecutionSourceMenu)
 	}
 	menu.OnDismiss = func() {
 		app.Root.PopOverlay()

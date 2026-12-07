@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eugenioenko/ttt/internal/command"
 	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/plugin"
 	"github.com/gdamore/tcell/v3"
@@ -211,7 +212,7 @@ func (a *App) runPluginAutomation(ctx context.Context, p *plugin.Plugin, action,
 					}
 					id = cmd.ID
 				}
-				if !a.Reg.Execute(id) {
+				if !a.Reg.ExecuteWithSource(id, command.ExecutionSourcePlugin) {
 					return fmt.Errorf("unknown command %q", id)
 				}
 				a.FlushEditorOnChange()

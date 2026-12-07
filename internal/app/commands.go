@@ -10,6 +10,11 @@ import (
 )
 
 func RegisterCommands(app *App) {
+	app.Reg.OnExecuted = func(id string, source command.ExecutionSource) {
+		if app.PluginManager != nil {
+			app.PluginManager.DispatchEvent("command.execute", map[string]string{"id": id, "source": string(source)})
+		}
+	}
 	registerViewCommands(app)
 	registerEditorGroupCommands(app)
 	registerEditorCommands(app)
@@ -60,7 +65,7 @@ func BindKeys(root *ui.Root, reg *command.Registry, keybindings []config.KeyBind
 			bindCommandChord(root, reg, steps, cmdID)
 		} else {
 			key, mod, rn := comboToTcell(kb.Steps[0])
-			handler := func() { reg.Execute(cmdID) }
+			handler := func() { reg.ExecuteWithSource(cmdID, command.ExecutionSourceKey) }
 			root.AddGlobalKey(key, mod, rn, handler)
 			if config.ForceKeyCommands[cmdID] {
 				if cmdID == "terminal.toggleShortcutForwarding" {
@@ -76,7 +81,7 @@ func BindKeys(root *ui.Root, reg *command.Registry, keybindings []config.KeyBind
 }
 
 func bindCommandChord(root *ui.Root, reg *command.Registry, steps []ui.GlobalKeyBinding, cmdID string) {
-	handler := func() { reg.Execute(cmdID) }
+	handler := func() { reg.ExecuteWithSource(cmdID, command.ExecutionSourceKey) }
 	if editorChordCommand(cmdID) {
 		root.AddEditorChordKey(steps, handler)
 	} else {

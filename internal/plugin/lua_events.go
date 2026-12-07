@@ -19,6 +19,10 @@ var editorEvents = map[string]bool{
 	"terminal.change": true,
 }
 
+var commandEvents = map[string]bool{
+	"command.execute": true,
+}
+
 var keyEvents = map[string]bool{
 	"key.press": true,
 }
@@ -53,6 +57,11 @@ func eventsOn(p *Plugin) lua.LGFunction {
 			}
 		} else if editorEvents[eventName] {
 			if err := p.Granted.Check("events.editor"); err != nil {
+				L.ArgError(1, err.Error())
+				return 0
+			}
+		} else if commandEvents[eventName] {
+			if err := p.Granted.Check("events.command"); err != nil {
 				L.ArgError(1, err.Error())
 				return 0
 			}

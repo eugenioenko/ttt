@@ -5,6 +5,13 @@ import "testing"
 func TestRegisterAndExecute(t *testing.T) {
 	r := NewRegistry()
 	called := false
+	var gotSource ExecutionSource
+	r.OnExecuted = func(id string, source ExecutionSource) {
+		if id != "test.run" {
+			t.Errorf("OnExecuted id = %q, want test.run", id)
+		}
+		gotSource = source
+	}
 	r.Register(Command{ID: "test.run", Title: "Run Tests", Handler: func() { called = true }})
 
 	if !r.Execute("test.run") {
@@ -12,6 +19,23 @@ func TestRegisterAndExecute(t *testing.T) {
 	}
 	if !called {
 		t.Fatal("handler was not called")
+	}
+	if gotSource != ExecutionSourceInternal {
+		t.Fatalf("default source = %q, want internal", gotSource)
+	}
+}
+
+func TestExecuteWithSource(t *testing.T) {
+	r := NewRegistry()
+	var gotSource ExecutionSource
+	r.OnExecuted = func(_ string, source ExecutionSource) { gotSource = source }
+	r.Register(Command{ID: "test.run", Handler: func() {}})
+
+	if !r.ExecuteWithSource("test.run", ExecutionSourcePalette) {
+		t.Fatal("ExecuteWithSource returned false for registered command")
+	}
+	if gotSource != ExecutionSourcePalette {
+		t.Fatalf("source = %q, want palette", gotSource)
 	}
 }
 
