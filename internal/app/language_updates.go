@@ -16,6 +16,9 @@ import (
 type languageState struct {
 	locale, requested string
 	updates           *asynctask.Task[[]languageUpdateResult]
+	downloads         map[string]languagePackDownload
+	registryErr       error
+	registryLoading   bool
 }
 
 type languageUpdateResult struct {
@@ -111,4 +114,5 @@ func (a *App) applyLanguageUpdate(result languageUpdateResult) {
 	if activeUpdated {
 		a.StatusNotify(i18n.Text("status.languagePackUpdatedRestart"))
 	}
+	a.refreshLanguagePacksPane()
 }

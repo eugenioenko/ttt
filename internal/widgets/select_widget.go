@@ -72,6 +72,12 @@ func NewSelectWidget(config SelectConfig) *SelectWidget {
 	return s
 }
 
+func (s *SelectWidget) SetItems(items []SelectItem) {
+	s.Config.Items = items
+	s.filter()
+	s.SetSelectedID(s.currentID)
+}
+
 // SetSelectedID preselects an item and shows its label as the placeholder, so a
 // collapsed select displays its current value while the text field stays free
 // for filtering. An id with no matching item is still shown, so a value written

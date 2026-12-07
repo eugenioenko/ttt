@@ -95,15 +95,23 @@ func languageItemsFor(settings config.LanguageSettings) []widgets.SelectItem {
 	return items
 }
 
+const moreLanguagesID = "download-more-languages"
+
 func languageItems(s *config.Settings) []widgets.SelectItem {
-	return languageItemsFor(s.Language)
+	return append(languageItemsFor(s.Language), widgets.SelectItem{ID: moreLanguagesID, Label: i18n.Text("settings.downloadMoreLanguages")})
 }
 
 func (a *App) ShowDisplayLanguagePicker() {
 	if a.Root.HasModalOverlay() {
 		return
 	}
-	a.ShowSelectDialog(i18n.Text("settings.displayLanguage"), languageItemsFor(a.Settings.Language), a.SetDisplayLanguage, nil)
+	a.showSelectDialog(i18n.Text("settings.displayLanguage"), languageItems(a.Settings), a.Settings.Language.Locale, func(id string) {
+		if id == moreLanguagesID {
+			a.ShowLanguagesSettings()
+			return
+		}
+		a.SetDisplayLanguage(id)
+	}, nil)
 }
 
 func (a *App) SetDisplayLanguage(locale string) {
@@ -126,11 +134,19 @@ func languageCachePath(name, locale string) string {
 }
 
 func (a *App) installPluginLanguages(p *plugin.Plugin) {
+	if err := a.checkLanguagePackManifest(p.Name, p); err != nil {
+		a.finishLanguagePackDownload(p.Name, err)
+		return
+	}
 	if len(p.Manifest.Languages) == 0 && !slices.ContainsFunc(a.Settings.Language.Packs, func(pack config.LanguagePackSetting) bool { return pack.Plugin == p.Name }) {
 		return
 	}
-	if err := a.copyPluginLanguages(p); err != nil {
+	err := a.copyPluginLanguages(p)
+	if err != nil {
 		a.LogOutput("error", "languages", fmt.Sprintf("install languages from %s: %v", p.Name, err))
+	}
+	if !a.finishLanguagePackDownload(p.Name, err) && err == nil {
+		a.refreshLanguagePacksPane()
 	}
 }
 
@@ -205,32 +221,39 @@ func (a *App) copyPluginLanguages(p *plugin.Plugin) error {
 	if !cacheMissing && reflect.DeepEqual(next, a.Settings.Language.Packs) {
 		return nil
 	}
-	if err := replacePluginContributionFiles("languages", p.Name, files); err != nil {
-		return err
-	}
-	a.Settings.Language.Packs = next
-	a.ensureDisplayLanguageInstalled()
-	return a.saveSettings(*a.Settings)
+	return commitPluginContributionFiles("languages", p.Name, files, func() error { return a.saveLanguagePacks(next) })
 }
 
 func (a *App) uninstallPluginLanguages(name string) {
 	if !isPlainName(name) {
 		return
 	}
-	if err := replacePluginContributionFiles("languages", name, nil); err != nil {
-		a.LogOutput("error", "languages", err.Error())
-		return
+	next := slices.DeleteFunc(slices.Clone(a.Settings.Language.Packs), func(pack config.LanguagePackSetting) bool { return pack.Plugin == name })
+	var save func() error
+	if len(next) != len(a.Settings.Language.Packs) {
+		save = func() error { return a.saveLanguagePacks(next) }
 	}
-	a.Settings.Language.Packs = slices.DeleteFunc(a.Settings.Language.Packs, func(pack config.LanguagePackSetting) bool { return pack.Plugin == name })
-	a.ensureDisplayLanguageInstalled()
-	if err := a.saveSettings(*a.Settings); err != nil {
-		a.LogOutput("error", "languages", err.Error())
+	if err := commitPluginContributionFiles("languages", name, nil, save); err != nil {
+		a.StatusError(err.Error())
 	}
+	a.refreshLanguagePacksPane()
 }
 
-func (a *App) ensureDisplayLanguageInstalled() {
-	if a.Settings.Language.Locale != "" && a.Settings.Language.Locale != "en" && !slices.ContainsFunc(a.Settings.Language.Packs, func(pack config.LanguagePackSetting) bool { return pack.Locale == a.Settings.Language.Locale }) {
-		a.Settings.Language.Locale = "en"
-		a.StatusNotify(i18n.Text("status.languageRestartRequired"))
+func (a *App) saveLanguagePacks(packs []config.LanguagePackSetting) error {
+	next := *a.Settings
+	selected := func(pack config.LanguagePackSetting) bool { return pack.Locale == next.Language.Locale }
+	removed := slices.ContainsFunc(next.Language.Packs, selected) && !slices.ContainsFunc(packs, selected)
+	next.Language.Packs = packs
+	if removed {
+		next.Language.Locale = "en"
 	}
+	if err := a.saveSettings(next); err != nil {
+		return err
+	}
+	if removed {
+		a.ApplySettings(next)
+	} else {
+		a.Settings.Language = next.Language
+	}
+	return nil
 }

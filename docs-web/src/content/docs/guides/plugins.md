@@ -15,7 +15,7 @@ Install it from the **Plugins** sidebar tab by searching for "vim", or run **Plu
 
 ## Language Packs
 
-Language packs translate TTT's menus, commands, settings, and dialogs. Install a pack from the Plugins panel, choose **Change Display Language**, and restart TTT. See [Languages](/guides/languages/) for available packs and update behavior.
+Language packs translate TTT's menus, commands, settings, and dialogs. Open **Settings → Languages** to download a pack, choose **Use language**, then restart TTT. See [Languages](/guides/languages/) for available packs and update behavior.
 
 ## Installing Plugins
 

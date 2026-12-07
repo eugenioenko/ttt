@@ -64,6 +64,7 @@ func (a *App) ShowPluginApprovalDialog(p *plugin.Plugin) {
 			a.DismissDialog()
 			isUpdate := a.pluginUpdateApprovals[p]
 			if err := a.PluginManager.ApproveAndLoad(p); err != nil {
+				a.finishLanguagePackDownload(p.Name, err)
 				title := i18n.Text("plugins.installFailed")
 				message := err.Error()
 				if isUpdate {
@@ -157,9 +158,11 @@ func (a *App) requestPluginApproval(p *plugin.Plugin) {
 // resets the install button, and advances to the next pending approval.
 func (a *App) denyPluginApproval(p *plugin.Plugin) {
 	delete(a.pluginUpdateApprovals, p)
-	if err := a.PluginManager.DenyPlugin(p); err != nil {
+	err := a.PluginManager.DenyPlugin(p)
+	if err != nil {
 		slog.Error("deny plugin", "error", err)
 	}
+	a.finishLanguagePackDownload(p.Name, err)
 	a.resetPluginDetailButton(p.Manifest.Name)
 	a.updatePluginDetailButtons()
 	if a.PluginsPanel != nil {
