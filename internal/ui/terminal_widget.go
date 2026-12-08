@@ -30,20 +30,10 @@ type termSelPos struct {
 	Line, Col int // Line = unified index (0 = oldest scrollback)
 }
 
-type terminalBackend interface {
-	WriteString(s string)
-	DecPrivateModes() xterm.DecPrivateModes
-	Size() (cols, rows int)
-	ScrollbackLen() int
-	IsAltBufferActive() bool
-	Snapshot(fn func(term *xterm.Terminal))
-}
-
 type TerminalWidget struct {
 	BaseWidget
 	ID      string
 	Term    *terminal.Terminal
-	backend terminalBackend
 	Palette *TerminalColorPalette
 	// Nil inherits the terminal panel's padding.
 	PaddingX     *int
@@ -93,16 +83,6 @@ func NewTerminalWidget(t *terminal.Terminal, palette *TerminalColorPalette) *Ter
 	}
 }
 
-func (tw *TerminalWidget) termBackend() terminalBackend {
-	if tw.backend != nil {
-		return tw.backend
-	}
-	if tw.Term == nil {
-		return nil
-	}
-	return tw.Term
-}
-
 func (tw *TerminalWidget) Focusable() bool { return true }
 
 func (tw *TerminalWidget) SetFocused(f bool) {
@@ -113,13 +93,12 @@ func (tw *TerminalWidget) SetFocused(f bool) {
 }
 
 func (tw *TerminalWidget) SendKey(ev *tcell.EventKey) {
-	term := tw.termBackend()
-	if term == nil {
+	if tw.Term == nil {
 		return
 	}
 	tw.ClearSelection()
 	tw.scrollOffset = 0
-	term.WriteString(keyToVT(ev, term.DecPrivateModes().ApplicationCursorKeys))
+	tw.Term.WriteString(keyToVT(ev, tw.Term.DecPrivateModes().ApplicationCursorKeys))
 }
 
 func (tw *TerminalWidget) WantsRawKeys() bool { return tw.focused }
@@ -129,16 +108,15 @@ func (tw *TerminalWidget) superShortcut(mod tcell.ModMask) bool {
 }
 
 func (tw *TerminalWidget) PasteText(text string) {
-	term := tw.termBackend()
-	if term == nil || text == "" {
+	if tw.Term == nil || text == "" {
 		return
 	}
-	if term.DecPrivateModes().BracketedPasteMode {
-		term.WriteString("\x1b[200~")
-		term.WriteString(text)
-		term.WriteString("\x1b[201~")
+	if tw.Term.DecPrivateModes().BracketedPasteMode {
+		tw.Term.WriteString("\x1b[200~")
+		tw.Term.WriteString(text)
+		tw.Term.WriteString("\x1b[201~")
 	} else {
-		term.WriteString(text)
+		tw.Term.WriteString(text)
 	}
 	tw.ClearSelection()
 	tw.scrollOffset = 0
@@ -161,7 +139,7 @@ func (tw *TerminalWidget) HasSelection() bool {
 }
 
 func (tw *TerminalWidget) CursorPosition() (x, y int, visible bool) {
-	if tw.termBackend() == nil {
+	if tw.Term == nil {
 		return 0, 0, false
 	}
 	if tw.scrollOffset > 0 || tw.hasSelection || !tw.curVisible {
@@ -219,12 +197,11 @@ func (tw *TerminalWidget) cachedLinkAt(unifiedLine, col int) *linkSpan {
 }
 
 func (tw *TerminalWidget) linkAt(unifiedLine, col int) *linkSpan {
-	backend := tw.termBackend()
-	if backend == nil {
+	if tw.Term == nil {
 		return tw.cachedLinkAt(unifiedLine, col)
 	}
 	var found *linkSpan
-	backend.Snapshot(func(xt *xterm.Terminal) {
+	tw.Term.Snapshot(func(xt *xterm.Terminal) {
 		buf := xt.Buffer()
 		if unifiedLine < 0 || unifiedLine >= buf.Lines.Length() {
 			return
@@ -283,27 +260,24 @@ func (tw *TerminalWidget) IsScrolledUp() bool {
 }
 
 func (tw *TerminalWidget) ScrollbarVisible() bool {
-	backend := tw.termBackend()
-	return backend != nil && backend.ScrollbackLen() > 0
+	return tw.Term != nil && tw.Term.ScrollbackLen() > 0
 }
 
 // ScrollbarReserved reports whether the PTY width leaves out the scrollbar
 // column. It must not follow the scrollback: a program that clears it when
 // resized (ESC[3J) would toggle the scrollbar and resize the PTY in a loop.
 func (tw *TerminalWidget) ScrollbarReserved() bool {
-	backend := tw.termBackend()
-	return backend == nil || !backend.IsAltBufferActive()
+	return tw.Term == nil || !tw.Term.IsAltBufferActive()
 }
 
 func (tw *TerminalWidget) Render(surface Surface) {
-	backend := tw.termBackend()
-	if backend == nil {
+	if tw.Term == nil {
 		return
 	}
 	w, h := surface.Size()
 	tw.contentWidth = w
 
-	backend.Snapshot(func(xt *xterm.Terminal) {
+	tw.Term.Snapshot(func(xt *xterm.Terminal) {
 		buf := xt.Buffer()
 		cols := xt.Cols()
 		rows := xt.Rows()
@@ -529,8 +503,7 @@ func (tw *TerminalWidget) resolveBgColor(cd *xterm.CellData) term.DirectColor {
 }
 
 func (tw *TerminalWidget) HandleEvent(ev tcell.Event) EventResult {
-	backend := tw.termBackend()
-	if backend == nil {
+	if tw.Term == nil {
 		return EventIgnored
 	}
 
@@ -539,7 +512,7 @@ func (tw *TerminalWidget) HandleEvent(ev tcell.Event) EventResult {
 		super := tw.superShortcut(tev.Modifiers())
 		tw.linkModifierHeld = tev.Modifiers()&tcell.ModCtrl != 0 || super
 		if tev.Modifiers()&tcell.ModShift != 0 {
-			_, h := backend.Size()
+			_, h := tw.Term.Size()
 			switch tev.Key() {
 			case tcell.KeyPgUp:
 				tw.scrollUp(h / 2)
@@ -574,9 +547,9 @@ func (tw *TerminalWidget) HandleEvent(ev tcell.Event) EventResult {
 
 		tw.ClearSelection()
 		tw.scrollOffset = 0
-		data := keyToVT(tev, backend.DecPrivateModes().ApplicationCursorKeys)
+		data := keyToVT(tev, tw.Term.DecPrivateModes().ApplicationCursorKeys)
 		if data != "" {
-			backend.WriteString(data)
+			tw.Term.WriteString(data)
 			return EventConsumed
 		}
 	case *tcell.EventMouse:
@@ -587,7 +560,7 @@ func (tw *TerminalWidget) HandleEvent(ev tcell.Event) EventResult {
 				// Track end: go live instead of using TotalItems, stale vs a streaming PTY.
 				tw.scrollOffset = 0
 			} else {
-				sbLen := backend.ScrollbackLen()
+				sbLen := tw.Term.ScrollbackLen()
 				tw.scrollOffset = sbLen - newTop
 				if tw.scrollOffset < 0 {
 					tw.scrollOffset = 0
@@ -600,14 +573,14 @@ func (tw *TerminalWidget) HandleEvent(ev tcell.Event) EventResult {
 		}
 		btn := tev.Buttons()
 		mx, my := tev.Position()
-		dm := backend.DecPrivateModes()
+		dm := tw.Term.DecPrivateModes()
 		mouseReporting := dm.MouseTrackingMode != "NONE" && dm.MouseEncoding == "SGR"
 
 		if btn&(tcell.WheelUp|tcell.WheelDown|tcell.WheelLeft|tcell.WheelRight) != 0 {
 			if mouseReporting {
 				if code, ok := sgrWheelCode(btn); ok {
 					col, row := tw.mousePTYCoords(mx, my)
-					backend.WriteString(encodeSGRMouse(code|sgrModifiers(tev.Modifiers()), col, row, false))
+					tw.Term.WriteString(encodeSGRMouse(code|sgrModifiers(tev.Modifiers()), col, row, false))
 				}
 				return EventConsumed
 			}
@@ -638,7 +611,7 @@ func (tw *TerminalWidget) HandleEvent(ev tcell.Event) EventResult {
 						sgrCode |= sgrMotionFlag
 					}
 					col, row := tw.mousePTYCoords(mx, my)
-					backend.WriteString(encodeSGRMouse(sgrCode|sgrModifiers(tev.Modifiers()), col, row, false))
+					tw.Term.WriteString(encodeSGRMouse(sgrCode|sgrModifiers(tev.Modifiers()), col, row, false))
 				}
 				tw.mouseButtonHeld = code
 				return EventCaptured
@@ -646,13 +619,13 @@ func (tw *TerminalWidget) HandleEvent(ev tcell.Event) EventResult {
 			if btn == tcell.ButtonNone {
 				if tw.mouseButtonHeld >= 0 {
 					col, row := tw.mousePTYCoords(mx, my)
-					backend.WriteString(encodeSGRMouse(tw.mouseButtonHeld|sgrModifiers(tev.Modifiers()), col, row, true))
+					tw.Term.WriteString(encodeSGRMouse(tw.mouseButtonHeld|sgrModifiers(tev.Modifiers()), col, row, true))
 					tw.mouseButtonHeld = -1
 					return EventConsumed
 				}
 				if dm.MouseTrackingMode == "ANY" {
 					col, row := tw.mousePTYCoords(mx, my)
-					backend.WriteString(encodeSGRMouse(sgrButtonNone|sgrMotionFlag|sgrModifiers(tev.Modifiers()), col, row, false))
+					tw.Term.WriteString(encodeSGRMouse(sgrButtonNone|sgrMotionFlag|sgrModifiers(tev.Modifiers()), col, row, false))
 					return EventConsumed
 				}
 				return EventIgnored
@@ -759,14 +732,12 @@ func (tw *TerminalWidget) mousePTYCoords(mx, my int) (col, row int) {
 	if row < 1 {
 		row = 1
 	}
-	if backend := tw.termBackend(); backend != nil {
-		if cols, rows := backend.Size(); cols > 0 && rows > 0 {
-			if col > cols {
-				col = cols
-			}
-			if row > rows {
-				row = rows
-			}
+	if cols, rows := tw.Term.Size(); cols > 0 && rows > 0 {
+		if col > cols {
+			col = cols
+		}
+		if row > rows {
+			row = rows
 		}
 	}
 	return col, row
@@ -794,12 +765,11 @@ func (tw *TerminalWidget) screenToLine(mx, my int) termSelPos {
 	col := mx - r.X
 	screenY := my - r.Y
 	unifiedLine := 0
-	backend := tw.termBackend()
-	if backend == nil {
+	if tw.Term == nil {
 		return termSelPos{Line: screenY, Col: col}
 	}
 
-	backend.Snapshot(func(xt *xterm.Terminal) {
+	tw.Term.Snapshot(func(xt *xterm.Terminal) {
 		buf := xt.Buffer()
 		sbLen := buf.YBase
 		totalLines := buf.Lines.Length()
@@ -866,14 +836,13 @@ func (tw *TerminalWidget) isCellSelected(unifiedLine, col int) bool {
 }
 
 func (tw *TerminalWidget) selectedText() string {
-	backend := tw.termBackend()
-	if !tw.hasSelection || backend == nil {
+	if !tw.hasSelection {
 		return ""
 	}
 	start, end := tw.selectionRange()
 	var lines []string
 
-	backend.Snapshot(func(xt *xterm.Terminal) {
+	tw.Term.Snapshot(func(xt *xterm.Terminal) {
 		buf := xt.Buffer()
 		cols := xt.Cols()
 		totalLines := buf.Lines.Length()
@@ -917,11 +886,7 @@ func (tw *TerminalWidget) selectedText() string {
 }
 
 func (tw *TerminalWidget) scrollUp(n int) {
-	backend := tw.termBackend()
-	if backend == nil {
-		return
-	}
-	maxOffset := backend.ScrollbackLen()
+	maxOffset := tw.Term.ScrollbackLen()
 	tw.scrollOffset += n
 	if tw.scrollOffset > maxOffset {
 		tw.scrollOffset = maxOffset

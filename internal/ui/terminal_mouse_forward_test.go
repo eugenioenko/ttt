@@ -19,9 +19,18 @@ import (
 
 const (
 	mouseForwardHelperEnv   = "TTT_TEST_MOUSE_FORWARD_HELPER"
+	mouseForwardOutputEnv   = "TTT_TEST_MOUSE_FORWARD_OUTPUT"
 	mouseForwardReadyMarker = "TTT_MOUSE_HELPER_READY"
+
+	sgrVT200Mode = "\x1b[?1006h\x1b[?1000h"
+	sgrDragMode  = "\x1b[?1006h\x1b[?1002h"
+	sgrAnyMode   = "\x1b[?1006h\x1b[?1003h"
 )
 
+var scrollbackLines = strings.Repeat("line\r\n", 30)
+
+// The ready marker must be written only after MakeRaw: nothing is sent to the
+// child before it appears, so it cannot come from cooked-mode echo (issue #533).
 func runMouseForwardPTYHelper() {
 	fd := int(os.Stdin.Fd())
 	oldState, err := stdterm.MakeRaw(fd)
@@ -31,7 +40,7 @@ func runMouseForwardPTYHelper() {
 	}
 	defer func() { _ = stdterm.Restore(fd, oldState) }()
 
-	if _, err := os.Stdout.WriteString("\x1b[?1006h\x1b[?1000h" + mouseForwardReadyMarker); err != nil {
+	if _, err := os.Stdout.WriteString(os.Getenv(mouseForwardOutputEnv) + mouseForwardReadyMarker); err != nil {
 		os.Exit(1)
 	}
 
@@ -82,99 +91,80 @@ func waitFor(t *testing.T, updated chan struct{}, cond func() bool) {
 	}
 }
 
-func waitForSmoke(t *testing.T, dev *terminal.Terminal, updated chan struct{}, expected string, cond func() bool) {
+type mouseLoopback struct {
+	term    *terminal.Terminal
+	updated chan struct{}
+	mark    string
+	syncs   int
+}
+
+// startMouseLoopback runs the test binary as a raw-mode echo child in a real
+// PTY. output is written by the child before the ready marker, so modes and
+// scrollback go through the same PTY reader and parser as a real program.
+func startMouseLoopback(t *testing.T, cols, rows int, output string) *mouseLoopback {
 	t.Helper()
-	if cond() {
-		return
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatalf("os.Executable() error: %v", err)
 	}
+	dev, err := terminal.New(exe, cols, rows, 0, []string{
+		mouseForwardHelperEnv + "=1",
+		mouseForwardOutputEnv + "=" + output,
+	}, "")
+	if err != nil {
+		t.Fatalf("terminal.New() error: %v", err)
+	}
+	t.Cleanup(dev.Close)
+
+	lb := &mouseLoopback{term: dev, updated: newUpdateChan(dev), mark: mouseForwardReadyMarker}
+	dev.Run()
+	lb.waitFor(t, mouseForwardReadyMarker, func() bool {
+		return strings.Contains(string(dev.RawTail()), mouseForwardReadyMarker)
+	})
+	return lb
+}
+
+func (lb *mouseLoopback) widget(rect Rect) *TerminalWidget {
+	tw := NewTerminalWidget(lb.term, &TerminalColorPalette{})
+	tw.SetRect(rect)
+	return tw
+}
+
+// forwarded returns what the widget wrote to the PTY since the previous call.
+// The PTY keeps write order, so once the sync marker echoes back, every
+// earlier write has too; an empty result proves nothing was forwarded.
+func (lb *mouseLoopback) forwarded(t *testing.T) string {
+	t.Helper()
+	lb.syncs++
+	marker := fmt.Sprintf("<sync %d>", lb.syncs)
+	lb.term.WriteString(marker)
+	var tail string
+	lb.waitFor(t, strconv.Quote(marker), func() bool {
+		tail = string(lb.term.RawTail())
+		return strings.Contains(tail, marker)
+	})
+	start := strings.LastIndex(tail, lb.mark) + len(lb.mark)
+	end := strings.LastIndex(tail, marker)
+	lb.mark = marker
+	return tail[start:end]
+}
+
+func (lb *mouseLoopback) waitFor(t *testing.T, expected string, cond func() bool) {
+	t.Helper()
 	deadline := time.After(5 * time.Second)
 	ticker := time.NewTicker(20 * time.Millisecond)
 	defer ticker.Stop()
-	for {
+	for !cond() {
 		select {
-		case <-updated:
-			if cond() {
-				return
-			}
+		case <-lb.updated:
 		case <-ticker.C:
-			if cond() {
-				return
-			}
 		case <-deadline:
-			dm := dev.DecPrivateModes()
-			t.Fatalf("timed out waiting for %s; modes={tracking=%s encoding=%s appCursor=%t bracketedPaste=%t} exited=%t rawTail=%s",
-				expected,
-				dm.MouseTrackingMode,
-				dm.MouseEncoding,
-				dm.ApplicationCursorKeys,
-				dm.BracketedPasteMode,
-				dev.Exited(),
-				strconv.Quote(string(dev.RawTail())),
-			)
+			dm := lb.term.DecPrivateModes()
+			t.Fatalf("timed out waiting for %s; modes={tracking=%s encoding=%s} exited=%t rawTail=%s",
+				expected, dm.MouseTrackingMode, dm.MouseEncoding, lb.term.Exited(),
+				strconv.Quote(string(lb.term.RawTail())))
 		}
 	}
-}
-
-type fakeTerminal struct {
-	modes     xterm.DecPrivateModes
-	cols      int
-	rows      int
-	altBuffer bool
-	xt        *xterm.Terminal
-	writes    []string
-}
-
-func newFakeTerminal(cols, rows, scrollbackLines int) *fakeTerminal {
-	xt := xterm.New(
-		xterm.WithCols(cols),
-		xterm.WithRows(rows),
-		xterm.WithScrollback(1000),
-	)
-	for i := 0; i < scrollbackLines; i++ {
-		xt.WriteString(fmt.Sprintf("line %d\n", i))
-	}
-	return &fakeTerminal{
-		cols: cols,
-		rows: rows,
-		xt:   xt,
-	}
-}
-
-func (f *fakeTerminal) WriteString(s string) {
-	f.writes = append(f.writes, s)
-}
-
-func (f *fakeTerminal) DecPrivateModes() xterm.DecPrivateModes {
-	return f.modes
-}
-
-func (f *fakeTerminal) Size() (cols, rows int) {
-	return f.cols, f.rows
-}
-
-func (f *fakeTerminal) ScrollbackLen() int {
-	return f.xt.Buffer().YBase
-}
-
-func (f *fakeTerminal) IsAltBufferActive() bool {
-	return f.altBuffer
-}
-
-func (f *fakeTerminal) Snapshot(fn func(term *xterm.Terminal)) {
-	fn(f.xt)
-}
-
-func (f *fakeTerminal) written() string {
-	return strings.Join(f.writes, "")
-}
-
-func newWidgetWithFake(cols, rows, scrollbackLines int, modes xterm.DecPrivateModes) (*TerminalWidget, *fakeTerminal) {
-	ft := newFakeTerminal(cols, rows, scrollbackLines)
-	ft.modes = modes
-	tw := NewTerminalWidget(nil, &TerminalColorPalette{})
-	tw.backend = ft
-	tw.SetRect(Rect{X: 0, Y: 0, W: cols, H: rows})
-	return tw, ft
 }
 
 func TestTerminalWidget_ForwardsSGRMouseClickAndRelease(t *testing.T) {
@@ -190,13 +180,10 @@ func TestTerminalWidget_ForwardsSGRMouseClickAndRelease(t *testing.T) {
 
 	for _, tc := range buttons {
 		t.Run(tc.name, func(t *testing.T) {
-			tw, ft := newWidgetWithFake(80, 24, 0, xterm.DecPrivateModes{
-				MouseTrackingMode: "VT200",
-				MouseEncoding:     "SGR",
-			})
+			lb := startMouseLoopback(t, 80, 24, sgrVT200Mode)
+			tw := lb.widget(Rect{W: 80, H: 24})
 
-			press := tcell.NewEventMouse(5, 3, tc.btn, tcell.ModNone)
-			if got := tw.HandleEvent(press); got != EventCaptured {
+			if got := tw.HandleEvent(tcell.NewEventMouse(5, 3, tc.btn, tcell.ModNone)); got != EventCaptured {
 				t.Fatalf("HandleEvent(press) = %v, want EventCaptured", got)
 			}
 			if tw.hasSelection {
@@ -209,8 +196,7 @@ func TestTerminalWidget_ForwardsSGRMouseClickAndRelease(t *testing.T) {
 				t.Error("expected OwnsPointerCapture() to be true while button is held")
 			}
 
-			release := tcell.NewEventMouse(5, 3, tcell.ButtonNone, tcell.ModNone)
-			if got := tw.HandleEvent(release); got != EventConsumed {
+			if got := tw.HandleEvent(tcell.NewEventMouse(5, 3, tcell.ButtonNone, tcell.ModNone)); got != EventConsumed {
 				t.Fatalf("HandleEvent(release) = %v, want EventConsumed", got)
 			}
 			if tw.mouseButtonHeld != -1 {
@@ -221,8 +207,8 @@ func TestTerminalWidget_ForwardsSGRMouseClickAndRelease(t *testing.T) {
 			}
 
 			want := fmt.Sprintf("\x1b[<%d;6;4M\x1b[<%d;6;4m", tc.code, tc.code)
-			if got := ft.written(); got != want {
-				t.Errorf("writes = %q, want %q", got, want)
+			if got := lb.forwarded(t); got != want {
+				t.Errorf("forwarded = %q, want %q", got, want)
 			}
 		})
 	}
@@ -230,21 +216,19 @@ func TestTerminalWidget_ForwardsSGRMouseClickAndRelease(t *testing.T) {
 
 func TestTerminalWidget_ForwardsSGRDragAndMotion(t *testing.T) {
 	tests := []struct {
-		name      string
-		mode      string
-		wantWrite string
+		name string
+		mode string
+		want string
 	}{
-		{"VT200 ignores held move", "VT200", "\x1b[<0;6;4M\x1b[<0;8;5m"},
-		{"DRAG forwards held move", "DRAG", "\x1b[<0;6;4M\x1b[<32;8;5M\x1b[<0;8;5m"},
-		{"ANY forwards held move", "ANY", "\x1b[<0;6;4M\x1b[<32;8;5M\x1b[<0;8;5m"},
+		{"VT200 ignores held move", sgrVT200Mode, "\x1b[<0;6;4M\x1b[<0;8;5m"},
+		{"DRAG forwards held move", sgrDragMode, "\x1b[<0;6;4M\x1b[<32;8;5M\x1b[<0;8;5m"},
+		{"ANY forwards held move", sgrAnyMode, "\x1b[<0;6;4M\x1b[<32;8;5M\x1b[<0;8;5m"},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			tw, ft := newWidgetWithFake(80, 24, 0, xterm.DecPrivateModes{
-				MouseTrackingMode: tc.mode,
-				MouseEncoding:     "SGR",
-			})
+			lb := startMouseLoopback(t, 80, 24, tc.mode)
+			tw := lb.widget(Rect{W: 80, H: 24})
 
 			if got := tw.HandleEvent(tcell.NewEventMouse(5, 3, tcell.Button1, tcell.ModNone)); got != EventCaptured {
 				t.Fatalf("press = %v, want EventCaptured", got)
@@ -255,36 +239,31 @@ func TestTerminalWidget_ForwardsSGRDragAndMotion(t *testing.T) {
 			if got := tw.HandleEvent(tcell.NewEventMouse(7, 4, tcell.ButtonNone, tcell.ModNone)); got != EventConsumed {
 				t.Fatalf("release = %v, want EventConsumed", got)
 			}
-
-			if got := ft.written(); got != tc.wantWrite {
-				t.Errorf("writes = %q, want %q", got, tc.wantWrite)
+			if got := lb.forwarded(t); got != tc.want {
+				t.Errorf("forwarded = %q, want %q", got, tc.want)
 			}
 		})
 	}
 
 	t.Run("ANY forwards unpressed motion", func(t *testing.T) {
-		tw, ft := newWidgetWithFake(80, 24, 0, xterm.DecPrivateModes{
-			MouseTrackingMode: "ANY",
-			MouseEncoding:     "SGR",
-		})
+		lb := startMouseLoopback(t, 80, 24, sgrAnyMode)
+		tw := lb.widget(Rect{W: 80, H: 24})
 		if got := tw.HandleEvent(tcell.NewEventMouse(4, 2, tcell.ButtonNone, tcell.ModNone)); got != EventConsumed {
 			t.Fatalf("move = %v, want EventConsumed", got)
 		}
-		if got, want := ft.written(), "\x1b[<35;5;3M"; got != want {
-			t.Errorf("writes = %q, want %q", got, want)
+		if got, want := lb.forwarded(t), "\x1b[<35;5;3M"; got != want {
+			t.Errorf("forwarded = %q, want %q", got, want)
 		}
 	})
 
 	t.Run("DRAG ignores unpressed motion", func(t *testing.T) {
-		tw, ft := newWidgetWithFake(80, 24, 0, xterm.DecPrivateModes{
-			MouseTrackingMode: "DRAG",
-			MouseEncoding:     "SGR",
-		})
+		lb := startMouseLoopback(t, 80, 24, sgrDragMode)
+		tw := lb.widget(Rect{W: 80, H: 24})
 		if got := tw.HandleEvent(tcell.NewEventMouse(4, 2, tcell.ButtonNone, tcell.ModNone)); got != EventIgnored {
 			t.Fatalf("move = %v, want EventIgnored", got)
 		}
-		if got := ft.written(); got != "" {
-			t.Errorf("writes = %q, want empty", got)
+		if got := lb.forwarded(t); got != "" {
+			t.Errorf("forwarded = %q, want empty", got)
 		}
 	})
 }
@@ -303,68 +282,53 @@ func TestTerminalWidget_ForwardsSGRWheel(t *testing.T) {
 
 	for _, tc := range wheels {
 		t.Run(tc.name, func(t *testing.T) {
-			tw, ft := newWidgetWithFake(80, 24, 30, xterm.DecPrivateModes{
-				MouseTrackingMode: "VT200",
-				MouseEncoding:     "SGR",
-			})
+			lb := startMouseLoopback(t, 80, 24, scrollbackLines+sgrVT200Mode)
+			tw := lb.widget(Rect{W: 80, H: 24})
 
-			wheel := tcell.NewEventMouse(10, 10, tc.btn, tcell.ModNone)
-			if got := tw.HandleEvent(wheel); got != EventConsumed {
+			if got := tw.HandleEvent(tcell.NewEventMouse(10, 10, tc.btn, tcell.ModNone)); got != EventConsumed {
 				t.Fatalf("HandleEvent(wheel) = %v, want EventConsumed", got)
 			}
 			if tw.scrollOffset != 0 {
 				t.Errorf("scrollOffset = %d, want 0", tw.scrollOffset)
 			}
-
-			want := fmt.Sprintf("\x1b[<%d;11;11M", tc.code)
-			if got := ft.written(); got != want {
-				t.Errorf("writes = %q, want %q", got, want)
+			if got, want := lb.forwarded(t), fmt.Sprintf("\x1b[<%d;11;11M", tc.code); got != want {
+				t.Errorf("forwarded = %q, want %q", got, want)
 			}
 		})
 	}
 }
 
 func TestTerminalWidget_ForwardsSGRModifiers(t *testing.T) {
-	tw, ft := newWidgetWithFake(80, 24, 0, xterm.DecPrivateModes{
-		MouseTrackingMode: "VT200",
-		MouseEncoding:     "SGR",
-	})
+	lb := startMouseLoopback(t, 80, 24, sgrVT200Mode)
+	tw := lb.widget(Rect{W: 80, H: 24})
 
 	tw.HandleEvent(tcell.NewEventMouse(2, 1, tcell.Button1, tcell.ModShift|tcell.ModAlt))
 	tw.HandleEvent(tcell.NewEventMouse(2, 1, tcell.ButtonNone, tcell.ModShift))
 	tw.HandleEvent(tcell.NewEventMouse(2, 1, tcell.WheelUp, tcell.ModCtrl|tcell.ModAlt))
 
-	want := "\x1b[<12;3;2M\x1b[<4;3;2m\x1b[<88;3;2M"
-	if got := ft.written(); got != want {
-		t.Errorf("writes = %q, want %q", got, want)
+	if got, want := lb.forwarded(t), "\x1b[<12;3;2M\x1b[<4;3;2m\x1b[<88;3;2M"; got != want {
+		t.Errorf("forwarded = %q, want %q", got, want)
 	}
 }
 
 func TestTerminalWidget_ClampsForwardedMouseCoords(t *testing.T) {
-	tw, ft := newWidgetWithFake(20, 10, 0, xterm.DecPrivateModes{
-		MouseTrackingMode: "VT200",
-		MouseEncoding:     "SGR",
-	})
-	tw.SetRect(Rect{X: 10, Y: 5, W: 20, H: 10})
+	lb := startMouseLoopback(t, 20, 10, sgrVT200Mode)
+	tw := lb.widget(Rect{X: 10, Y: 5, W: 20, H: 10})
 
 	tw.HandleEvent(tcell.NewEventMouse(2, 1, tcell.Button1, tcell.ModNone))
 	tw.HandleEvent(tcell.NewEventMouse(50, 30, tcell.ButtonNone, tcell.ModNone))
 	tw.HandleEvent(tcell.NewEventMouse(15, 8, tcell.WheelDown, tcell.ModNone))
 
-	want := "\x1b[<0;1;1M\x1b[<0;20;10m\x1b[<65;6;4M"
-	if got := ft.written(); got != want {
-		t.Errorf("writes = %q, want %q", got, want)
+	if got, want := lb.forwarded(t), "\x1b[<0;1;1M\x1b[<0;20;10m\x1b[<65;6;4M"; got != want {
+		t.Errorf("forwarded = %q, want %q", got, want)
 	}
 }
 
 func TestTerminalWidget_CtrlClickStaysLocalEvenWithMouseReporting(t *testing.T) {
-	tw, ft := newWidgetWithFake(80, 24, 0, xterm.DecPrivateModes{
-		MouseTrackingMode: "VT200",
-		MouseEncoding:     "SGR",
-	})
+	lb := startMouseLoopback(t, 80, 24, sgrVT200Mode)
+	tw := lb.widget(Rect{W: 80, H: 24})
 
-	press := tcell.NewEventMouse(5, 3, tcell.Button1, tcell.ModCtrl)
-	if got := tw.HandleEvent(press); got != EventCaptured {
+	if got := tw.HandleEvent(tcell.NewEventMouse(5, 3, tcell.Button1, tcell.ModCtrl)); got != EventCaptured {
 		t.Fatalf("HandleEvent(ctrl+press) = %v, want EventCaptured", got)
 	}
 	if !tw.hasSelection {
@@ -373,8 +337,8 @@ func TestTerminalWidget_CtrlClickStaysLocalEvenWithMouseReporting(t *testing.T) 
 	if tw.mouseButtonHeld != -1 {
 		t.Errorf("mouseButtonHeld = %d, want -1", tw.mouseButtonHeld)
 	}
-	if got := ft.written(); got != "" {
-		t.Errorf("writes = %q, want empty", got)
+	if got := lb.forwarded(t); got != "" {
+		t.Errorf("forwarded = %q, want empty", got)
 	}
 }
 
@@ -420,36 +384,36 @@ func TestTerminalWidget_SuperClickFileLinks(t *testing.T) {
 }
 
 func TestTerminalWidget_TrackingWithoutSGRStaysLocal(t *testing.T) {
-	tw, ft := newWidgetWithFake(80, 24, 30, xterm.DecPrivateModes{
-		MouseTrackingMode: "VT200",
-		MouseEncoding:     "",
-	})
+	lb := startMouseLoopback(t, 80, 24, scrollbackLines+"\x1b[?1000h")
+	if dm := lb.term.DecPrivateModes(); dm.MouseTrackingMode != "VT200" || dm.MouseEncoding == "SGR" {
+		t.Fatalf("setup: modes = {tracking=%s encoding=%s}, want VT200 without SGR", dm.MouseTrackingMode, dm.MouseEncoding)
+	}
+	tw := lb.widget(Rect{W: 80, H: 24})
 
-	press := tcell.NewEventMouse(5, 3, tcell.Button1, tcell.ModNone)
-	if got := tw.HandleEvent(press); got != EventCaptured {
+	if got := tw.HandleEvent(tcell.NewEventMouse(5, 3, tcell.Button1, tcell.ModNone)); got != EventCaptured {
 		t.Fatalf("HandleEvent(press) = %v, want EventCaptured", got)
 	}
 	if !tw.hasSelection {
 		t.Error("expected local selection to start when the app enabled tracking without SGR")
 	}
 
-	wheel := tcell.NewEventMouse(10, 10, tcell.WheelUp, tcell.ModNone)
-	if got := tw.HandleEvent(wheel); got != EventConsumed {
+	if got := tw.HandleEvent(tcell.NewEventMouse(10, 10, tcell.WheelUp, tcell.ModNone)); got != EventConsumed {
 		t.Fatalf("HandleEvent(wheel) = %v, want EventConsumed", got)
 	}
 	if tw.scrollOffset == 0 {
 		t.Error("expected wheel to scroll locally when SGR mode is not enabled")
 	}
-	if got := ft.written(); got != "" {
-		t.Errorf("writes = %q, want empty", got)
+	if got := lb.forwarded(t); got != "" {
+		t.Errorf("forwarded = %q, want empty", got)
 	}
 }
 
 func TestTerminalWidget_NoReportingStaysLocal(t *testing.T) {
-	tw, ft := newWidgetWithFake(80, 24, 30, xterm.DecPrivateModes{
-		MouseTrackingMode: "NONE",
-		MouseEncoding:     "SGR",
-	})
+	lb := startMouseLoopback(t, 80, 24, scrollbackLines+sgrVT200Mode+"\x1b[?1000l")
+	if dm := lb.term.DecPrivateModes(); dm.MouseTrackingMode != "NONE" || dm.MouseEncoding != "SGR" {
+		t.Fatalf("setup: modes = {tracking=%s encoding=%s}, want NONE with SGR", dm.MouseTrackingMode, dm.MouseEncoding)
+	}
+	tw := lb.widget(Rect{W: 80, H: 24})
 
 	if got := tw.HandleEvent(tcell.NewEventMouse(2, 1, tcell.Button1, tcell.ModNone)); got != EventCaptured {
 		t.Fatalf("press = %v, want EventCaptured", got)
@@ -476,8 +440,8 @@ func TestTerminalWidget_NoReportingStaysLocal(t *testing.T) {
 	if tw.scrollOffset != 0 {
 		t.Errorf("scrollOffset after WheelDown = %d, want 0", tw.scrollOffset)
 	}
-	if got := ft.written(); got != "" {
-		t.Errorf("writes = %q, want empty", got)
+	if got := lb.forwarded(t); got != "" {
+		t.Errorf("forwarded = %q, want empty", got)
 	}
 }
 
@@ -510,50 +474,4 @@ func TestTerminalWidget_WheelScrollsLocallyWithoutMouseReporting(t *testing.T) {
 	if tw.scrollOffset == 0 {
 		t.Error("expected wheel to scroll locally when the app has not enabled mouse reporting")
 	}
-}
-
-func TestTerminalWidget_MouseForwardingRealPTYSmoke(t *testing.T) {
-	exe, err := os.Executable()
-	if err != nil {
-		t.Fatalf("os.Executable() error: %v", err)
-	}
-	dev, err := terminal.New(exe, 80, 24, 0, []string{mouseForwardHelperEnv + "=1"}, "")
-	if err != nil {
-		t.Fatalf("terminal.New() error: %v", err)
-	}
-	defer dev.Close()
-
-	updated := newUpdateChan(dev)
-	dev.Run()
-
-	waitForSmoke(t, dev, updated, "helper ready marker and SGR VT200 modes", func() bool {
-		dm := dev.DecPrivateModes()
-		return strings.Contains(string(dev.RawTail()), mouseForwardReadyMarker) &&
-			dm.MouseEncoding == "SGR" &&
-			dm.MouseTrackingMode == "VT200"
-	})
-
-	tw := NewTerminalWidget(dev, &TerminalColorPalette{})
-	tw.SetRect(Rect{X: 0, Y: 0, W: 80, H: 24})
-
-	if got := tw.HandleEvent(tcell.NewEventMouse(5, 3, tcell.Button1, tcell.ModNone)); got != EventCaptured {
-		t.Fatalf("HandleEvent(press) = %v, want EventCaptured", got)
-	}
-	waitForSmoke(t, dev, updated, `\x1b[<0;6;4M`, func() bool {
-		return strings.Contains(string(dev.RawTail()), "\x1b[<0;6;4M")
-	})
-
-	if got := tw.HandleEvent(tcell.NewEventMouse(5, 3, tcell.ButtonNone, tcell.ModNone)); got != EventConsumed {
-		t.Fatalf("HandleEvent(release) = %v, want EventConsumed", got)
-	}
-	waitForSmoke(t, dev, updated, `\x1b[<0;6;4m`, func() bool {
-		return strings.Contains(string(dev.RawTail()), "\x1b[<0;6;4m")
-	})
-
-	if got := tw.HandleEvent(tcell.NewEventMouse(10, 10, tcell.WheelUp, tcell.ModNone)); got != EventConsumed {
-		t.Fatalf("HandleEvent(wheel) = %v, want EventConsumed", got)
-	}
-	waitForSmoke(t, dev, updated, `\x1b[<64;11;11M`, func() bool {
-		return strings.Contains(string(dev.RawTail()), "\x1b[<64;11;11M")
-	})
 }
