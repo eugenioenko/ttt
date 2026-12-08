@@ -10,6 +10,7 @@
   "appearance": {
     "icons": "none",
     "scrollbarGlyphs": "blocks",
+    "colorDepth": "auto",
     "pointerShapes": true,
     "highlightActiveGroupBorder": true,
     "highlightDividers": true,

@@ -78,6 +78,7 @@ Lua plugin key hooks receive enabled Super/Cmd shortcuts as Ctrl shortcuts in `"
 | `appearance.icons` | string | `"none"` | Icons in the explorer, Changes panel, commit history and other UI glyphs such as chevrons and tab markers: `"nerd-font"` or `"none"`. The glyphs need a [Nerd Font](https://www.nerdfonts.com) in your terminal and show as boxes without one, so this defaults off; turn it on here, in Settings > Sidebar, or via **Options > Appearance > Font Icons**. Colors come from the theme's `fileIcons` section |
 | `appearance.overrides` | object | `{}` | Replace any UI glyph, keyed by icon name (see [Icon overrides](#icon-overrides)). An override wins over both the plain and Nerd Font glyph. |
 | `appearance.scrollbarGlyphs` | string | `"blocks"` | Glyphs that draw git change marks on the editor scrollbar: `"blocks"` uses the half and eighth blocks every font has, which place a mark exactly near the top or bottom of a cell and stretch one in the middle to the nearer edge; `"legacy"` adds the Symbols for Legacy Computing thin bars, which place every mark to the exact eighth of a cell. Kitty, Ghostty, WezTerm and foot draw those themselves; elsewhere the font needs them or the marks show as boxes. |
+| `appearance.colorDepth` | string | `"auto"` | Colors the UI is drawn with. `"auto"` uses 24-bit color when `COLORTERM` is `truecolor` or `24bit`, or when `TERM` names a terminal known to support it (Ghostty, Kitty, WezTerm, Alacritty, foot, Contour, Rio), and the 256-color palette otherwise. SSH does not forward `COLORTERM`, so clients that report `TERM=xterm-256color`, such as Termux, fall back to the palette and dark theme backgrounds turn near-black; set `"truecolor"` for them. `"256"` keeps the palette for terminals that claim 24-bit color but draw it wrong. `NO_COLOR` turns color off regardless. Requires a restart. Also in **Settings > Appearance > Theme**. |
 | `appearance.pointerShapes` | bool | `true` | Change the mouse pointer shape (I-beam, hand, resize divider, dragging hand) via terminal OSC 22 sequences. Set to `false` for compatibility with terminals or multiplexers that do not support OSC 22 or if you prefer a static pointer. Mouse clicks, selection, scrolling, drag gestures, and mouse reporting remain enabled when false. |
 | `appearance.highlightActiveGroupBorder` | bool | `true` | Highlight the active editor group’s border when editors are split. Changes apply immediately. Also in **Settings > Appearance > Window**. |
 | `appearance.highlightDividers` | bool | `true` | Highlight a resizable divider (sidebar, bottom or side panel, editor splits) once the pointer has stayed over it for 300 ms, and immediately while it is being dragged. Uses the theme's `borderHover` color. Changes apply immediately. Also in **Settings > Appearance > Window**. |
@@ -564,6 +565,7 @@ When `editor.formatOnSave` is `true`, external formatters take priority over LSP
   "appearance": {
     "icons": "none",
     "scrollbarGlyphs": "blocks",
+    "colorDepth": "auto",
     "pointerShapes": true,
     "highlightActiveGroupBorder": true,
     "highlightDividers": true

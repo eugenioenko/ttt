@@ -252,6 +252,9 @@ func settingsCategories() []settingsCategory {
 			{Label: i18n.Text("settings.transparentBackground"), Kind: settingBool,
 				GetBool: func(s *config.Settings) bool { return s.Editor.TransparentBackground },
 				SetBool: func(s *config.Settings, v bool) { s.Editor.TransparentBackground = v }},
+			{Label: i18n.Text("settings.colorDepth"), Kind: settingEnum, Restart: true, Options: fixedOptions(colorDepthItems),
+				GetString: func(s *config.Settings) string { return s.Appearance.ColorDepth },
+				SetString: func(s *config.Settings, v string) { s.Appearance.ColorDepth = v }},
 			section(i18n.Text("settings.window")),
 			{Label: i18n.Text("settings.menuBar"), Kind: settingBool,
 				GetBool: func(s *config.Settings) bool { return s.Editor.IsMenuBarVisible() },
@@ -463,6 +466,14 @@ func scrollbarGlyphItems() []widgets.SelectItem {
 	return []widgets.SelectItem{
 		{ID: config.ScrollbarGlyphsBlocks, Label: i18n.Text("settings.blocks")},
 		{ID: config.ScrollbarGlyphsLegacy, Label: i18n.Text("settings.legacyComputing")},
+	}
+}
+
+func colorDepthItems() []widgets.SelectItem {
+	return []widgets.SelectItem{
+		{ID: config.ColorDepthAuto, Label: i18n.Text("settings.colorDepthAuto")},
+		{ID: config.ColorDepthTruecolor, Label: i18n.Text("settings.colorDepthTruecolor")},
+		{ID: config.ColorDepth256, Label: i18n.Text("settings.colorDepth256")},
 	}
 }
 

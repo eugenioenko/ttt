@@ -26,6 +26,7 @@ var (
 	IconModes           = []string{IconsNerdFont, IconsNone}
 	SidebarTabStyles    = []string{SidebarTabStyleLabel, SidebarTabStyleLabelIcon, SidebarTabStyleIcon}
 	ScrollbarGlyphModes = []string{ScrollbarGlyphsBlocks, ScrollbarGlyphsLegacy}
+	ColorDepths         = []string{ColorDepthAuto, ColorDepthTruecolor, ColorDepth256}
 	SelectionStyles     = []string{SelectionStyleBackground, SelectionStyleInvert}
 )
 
@@ -48,6 +49,9 @@ const (
 	SidebarTabStyleIcon      = "icon"
 	ScrollbarGlyphsBlocks    = "blocks"
 	ScrollbarGlyphsLegacy    = "legacy"
+	ColorDepthAuto           = "auto"
+	ColorDepthTruecolor      = "truecolor"
+	ColorDepth256            = "256"
 	SelectionStyleBackground = "background"
 	SelectionStyleInvert     = "invert"
 )
@@ -416,6 +420,7 @@ type AppearanceSettings struct {
 	Overrides                  map[string]string `json:"overrides,omitempty"`
 	Chevrons                   *LegacyChevrons   `json:"chevrons,omitempty"`
 	ScrollbarGlyphs            string            `json:"scrollbarGlyphs"`
+	ColorDepth                 string            `json:"colorDepth"`
 	PointerShapes              *bool             `json:"pointerShapes,omitempty"`
 	HighlightActiveGroupBorder bool              `json:"highlightActiveGroupBorder"`
 	HighlightDividers          bool              `json:"highlightDividers"`
@@ -445,6 +450,7 @@ func DefaultAppearanceSettings() AppearanceSettings {
 	return AppearanceSettings{
 		Icons:                      IconsNone,
 		ScrollbarGlyphs:            ScrollbarGlyphsBlocks,
+		ColorDepth:                 ColorDepthAuto,
 		PointerShapes:              boolPtr(true),
 		HighlightActiveGroupBorder: true,
 		HighlightDividers:          true,
@@ -821,6 +827,9 @@ func normalizeSettings(s *Settings) {
 	}
 	if !slices.Contains(ScrollbarGlyphModes, s.Appearance.ScrollbarGlyphs) {
 		s.Appearance.ScrollbarGlyphs = ScrollbarGlyphsBlocks
+	}
+	if !slices.Contains(ColorDepths, s.Appearance.ColorDepth) {
+		s.Appearance.ColorDepth = ColorDepthAuto
 	}
 	if s.Update.StartupCheckInterval != "" && !slices.Contains(UpdateCheckIntervals, s.Update.StartupCheckInterval) {
 		s.Update.StartupCheckInterval = UpdateCheckDaily
