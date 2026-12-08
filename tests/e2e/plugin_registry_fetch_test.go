@@ -89,3 +89,40 @@ func TestPluginRegistryFailureReplacesLoadingInDiscoveryList(t *testing.T) {
 		}
 	}
 }
+
+func TestPluginFilterKeyboardNavigation(t *testing.T) {
+	h := newTestHarness(t, 100, 30)
+	defer h.stop()
+	cfg := filepath.Join(h.dir, "config")
+	h.app.PluginManager = plugin.NewManager(filepath.Join(cfg, "plugins"), filepath.Join(cfg, "plugins.ttt.json"))
+	entries := []plugin.RemoteRegistryEntry{{Name: "one"}, {Name: "two"}}
+	h.app.FetchRegistry = func() ([]plugin.RemoteRegistryEntry, error) { return entries, nil }
+	panel := app.NewPluginsPanel(h.app.PluginManager)
+	h.app.Sidebar.AddPanel("plugins", "Plugins", panel.Adapter)
+	h.app.WirePluginsPanel(panel)
+	h.app.ShowPanel("plugins", panel.Adapter)
+	panel.SetAvailable(entries)
+	h.redraw()
+
+	h.pressKey(tcell.KeyDown, tcell.ModNone)
+	if panel.FilterSelect.HasPopup() {
+		t.Fatal("search navigation opened the category dropdown")
+	}
+	if selected := panel.SearchTree.Selected(); selected == nil || selected.ID != "available.two" {
+		t.Fatalf("search navigation did not select the second result: %+v", selected)
+	}
+
+	r := panel.FilterSelect.GetRect()
+	h.click(r.X+2, r.Y)
+	if !panel.FilterSelect.HasPopup() {
+		t.Fatal("clicking the category selector did not open it")
+	}
+	h.pressKey(tcell.KeyEscape, tcell.ModNone)
+	if panel.FilterSelect.HasPopup() || h.app.Root.Focused == h.app.EditorGroup {
+		t.Fatal("first Escape should close the popup and keep sidebar focus")
+	}
+	h.pressKey(tcell.KeyEscape, tcell.ModNone)
+	if h.app.Root.Focused != h.app.EditorGroup {
+		t.Fatal("Escape on the closed category selector did not focus the editor")
+	}
+}

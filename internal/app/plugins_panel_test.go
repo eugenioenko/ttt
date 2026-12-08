@@ -90,6 +90,7 @@ func TestPluginPanelFilterLayout(t *testing.T) {
 		}
 		r := ui.Rect{X: 5, Y: 3, W: 40, H: height}
 		pp.Adapter.SetRect(r)
+		pp.Adapter.SetFocused(true)
 		render := func() []string {
 			pp.Adapter.Render(ui.NewRenderSurface(grid, ui.Rect{W: 40, H: height}))
 			var rows []string
