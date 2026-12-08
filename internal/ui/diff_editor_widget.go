@@ -445,6 +445,12 @@ func (d *DiffEditorWidget) SetIndentGuides(enabled bool) {
 	}
 }
 
+func (d *DiffEditorWidget) SetHighlightFirstIndentGuide(enabled bool) {
+	for _, p := range d.viewPanes() {
+		p.DisableFirstIndentGuideHighlight = !enabled
+	}
+}
+
 func (d *DiffEditorWidget) SetFullLineSelection(enabled bool) {
 	for _, p := range d.viewPanes() {
 		p.FullLineSelection = enabled

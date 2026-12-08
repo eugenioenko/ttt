@@ -80,30 +80,31 @@ type editorTab struct {
 type EditorGroupWidget struct {
 	assembly *DisassemblyPane
 	BaseWidget
-	TabBar            *TabBarWidget
-	Editor            *EditorPaneWidget
-	Autocomplete      *AutocompleteWidget
-	Hover             *HoverWidget
-	SignatureHelp     *SignatureHelpWidget
-	tabs              []editorTab
-	nextTabIdentity   uint64
-	active            int
-	lastDocumentPath  string
-	pinnedCount       int
-	closedTabs        *closedTabHistory
-	TabSize           int
-	InsertSpaces      bool
-	LineNumbers       bool
-	IndentGuides      bool
-	FullLineSelection bool
-	GutterStyle       string
-	WordWrap          bool
-	PreviewTabs       bool
-	WordWrapColumn    int
-	WordWrapBreak     string
-	LanguageOverrides map[string]config.EditorLanguageOverride
-	AutoSurround      config.AutoSurroundSettings
-	WordWrapMaxBytes  int64
+	TabBar                           *TabBarWidget
+	Editor                           *EditorPaneWidget
+	Autocomplete                     *AutocompleteWidget
+	Hover                            *HoverWidget
+	SignatureHelp                    *SignatureHelpWidget
+	tabs                             []editorTab
+	nextTabIdentity                  uint64
+	active                           int
+	lastDocumentPath                 string
+	pinnedCount                      int
+	closedTabs                       *closedTabHistory
+	TabSize                          int
+	InsertSpaces                     bool
+	LineNumbers                      bool
+	IndentGuides                     bool
+	DisableFirstIndentGuideHighlight bool
+	FullLineSelection                bool
+	GutterStyle                      string
+	WordWrap                         bool
+	PreviewTabs                      bool
+	WordWrapColumn                   int
+	WordWrapBreak                    string
+	LanguageOverrides                map[string]config.EditorLanguageOverride
+	AutoSurround                     config.AutoSurroundSettings
+	WordWrapMaxBytes                 int64
 	// editorInDiff is set while the shared editor is bound to an editable
 	// diff, which sets its word wrap from the diff's own wrap mode.
 	editorInDiff            bool
