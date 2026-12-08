@@ -13,19 +13,21 @@ import (
 	"github.com/gdamore/tcell/v3"
 )
 
-func TestFeaturedPluginDiscovery(t *testing.T) {
+func TestPluginDiscoveryFilters(t *testing.T) {
 	dir := t.TempDir()
 	m := plugin.NewManager(filepath.Join(dir, "plugins"), filepath.Join(dir, "registry.json"))
 	m.LoadAll()
 	m.Registry().AddOrUpdate("installed", "Installed", "", "", "1", plugin.PermissionSet{})
 	pp := NewPluginsPanel(m)
-	pp.SetAvailable([]plugin.RemoteRegistryEntry{
+	entries := []plugin.RemoteRegistryEntry{
 		{Name: "json", DisplayName: "JSON Viewer", Description: "Browse data", Tags: []string{"data"}},
 		{Name: "pdf", DisplayName: "PDF Viewer", Description: "Read documents", Featured: true},
 		{Name: "ttt-i18n-fr", DisplayName: "Français Language Pack", Tags: []string{"language-pack", "i18n", "fr"}, Featured: true},
-		{Name: "installed", Featured: true},
+		{Name: "lsp-go", DisplayName: "Go Language Server", Tags: []string{"lsp", "go"}},
+		{Name: "installed", Featured: true, Tags: []string{"language-pack", "lsp"}},
 		{Name: "docker", DisplayName: "Docker Manager", Description: "Manage containers", Featured: true},
-	})
+	}
+	pp.SetAvailable(entries)
 	ids := func(tree *widgets.TreeWidget) []string {
 		var result []string
 		for _, node := range tree.Config.Items {
@@ -33,46 +35,47 @@ func TestFeaturedPluginDiscovery(t *testing.T) {
 		}
 		return result
 	}
-	if got := ids(pp.FeaturedTree); !slices.Equal(got, []string{"available.pdf", "available.docker"}) {
-		t.Fatalf("featured = %v", got)
+	var filters []string
+	for _, item := range pp.FilterSelect.Config.Items {
+		filters = append(filters, item.ID)
 	}
-	if got := ids(pp.SearchTree); !slices.Equal(got, []string{"available.json", "available.pdf", "available.docker"}) {
-		t.Fatalf("available plugins without a query = %v", got)
+	if pp.filter != "plugins" || !slices.Equal(filters, []string{"plugins", "featured", "all", "languages", "lsp"}) {
+		t.Fatalf("filter default/order = %q / %v", pp.filter, filters)
 	}
-	pp.SearchInput.Config.OnChange("language-pack")
-	if len(pp.SearchTree.Config.Items) != 0 {
-		t.Fatal("language packs appeared in plugin search")
+	for _, tc := range []struct {
+		filter, query string
+		want          []string
+	}{
+		{"plugins", "", []string{"available.json", "available.pdf", "available.docker"}},
+		{"featured", "", []string{"available.pdf", "available.ttt-i18n-fr", "available.docker"}},
+		{"all", "", []string{"available.json", "available.pdf", "available.ttt-i18n-fr", "available.lsp-go", "available.docker"}},
+		{"languages", "", []string{"available.ttt-i18n-fr"}},
+		{"lsp", "", []string{"available.lsp-go"}},
+		{"plugins", "language-pack", nil},
+		{"all", "language-pack", []string{"available.ttt-i18n-fr"}},
+		{"featured", "containers", []string{"available.docker"}},
+		{"languages", "containers", nil},
+		{"languages", "", []string{"available.ttt-i18n-fr"}},
+	} {
+		pp.SearchInput.Config.OnChange(tc.query)
+		pp.FilterSelect.Config.OnSelect(tc.filter)
+		pp.SetAvailable(entries)
+		if got := ids(pp.SearchTree); !slices.Equal(got, tc.want) {
+			t.Fatalf("filter=%s query=%q: got %v, want %v", tc.filter, tc.query, got, tc.want)
+		}
+		if got := ids(pp.InstalledTree); !slices.Equal(got, []string{"installed"}) {
+			t.Fatalf("discovery filter changed installed plugins: %v", got)
+		}
 	}
-	if locale, _, ok := pp.available[2].LanguagePack(); !ok || locale != "fr" {
-		t.Fatal("filtering the community lists removed language pack metadata")
-	}
-	pp.SearchInput.Config.OnChange("data")
-	var opened []string
-	pp.OnOpenDetail = func(entry plugin.RemoteRegistryEntry) { opened = append(opened, entry.Name) }
-	for _, tree := range []*widgets.TreeWidget{pp.FeaturedTree, pp.SearchTree} {
-		tree.Config.OnCommand("activate", tree.Config.Items[0])
-	}
-	if !slices.Equal(opened, []string{"pdf", "json"}) {
-		t.Fatalf("opened = %v", opened)
-	}
-	if !slices.Equal(ids(pp.FeaturedTree), []string{"available.pdf", "available.docker"}) || !slices.Equal(ids(pp.SearchTree), []string{"available.json"}) {
-		t.Fatal("search changed the featured list or did not match registry metadata")
-	}
-	pp.SearchInput.Config.OnChange("containers")
-	if !slices.Equal(ids(pp.FeaturedTree), []string{"available.pdf", "available.docker"}) || !slices.Equal(ids(pp.SearchTree), []string{"available.docker"}) {
-		t.Fatal("featured plugins were not independently searchable")
-	}
-	pp.SearchInput.Config.OnChange("missing")
-	if len(pp.FeaturedTree.Config.Items) != 2 || len(pp.SearchTree.Config.Items) != 0 {
-		t.Fatal("empty search results changed the featured list")
-	}
-	pp.SearchInput.Config.OnChange("")
-	if !slices.Equal(ids(pp.SearchTree), []string{"available.json", "available.pdf", "available.docker"}) {
-		t.Fatal("clearing search did not restore all available plugins")
+	var opened string
+	pp.OnOpenDetail = func(entry plugin.RemoteRegistryEntry) { opened = entry.Name }
+	pp.SearchTree.Config.OnCommand("activate", pp.SearchTree.Config.Items[0])
+	if opened != "ttt-i18n-fr" {
+		t.Fatalf("opened = %q", opened)
 	}
 }
 
-func TestPluginPanelThreeSections(t *testing.T) {
+func TestPluginPanelFilterLayout(t *testing.T) {
 	for _, height := range []int{20, 30} {
 		m := plugin.NewManager(t.TempDir(), filepath.Join(t.TempDir(), "registry.json"))
 		m.LoadAll()
@@ -80,43 +83,51 @@ func TestPluginPanelThreeSections(t *testing.T) {
 		pp.SetAvailable([]plugin.RemoteRegistryEntry{
 			{Name: "other", DisplayName: "Other Plugin"},
 			{Name: "one", DisplayName: "Featured One", Featured: true},
-			{Name: "two", DisplayName: "Featured Two", Featured: true},
-			{Name: "three", DisplayName: "Featured Three", Featured: true},
-			{Name: "four", DisplayName: "Featured Four", Featured: true},
 		})
-		pp.SearchInput.Config.OnChange("other")
 		grid := make([][]term.Cell, height)
 		for y := range grid {
 			grid[y] = make([]term.Cell, 40)
 		}
 		r := ui.Rect{X: 5, Y: 3, W: 40, H: height}
 		pp.Adapter.SetRect(r)
-		pp.Adapter.Render(ui.NewRenderSurface(grid, ui.Rect{W: 40, H: height}))
-		var rows []string
-		for _, row := range grid {
-			var text strings.Builder
-			for _, cell := range row {
-				if cell.Ch == 0 {
-					text.WriteRune(' ')
-				} else {
-					text.WriteRune(cell.Ch)
+		pp.Adapter.SetFocused(true)
+		render := func() []string {
+			pp.Adapter.Render(ui.NewRenderSurface(grid, ui.Rect{W: 40, H: height}))
+			var rows []string
+			for _, row := range grid {
+				var text strings.Builder
+				for _, cell := range row {
+					if cell.Ch == 0 {
+						text.WriteRune(' ')
+					} else {
+						text.WriteRune(cell.Ch)
+					}
 				}
+				rows = append(rows, strings.TrimSpace(text.String()))
 			}
-			rows = append(rows, strings.TrimSpace(text.String()))
+			return rows
 		}
-		last := slices.Index(rows, "Featured Four")
-		featuredHeading := slices.Index(rows, "Featured")
+		rows := render()
 		installedHeading := slices.IndexFunc(rows, func(row string) bool { return strings.HasPrefix(row, "Installed") })
-		if !strings.Contains(rows[0], "Search plugins") || featuredHeading < 0 || last < 0 || installedHeading <= last {
-			t.Fatalf("height %d: section headings are missing or unordered: %q", height, rows)
+		if !strings.Contains(rows[0], "Search plugins") || !strings.Contains(rows[1], "Plugins") || slices.Contains(rows, "Featured") {
+			t.Fatalf("height %d: incorrect search/filter layout: %q", height, rows)
 		}
-		if result := slices.Index(rows, "Other Plugin"); result < 0 || result >= featuredHeading {
-			t.Fatalf("height %d: search results are not in the top section: %q", height, rows)
+		if result := slices.Index(rows, "Other Plugin"); result < 0 || result >= installedHeading {
+			t.Fatalf("height %d: discovery results are not above Installed: %q", height, rows)
 		}
-		for _, tree := range []*widgets.TreeWidget{pp.SearchTree, pp.FeaturedTree, pp.InstalledTree} {
+		for _, tree := range []*widgets.TreeWidget{pp.SearchTree, pp.InstalledTree} {
 			if tree.GetRect().H <= 0 {
-				t.Fatalf("height %d: one of the three lists has no space", height)
+				t.Fatalf("height %d: one of the lists has no space", height)
 			}
+		}
+		filter := pp.FilterSelect.GetRect()
+		pp.Adapter.HandleEvent(tcell.NewEventMouse(filter.X+2, filter.Y, tcell.Button1, tcell.ModNone))
+		pp.Adapter.HandleEvent(tcell.NewEventMouse(filter.X+2, filter.Y, tcell.ButtonNone, tcell.ModNone))
+		pp.Adapter.HandleEvent(tcell.NewEventKey(tcell.KeyDown, "", tcell.ModNone))
+		pp.Adapter.HandleEvent(tcell.NewEventKey(tcell.KeyEnter, "", tcell.ModNone))
+		rows = render()
+		if pp.filter != "featured" || !strings.Contains(rows[1], "Featured") || slices.Contains(rows, "Other Plugin") {
+			t.Fatalf("height %d: selecting Featured did not filter the list: %q", height, rows)
 		}
 		var opened string
 		pp.OnOpenDetail = func(entry plugin.RemoteRegistryEntry) { opened = entry.Name }

@@ -394,6 +394,9 @@ func (s *SelectWidget) HandleEvent(ev tcell.Event) EventResult {
 
 	switch tev := ev.(type) {
 	case *tcell.EventKey:
+		if s.Config.Collapsible && !s.focused {
+			return EventIgnored
+		}
 		return s.handleKey(tev)
 	case *tcell.EventMouse:
 		return s.handleMouse(tev)
