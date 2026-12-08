@@ -39,7 +39,7 @@ func (v *settingsView) languagePacksPane() widgets.Widget {
 		Columns: []widgets.TableColumn{
 			{Label: i18n.Text("languageTools.language"), MinWidth: 24},
 			{Label: i18n.Text("settings.languageLocale"), Width: 10},
-			{Width: 2 + max(textwidth.String(i18n.Text("settings.downloadLanguage")), textwidth.String(i18n.Text("plugins.installed"))), Align: "center", Clickable: true},
+			{Width: 2 + max(textwidth.String(i18n.Text("settings.downloadLanguage")), textwidth.String(i18n.Text("plugins.installed")), textwidth.String(i18n.Text("settings.downloadingLanguage"))), Align: "center", Clickable: true},
 		},
 		OnActivate: v.activateLanguagePack,
 		OnCellClick: func(row, col int) {
@@ -47,10 +47,7 @@ func (v *settingsView) languagePacksPane() widgets.Widget {
 				v.activateLanguagePack(row)
 			}
 		},
-		OnSelect: func(int) { v.refreshLanguageMessage() },
 	})
-	v.languageMessage = widgets.NewParagraphWidget("")
-	v.languageMessage.Style = term.StyleMuted
 	v.languageRegistry = widgets.NewVStackWidget()
 	v.languages = widgets.NewVStackWidget(selector, widgets.NewDividerWidget(widgets.DividerConfig{}), v.languageTable)
 	v.languages.Box.PaddingLeft, v.languages.Box.PaddingRight = 1, 1
@@ -122,6 +119,9 @@ func (a *App) refreshLanguagePacksPane() {
 		if pack.Installed {
 			action = i18n.Text("plugins.installed")
 			style = term.StyleMuted
+		} else if pack.Downloading {
+			action = i18n.Text("settings.downloadingLanguage")
+			style = term.StyleMuted
 		}
 		v.languageTable.Config.Rows = append(v.languageTable.Config.Rows, []string{pack.Name, pack.Locale, action})
 		v.languageTable.Config.RowStyles = append(v.languageTable.Config.RowStyles, style)
@@ -132,27 +132,8 @@ func (a *App) refreshLanguagePacksPane() {
 		v.languages.Children = append(v.languages.Children, v.languageRegistry)
 	}
 	v.languages.Children = append(v.languages.Children, v.languageTable)
-	v.refreshLanguageMessage()
 	if v.adapter != nil {
 		v.adapter.RebuildFocus()
-	}
-}
-
-func (v *settingsView) refreshLanguageMessage() {
-	message := ""
-	if row := v.languageTable.SelectedIndex(); row >= 0 && row < len(v.languageRows) {
-		pack := v.languageRows[row]
-		if pack.Downloading {
-			message = i18n.Text("settings.downloadingLanguage")
-		}
-	}
-	if last := len(v.languages.Children) - 1; last >= 0 && v.languages.Children[last] == v.languageMessage {
-		v.languages.Children = v.languages.Children[:last]
-	}
-	v.languageMessage = widgets.NewParagraphWidget(message)
-	v.languageMessage.Style = term.StyleMuted
-	if message != "" {
-		v.languages.Children = append(v.languages.Children, v.languageMessage)
 	}
 }
 

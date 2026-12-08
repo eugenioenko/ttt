@@ -508,7 +508,6 @@ type settingsView struct {
 	languagePackSelect *widgets.SelectWidget
 	languageTable      *widgets.TableWidget
 	languageRows       []languagePackRow
-	languageMessage    *widgets.ParagraphWidget
 	languageRegistry   *widgets.VStackWidget
 }
 

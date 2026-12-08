@@ -516,6 +516,15 @@ func (m *Manager) Install(repoURL, repoPath string) (*Plugin, error) {
 	}, nil
 }
 
+// DiscardInstall only accepts a fresh, unapproved result from Install. Its
+// manifest name is untrusted and must not be used to change the registry.
+func (m *Manager) DiscardInstall(p *Plugin) error {
+	if p == nil || !withinDir(m.pluginsDir, p.Dir) {
+		return fmt.Errorf("installation is outside the plugin directory")
+	}
+	return os.RemoveAll(p.Dir)
+}
+
 func (m *Manager) installFromSubdir(repoURL, repoPath string) (*Plugin, error) {
 	tmpDir, err := os.MkdirTemp("", "ttt-plugin-*")
 	if err != nil {

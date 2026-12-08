@@ -448,7 +448,7 @@ The `delve` provider supports local PID attach, headless server attach, and Go l
 
 See [Languages](/guides/languages/) for available packs, installation steps, and switching back to English.
 
-Open **Settings → Languages** to download a pack. Choose **Use language** and restart ttt to apply it. Both **Change Display Language** and **Settings → General → Display language** list installed packs and built-in English. Choose **Download more languages…** in either picker to browse the registry. Missing or stale translations fall back to English per message.
+Open **Settings → Languages** to download a pack. Select it in the **Display language** selector above the table and restart ttt to apply it. Both **Change Display Language** and **Settings → General → Display language** list installed packs and built-in English. Choose **Download more languages…** in either picker to browse the registry. Missing or stale translations fall back to English per message.
 
 ```json
 {

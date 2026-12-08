@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"reflect"
@@ -127,6 +128,12 @@ func (a *App) SetDisplayLanguage(locale string) {
 		return
 	}
 	a.ApplySettings(s)
+	if v := a.settingsView; v != nil {
+		v.working.Language.Locale = normalized
+		v.baseline.Language.Locale = normalized
+		v.languageSelect.SetSelectedID(normalized)
+		v.languagePackSelect.SetSelectedID(normalized)
+	}
 }
 
 func languageCachePath(name, locale string) string {
@@ -144,6 +151,7 @@ func (a *App) installPluginLanguages(p *plugin.Plugin) {
 	err := a.copyPluginLanguages(p)
 	if err != nil {
 		a.LogOutput("error", "languages", fmt.Sprintf("install languages from %s: %v", p.Name, err))
+		err = errors.New(i18n.Format("settings.languageSetupFailed", i18n.Args{"error": err.Error()}))
 	}
 	if !a.finishLanguagePackDownload(p.Name, err) && err == nil {
 		a.refreshLanguagePacksPane()

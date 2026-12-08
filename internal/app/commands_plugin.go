@@ -133,7 +133,7 @@ type pluginInstallResult struct {
 func (a *App) handlePluginInstallResult(result *pluginInstallResult) {
 	if result.err == nil {
 		if err := a.checkLanguagePackManifest(result.name, result.plugin); err != nil {
-			result.err = errors.Join(err, a.PluginManager.DenyPlugin(result.plugin))
+			result.err = errors.Join(err, a.PluginManager.DiscardInstall(result.plugin))
 		}
 	}
 	if result.err != nil {

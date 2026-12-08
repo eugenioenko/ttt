@@ -1089,6 +1089,7 @@
   "settings.languagePacks": "Languages",
   "settings.downloadLanguage": "Download",
   "settings.downloadingLanguage": "Downloading…",
+  "settings.languageSetupFailed": "{error} After resolving this error, use Plugins: Reload or Plugins: Update to finish setting up the language pack.",
   "settings.languageAlreadyInstalled": "This plugin is already installed. Use Plugins: Reload or Plugins: Update to finish setting up its language pack.",
   "settings.languageManifestMismatch": "Plugin {name} does not provide the advertised language {locale}.",
   "settings.languageDownloadsDisabled": "Enable plugins and restart to download language packs.",
