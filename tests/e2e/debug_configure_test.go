@@ -155,3 +155,32 @@ func TestDebugConfigureKeepsConsoleAcrossAttach(t *testing.T) {
 		t.Fatalf("targets = %+v, %v", targets, err)
 	}
 }
+
+func TestDebugConfigureFailedLaunchPrefillCanReturnToAttach(t *testing.T) {
+	h := newTestHarness(t, 120, 32)
+	defer h.stop()
+	h.app.Settings.Debug.Adapters["broken"] = debugadapter.Config{
+		FileLaunch:     map[string]any{"program": "${input:program}"},
+		Configurations: []map[string]any{{"name": "Attach", "request": "attach", "processId": "${command:pickProcess}"}},
+	}
+	if err := h.app.EditorGroup.OpenFile(filepath.Join(h.dir, "alpha.txt")); err != nil {
+		t.Fatal(err)
+	}
+
+	h.exec("debug.configure")
+	h.assertContains("Process ID")
+	h.pressKey(tcell.KeyTab, 0)
+	h.pressKey(tcell.KeyTab, 0)
+	h.pressKey(tcell.KeyLeft, 0)
+	h.pressKey(tcell.KeyEnter, 0)
+	h.assertContains("unsupported substitution")
+	h.pressKey(tcell.KeyRight, 0)
+	h.pressKey(tcell.KeyEnter, 0)
+	h.assertNotContains("unsupported substitution")
+	h.pressKey(tcell.KeyBacktab, 0)
+	h.pressKey(tcell.KeyEnter, 0)
+	targets, err := dap.LoadTargets(h.dir)
+	if err != nil || len(targets) != 1 || targets[0].Request != "attach" {
+		t.Fatalf("targets = %+v, %v", targets, err)
+	}
+}

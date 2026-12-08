@@ -31,6 +31,7 @@ type LaunchForm struct {
 	Program, Args, Cwd, Env   string
 	Console                   string
 	StopOnEntry               bool
+	ArgsEdited, EnvEdited     bool
 	ProcessID, Host, Port     string
 	adapter, provider, pidKey string
 	base                      map[string]any
@@ -180,7 +181,7 @@ func (f LaunchForm) applyLaunch(config map[string]any) error {
 	setString(config, "program", f.Program)
 	setString(config, "cwd", f.Cwd)
 	setString(config, "console", f.Console)
-	if f.Args != f.argsText {
+	if f.ArgsEdited || f.Args != f.argsText {
 		args, err := splitArgs(f.Args)
 		if err != nil {
 			return errors.New(i18n.Text("debug.invalidArguments"))
@@ -193,7 +194,7 @@ func (f LaunchForm) applyLaunch(config map[string]any) error {
 	}
 	// An unedited environment keeps the template's value, which the text
 	// form cannot always represent: js-debug reads null as "unset".
-	if f.Env != f.envText {
+	if f.EnvEdited || f.Env != f.envText {
 		entries, err := parseEnv(f.Env)
 		if err != nil {
 			return err

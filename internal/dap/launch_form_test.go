@@ -220,3 +220,16 @@ func TestSplitArgsKeepsBackslashesInDoubleQuotes(t *testing.T) {
 		t.Fatalf("got %q, %v", got, err)
 	}
 }
+
+func TestLaunchFormEditedFieldOverridesMatchingTemplateText(t *testing.T) {
+	a := Adapter{Configurations: []map[string]any{{"request": "launch", "env": map[string]any{"DROP": nil}, "args": []any{json.Number("3")}}}}
+	f, _ := NewLaunchForm(t.TempDir(), "", "beta", a, "")
+	if f.Env != "DROP=" || f.Args != "3" {
+		t.Fatalf("form = %+v", f)
+	}
+	f.EnvEdited, f.ArgsEdited = true, true
+	configs, _ := f.Configurations()
+	if !reflect.DeepEqual(configs[0]["env"], map[string]any{"DROP": ""}) || !reflect.DeepEqual(configs[0]["args"], []any{"3"}) {
+		t.Errorf("config = %v", configs[0])
+	}
+}

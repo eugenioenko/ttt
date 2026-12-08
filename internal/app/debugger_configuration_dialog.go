@@ -189,7 +189,10 @@ func (d *debugConfigDialog) reload() {
 	d.loaded = err == nil
 	if err != nil {
 		d.setError(err.Error())
-		d.setRows(d.commonRows[:1])
+		if d.request.ActiveID() == "" {
+			d.request.SetActive("launch")
+		}
+		d.setRows(d.commonRows)
 		return
 	}
 	d.form = form
@@ -275,6 +278,7 @@ func (d *debugConfigDialog) create() {
 	f.Name, f.Program, f.Args, f.Cwd, f.Env = d.name.Text(), d.program.Text(), d.args.Text(), d.cwd.Text(), d.env.Text()
 	f.ProcessID, f.Host, f.Port = d.processID.Text(), d.host.Text(), d.port.Text()
 	f.StopOnEntry = d.stopOnEntry.Config.Checked
+	f.ArgsEdited, f.EnvEdited = d.touched[d.args], d.touched[d.env]
 	f.Console = d.consoleValue
 	if f.Console == consoleDefaultID {
 		f.Console = dap.ConsoleDefault
