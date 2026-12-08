@@ -32,7 +32,7 @@ func TestTerminationSignalsSaveWorkspaceSession(t *testing.T) {
 			}
 
 			ready := filepath.Join(dir, "ready")
-			script := fmt.Sprintf(`wait-for Explore; exec "Go to File"; type first.txt; key enter; wait-for "first buffer"; exec "Split: Right"; exec "Go to File"; type second.txt; key enter; wait-for "second buffer"; screenshot %q; wait 30000`, ready)
+			script := fmt.Sprintf(`wait-for Explore; exec "Open File"; key ctrl+a; type first.txt; key enter; wait-for "first buffer"; exec "Split: Right"; exec "Open File"; key ctrl+a; type second.txt; key enter; wait-for "second buffer"; screenshot %q; wait 30000`, ready)
 			cli, exited, pid := startCLI(t, dir, []string{"TTT_CONFIG_DIR=" + configDir}, "--size", "120x30", "--exec", script, dir)
 			waitForCLI(t, cli, exited, func() bool {
 				info, err := os.Stat(ready)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -38,11 +39,13 @@ func TestDebugLaunchConfigurationAndThread(t *testing.T) {
 		simulateConfiguringAdapter(mode)
 		os.Exit(0)
 	}
-	for _, mode := range []string{"exception", "exception-empty", "filters-only", "configuration-done", "superseded", "individual", "continue-response", "continue-partial", "continue-event", "continue-new-stop", "continue-partial-new-stop", "continue-write-stop"} {
+	for _, mode := range []string{"exception", "exception-empty", "filters-only", "configuration-done", "superseded", "individual", "continue-response", "continue-partial", "continue-event", "continue-new-stop", "continue-partial-new-stop", "continue-write-stop", "continue-new-stop-delayed", "continue-partial-new-stop-delayed"} {
 		t.Run(mode, func(t *testing.T) {
 			cmd := exec.Command(os.Args[0], "-test.run=^TestDebugLaunchConfigurationAndThread$")
 			cmd.Env = append(os.Environ(), "TTT_TEST_DAP_CONFIGURE="+mode, "GORACE=atexit_sleep_ms=0")
 			cmd.Stderr = os.Stderr
+			delayWrite := mode == "continue-write-stop" || strings.HasSuffix(mode, "-delayed")
+			mode := strings.TrimSuffix(mode, "-delayed")
 			run := debugRun{folder: t.TempDir(), points: make(chan map[string][]int, 2)}
 			run.points <- map[string][]int{"main.c": {3}}
 			run.points <- map[string][]int{"main.c": {7}}
@@ -55,7 +58,7 @@ func TestDebugLaunchConfigurationAndThread(t *testing.T) {
 			order := make(chan string, 2)
 			run.onBindings = func(_ string, _ []int, _ []debugBinding) { order <- "response" }
 			err := run.runSession(ctx, func(_ context.Context, onEvent func(dap.Event)) (*dap.Session, error) {
-				if mode == "continue-write-stop" {
+				if delayWrite {
 					in, err := cmd.StdinPipe()
 					if err != nil {
 						return nil, err
@@ -133,7 +136,7 @@ func TestDebugLaunchConfigurationAndThread(t *testing.T) {
 			if len(order) != 2 || <-order != "response" || <-order != "event" {
 				t.Error("breakpoint event delivered before response")
 			}
-			if mode == "continue-write-stop" {
+			if delayWrite {
 				_ = cmd.Wait()
 			}
 			if !hit || err != context.Canceled || !cmd.ProcessState.Success() {
@@ -144,6 +147,7 @@ func TestDebugLaunchConfigurationAndThread(t *testing.T) {
 }
 
 func simulateConfiguringAdapter(mode string) {
+	mode = strings.TrimSuffix(mode, "-delayed")
 	codec := jsonrpc.NewCodec(os.Stdin, os.Stdout)
 	type request struct {
 		Seq       int
@@ -155,6 +159,7 @@ func simulateConfiguringAdapter(mode string) {
 	read := func(command string) request {
 		var r request
 		if err := codec.ReceiveInto(&r); err != nil || r.Command != command {
+			fmt.Fprintf(os.Stderr, "adapter expected %s, got %s: %v\n", command, r.Command, err)
 			fail()
 		}
 		return r
@@ -251,7 +256,26 @@ func simulateConfiguringAdapter(mode string) {
 		if mode != "continue-write-stop" && mode != "continue-partial" && !strings.HasSuffix(mode, "new-stop") {
 			send(map[string]any{"type": "event", "event": "stopped", "body": map[string]int{"threadId": 3}})
 		}
-		reply(read("stackTrace"), map[string]any{"stackFrames": []any{map[string]int{"line": 7}}})
+		// A stop received during the continue write needs an extra liveness probe.
+		for {
+			var r request
+			if err := codec.ReceiveInto(&r); err != nil {
+				fail()
+			}
+			if r.Command == "disconnect" {
+				reply(r, nil)
+				return
+			}
+			var args struct{ ThreadID int }
+			want := 3
+			if mode == "continue-partial" {
+				want = 0
+			}
+			if r.Command != "stackTrace" || json.Unmarshal(r.Arguments, &args) != nil || args.ThreadID != want {
+				fail()
+			}
+			reply(r, map[string]any{"stackFrames": []any{map[string]int{"line": 7}}})
+		}
 	} else if mode != "individual" {
 		reply(read("threads"), map[string]any{"threads": []any{map[string]int{"id": id}}})
 	}
