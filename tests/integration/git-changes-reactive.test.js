@@ -12,9 +12,10 @@ function git(...args) {
   return execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" });
 }
 
-function createRepository() {
+function createRepository(pollInterval = 1) {
   dir = createTempDir();
   configDir = createTempDir();
+  writeFileSync(join(configDir, "settings.json"), JSON.stringify({ git: { pollInterval } }));
   git("init", "-q", "-b", "main");
   git("config", "user.email", "test@test.com");
   git("config", "user.name", "Test User");
@@ -40,7 +41,7 @@ describe("reactive git status", () => {
     tui.waitFor("No changes");
 
     writeFileSync(join(dir, "tracked.txt"), "external\n", "utf8");
-    tui.waitFor("tracked.txt");
+    tui.waitFor("Changes (1)");
 
     const screen = tui.snapshot();
     expect(screen).toContain("Changes (1)");
@@ -48,15 +49,14 @@ describe("reactive git status", () => {
   });
 
   it("clears Changes after an external commit", () => {
-    createRepository();
+    createRepository(60);
+    writeFileSync(join(dir, "tracked.txt"), "external\n", "utf8");
 
     tui.startWithEnv({ TTT_CONFIG_DIR: configDir }, dir);
     tui.waitFor("Explore");
     tui.exec("Show Changes");
-    tui.waitFor("No changes");
-
-    writeFileSync(join(dir, "tracked.txt"), "external\n", "utf8");
-    tui.waitFor("tracked.txt");
+    tui.waitFor("Changes (1)");
+    expect(tui.snapshot()).toContain("Changes (1)");
 
     git("commit", "-qam", "external commit");
     tui.waitFor("No changes");
