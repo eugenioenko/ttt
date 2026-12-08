@@ -1117,6 +1117,7 @@
   "settings.general": "General",
   "settings.gitGutter": "Git gutter",
   "settings.gitIgnoredFiles": "Git-ignored files",
+  "settings.gitPollInterval": "Status fallback interval (seconds)",
   "settings.gitStatusColors": "Git status colors",
   "settings.gutterStyle": "Gutter style",
   "settings.hiddenFiles": "Hidden files",

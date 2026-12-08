@@ -19,6 +19,17 @@ func withTempConfigDir(t *testing.T) string {
 	return dir
 }
 
+func TestNormalizeGitPollInterval(t *testing.T) {
+	for _, invalid := range []int{0, -1} {
+		s := DefaultSettings()
+		s.Git.PollInterval = invalid
+		normalizeSettings(&s)
+		if s.Git.PollInterval != 10 {
+			t.Errorf("normalized git.pollInterval from %d to %d, want 10", invalid, s.Git.PollInterval)
+		}
+	}
+}
+
 func TestSaveSettingsRoundTrips(t *testing.T) {
 	withTempConfigDir(t)
 
@@ -31,6 +42,7 @@ func TestSaveSettingsRoundTrips(t *testing.T) {
 	s.Sidebar.Width = 22
 	s.Sidebar.CommitHistoryHeight = 17
 	s.Git.FileView = GitFileViewTree
+	s.Git.PollInterval = 30
 	s.Appearance.Icons = IconsNone
 	enabled := false
 	s.Editor.SyntaxHighlight = &enabled
@@ -69,6 +81,9 @@ func TestSaveSettingsRoundTrips(t *testing.T) {
 	}
 	if got.Git.FileView != GitFileViewTree {
 		t.Errorf("git.fileView = %q, want %q", got.Git.FileView, GitFileViewTree)
+	}
+	if got.Git.PollInterval != 30 {
+		t.Errorf("git.pollInterval = %d, want 30", got.Git.PollInterval)
 	}
 	if got.Appearance.Icons != IconsNone {
 		t.Errorf("appearance.icons = %q; \"none\" did not round-trip", got.Appearance.Icons)

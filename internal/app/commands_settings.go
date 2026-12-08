@@ -261,6 +261,7 @@ func (a *App) ApplySettings(s config.Settings) {
 		a.Changes.SetFileView(s.Git.FileView)
 		a.Changes.SetIcons(s.Appearance.Icons)
 	}
+	a.Repository.SetPollInterval(s.Git.PollDuration())
 	if a.Symbols != nil {
 		a.Symbols.SetIcons(s.Appearance.Icons)
 	}

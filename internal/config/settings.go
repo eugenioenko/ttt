@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -502,11 +503,20 @@ type PanelSettings struct {
 }
 
 type GitSettings struct {
-	FileView string `json:"fileView"`
+	FileView     string `json:"fileView"`
+	PollInterval int    `json:"pollInterval"`
 }
 
 func DefaultGitSettings() GitSettings {
-	return GitSettings{FileView: GitFileViewList}
+	return GitSettings{FileView: GitFileViewList, PollInterval: 10}
+}
+
+func (g GitSettings) PollDuration() time.Duration {
+	seconds := g.PollInterval
+	if seconds <= 0 || int64(seconds) > math.MaxInt64/int64(time.Second) {
+		seconds = DefaultGitSettings().PollInterval
+	}
+	return time.Duration(seconds) * time.Second
 }
 
 func DefaultExplorerSettings() ExplorerSettings {
@@ -819,6 +829,7 @@ func normalizeSettings(s *Settings) {
 	if !slices.Contains(GitFileViews, s.Git.FileView) {
 		s.Git.FileView = GitFileViewList
 	}
+	s.Git.PollInterval = int(s.Git.PollDuration() / time.Second)
 	if !slices.Contains([]string{ImageProtocolAuto, ImageProtocolKitty, ImageProtocolNone}, s.Image.Protocol) {
 		s.Image.Protocol = ImageProtocolAuto
 	}

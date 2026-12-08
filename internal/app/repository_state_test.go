@@ -50,6 +50,7 @@ func (p *testEventPoster) await(t *testing.T) any {
 
 type fakeRepositoryTimer struct {
 	fn      func()
+	wait    time.Duration
 	stopped bool
 }
 
@@ -71,8 +72,8 @@ type fakeRepositoryScheduler struct {
 	timers []*fakeRepositoryTimer
 }
 
-func (s *fakeRepositoryScheduler) AfterFunc(_ time.Duration, fn func()) repositoryTimer {
-	timer := &fakeRepositoryTimer{fn: fn}
+func (s *fakeRepositoryScheduler) AfterFunc(wait time.Duration, fn func()) repositoryTimer {
+	timer := &fakeRepositoryTimer{fn: fn, wait: wait}
 	s.timers = append(s.timers, timer)
 	return timer
 }
@@ -616,11 +617,44 @@ func TestRepositoryVisibilityPollRearmAndGenerationLifecycle(t *testing.T) {
 	if firstPoll.stopped || s.pollTimer == nil {
 		t.Fatal("visible repository did not arm polling")
 	}
-	s.SetVisible(false)
-	if !firstPoll.stopped || s.pollTimer != nil {
-		t.Fatal("hiding Changes did not invalidate its queued poll")
+	if firstPoll.wait != 10*time.Second {
+		t.Fatalf("default poll wait = %s, want 10s", firstPoll.wait)
+	}
+	s.SetPollInterval(30 * time.Second)
+	replacement := scheduler.latest(t)
+	if !firstPoll.stopped || replacement == firstPoll || replacement.wait != 30*time.Second {
+		t.Fatalf("poll interval change did not replace the timer with a 30s timer: %+v", replacement)
 	}
 	firstPoll.fireLate()
+	s.HandlePoll(poster.await(t).(*repositoryPollTick))
+	if s.inFlight || s.pollTimer != replacement {
+		t.Fatal("old tick started a refresh or displaced the replacement timer")
+	}
+	s.SetPollInterval(30 * time.Second)
+	if replacement != scheduler.latest(t) || replacement.stopped {
+		t.Fatal("unchanged poll interval replaced its timer")
+	}
+	s.RefreshNow(RepositoryWorktree)
+	s.HandleStatus(poster.await(t).(*RepositoryStatusResult))
+	if replacement != scheduler.latest(t) {
+		t.Fatal("an explicit refresh changed the fallback schedule")
+	}
+	s.InvalidateAll(RepositoryWorktree)
+	debounce := scheduler.latest(t)
+	if debounce == replacement || debounce.wait != repositoryRefreshDebounce {
+		t.Fatal("event-driven refresh did not keep its own debounce")
+	}
+	debounce.fire()
+	s.HandleDebounce(poster.await(t).(*repositoryDebounceTick))
+	s.HandleStatus(poster.await(t).(*RepositoryStatusResult))
+	if s.pollTimer != replacement {
+		t.Fatal("event-driven refresh changed the fallback schedule")
+	}
+	s.SetVisible(false)
+	if !replacement.stopped || s.pollTimer != nil {
+		t.Fatal("hiding Changes did not invalidate its queued poll")
+	}
+	replacement.fireLate()
 	s.HandlePoll(poster.await(t).(*repositoryPollTick))
 	if s.inFlight {
 		t.Fatal("late hidden poll started a status read")
@@ -628,7 +662,7 @@ func TestRepositoryVisibilityPollRearmAndGenerationLifecycle(t *testing.T) {
 
 	s.SetVisible(true)
 	secondPoll := scheduler.latest(t)
-	if secondPoll == firstPoll || secondPoll.stopped {
+	if secondPoll == replacement || secondPoll.stopped || secondPoll.wait != 30*time.Second {
 		t.Fatal("re-entering visible state did not rearm polling")
 	}
 	s.Close()
