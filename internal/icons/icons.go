@@ -51,6 +51,7 @@ const (
 	ReplaceAll     Name = "replace-all"
 	Reload         Name = "reload"
 	Ellipsis       Name = "ellipsis"
+	List           Name = "list"
 
 	Function  Name = "function"
 	Class     Name = "class"
@@ -123,6 +124,7 @@ var table = map[Name]glyphs{
 	ReplaceAll:   {Plain: "⟳", Nerd: "\ueb3c"},
 	Reload:       {Plain: "↻", Nerd: "↻"},
 	Ellipsis:     {Plain: "⋯", Nerd: "⋯"},
+	List:         {Plain: "≣", Nerd: "\ueb85"},
 
 	Function:  {Plain: "ƒ", Nerd: ""},
 	Class:     {Plain: "◆", Nerd: ""},
