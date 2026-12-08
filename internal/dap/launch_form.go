@@ -36,6 +36,7 @@ type LaunchForm struct {
 	base                      map[string]any
 	others                    []map[string]any
 	hadStopOnEntry            bool
+	argsText, envText         string
 }
 
 // NewLaunchForm prefills the form for adapter. An empty request picks the
@@ -78,8 +79,10 @@ func NewLaunchForm(folder, source, adapter string, settings Adapter, request str
 	if request == "launch" {
 		f.Program = formatScalar(f.base["program"])
 		f.Args = formatArgs(f.base["args"])
+		f.argsText = f.Args
 		f.Cwd = formatScalar(f.base["cwd"])
 		f.Env = formatEnv(f.base["env"])
+		f.envText = f.Env
 		f.Console = formatScalar(f.base["console"])
 		f.StopOnEntry, f.hadStopOnEntry = f.base["stopOnEntry"].(bool)
 		return f, nil
@@ -177,23 +180,38 @@ func (f LaunchForm) applyLaunch(config map[string]any) error {
 	setString(config, "program", f.Program)
 	setString(config, "cwd", f.Cwd)
 	setString(config, "console", f.Console)
-	args, err := splitArgs(f.Args)
-	if err != nil {
-		return errors.New(i18n.Text("debug.invalidArguments"))
+	if f.Args != f.argsText {
+		args, err := splitArgs(f.Args)
+		if err != nil {
+			return errors.New(i18n.Text("debug.invalidArguments"))
+		}
+		if len(args) == 0 {
+			delete(config, "args")
+		} else {
+			config["args"] = toAny(args)
+		}
 	}
-	if len(args) == 0 {
-		delete(config, "args")
-	} else {
-		config["args"] = toAny(args)
-	}
-	env, err := parseEnv(f.Env)
-	if err != nil {
-		return err
-	}
-	if len(env) == 0 {
-		delete(config, "env")
-	} else {
-		config["env"] = env
+	// An unedited environment keeps the template's value, which the text
+	// form cannot always represent: js-debug reads null as "unset".
+	if f.Env != f.envText {
+		entries, err := parseEnv(f.Env)
+		if err != nil {
+			return err
+		}
+		_, asList := f.base["env"].([]any)
+		switch {
+		case len(entries) == 0:
+			delete(config, "env")
+		case asList:
+			config["env"] = toAny(entries)
+		default:
+			env := make(map[string]any, len(entries))
+			for _, entry := range entries {
+				key, value, _ := strings.Cut(entry, "=")
+				env[key] = value
+			}
+			config["env"] = env
+		}
 	}
 	if f.StopOnEntry || f.hadStopOnEntry {
 		config["stopOnEntry"] = f.StopOnEntry
@@ -286,6 +304,9 @@ func formatArgs(value any) string {
 }
 
 func formatEnv(value any) string {
+	if list, ok := value.([]any); ok {
+		return formatArgs(list)
+	}
 	env, _ := value.(map[string]any)
 	parts := make([]string, 0, len(env))
 	for _, key := range slices.Sorted(maps.Keys(env)) {
@@ -294,20 +315,17 @@ func formatEnv(value any) string {
 	return strings.Join(parts, " ")
 }
 
-func parseEnv(text string) (map[string]any, error) {
+func parseEnv(text string) ([]string, error) {
 	entries, err := splitArgs(text)
 	if err != nil {
 		return nil, errors.New(i18n.Text("debug.invalidEnvironment"))
 	}
-	env := make(map[string]any, len(entries))
 	for _, entry := range entries {
-		key, value, ok := strings.Cut(entry, "=")
-		if !ok || key == "" {
+		if key, _, ok := strings.Cut(entry, "="); !ok || key == "" {
 			return nil, errors.New(i18n.Format("debug.invalidEnvironmentEntry", i18n.Args{"entry": entry}))
 		}
-		env[key] = value
 	}
-	return env, nil
+	return entries, nil
 }
 
 func toAny(values []string) []any {
@@ -337,6 +355,9 @@ func splitArgs(text string) ([]string, error) {
 	for _, r := range text {
 		switch {
 		case escaped:
+			if quote == '"' && !strings.ContainsRune("$`\"\\\n", r) {
+				word.WriteRune('\\')
+			}
 			word.WriteRune(r)
 			escaped = false
 		case r == '\\' && quote != '\'':

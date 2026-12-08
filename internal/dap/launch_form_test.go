@@ -1,6 +1,7 @@
 package dap
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -182,5 +183,40 @@ func TestSplitArgsRoundTripsQuotedArgs(t *testing.T) {
 	got, err := splitArgs(formatArgs(toAny(args)))
 	if err != nil || !reflect.DeepEqual(got, args) {
 		t.Fatalf("round trip = %q, %v", got, err)
+	}
+}
+
+func TestLaunchFormKeepsUneditedTemplateEnvAndArgs(t *testing.T) {
+	a := Adapter{Configurations: []map[string]any{
+		{"name": "List", "request": "launch", "env": []any{"MODE=test", "X=a b"}, "args": []any{"--n", json.Number("3")}},
+		{"name": "Unset", "request": "launch", "env": map[string]any{"DROP": nil, "KEEP": "1"}},
+	}}
+	f, err := NewLaunchForm(t.TempDir(), "", "lldb", a, "")
+	if err != nil || f.Env != `MODE=test "X=a b"` {
+		t.Fatalf("form = %+v, %v", f, err)
+	}
+	configs, _ := f.Configurations()
+	if !reflect.DeepEqual(configs[0]["env"], []any{"MODE=test", "X=a b"}) || !reflect.DeepEqual(configs[0]["args"], []any{"--n", json.Number("3")}) {
+		t.Errorf("unedited config = %v", configs[0])
+	}
+	f.Env = "MODE=prod"
+	configs, _ = f.Configurations()
+	if !reflect.DeepEqual(configs[0]["env"], []any{"MODE=prod"}) {
+		t.Errorf("edited list env = %v", configs[0]["env"])
+	}
+
+	a.Configurations = a.Configurations[1:]
+	g, _ := NewLaunchForm(t.TempDir(), "", "node", a, "")
+	configs, _ = g.Configurations()
+	if !reflect.DeepEqual(configs[0]["env"], map[string]any{"DROP": nil, "KEEP": "1"}) {
+		t.Errorf("unedited null env = %v", configs[0]["env"])
+	}
+}
+
+func TestSplitArgsKeepsBackslashesInDoubleQuotes(t *testing.T) {
+	got, err := splitArgs(`"C:\tools\app.exe" "a\"b" "x\\y" "\$HOME" 'c:\d' e\ f`)
+	want := []string{`C:\tools\app.exe`, `a"b`, `x\y`, `$HOME`, `c:\d`, "e f"}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %q, %v", got, err)
 	}
 }

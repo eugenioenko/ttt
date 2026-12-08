@@ -18,6 +18,7 @@ type debugConfigDialog struct {
 	labels         map[string]string
 	adapter        string
 	form           dap.LaunchForm
+	loaded         bool
 	touched        map[widgets.Widget]bool
 	prefilling     bool
 
@@ -184,13 +185,15 @@ func (d *debugConfigDialog) reload() {
 	}
 	settings := dap.Adapter(d.a.Settings.Debug.Adapters[d.adapter])
 	form, err := dap.NewLaunchForm(d.folder, d.source, d.adapter, settings, request)
+	d.dropdownLabel(d.adapterMenu, d.labels[d.adapter])
+	d.loaded = err == nil
 	if err != nil {
 		d.setError(err.Error())
+		d.setRows(d.commonRows[:1])
 		return
 	}
 	d.form = form
 	d.setError("")
-	d.dropdownLabel(d.adapterMenu, d.labels[d.adapter])
 	d.request.SetActive(form.Request)
 	d.prefilling = true
 	for in, value := range map[*widgets.InputWidget]string{
@@ -205,13 +208,19 @@ func (d *debugConfigDialog) reload() {
 	if !d.touched[d.stopOnEntry] {
 		d.stopOnEntry.Config.Checked = form.StopOnEntry
 	}
-	d.setConsoleOptions(form)
+	if form.Request == "launch" {
+		d.setConsoleOptions(form)
+	}
 	rows := append([]widgets.Widget{}, d.commonRows...)
 	if form.Request == "launch" {
 		rows = append(rows, d.launchRows...)
 	} else {
 		rows = append(rows, d.attachRows...)
 	}
+	d.setRows(rows)
+}
+
+func (d *debugConfigDialog) setRows(rows []widgets.Widget) {
 	d.fields.Children = rows
 	if d.view != nil {
 		d.view.RebuildFocus()
@@ -259,6 +268,9 @@ func consoleLabel(value string) string {
 }
 
 func (d *debugConfigDialog) create() {
+	if !d.loaded {
+		return
+	}
 	f := d.form
 	f.Name, f.Program, f.Args, f.Cwd, f.Env = d.name.Text(), d.program.Text(), d.args.Text(), d.cwd.Text(), d.env.Text()
 	f.ProcessID, f.Host, f.Port = d.processID.Text(), d.host.Text(), d.port.Text()
