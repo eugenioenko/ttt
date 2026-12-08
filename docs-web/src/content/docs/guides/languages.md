@@ -3,22 +3,22 @@ title: Languages
 description: Install language packs, change TTT's display language, and keep translations up to date.
 ---
 
-TTT 1.12.0 and later supports interface language packs for menus, commands, settings, and dialogs. English is built in; other languages are installed through the Plugins panel.
+Language packs translate TTT's menus, commands, settings, and dialogs. English is built in. To browse other translations, open **Settings → Languages**.
 
 ## Change the display language
 
-1. Open the **Plugins** sidebar tab, or run **Plugins: Show Panel** from the command palette (**Ctrl+P**).
-2. Search for your language or `language-pack`. Select its pack and click **Install**, then approve the plugin when prompted.
-3. Run **Change Display Language** and select the installed language. You can also use **Settings → General → Display language** and click **Apply**.
-4. Restart TTT to use the selected language.
+1. Open **Settings → Languages**. You can also reach it by choosing **Download more languages…** from **Change Display Language** or **Settings → General → Display language**.
+2. Find the language by its native name and choose **Download**. Approve the pack when prompted. If a download fails, an error notification appears. Choose **Download** again to make another attempt. If the plugin is already installed but its language setup failed, use **Plugins: Reload** or **Plugins: Update** after resolving the error.
+3. Once the pack is installed, choose it in the **Display language** selector above the table. You can also select it from **Change Display Language**, or choose it under **Settings → General → Display language** and click **Apply**.
+4. Restart TTT when prompted to apply your selection.
 
-Installing a pack makes it available in the language picker without changing your current language. You can install several packs and switch between them. Each selection takes effect after a restart.
+You can download several packs and keep using your current language. Selecting a different display language requires a restart. Restart after updating the active pack to load its new translations.
 
 ## Available languages
 
-The community registry includes these 30 language packs. Search by the language name or the pack name shown below. English needs no plugin.
+The registry provides the maintained packs below. **Settings → Languages** displays each native name and locale, such as **简体中文 (zh-CN)** and **繁體中文 (zh-TW)**.
 
-| Language | Pack name in the Plugins panel |
+| Language | Registry display name |
 |----------|--------------------------------|
 | Arabic | العربية Language Pack |
 | Bengali | বাংলা Language Pack |
@@ -59,7 +59,7 @@ Your terminal's support for bidirectional text and character shaping affects how
 
 Installed translations are cached locally and work offline. If an update cannot be downloaded, TTT keeps the cached translations. Missing or outdated messages fall back to English individually, so a recently added command or setting may appear in English until the pack is updated.
 
-To update manually, use **Plugins: Update**, then restart TTT. To turn off automatic language updates, disable **Update languages on upgrade** in Settings. See the [display language settings](/reference/settings/#display-language) for JSON configuration.
+Installed packs appear as **Installed** in Settings. To update or uninstall them, use the Plugins panel or **Plugins: Update** / **Plugins: Uninstall**. To turn off automatic language updates, disable **Update languages on upgrade** in Settings. See the [display language settings](/reference/settings/#display-language) for JSON configuration.
 
 Language packs translate TTT's interface. Copy supplied by other plugins is maintained by those plugins.
 

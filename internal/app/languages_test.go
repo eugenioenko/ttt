@@ -190,8 +190,8 @@ func TestDisplayLanguageOptionsUseAppliedSettings(t *testing.T) {
 			for _, item := range field.Options(&applied) {
 				ids = append(ids, item.ID)
 			}
-			if strings.Join(ids, ",") != "en,es" {
-				t.Fatalf("display language options = %v, want the applied packs [en es]", ids)
+			if strings.Join(ids, ",") != "en,es,"+moreLanguagesID {
+				t.Fatalf("display language options = %v, want English, the applied Spanish pack and the download action", ids)
 			}
 			return
 		}

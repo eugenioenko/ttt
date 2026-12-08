@@ -146,3 +146,34 @@ func TestRemoteRegistryEntryCommunityDefaultsToUnset(t *testing.T) {
 		t.Errorf("community:false decoded as %v", entries[1].Community)
 	}
 }
+
+func TestLanguagePackRegistryMetadata(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "community-plugins.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var entries []RemoteRegistryEntry
+	if err := json.Unmarshal(data, &entries); err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]string{}
+	for _, entry := range entries {
+		locale, name, ok := entry.LanguagePack()
+		if !ok {
+			if entry.IsLanguagePack() {
+				t.Errorf("%s is missing language metadata", entry.Name)
+			}
+			continue
+		}
+		if names[locale] != "" || name == "" || entry.Repo == "" {
+			t.Errorf("invalid language entry %q for %q: %+v", name, locale, entry)
+		}
+		names[locale] = name
+	}
+	if names["fr"] != "Français" || names["zh-CN"] != "简体中文" || names["zh-TW"] != "繁體中文" {
+		t.Errorf("native language names or variants lost: %v", names)
+	}
+	if _, _, ok := (RemoteRegistryEntry{Tags: []string{"lsp", "go"}}).LanguagePack(); ok {
+		t.Error("development language tools were classified as translations")
+	}
+}

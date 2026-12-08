@@ -11,12 +11,19 @@ import (
 )
 
 func replacePluginContributionFiles(kind, name string, files map[string][]byte) error {
+	return commitPluginContributionFiles(kind, name, files, nil)
+}
+
+func commitPluginContributionFiles(kind, name string, files map[string][]byte, save func() error) error {
 	if !isPlainName(name) {
 		return errInvalidPluginName
 	}
 	dir := filepath.Join(kind, "plugins", name)
 	if len(files) == 0 {
 		if _, err := os.Lstat(filepath.Join(config.UserConfigDir(), dir)); os.IsNotExist(err) {
+			if save != nil {
+				return save()
+			}
 			return nil
 		}
 	} else if err := os.MkdirAll(config.UserConfigDir(), 0755); err != nil {
@@ -38,9 +45,6 @@ func replacePluginContributionFiles(kind, name string, files map[string][]byte) 
 		if !info.IsDir() {
 			return fmt.Errorf("contribution directory %s must not be a symlink", dir)
 		}
-	}
-	if len(files) == 0 {
-		return root.RemoveAll(dir)
 	}
 	stage := filepath.Join(kind, "plugins", ".stage-"+rand.Text())
 	if err := root.Mkdir(stage, 0755); err != nil {
@@ -67,7 +71,19 @@ func replacePluginContributionFiles(kind, name string, files map[string][]byte) 
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	if err := root.Rename(next, dir); err != nil {
+	err = nil
+	if len(files) > 0 {
+		err = root.Rename(next, dir)
+	}
+	if err == nil && save != nil {
+		if err = save(); err != nil && len(files) > 0 {
+			if rollbackErr := root.Rename(dir, next); rollbackErr != nil {
+				cleanup = false
+				return errors.Join(err, fmt.Errorf("roll back contributions in %s: %w", stage, rollbackErr))
+			}
+		}
+	}
+	if err != nil {
 		if hadPrevious {
 			if rollbackErr := root.Rename(backup, dir); rollbackErr != nil {
 				cleanup = false
