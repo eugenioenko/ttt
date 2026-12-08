@@ -33,18 +33,15 @@ func TestFeaturedPluginDiscovery(t *testing.T) {
 		}
 		return result
 	}
-	if got := ids(pp.FeaturedTree); !slices.Equal(got, []string{"available.pdf", "available.docker"}) {
+	if got := ids(pp.FeaturedTree); !slices.Equal(got, []string{"available.pdf", "available.ttt-i18n-fr", "available.docker"}) {
 		t.Fatalf("featured = %v", got)
 	}
-	if got := ids(pp.SearchTree); !slices.Equal(got, []string{"available.json", "available.pdf", "available.docker"}) {
+	if got := ids(pp.SearchTree); !slices.Equal(got, []string{"available.json", "available.pdf", "available.ttt-i18n-fr", "available.docker"}) {
 		t.Fatalf("available plugins without a query = %v", got)
 	}
 	pp.SearchInput.Config.OnChange("language-pack")
-	if len(pp.SearchTree.Config.Items) != 0 {
-		t.Fatal("language packs appeared in plugin search")
-	}
-	if locale, _, ok := pp.available[2].LanguagePack(); !ok || locale != "fr" {
-		t.Fatal("filtering the community lists removed language pack metadata")
+	if got := ids(pp.SearchTree); !slices.Equal(got, []string{"available.ttt-i18n-fr"}) {
+		t.Fatalf("language pack search = %v", got)
 	}
 	pp.SearchInput.Config.OnChange("data")
 	var opened []string
@@ -55,19 +52,19 @@ func TestFeaturedPluginDiscovery(t *testing.T) {
 	if !slices.Equal(opened, []string{"pdf", "json"}) {
 		t.Fatalf("opened = %v", opened)
 	}
-	if !slices.Equal(ids(pp.FeaturedTree), []string{"available.pdf", "available.docker"}) || !slices.Equal(ids(pp.SearchTree), []string{"available.json"}) {
+	if !slices.Equal(ids(pp.FeaturedTree), []string{"available.pdf", "available.ttt-i18n-fr", "available.docker"}) || !slices.Equal(ids(pp.SearchTree), []string{"available.json"}) {
 		t.Fatal("search changed the featured list or did not match registry metadata")
 	}
 	pp.SearchInput.Config.OnChange("containers")
-	if !slices.Equal(ids(pp.FeaturedTree), []string{"available.pdf", "available.docker"}) || !slices.Equal(ids(pp.SearchTree), []string{"available.docker"}) {
+	if !slices.Equal(ids(pp.FeaturedTree), []string{"available.pdf", "available.ttt-i18n-fr", "available.docker"}) || !slices.Equal(ids(pp.SearchTree), []string{"available.docker"}) {
 		t.Fatal("featured plugins were not independently searchable")
 	}
 	pp.SearchInput.Config.OnChange("missing")
-	if len(pp.FeaturedTree.Config.Items) != 2 || len(pp.SearchTree.Config.Items) != 0 {
+	if len(pp.FeaturedTree.Config.Items) != 3 || len(pp.SearchTree.Config.Items) != 0 {
 		t.Fatal("empty search results changed the featured list")
 	}
 	pp.SearchInput.Config.OnChange("")
-	if !slices.Equal(ids(pp.SearchTree), []string{"available.json", "available.pdf", "available.docker"}) {
+	if !slices.Equal(ids(pp.SearchTree), []string{"available.json", "available.pdf", "available.ttt-i18n-fr", "available.docker"}) {
 		t.Fatal("clearing search did not restore all available plugins")
 	}
 }

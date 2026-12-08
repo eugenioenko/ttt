@@ -239,7 +239,7 @@ func (pp *PluginsPanel) refreshAvailable() {
 
 	var items []*widgets.TreeNode
 	for _, entry := range pp.available {
-		if entry.IsLanguagePack() || installedSet[entry.Name] {
+		if installedSet[entry.Name] {
 			continue
 		}
 		if pp.searchQuery != "" && !matchesSearch(entry, pp.searchQuery) {
@@ -262,7 +262,7 @@ func (pp *PluginsPanel) refreshFeatured() {
 	}
 	var items []*widgets.TreeNode
 	for _, entry := range pp.available {
-		if !entry.Featured || entry.IsLanguagePack() || installedSet[entry.Name] {
+		if !entry.Featured || installedSet[entry.Name] {
 			continue
 		}
 		items = append(items, &widgets.TreeNode{
