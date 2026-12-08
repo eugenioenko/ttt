@@ -24,8 +24,8 @@ func TestNormalizeGitPollInterval(t *testing.T) {
 		s := DefaultSettings()
 		s.Git.PollInterval = invalid
 		normalizeSettings(&s)
-		if s.Git.PollInterval != 10 {
-			t.Errorf("normalized git.pollInterval from %d to %d, want 10", invalid, s.Git.PollInterval)
+		if s.Git.PollInterval != 5 {
+			t.Errorf("normalized git.pollInterval from %d to %d, want 5", invalid, s.Git.PollInterval)
 		}
 	}
 }
