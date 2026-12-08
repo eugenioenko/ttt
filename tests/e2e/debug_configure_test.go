@@ -116,7 +116,6 @@ func TestDebugConfigureBlocksCreateAfterFailedPrefill(t *testing.T) {
 	h.assertContains("unsupported substitution")
 	h.assertContains("broken")
 	h.pressKey(tcell.KeyTab, 0)
-	h.pressKey(tcell.KeyTab, 0)
 	h.pressKey(tcell.KeyEnter, 0)
 	if _, err := os.Stat(filepath.Join(h.dir, ".ttt", "launch.json")); !os.IsNotExist(err) {
 		t.Fatalf("Create wrote launch.json from a failed prefill: %v", err)

@@ -233,3 +233,12 @@ func TestLaunchFormEditedFieldOverridesMatchingTemplateText(t *testing.T) {
 		t.Errorf("config = %v", configs[0])
 	}
 }
+
+func TestLaunchFormKeepsUneditedPathWhitespace(t *testing.T) {
+	a := Adapter{Configurations: []map[string]any{{"request": "launch", "program": "bin/app ", "cwd": "   "}}}
+	f, _ := NewLaunchForm(t.TempDir(), "", "x", a, "")
+	configs, _ := f.Configurations()
+	if configs[0]["program"] != "bin/app " || configs[0]["cwd"] != nil {
+		t.Errorf("config = %v", configs[0])
+	}
+}

@@ -255,7 +255,7 @@ func (f LaunchForm) applyAttach(config map[string]any) error {
 }
 
 func setString(config map[string]any, key, value string) {
-	if value = strings.TrimSpace(value); value == "" {
+	if strings.TrimSpace(value) == "" {
 		delete(config, key)
 	} else {
 		config[key] = value
