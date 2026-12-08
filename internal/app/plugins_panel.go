@@ -4,18 +4,21 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/icons"
 	"github.com/eugenioenko/ttt/internal/plugin"
 	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/eugenioenko/ttt/internal/ui"
 	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/gdamore/tcell/v3"
 )
 
 type PluginsPanel struct {
 	SearchInput   *widgets.InputWidget
 	SearchTree    *widgets.TreeWidget
 	FilterSelect  *widgets.SelectWidget
+	Split         *ui.ContentSplitWidget
 	InstalledTree *widgets.TreeWidget
 	Dropdown      *widgets.DropdownWidget
 	Adapter       *ui.WidgetAdapter
@@ -34,10 +37,32 @@ type PluginsPanel struct {
 	filter      string
 }
 
+const (
+	pluginsSearchMinHeight    = 5
+	pluginsInstalledMinHeight = 3
+)
+
+// pluginsPanelLayout offers keys the focused widget ignored to both sections,
+// because ContentSplitWidget only routes mouse events: arrow keys typed in the
+// search box must still move the results list.
+type pluginsPanelLayout struct {
+	*ui.ContentSplitWidget
+}
+
+func (l pluginsPanelLayout) HandleEvent(ev tcell.Event) widgets.EventResult {
+	if _, ok := ev.(*tcell.EventMouse); ok {
+		return l.ContentSplitWidget.HandleEvent(ev)
+	}
+	if result := l.Top.HandleEvent(ev); result != widgets.EventIgnored {
+		return result
+	}
+	return l.Bottom.HandleEvent(ev)
+}
+
 func NewPluginsPanel(mgr *plugin.Manager) *PluginsPanel {
 	pp := &PluginsPanel{
 		manager: mgr,
-		filter:  "plugins",
+		filter:  "all",
 	}
 
 	pp.SearchInput = widgets.NewInputWidget(widgets.InputConfig{
@@ -66,12 +91,14 @@ func NewPluginsPanel(mgr *plugin.Manager) *PluginsPanel {
 	})
 	pp.FilterSelect = widgets.NewSelectWidget(widgets.SelectConfig{
 		Collapsible: true,
+		Prefix:      " " + string(icons.Rune(icons.List)) + " ",
 		Items: []widgets.SelectItem{
-			{ID: "plugins", Label: i18n.Text("plugins.plugins")},
-			{ID: "featured", Label: i18n.Text("plugins.featured")},
 			{ID: "all", Label: i18n.Text("plugins.allPlugins")},
+			{ID: "featured", Label: i18n.Text("plugins.featured")},
+			{ID: "plugins", Label: i18n.Text("plugins.plugins")},
 			{ID: "languages", Label: i18n.Text("plugins.languagePlugins")},
 			{ID: "lsp", Label: i18n.Text("plugins.lspPlugins")},
+			{ID: "formatters", Label: i18n.Text("plugins.formatterPlugins")},
 		},
 		OnSelect: func(id string) {
 			pp.filter = id
@@ -120,21 +147,28 @@ func NewPluginsPanel(mgr *plugin.Manager) *PluginsPanel {
 	titleRow := widgets.NewHStackWidget(titleLabel, pp.Dropdown)
 	titleRow.FixedHeight = 1
 
-	divSearch := widgets.NewDividerWidget(widgets.DividerConfig{})
-	divInstalled := widgets.NewDividerWidget(widgets.DividerConfig{})
-
-	vstack := widgets.NewVStackWidget(
+	top := widgets.NewVStackWidget(
 		pp.SearchInput,
+		widgets.NewDividerWidget(widgets.DividerConfig{}),
 		pp.FilterSelect,
-		divSearch,
+		widgets.NewDividerWidget(widgets.DividerConfig{}),
 		pp.SearchTree,
-		divInstalled,
-		titleRow,
-		divider,
-		pp.InstalledTree,
 	)
+	bottom := widgets.NewVStackWidget(titleRow, divider, pp.InstalledTree)
 
-	pp.Adapter = ui.NewWidgetAdapter(vstack)
+	pp.Split = ui.NewContentSplitWidget()
+	pp.Split.Top = top
+	pp.Split.Bottom = bottom
+	pp.Split.ShowBottom = true
+	pp.Split.BottomH = 0
+	pp.Split.BottomRatio = 1.0 / 3
+	pp.Split.MinTopH = pluginsSearchMinHeight
+	pp.Split.MinBottomH = pluginsInstalledMinHeight
+	pp.Split.OnResize = func(height int) {
+		pp.Split.BottomH = height
+	}
+
+	pp.Adapter = ui.NewWidgetAdapter(pluginsPanelLayout{pp.Split})
 	pp.Refresh()
 	return pp
 }
@@ -277,8 +311,10 @@ func (pp *PluginsPanel) matchesFilter(entry plugin.RemoteRegistryEntry) bool {
 		return entry.IsLanguagePack()
 	case "lsp":
 		return slices.Contains(entry.Tags, "lsp")
+	case "formatters":
+		return slices.Contains(entry.Tags, "formatter")
 	default:
-		return !entry.IsLanguagePack() && !slices.Contains(entry.Tags, "lsp")
+		return !entry.IsLanguagePack() && !slices.Contains(entry.Tags, "lsp") && !slices.Contains(entry.Tags, "formatter")
 	}
 }
 
@@ -324,6 +360,11 @@ func (pp *PluginsPanel) SetAvailable(entries []plugin.RemoteRegistryEntry) {
 
 func (a *App) WirePluginsPanel(pp *PluginsPanel) {
 	pp.SearchInput.ControlModifiers = &a.Root.ControlModifiers
+	if h := a.State.PluginsInstalledHeight; h > 0 {
+		pp.Split.BottomH = h
+		pp.Split.BottomRatio = 0
+	}
+	pp.Split.OnResizeEnd = a.persistPluginsInstalledHeight
 	pp.FilterSelect.Config.OnDismiss = a.FocusEditor
 	a.PluginsPanel = pp
 	pp.OnInstall = a.PluginInstallFromURL
@@ -333,4 +374,15 @@ func (a *App) WirePluginsPanel(pp *PluginsPanel) {
 	pp.OnOpenDetail = a.OpenPluginDetail
 	pp.OnRowMenu = a.ShowPluginRowMenu
 	pp.OnDropdownMenu = a.ShowPluginDropdownMenu
+}
+
+func (a *App) persistPluginsInstalledHeight() {
+	height := a.PluginsPanel.Split.BottomH
+	if height == a.State.PluginsInstalledHeight {
+		return
+	}
+	a.State.PluginsInstalledHeight = height
+	if err := config.SaveState(a.State); err != nil {
+		a.StatusError(i18n.Format("status.failedToSavePluginsInstalledHeight", i18n.Args{"error": err.Error()}))
+	}
 }

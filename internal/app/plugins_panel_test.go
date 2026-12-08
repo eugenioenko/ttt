@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/plugin"
 	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/eugenioenko/ttt/internal/ui"
@@ -24,6 +25,7 @@ func TestPluginDiscoveryFilters(t *testing.T) {
 		{Name: "pdf", DisplayName: "PDF Viewer", Description: "Read documents", Featured: true},
 		{Name: "ttt-i18n-fr", DisplayName: "Français Language Pack", Tags: []string{"language-pack", "i18n", "fr"}, Featured: true},
 		{Name: "lsp-go", DisplayName: "Go Language Server", Tags: []string{"lsp", "go"}},
+		{Name: "formatter-gofmt", DisplayName: "gofmt", Tags: []string{"formatter", "go"}},
 		{Name: "installed", Featured: true, Tags: []string{"language-pack", "lsp"}},
 		{Name: "docker", DisplayName: "Docker Manager", Description: "Manage containers", Featured: true},
 	}
@@ -39,7 +41,7 @@ func TestPluginDiscoveryFilters(t *testing.T) {
 	for _, item := range pp.FilterSelect.Config.Items {
 		filters = append(filters, item.ID)
 	}
-	if pp.filter != "plugins" || !slices.Equal(filters, []string{"plugins", "featured", "all", "languages", "lsp"}) {
+	if pp.filter != "all" || !slices.Equal(filters, []string{"all", "featured", "plugins", "languages", "lsp", "formatters"}) {
 		t.Fatalf("filter default/order = %q / %v", pp.filter, filters)
 	}
 	for _, tc := range []struct {
@@ -48,9 +50,10 @@ func TestPluginDiscoveryFilters(t *testing.T) {
 	}{
 		{"plugins", "", []string{"available.json", "available.pdf", "available.docker"}},
 		{"featured", "", []string{"available.pdf", "available.ttt-i18n-fr", "available.docker"}},
-		{"all", "", []string{"available.json", "available.pdf", "available.ttt-i18n-fr", "available.lsp-go", "available.docker"}},
+		{"all", "", []string{"available.json", "available.pdf", "available.ttt-i18n-fr", "available.lsp-go", "available.formatter-gofmt", "available.docker"}},
 		{"languages", "", []string{"available.ttt-i18n-fr"}},
 		{"lsp", "", []string{"available.lsp-go"}},
+		{"formatters", "", []string{"available.formatter-gofmt"}},
 		{"plugins", "language-pack", nil},
 		{"all", "language-pack", []string{"available.ttt-i18n-fr"}},
 		{"featured", "containers", []string{"available.docker"}},
@@ -109,11 +112,14 @@ func TestPluginPanelFilterLayout(t *testing.T) {
 		}
 		rows := render()
 		installedHeading := slices.IndexFunc(rows, func(row string) bool { return strings.HasPrefix(row, "Installed") })
-		if !strings.Contains(rows[0], "Search plugins") || !strings.Contains(rows[1], "Plugins") || slices.Contains(rows, "Featured") {
+		if !strings.Contains(rows[0], "Search plugins") || !strings.Contains(rows[2], "All Plugins") || slices.Contains(rows, "Featured") {
 			t.Fatalf("height %d: incorrect search/filter layout: %q", height, rows)
 		}
 		if result := slices.Index(rows, "Other Plugin"); result < 0 || result >= installedHeading {
 			t.Fatalf("height %d: discovery results are not above Installed: %q", height, rows)
+		}
+		if got := pp.Split.BottomRect().H; got < height/3-1 || got > height/3+1 {
+			t.Fatalf("height %d: installed section is %d rows, want about a third", height, got)
 		}
 		for _, tree := range []*widgets.TreeWidget{pp.SearchTree, pp.InstalledTree} {
 			if tree.GetRect().H <= 0 {
@@ -126,7 +132,7 @@ func TestPluginPanelFilterLayout(t *testing.T) {
 		pp.Adapter.HandleEvent(tcell.NewEventKey(tcell.KeyDown, "", tcell.ModNone))
 		pp.Adapter.HandleEvent(tcell.NewEventKey(tcell.KeyEnter, "", tcell.ModNone))
 		rows = render()
-		if pp.filter != "featured" || !strings.Contains(rows[1], "Featured") || slices.Contains(rows, "Other Plugin") {
+		if pp.filter != "featured" || !strings.Contains(rows[2], "Featured") || slices.Contains(rows, "Other Plugin") {
 			t.Fatalf("height %d: selecting Featured did not filter the list: %q", height, rows)
 		}
 		var opened string
@@ -137,5 +143,31 @@ func TestPluginPanelFilterLayout(t *testing.T) {
 		if opened != "one" {
 			t.Fatalf("height %d: click opened %q", height, opened)
 		}
+	}
+}
+
+func TestPluginsInstalledHeightRestoresAndPersists(t *testing.T) {
+	config.OverrideConfigDir = t.TempDir()
+	t.Cleanup(func() { config.OverrideConfigDir = "" })
+
+	a := buildTestApp(t, config.DefaultSettings())
+	m := plugin.NewManager(t.TempDir(), filepath.Join(t.TempDir(), "registry.json"))
+	m.LoadAll()
+	pp := NewPluginsPanel(m)
+	a.WirePluginsPanel(pp)
+	if pp.Split.BottomH != 0 || pp.Split.BottomRatio == 0 {
+		t.Fatalf("default installed split = height %d ratio %v, want ratio", pp.Split.BottomH, pp.Split.BottomRatio)
+	}
+
+	pp.Split.OnResize(9)
+	pp.Split.OnResizeEnd()
+	if got := config.LoadState().PluginsInstalledHeight; got != 9 {
+		t.Fatalf("persisted pluginsInstalledHeight = %d, want 9", got)
+	}
+
+	restored := NewPluginsPanel(m)
+	a.WirePluginsPanel(restored)
+	if restored.Split.BottomH != 9 || restored.Split.BottomRatio != 0 {
+		t.Fatalf("restored installed split = height %d ratio %v, want height 9 ratio 0", restored.Split.BottomH, restored.Split.BottomRatio)
 	}
 }

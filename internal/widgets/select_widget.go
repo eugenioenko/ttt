@@ -16,6 +16,7 @@ type SelectItem struct {
 type SelectConfig struct {
 	Items       []SelectItem
 	Placeholder string
+	Prefix      string
 	ShowDivider bool
 	Collapsible bool
 	// OnOpen fires when the list opens, letting an owner close sibling selects.
@@ -52,6 +53,7 @@ func NewSelectWidget(config SelectConfig) *SelectWidget {
 		divider: NewDividerWidget(DividerConfig{}),
 	}
 	s.input = NewInputWidget(InputConfig{
+		Prefix:      config.Prefix,
 		Placeholder: config.Placeholder,
 		OnChange: func(_ string) {
 			if s.suppress {

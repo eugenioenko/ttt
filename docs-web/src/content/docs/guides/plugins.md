@@ -48,11 +48,14 @@ Restart TTT. If the plugin is new, you'll see an approval dialog.
 
 The **Plugins** sidebar tab has a search box with a category dropdown directly below it:
 
-- **Plugins** — the default; excludes language packs and LSP plugins.
-- **Featured** — plugins curated by the ttt maintainers.
-- **All Plugins** — every category.
-- **Language Plugins** — language packs.
-- **LSP Plugins** — language server plugins.
+- **All Plugins**: the default; every category.
+- **Featured**: plugins curated by the ttt maintainers.
+- **Plugins**: excludes language packs, LSP plugins, and formatter plugins.
+- **Language Plugins**: language packs.
+- **LSP Plugins**: language server plugins.
+- **Formatter Plugins**: code formatter plugins.
+
+The divider above the **Installed** list can be dragged to resize it; the size is remembered between sessions.
 
 Search narrows the selected category. Click a result to view its details or install it. Installed plugins are omitted from discovery results and remain in the separate **Installed** list, with their actions available from the row's **⋮** menu.
 
