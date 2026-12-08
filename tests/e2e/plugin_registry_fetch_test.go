@@ -50,7 +50,7 @@ func TestPluginRegistryIsFetchedWhenThePluginsPanelFirstOpens(t *testing.T) {
 	}
 }
 
-func TestPluginRegistryFailureReplacesLoadingInBothLists(t *testing.T) {
+func TestPluginRegistryFailureReplacesLoadingInDiscoveryList(t *testing.T) {
 	h := newTestHarness(t, 100, 30)
 	defer h.stop()
 	cfg := filepath.Join(h.dir, "config")
@@ -65,8 +65,8 @@ func TestPluginRegistryFailureReplacesLoadingInBothLists(t *testing.T) {
 
 	h.app.Sidebar.SetActivePanel("plugins")
 	h.redraw()
-	if got := strings.Count(h.screenText(), i18n.Text("plugins.loadingPlugins")); got != 2 {
-		t.Fatalf("loading messages while fetching = %d, want 2", got)
+	if got := strings.Count(h.screenText(), i18n.Text("plugins.loadingPlugins")); got != 1 {
+		t.Fatalf("loading messages while fetching = %d, want 1", got)
 	}
 
 	deadline := time.After(5 * time.Second)
@@ -78,8 +78,8 @@ func TestPluginRegistryFailureReplacesLoadingInBothLists(t *testing.T) {
 					h.app.HandleRemoteRegistryResult(result)
 					h.redraw()
 					h.assertNotContains(i18n.Text("plugins.loadingPlugins"))
-					if got := strings.Count(h.screenText(), i18n.Text("plugins.couldNotLoadRegistry")); got != 2 {
-						t.Fatalf("error messages after a failed fetch = %d, want 2", got)
+					if got := strings.Count(h.screenText(), i18n.Text("plugins.couldNotLoadRegistry")); got != 1 {
+						t.Fatalf("error messages after a failed fetch = %d, want 1", got)
 					}
 					return
 				}
