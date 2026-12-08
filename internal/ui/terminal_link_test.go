@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -21,6 +22,20 @@ func TestDetectLinkCandidatesPreservesUnresolvedFiles(t *testing.T) {
 	if len(spans) != 2 || spans[0].IsFile || !spans[1].IsFile || spans[1].FilePath != "missing.go" ||
 		spans[1].StartCol != 2 || spans[1].EndCol != 17 || spans[1].Line != 12 || spans[1].Col != 3 {
 		t.Fatalf("candidates = %+v", spans)
+	}
+}
+
+// A long run of parenthesized URLs is one urlRe match; each URL must be cut
+// from it without matching the rest of the run again.
+func TestDetectLinks_LongRunOfParenthesizedURLs(t *testing.T) {
+	const n = 20000
+	spans := detectURLCandidates(strings.Repeat("(https://a.com),", n))
+	if len(spans) != n {
+		t.Fatalf("got %d URLs, want %d", len(spans), n)
+	}
+	last := spans[n-1]
+	if last.URL != "https://a.com" || last.StartCol != (n-1)*16+1 || last.EndCol != (n-1)*16+14 {
+		t.Fatalf("last span = %+v", last)
 	}
 }
 
@@ -74,6 +89,36 @@ func TestDetectLinks_URLs(t *testing.T) {
 			name:     "URL with fragment",
 			input:    "https://example.com/page#section",
 			wantURLs: []string{"https://example.com/page#section"},
+		},
+		{
+			name:     "URL with balanced parentheses",
+			input:    "See https://en.wikipedia.org/wiki/Go_(programming_language) for details",
+			wantURLs: []string{"https://en.wikipedia.org/wiki/Go_(programming_language)"},
+		},
+		{
+			name:     "URL with parentheses inside parentheses",
+			input:    "(see https://en.wikipedia.org/wiki/Go_(programming_language))",
+			wantURLs: []string{"https://en.wikipedia.org/wiki/Go_(programming_language)"},
+		},
+		{
+			name:     "URL with parentheses before punctuation",
+			input:    "Read https://example.com/a_(b).",
+			wantURLs: []string{"https://example.com/a_(b)"},
+		},
+		{
+			name:     "markdown link",
+			input:    "[docs](https://example.com/path) and more",
+			wantURLs: []string{"https://example.com/path"},
+		},
+		{
+			name:     "unmatched closing parenthesis ends URL",
+			input:    "https://example.com/a)b",
+			wantURLs: []string{"https://example.com/a"},
+		},
+		{
+			name:     "parenthesized URLs back to back",
+			input:    "(https://a.com),(https://b.com)",
+			wantURLs: []string{"https://a.com", "https://b.com"},
 		},
 	}
 
