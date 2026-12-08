@@ -271,9 +271,6 @@ func (a *App) HandlePluginUpdateResult(result *PluginUpdateResult) {
 		}
 	}
 	if err != nil {
-		if a.finishLanguagePackDownload(result.update.Name(), err) {
-			return
-		}
 		a.ShowConfirmDialogEx(i18n.Text("plugins.updateFailed"), i18n.Format("plugins.updateFailedReason", i18n.Args{"name": result.update.Name(), "reason": err.Error()}), []string{i18n.Text("general.close")}, []func(){
 			func() { a.DismissDialog() },
 		})

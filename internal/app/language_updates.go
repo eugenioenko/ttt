@@ -16,7 +16,7 @@ import (
 type languageState struct {
 	locale, requested string
 	updates           *asynctask.Task[[]languageUpdateResult]
-	downloads         map[string]languagePackDownload
+	downloads         map[string]string
 	registryErr       error
 	registryLoading   bool
 }

@@ -102,7 +102,7 @@ func (a *App) refreshLanguagePacksPane() {
 	case a.language.registryErr != nil:
 		message := widgets.NewParagraphWidget(i18n.Text("plugins.couldNotLoadRegistry") + ": " + a.language.registryErr.Error())
 		message.Style = term.StyleWarning
-		retry := widgets.NewButtonWidget(widgets.ButtonConfig{Label: i18n.Text("settings.retryLanguage"), Variant: widgets.ButtonBracket, OnClick: a.PluginRefreshRegistry})
+		retry := widgets.NewButtonWidget(widgets.ButtonConfig{Label: i18n.Text("general.refresh"), Variant: widgets.ButtonBracket, OnClick: a.PluginRefreshRegistry})
 		v.languageRegistry.Children = []widgets.Widget{message, retry}
 	case a.language.registryLoading:
 		v.languageRegistry.Children = []widgets.Widget{widgets.NewLabelWidget(widgets.LabelConfig{Text: i18n.Text("general.loading"), Style: term.StyleMuted})}
@@ -144,8 +144,6 @@ func (v *settingsView) refreshLanguageMessage() {
 		pack := v.languageRows[row]
 		if pack.Downloading {
 			message = i18n.Text("settings.downloadingLanguage")
-		} else {
-			message = pack.Error
 		}
 	}
 	if last := len(v.languages.Children) - 1; last >= 0 && v.languages.Children[last] == v.languageMessage {

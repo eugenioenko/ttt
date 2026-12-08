@@ -8,7 +8,7 @@ Language packs translate TTT's menus, commands, settings, and dialogs. English i
 ## Change the display language
 
 1. Open **Settings → Languages**. You can also reach it by choosing **Download more languages…** from **Change Display Language** or **Settings → General → Display language**.
-2. Find the language by its native name and choose **Download**. Approve the pack when prompted. If a download fails, the section shows the error and lets you choose **Download** again.
+2. Find the language by its native name and choose **Download**. Approve the pack when prompted. If a download fails, an error notification appears. Choose **Download** again to make another attempt. If the plugin is already installed but its language setup failed, use **Plugins: Reload** or **Plugins: Update** after resolving the error.
 3. Once the pack is installed, choose it in the **Display language** selector above the table. You can also select it from **Change Display Language**, or choose it under **Settings → General → Display language** and click **Apply**.
 4. Restart TTT when prompted to apply your selection.
 

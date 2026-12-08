@@ -15,7 +15,7 @@ import (
 	"github.com/eugenioenko/ttt/internal/widgets"
 )
 
-func TestLanguagePackDownloadRetryAndOfflineUse(t *testing.T) {
+func TestLanguagePackDownloadFailureAndOfflineUse(t *testing.T) {
 	dir := t.TempDir()
 	prev := config.OverrideConfigDir
 	config.OverrideConfigDir = dir
@@ -50,14 +50,14 @@ func TestLanguagePackDownloadRetryAndOfflineUse(t *testing.T) {
 		t.Fatalf("duplicate download or missing progress: calls=%d row=%+v", calls, a.languagePackRows()[1])
 	}
 	a.handlePluginInstallResult(&pluginInstallResult{name: entry.Name, err: errors.New("connection dropped")})
-	if row := a.languagePackRows()[1]; row.Error != "connection dropped" || row.Downloading || a.Settings.Language.Locale != "" {
+	if row := a.languagePackRows()[1]; len(a.language.downloads) != 0 || row.Downloading || a.Settings.Language.Locale != "" {
 		t.Fatalf("after failure: row=%+v language=%+v", row, a.Settings.Language)
 	}
-	if a.settingsView.languageTable != table || a.settingsView.languageMessage.Text != "connection dropped" {
+	if a.settingsView.languageTable != table || a.Status.Notification != "connection dropped" || a.Status.NotifyLevel != view.NotifyError {
 		t.Fatal("failed download did not preserve the table and show the error")
 	}
 	table.Config.OnCellClick(0, 2)
-	if row := a.languagePackRows()[1]; calls != 2 || !row.Downloading || row.Error != "" {
+	if row := a.languagePackRows()[1]; calls != 2 || !row.Downloading {
 		t.Fatalf("retry: row=%+v calls=%d", row, calls)
 	}
 	p := &plugin.Plugin{Name: entry.Name, Dir: t.TempDir(), Repo: entry.Repo, RepoPath: entry.Path, Manifest: plugin.Manifest{
@@ -119,5 +119,29 @@ func TestLanguagePackFailedSaveKeepsOfflineCatalog(t *testing.T) {
 	}
 	if locale, err := loadDisplayLanguage(a.Settings.Language); err != nil || locale != "es" || i18n.Text("general.save") != "Guardar" {
 		t.Fatalf("failed uninstall invalidated selected catalog: locale=%s err=%v", locale, err)
+	}
+}
+
+func TestLanguageDownloadDoesNotUpdateInstalledPlugin(t *testing.T) {
+	dir := t.TempDir()
+	a := buildTestApp(t, config.DefaultSettings())
+	a.PluginManager = plugin.NewManager(filepath.Join(dir, "plugins"), filepath.Join(dir, "registry.json"))
+	a.PluginManager.LoadAll()
+	t.Cleanup(a.PluginManager.Shutdown)
+	a.WirePluginsPanel(NewPluginsPanel(a.PluginManager))
+	entry := plugin.RemoteRegistryEntry{Name: "spanish", DisplayName: "Español Language Pack", Tags: []string{"language-pack", "es"}}
+	a.PluginsPanel.SetAvailable([]plugin.RemoteRegistryEntry{entry})
+	a.PluginManager.Registry().AddOrUpdate(entry.Name, entry.DisplayName, "", "", "1.0", plugin.PermissionSet{})
+	a.PluginsPanel.OnInstall = func(string, string, string) {
+		t.Fatal("download restarted an already installed plugin")
+	}
+
+	a.downloadLanguagePack(entry.Name)
+
+	if len(a.language.downloads) != 0 || a.Settings.Language.Locale != "" {
+		t.Fatal("download started work or changed the selected language")
+	}
+	if a.Status.Notification != i18n.Text("settings.languageAlreadyInstalled") || a.Status.NotifyLevel != view.NotifyError {
+		t.Fatal("missing explanation for finishing installation through Plugins")
 	}
 }
