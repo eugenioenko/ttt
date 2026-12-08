@@ -2,6 +2,7 @@ package ui
 
 import (
 	"math/rand"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -97,6 +98,29 @@ func TestRowLayoutFollowsEditsLikeARebuild(t *testing.T) {
 				assertLayoutMatchesRebuild(t, step, e)
 			}
 		})
+	}
+}
+
+// A line insert or delete patches the index in place, so a keystroke in a
+// large file must not allocate another whole-file index.
+func TestRowLayoutEditAllocatesNoIndex(t *testing.T) {
+	e := newLayoutBenchEditor(200000, true)
+	e.Undo = &undo.UndoStack{}
+	e.Viewport.Width = 60
+	e.layout().total()
+	e.exec(&undo.SplitLineCommand{Line: 100000, Col: 4})
+	e.exec(&undo.JoinLineCommand{Line: 100001})
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	for i := 0; i < 32; i++ {
+		e.exec(&undo.SplitLineCommand{Line: 100000, Col: 4})
+		e.layout().total()
+		e.exec(&undo.JoinLineCommand{Line: 100001})
+		e.layout().total()
+	}
+	runtime.ReadMemStats(&after)
+	if garbage := after.TotalAlloc - before.TotalAlloc; garbage > 1<<20 {
+		t.Fatalf("64 edits allocated %d bytes", garbage)
 	}
 }
 

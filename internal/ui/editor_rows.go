@@ -190,6 +190,12 @@ func (l *rowLayout) lineRows(line int, prev []lineRowsMemo, delta int) int {
 	return rows
 }
 
+// rowReserve is the capacity an index reserves beyond its length. A line
+// insert or delete patches the index in place while the reserve lasts, so the
+// edit does not copy the whole-file index; the reserve keeps those copies rare
+// enough to be amortized over inserts.
+func rowReserve(n int) int { return n + n/8 + 64 }
+
 // ensure computes each visible line's first row once per layout.
 func (l *rowLayout) ensure() {
 	if l.starts != nil {
@@ -197,11 +203,11 @@ func (l *rowLayout) ensure() {
 	}
 	prev := l.memo
 	if l.wrap {
-		l.memo = make([]lineRowsMemo, l.n())
+		l.memo = make([]lineRowsMemo, l.n(), rowReserve(l.n()))
 	}
 	delta := l.n() - len(prev)
 	count := l.visibleCount()
-	starts := make([]int, count+1)
+	starts := make([]int, count+1, rowReserve(count+1))
 	row := 0
 	for i := 0; i < count; i++ {
 		starts[i] = row
@@ -300,9 +306,8 @@ func (l *rowLayout) spliceStarts(c buffer.Change) {
 	case c.Added == 0:
 		l.starts = slices.Delete(l.starts, s+1, s+c.Removed+1)
 	case c.Removed == 0:
-		fill := make([]int, c.Added)
-		fill[c.Added-1] = l.starts[s]
-		l.starts = slices.Insert(l.starts, s+1, fill...)
+		l.starts = slices.Insert(l.starts, s+1, make([]int, c.Added)...)
+		l.starts[s+c.Added] = l.starts[s]
 	default:
 		l.starts = slices.Replace(l.starts, s+1, s+c.Removed, make([]int, c.Added-1)...)
 	}

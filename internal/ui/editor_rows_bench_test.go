@@ -84,6 +84,7 @@ func benchmarkTypeWrap(b *testing.B, n int, newline bool) {
 	at := n / 2
 	e.Cursor.Line = at
 	e.Render(surface)
+	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		switch {
