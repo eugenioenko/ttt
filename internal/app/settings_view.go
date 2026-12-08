@@ -491,21 +491,25 @@ func cursorStyleItems() []widgets.SelectItem {
 }
 
 type settingsView struct {
-	app            *App
-	working        config.Settings
-	baseline       config.Settings
-	categories     []settingsCategory
-	adapter        *ui.WidgetAdapter
-	status         *widgets.LabelWidget
-	inputs         []func() string
-	selects        []*widgets.SelectWidget
-	shortcuts      []func()
-	refresh        []func()
-	tools          *languageToolsView
-	tabbed         *widgets.TabbedWidget
-	languages      *widgets.VStackWidget
-	languageSelect *widgets.SelectWidget
-	packButtons    map[string]*widgets.ButtonWidget
+	app                *App
+	working            config.Settings
+	baseline           config.Settings
+	categories         []settingsCategory
+	adapter            *ui.WidgetAdapter
+	status             *widgets.LabelWidget
+	inputs             []func() string
+	selects            []*widgets.SelectWidget
+	shortcuts          []func()
+	refresh            []func()
+	tools              *languageToolsView
+	tabbed             *widgets.TabbedWidget
+	languages          *widgets.VStackWidget
+	languageSelect     *widgets.SelectWidget
+	languagePackSelect *widgets.SelectWidget
+	languageTable      *widgets.TableWidget
+	languageRows       []languagePackRow
+	languageMessage    *widgets.ParagraphWidget
+	languageRegistry   *widgets.VStackWidget
 }
 
 func (v *settingsView) languageToolsPane() widgets.Widget {

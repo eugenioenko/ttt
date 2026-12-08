@@ -9,6 +9,7 @@ import (
 	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/plugin"
+	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/eugenioenko/ttt/internal/ui"
 	"github.com/eugenioenko/ttt/internal/view"
 	"github.com/eugenioenko/ttt/internal/widgets"
@@ -39,23 +40,23 @@ func TestLanguagePackDownloadRetryAndOfflineUse(t *testing.T) {
 	if calls != 0 || len(rows) != 2 || rows[1] != (languagePackRow{Name: "Español", Locale: "es", Plugin: entry.Name}) {
 		t.Fatalf("discovery rows = %+v, downloads = %d", rows, calls)
 	}
-	button := a.settingsView.packButtons["es"]
-	if button == nil || button.Disabled {
-		t.Fatal("available language has no Download button")
+	table := a.settingsView.languageTable
+	if table.Config.Rows[0][2] != "[Download]" {
+		t.Fatal("available language has no Download action")
 	}
-	button.Config.OnClick()
+	table.Config.OnCellClick(0, 2)
 	a.downloadLanguagePack(entry.Name)
-	if calls != 1 || !a.languagePackRows()[1].Downloading || !button.Disabled {
+	if calls != 1 || !a.languagePackRows()[1].Downloading {
 		t.Fatalf("duplicate download or missing progress: calls=%d row=%+v", calls, a.languagePackRows()[1])
 	}
 	a.handlePluginInstallResult(&pluginInstallResult{name: entry.Name, err: errors.New("connection dropped")})
 	if row := a.languagePackRows()[1]; row.Error != "connection dropped" || row.Downloading || a.Settings.Language.Locale != "" {
 		t.Fatalf("after failure: row=%+v language=%+v", row, a.Settings.Language)
 	}
-	if a.settingsView.packButtons["es"] != button || button.Disabled {
-		t.Fatal("failed download did not restore the row action for retry")
+	if a.settingsView.languageTable != table || a.settingsView.languageMessage.Text != "connection dropped" {
+		t.Fatal("failed download did not preserve the table and show the error")
 	}
-	button.Config.OnClick()
+	table.Config.OnCellClick(0, 2)
 	if row := a.languagePackRows()[1]; calls != 2 || !row.Downloading || row.Error != "" {
 		t.Fatalf("retry: row=%+v calls=%d", row, calls)
 	}
@@ -68,6 +69,11 @@ func TestLanguagePackDownloadRetryAndOfflineUse(t *testing.T) {
 	if row := a.languagePackRows()[1]; !row.Installed || row.Downloading || a.Settings.Language.Locale != "" || a.Root.HasModalOverlay() {
 		t.Fatalf("after approval: row=%+v language=%+v", row, a.Settings.Language)
 	}
+	if table.Config.Rows[0][2] != "Installed" || table.Config.RowStyles[0] != term.StyleMuted {
+		t.Fatal("installed language must have a muted status instead of an action")
+	}
+	table.Config.OnCellClick(0, 2)
+	table.Config.OnActivate(0)
 	a.downloadLanguagePack(entry.Name)
 	if len(a.language.downloads) != 0 || calls != 2 {
 		t.Fatal("started another download for an installed language")

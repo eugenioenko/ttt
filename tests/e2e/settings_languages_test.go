@@ -27,16 +27,19 @@ func TestLanguagePickersOpenSettingsAndUseInstalledPack(t *testing.T) {
 				h.pressRune('D')
 				h.pressKey(tcell.KeyEnter, tcell.ModNone)
 			}
-			if h.app.EditorGroup.TabCount() != tabs || !rowHas(h, "Español (es)", "[Use language]") {
+			if h.app.EditorGroup.TabCount() != tabs || !rowHas(h, "Español", "es") {
 				t.Fatalf("picker did not open the Languages section in the existing tab:\n%s", h.screenText())
 			}
 			h.exec("settings.apply")
 			if h.app.Settings.Language.Locale != "" {
 				t.Fatalf("navigating changed the display language to %q", h.app.Settings.Language.Locale)
 			}
-			clickRowControl(t, h, "Español (es)", "[Use language]")
+			h.clickText("English")
+			h.pressRune('E')
+			h.pressRune('s')
+			h.pressKey(tcell.KeyEnter, tcell.ModNone)
 			if config.LoadSettings().Language.Locale != "es" {
-				t.Fatal("Use language did not save the installed pack")
+				t.Fatal("language selector did not save the installed pack")
 			}
 			h.assertContains("restart")
 		})
