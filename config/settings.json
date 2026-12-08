@@ -93,7 +93,8 @@
   },
   "git": {
     "fileView": "list",
-    "pollInterval": 10
+    "pollInterval": 10,
+    "watchWorktree": true
   },
   "terminal": {
     "scrollback": 1000,

@@ -338,7 +338,8 @@ The last attempt is stored as `lastUpdateCheckAt` in `state.json`, not in `setti
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `git.fileView` | string | `"list"` | Show working-tree and expanded commit files as a compact `"tree"` or full-path `"list"` |
-| `git.pollInterval` | integer | `10` | Seconds between fallback status refreshes while Changes or a Current Changes tab is visible. Use a positive value. Metadata events and manual refreshes trigger separate status refreshes. |
+| `git.pollInterval` | integer | `10` | Seconds between fallback status refreshes while Changes or a Current Changes tab is visible. Use a positive value. Metadata events and manual refreshes trigger separate status refreshes. While `git.watchWorktree` watches every repository, the poll runs at most once a minute. |
+| `git.watchWorktree` | boolean | `true` | Watch every directory in each repository, except `.git`, `.jj`, nested repositories and gitignored directories, so edits to files that are not open refresh status immediately. A repository that needs more than 20,000 directory watches (2,000 file descriptors on macOS and BSD, where every file costs one), or whose watch cannot be added, falls back to `git.pollInterval`. |
 
 ## Terminal
 
@@ -628,7 +629,8 @@ When `editor.formatOnSave` is `true`, external formatters take priority over LSP
   },
   "git": {
     "fileView": "list",
-    "pollInterval": 10
+    "pollInterval": 10,
+    "watchWorktree": true
   },
   "terminal": {
     "padding_x": 1,
