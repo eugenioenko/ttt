@@ -38,6 +38,12 @@ func RunEventLoop(
 	if app.Watcher != nil {
 		defer func() { _ = app.Watcher.Close() }()
 	}
+	app.syncWorktreeWatcher(app.Settings.Git.WatchWorktree)
+	defer func() {
+		if app.TreeWatcher != nil {
+			_ = app.TreeWatcher.Close()
+		}
+	}()
 	if app.Repository != nil {
 		defer app.Repository.Close()
 	}
@@ -464,6 +470,8 @@ func RunEventLoop(
 				app.Repository.HandleCurrentChanges(v)
 			case *RepositoryInvalidationRequest:
 				app.handleRepositoryInvalidation(v)
+			case *worktreeWatchHealth:
+				app.handleWorktreeWatchHealth(v)
 			case *DebugWriteRequest:
 				app.HandleDebugWriteRequest(v)
 			case *repositoryDebounceTick:

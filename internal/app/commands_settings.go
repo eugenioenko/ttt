@@ -262,6 +262,9 @@ func (a *App) ApplySettings(s config.Settings) {
 		a.Changes.SetIcons(s.Appearance.Icons)
 	}
 	a.Repository.SetPollInterval(s.Git.PollDuration())
+	if s.Git.WatchWorktree != prev.Git.WatchWorktree {
+		a.syncWorktreeWatcher(s.Git.WatchWorktree)
+	}
 	if a.Symbols != nil {
 		a.Symbols.SetIcons(s.Appearance.Icons)
 	}

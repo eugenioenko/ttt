@@ -60,6 +60,9 @@ func (a *App) SyncWatched() {
 		paths = append(paths, a.Repository.WatchPaths()...)
 	}
 	a.Watcher.Sync(paths)
+	if a.TreeWatcher != nil {
+		a.TreeWatcher.Sync(a.Repository.WorktreeRoots())
+	}
 	if a.Explorer != nil {
 		a.Watcher.SyncDirs(a.Explorer.WatchedDirs())
 	}

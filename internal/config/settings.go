@@ -508,12 +508,13 @@ type PanelSettings struct {
 }
 
 type GitSettings struct {
-	FileView     string `json:"fileView"`
-	PollInterval int    `json:"pollInterval"`
+	FileView      string `json:"fileView"`
+	PollInterval  int    `json:"pollInterval"`
+	WatchWorktree bool   `json:"watchWorktree"`
 }
 
 func DefaultGitSettings() GitSettings {
-	return GitSettings{FileView: GitFileViewList, PollInterval: 10}
+	return GitSettings{FileView: GitFileViewList, PollInterval: 10, WatchWorktree: true}
 }
 
 func (g GitSettings) PollDuration() time.Duration {

@@ -1745,3 +1745,32 @@ func TestExpandNonGitDirsKeepsDirWithNoChildren(t *testing.T) {
 		t.Fatalf("expandNonGitDirs = %v, want [%s]", got, root)
 	}
 }
+
+func TestRepositoryWorktreeWatchSlowsPollUntilWatchingFails(t *testing.T) {
+	s, scheduler, poster := testRepositoryState(nil, "/repo")
+	s.dirty = RepositoryWorktree
+	s.readStatus = func(_ context.Context, _ []string, seq uint64) *RepositoryStatusResult {
+		return repositoryResult(seq, "/repo", "head")
+	}
+	s.SetVisible(true)
+	s.HandleStatus(poster.await(t).(*RepositoryStatusResult))
+	normal := scheduler.latest(t)
+
+	s.SetWorktreeWatched(true)
+	watched := scheduler.latest(t)
+	if !normal.stopped || watched.wait != repositoryWatchedPollWait {
+		t.Fatalf("watched poll wait = %s, want %s", watched.wait, repositoryWatchedPollWait)
+	}
+	s.SetPollInterval(2 * time.Minute)
+	if got := scheduler.latest(t).wait; got != 2*time.Minute {
+		t.Fatalf("watched poll ignored a longer interval: %s", got)
+	}
+	s.SetWorktreeWatched(false)
+	if got := scheduler.latest(t).wait; got != 2*time.Minute {
+		t.Fatalf("unwatched poll wait = %s, want configured interval", got)
+	}
+	s.SetPollInterval(5 * time.Second)
+	if got := scheduler.latest(t).wait; got != 5*time.Second {
+		t.Fatalf("unwatched poll wait = %s, want 5s", got)
+	}
+}
