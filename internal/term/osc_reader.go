@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -47,6 +48,8 @@ type OSCReader struct {
 	discarding    bool
 	ready         []byte
 	want          map[string]chan OSCReply
+	cursor        chan CursorReply
+	cursorRow     int
 	closed        bool
 	drained       bool
 	readFailed    bool
@@ -106,6 +109,77 @@ func (o *OSCReader) Query(code string, timeout time.Duration) <-chan OSCReply {
 		o.finish(code, out, err)
 	}
 	return out
+}
+
+type CursorReply struct {
+	Row, Col int
+	Err      error
+}
+
+// QueryCursor writes prefix followed by a cursor position request and withholds
+// the reply from tcell. Only a reply for row is captured: tcell reads CSI 1;m R
+// as a modified F3 key, so the probe must not use row 1.
+func (o *OSCReader) QueryCursor(prefix string, row int, timeout time.Duration) <-chan CursorReply {
+	out := make(chan CursorReply, 1)
+	o.mu.Lock()
+	if o.closed || o.readFailed || o.shuttingDown.Load() || o.cursor != nil {
+		o.mu.Unlock()
+		out <- CursorReply{Err: io.ErrClosedPipe}
+		return out
+	}
+	o.cursor, o.cursorRow = out, row
+	o.mu.Unlock()
+	time.AfterFunc(timeout, func() {
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		if o.cursor == out {
+			o.cursor = nil
+			out <- CursorReply{Err: fmt.Errorf("cursor position report timeout")}
+		}
+	})
+	if _, err := io.WriteString(OSCTty{Tty: o.tty, Reader: o}, prefix+"\x1b[6n"); err != nil {
+		o.mu.Lock()
+		if o.cursor == out {
+			o.cursor = nil
+			out <- CursorReply{Err: err}
+		}
+		o.mu.Unlock()
+	}
+	return out
+}
+
+// observeCSI handles the latest byte of a candidate that starts with CSI. Any
+// sequence other than the awaited cursor report is passed on to tcell intact.
+func (o *OSCReader) observeCSI(b byte) {
+	if ((b >= '0' && b <= '9') || b == ';') && len(o.candidate) <= 16 {
+		return
+	}
+	if b == 'R' && o.cursor != nil {
+		if row, col, ok := parseCursorReport(o.candidate[2 : len(o.candidate)-1]); ok && row == o.cursorRow {
+			o.cursor <- CursorReply{Row: row, Col: col}
+			o.cursor = nil
+			o.resetCandidate()
+			return
+		}
+	}
+	o.ready = append(o.ready, o.candidate...)
+	o.resetCandidate()
+}
+
+func parseCursorReport(b []byte) (int, int, bool) {
+	rowText, colText, ok := strings.Cut(string(b), ";")
+	if !ok {
+		return 0, 0, false
+	}
+	row, err := strconv.Atoi(rowText)
+	if err != nil {
+		return 0, 0, false
+	}
+	col, err := strconv.Atoi(colText)
+	if err != nil {
+		return 0, 0, false
+	}
+	return row, col, true
 }
 
 func (o *OSCReader) finish(code string, ch chan OSCReply, err error) {
@@ -208,8 +282,8 @@ func (o *OSCReader) expireInput() {
 	if o.inputDeadline.IsZero() || time.Now().Before(o.inputDeadline) {
 		return
 	}
-	if len(o.candidate) == 1 && o.candidate[0] == '\x1b' {
-		o.ready = append(o.ready, '\x1b')
+	if (len(o.candidate) == 1 && o.candidate[0] == '\x1b') || (!o.discarding && len(o.candidate) > 1 && o.candidate[1] == '[') {
+		o.ready = append(o.ready, o.candidate...)
 	}
 	// Late OSC tails and keys have no distinguishing marker. Bound recovery so
 	// a missing terminator cannot consume keyboard input indefinitely.
@@ -228,6 +302,10 @@ func (o *OSCReader) readError(err error) {
 		delete(o.want, code)
 		ch <- OSCReply{Code: code, Err: err}
 	}
+	if o.cursor != nil {
+		o.cursor <- CursorReply{Err: err}
+		o.cursor = nil
+	}
 }
 
 // observe withholds matching color replies from tcell so a fragmented OSC cannot
@@ -237,7 +315,7 @@ func (o *OSCReader) observe(in []byte) {
 	defer o.mu.Unlock()
 	o.expireInput()
 	for _, b := range in {
-		if len(o.want) == 0 && len(o.candidate) == 0 && !o.discarding {
+		if len(o.want) == 0 && o.cursor == nil && len(o.candidate) == 0 && !o.discarding {
 			o.ready = append(o.ready, b)
 			continue
 		}
@@ -269,6 +347,11 @@ func (o *OSCReader) observe(in []byte) {
 			continue
 		}
 		if len(o.candidate) == 1 {
+			if b == '[' && o.cursor != nil {
+				o.inputDeadline = time.Now().Add(oscRecoveryTimeout)
+				o.candidate = append(o.candidate, b)
+				continue
+			}
 			switch b {
 			case ']':
 				o.inputDeadline = time.Now().Add(2 * oscRecoveryTimeout)
@@ -284,6 +367,10 @@ func (o *OSCReader) observe(in []byte) {
 			continue
 		}
 		o.candidate = append(o.candidate, b)
+		if o.candidate[1] == '[' {
+			o.observeCSI(b)
+			continue
+		}
 		if len(o.candidate) > oscReplyMax {
 			if o.candidateCode == "" {
 				o.ready = append(o.ready, o.candidate...)

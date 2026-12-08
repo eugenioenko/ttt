@@ -87,8 +87,8 @@ func Truncate(s string, width int, tail string) string {
 
 // Graphemes is for surfaces that store a complete grapheme in each cell.
 // Rune, String and Runes retain the editor's per-rune layout contract.
-func Graphemes(s string) displaywidth.Graphemes[string] {
-	return options.StringGraphemes(s)
+func Graphemes(s string) CellIterator {
+	return CellIterator{graphemes: options.StringGraphemes(s), mode: CurrentMode()}
 }
 
 func GraphemeWidth(s string) int {

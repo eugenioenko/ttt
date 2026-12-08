@@ -2,6 +2,8 @@ package term
 
 import (
 	"fmt"
+	"io"
+	"time"
 	"unicode/utf8"
 
 	"github.com/eugenioenko/ttt/internal/textwidth"
@@ -30,6 +32,7 @@ type TcellScreen struct {
 	// Called on every mouse event; only a change is written to the tty.
 	pointerShape         string
 	pointerShapesEnabled bool
+	graphemeModeSaved    bool
 }
 
 func NewTcellScreen() (*TcellScreen, error) {
@@ -195,9 +198,56 @@ func (t *TcellScreen) PollEvent() tcell.Event {
 	return <-t.scr.EventQ()
 }
 
+// DetectTextWidthMode measures how the terminal advances over Bengali clusters,
+// with probes drawn on rows 2 and 3 that the next full repaint overwrites. A
+// terminal that advances per character has mode 2027 turned off (restored by
+// Fini): Ghostty otherwise drops the width of some marks inside a cluster. A
+// terminal that does not answer stays Off.
+func (t *TcellScreen) DetectTextWidthMode(timeout time.Duration) <-chan textwidth.Mode {
+	out := make(chan textwidth.Mode, 1)
+	if _, h := t.Size(); t.osc == nil || h < 3 {
+		out <- textwidth.Off
+		return out
+	}
+	t.graphemeModeSaved = true
+	go func() {
+		out <- t.probeTextWidthMode(timeout)
+	}()
+	return out
+}
+
+// The probes avoid row 1: tcell reads CSI 1;m R as a modified F3 key.
+func (t *TcellScreen) probeTextWidthMode(timeout time.Duration) textwidth.Mode {
+	cluster := <-t.osc.QueryCursor("\x1b[?2027s\x1b[2;1H\u0995\u09bf", 2, timeout)
+	if cluster.Err != nil {
+		return textwidth.Off
+	}
+	if cluster.Col != 2 {
+		if tty, ok := t.scr.Tty(); ok {
+			_, _ = io.WriteString(tty, "\x1b[?2027l")
+		}
+		return textwidth.PerCharacter
+	}
+	conjunct := <-t.osc.QueryCursor("\x1b[3;1H\u0995\u09cd\u09a4", 3, timeout)
+	if conjunct.Err == nil && conjunct.Col == 2 {
+		return textwidth.Clusters
+	}
+	return textwidth.ClustersWithoutConjuncts
+}
+
+// Sync repaints every cell, replacing whatever the terminal shows.
+func (t *TcellScreen) Sync() {
+	t.scr.Sync()
+}
+
 func (t *TcellScreen) Fini() {
 	if t.osc != nil {
 		t.osc.BeginShutdown()
+	}
+	if t.graphemeModeSaved {
+		if tty, ok := t.scr.Tty(); ok {
+			_, _ = io.WriteString(tty, "\x1b[?2027r")
+		}
 	}
 	if t.pointerShapesEnabled && t.pointerShape != "" && t.pointerShape != "default" {
 		t.SetPointerShape("default")

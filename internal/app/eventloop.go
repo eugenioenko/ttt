@@ -12,6 +12,7 @@ import (
 	"github.com/eugenioenko/ttt/internal/plugin"
 	"github.com/eugenioenko/ttt/internal/render"
 	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/internal/textwidth"
 	"github.com/eugenioenko/ttt/internal/ui"
 	"github.com/eugenioenko/ttt/internal/view"
 
@@ -325,6 +326,13 @@ func RunEventLoop(
 				if l, c := cursorPosition(); l != line || c != col {
 					syncStatus()
 				}
+			case *textWidthModeDetected:
+				textwidth.SetMode(v.mode)
+				slog.Info("terminal text width", "mode", v.mode.String())
+				renderer.Clear()
+				redraw()
+				screen.Sync()
+				skipRedraw = true
 			case *borderTracerTick:
 				if v.tracer == app.borderTracer {
 					v.tracer.tick(renderer, screen)

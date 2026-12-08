@@ -1143,6 +1143,7 @@
   "settings.onSave": "On save",
   "settings.plugins": "Plugins",
   "settings.pointerShapes": "Pointer shapes",
+  "settings.detectGraphemeWidth": "Detect grapheme width",
   "settings.quickOpen": "Quick Open",
   "settings.recentFolderHistory": "Recent folder history",
   "settings.restart": " (restart)",

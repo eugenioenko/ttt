@@ -1,6 +1,9 @@
 package render
 
-import "github.com/eugenioenko/ttt/internal/term"
+import (
+	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/internal/textwidth"
+)
 
 // Renderer handles diff-based rendering to the terminal screen.
 type Renderer struct {
@@ -32,6 +35,11 @@ func (r *Renderer) NextFrame(w, h int) [][]term.Cell {
 // Render diffs the grid from NextFrame against the previous frame and emits minimal
 // updates to the screen.
 func (r *Renderer) Render(screen term.Screen) {
+	if textwidth.CurrentMode() != textwidth.Off {
+		for _, row := range r.curr {
+			joinGraphemes(row)
+		}
+	}
 	for y, row := range r.curr {
 		for x, cell := range row {
 			if r.prev == nil || y >= len(r.prev) || x >= len(r.prev[y]) || r.prev[y][x] != cell {

@@ -421,6 +421,7 @@ type AppearanceSettings struct {
 	HighlightDividers          bool              `json:"highlightDividers"`
 	Animations                 *bool             `json:"animations,omitempty"`
 	AnimationDuration          int               `json:"animationDuration,omitempty"`
+	DetectGraphemeWidth        bool              `json:"detectGraphemeWidth"`
 }
 
 const (

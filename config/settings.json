@@ -14,7 +14,8 @@
     "highlightActiveGroupBorder": true,
     "highlightDividers": true,
     "animations": false,
-    "animationDuration": 150
+    "animationDuration": 150,
+    "detectGraphemeWidth": false
   },
   "editor": {
     "autoClosing": {

@@ -324,6 +324,9 @@ Docs: https://tttedit.dev
 		screen = initSimulationScreen(flags.sizeW, flags.sizeH)
 	} else {
 		screen, capturedPalette, oscReader = initTerminalScreen(flags.listen)
+		if cfg.Settings.Appearance.DetectGraphemeWidth {
+			app.DetectTextWidthMode(screen)
+		}
 	}
 	defer handlePanic(screen)
 	if capturedPalette != nil {
