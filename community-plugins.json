@@ -908,7 +908,7 @@
   },
   {
     "name": "ttt-i18n-pt-br",
-    "displayName": "Português (Brasil) Language Pack",
+    "displayName": "Português Language Pack",
     "author": "eugenioenko",
     "description": "TTT code editor interface in Brazilian Portuguese",
     "repo": "https://github.com/eugenioenko/ttt-plugins",
