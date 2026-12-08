@@ -182,7 +182,7 @@ func (e *EditorPaneWidget) addFillers(anchor, delta int) {
 			e.layoutCache[i] = nil
 			continue
 		}
-		if l.starts != nil {
+		if l.index != nil {
 			at := min(anchor, l.n())
 			l.restart(at, at+1)
 		}

@@ -47,15 +47,25 @@ func randomEdit(r *rand.Rand, e *EditorPaneWidget) undo.EditCommand {
 	}
 }
 
+// layoutStarts is each line's first row, which must follow a rebuild.
+func layoutStarts(l *rowLayout) []int {
+	starts := make([]int, l.n()+1)
+	for line := range starts {
+		starts[line] = l.startRow(line)
+	}
+	return starts
+}
+
 func assertLayoutMatchesRebuild(t *testing.T, step int, e *EditorPaneWidget) {
 	t.Helper()
 	got := e.layout()
 	gotTotal := got.total()
-	gotStarts := slices.Clone(got.starts)
+	gotStarts := layoutStarts(got)
 	e.layoutCache = [len(e.layoutCache)]*rowLayout{}
 	want := e.layout()
-	if wantTotal := want.total(); gotTotal != wantTotal || !slices.Equal(gotStarts, want.starts) {
-		t.Fatalf("step %d: incremental layout total %d starts %v, rebuilt %d %v", step, gotTotal, gotStarts, wantTotal, want.starts)
+	wantStarts := layoutStarts(want)
+	if wantTotal := want.total(); gotTotal != wantTotal || !slices.Equal(gotStarts, wantStarts) {
+		t.Fatalf("step %d: incremental layout total %d starts %v, rebuilt %d %v", step, gotTotal, gotStarts, wantTotal, wantStarts)
 	}
 }
 
@@ -72,7 +82,7 @@ func TestRowLayoutFollowsEditsLikeARebuild(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := rand.New(rand.NewSource(7))
-			lines := make([]string, 40)
+			lines := make([]string, 300)
 			for i := range lines {
 				lines[i] = randomLine(r)
 			}
