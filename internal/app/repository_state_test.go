@@ -661,6 +661,10 @@ func TestRepositoryVisibilityPollRearmAndGenerationLifecycle(t *testing.T) {
 	}
 
 	s.SetVisible(true)
+	if !s.inFlight {
+		t.Fatal("re-entering visible state did not refresh status")
+	}
+	s.HandleStatus(poster.await(t).(*RepositoryStatusResult))
 	secondPoll := scheduler.latest(t)
 	if secondPoll == replacement || secondPoll.stopped || secondPoll.wait != 30*time.Second {
 		t.Fatal("re-entering visible state did not rearm polling")

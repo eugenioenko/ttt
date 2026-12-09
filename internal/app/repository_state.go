@@ -238,11 +238,9 @@ func (s *RepositoryState) SetVisible(visible bool) {
 	if s.dirty&RepositoryHistory != 0 {
 		s.refreshHistory()
 	}
-	if s.dirty&RepositoryWorktree != 0 {
-		s.RefreshNow(RepositoryWorktree)
-		return
-	}
-	s.armPoll()
+	// The poll is stopped while hidden and only watched paths mark the state
+	// dirty, so edits to other files would stay stale until the next poll.
+	s.RefreshNow(RepositoryWorktree)
 }
 
 func (s *RepositoryState) SetPollInterval(interval time.Duration) {
