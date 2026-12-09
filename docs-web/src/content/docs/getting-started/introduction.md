@@ -28,3 +28,4 @@ TTT is designed to feel like a GUI desktop app. You get menus, dialogs, right-cl
 
 - [Git](https://git-scm.com/) for source control features
 - [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`) for workspace search
+- [fswatch](https://github.com/emcrisostomo/fswatch) (optional) so Changes updates immediately when files change outside the editor: `brew install fswatch` or `apt install fswatch`

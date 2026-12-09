@@ -362,6 +362,9 @@ func settingsCategories() []settingsCategory {
 			{Label: i18n.Text("settings.gitPollInterval"), Kind: settingInt, Min: 1,
 				GetInt: func(s *config.Settings) int { return s.Git.PollInterval },
 				SetInt: func(s *config.Settings, v int) { s.Git.PollInterval = v }},
+			{Label: i18n.Text("settings.gitFswatch"), Kind: settingEnum, Options: fixedOptions(gitFSWatchItems),
+				GetString: func(s *config.Settings) string { return s.Git.FSWatch },
+				SetString: func(s *config.Settings, v string) { s.Git.FSWatch = v }},
 			section(i18n.Text("settings.quickOpen")),
 			{Label: i18n.Text("settings.hiddenFiles"), Kind: settingBool,
 				GetBool: func(s *config.Settings) bool { return s.QuickOpen.ShowHidden },
@@ -443,6 +446,14 @@ func keyboardModifierItems() []widgets.SelectItem {
 		{ID: config.ModifierControl, Label: i18n.Text("settings.modifierControl")},
 		{ID: config.ModifierControlSuper, Label: i18n.Text("settings.modifierControlSuper")},
 		{ID: config.ModifierSuper, Label: i18n.Text("settings.modifierSuper")},
+	}
+}
+
+func gitFSWatchItems() []widgets.SelectItem {
+	return []widgets.SelectItem{
+		{ID: config.GitFSWatchAuto, Label: i18n.Text("settings.fswatchAuto")},
+		{ID: config.GitFSWatchOn, Label: i18n.Text("settings.fswatchOn")},
+		{ID: config.GitFSWatchOff, Label: i18n.Text("settings.fswatchOff")},
 	}
 }
 

@@ -615,3 +615,15 @@ func TestNativeLinkSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestNormalizeGitFSWatch(t *testing.T) {
+	s := DefaultSettings()
+	if s.Git.FSWatch != GitFSWatchAuto {
+		t.Fatalf("default git.fswatch = %q, want auto", s.Git.FSWatch)
+	}
+	s.Git.FSWatch = "sometimes"
+	normalizeSettings(&s)
+	if s.Git.FSWatch != GitFSWatchAuto {
+		t.Fatalf("normalized git.fswatch = %q, want auto", s.Git.FSWatch)
+	}
+}

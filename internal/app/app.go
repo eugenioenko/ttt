@@ -66,6 +66,7 @@ type App struct {
 
 	Workspace           *workspace.Workspace
 	Watcher             *watcher.Watcher
+	fswatch             fswatchState
 	Explorer            *NavigationPanel
 	ExplorerContextNode *widgets.TreeNode
 

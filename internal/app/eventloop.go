@@ -38,6 +38,8 @@ func RunEventLoop(
 	if app.Watcher != nil {
 		defer func() { _ = app.Watcher.Close() }()
 	}
+	app.applyFSWatchMode(app.Settings.Git.FSWatch)
+	defer app.stopFSWatch()
 	if app.Repository != nil {
 		defer app.Repository.Close()
 	}
@@ -464,6 +466,8 @@ func RunEventLoop(
 				app.Repository.HandleCurrentChanges(v)
 			case *RepositoryInvalidationRequest:
 				app.handleRepositoryInvalidation(v)
+			case *fswatchExited:
+				app.handleFSWatchExited(v)
 			case *DebugWriteRequest:
 				app.HandleDebugWriteRequest(v)
 			case *repositoryDebounceTick:

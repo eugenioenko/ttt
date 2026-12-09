@@ -1433,5 +1433,10 @@
   "borderAnimation.rgb": "I need to think in RGB",
   "borderAnimation.start": "&Think",
   "borderAnimation.text": "I need to think extra hard",
-  "borderAnimation.turnOff": "&Enough thinking"
+  "borderAnimation.turnOff": "&Enough thinking",
+  "settings.gitFswatch": "Watch files with fswatch",
+  "settings.fswatchAuto": "Detect",
+  "settings.fswatchOn": "On",
+  "settings.fswatchOff": "Off",
+  "status.fswatchNotFound": "fswatch is not installed; Changes will refresh by polling"
 }

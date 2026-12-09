@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -26,6 +27,7 @@ const (
 
 	repositoryRefreshDebounce         = 150 * time.Millisecond
 	repositoryStatusTimeout           = 10 * time.Second
+	repositoryWatchedPollWait         = 60 * time.Second
 	repositoryPathIdentityMaxAttempts = 8
 )
 
@@ -92,6 +94,7 @@ type RepositoryState struct {
 	debounceWait    time.Duration
 	pollWait        time.Duration
 	statusWait      time.Duration
+	worktreeWatched bool
 
 	started bool
 	closed  bool
@@ -250,10 +253,57 @@ func (s *RepositoryState) SetPollInterval(interval time.Duration) {
 		return
 	}
 	s.pollWait = interval
+	s.rearmPoll()
+}
+
+// SetWorktreeWatched slows the poll to a safety net while a working-tree
+// watcher reports every change, and restores git.pollInterval when it cannot.
+func (s *RepositoryState) SetWorktreeWatched(watched bool) {
+	if s == nil || s.closed || watched == s.worktreeWatched {
+		return
+	}
+	s.worktreeWatched = watched
+	s.rearmPoll()
+}
+
+func (s *RepositoryState) rearmPoll() {
 	if s.pollTimer != nil {
 		s.stopPoll()
 		s.armPoll()
 	}
+}
+
+func (s *RepositoryState) effectivePollWait() time.Duration {
+	if s.worktreeWatched {
+		return max(s.pollWait, repositoryWatchedPollWait)
+	}
+	return s.pollWait
+}
+
+// WorktreeRoots returns the root of every known repository.
+func (s *RepositoryState) WorktreeRoots() []string {
+	if s == nil || s.closed {
+		return nil
+	}
+	seen := make(map[string]bool, len(s.lastGroups)+len(s.repositories))
+	var roots []string
+	add := func(repo scm.Repository) {
+		if repo == nil {
+			return
+		}
+		if root := repo.Root(); root != "" && !seen[root] {
+			seen[root] = true
+			roots = append(roots, root)
+		}
+	}
+	for _, group := range s.lastGroups {
+		add(group.Repository)
+	}
+	for _, repo := range s.repositories {
+		add(repo)
+	}
+	slices.Sort(roots)
+	return roots
 }
 
 func (s *RepositoryState) InvalidateAll(resources RepositoryResource) {
@@ -586,7 +636,7 @@ func (s *RepositoryState) armPoll() {
 	s.pollGen++
 	gen := s.pollGen
 	poster := s.poster
-	s.pollTimer = s.scheduler.AfterFunc(s.pollWait, func() {
+	s.pollTimer = s.scheduler.AfterFunc(s.effectivePollWait(), func() {
 		_ = poster.PostEvent(tcell.NewEventInterrupt(&repositoryPollTick{Gen: gen}))
 	})
 }
