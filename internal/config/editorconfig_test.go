@@ -182,3 +182,44 @@ insert_final_newline = unset
 		t.Errorf("expected unset insert_final_newline, got set=%v val=%v", props.InsertFinalNLSet, props.InsertFinalNewline)
 	}
 }
+
+func TestEditorConfigTabWidth(t *testing.T) {
+	dir := t.TempDir()
+	ec := filepath.Join(dir, ".editorconfig")
+	requireNoError(t, os.WriteFile(ec, []byte(`
+root = true
+
+[*.c]
+indent_style = tab
+tab_width = 8
+
+[*.{go,py}]
+indent_size = 2
+
+[*.go]
+indent_size = tab
+tab_width = 4
+
+[*.py]
+indent_size = tab
+
+[*.txt]
+indent_style = space
+tab_width = 8
+`), 0644))
+
+	tests := []struct {
+		path string
+		want int
+	}{
+		{"main.c", 8},
+		{"main.go", 4},
+		{"main.py", 0},
+		{"notes.txt", 0},
+	}
+	for _, tt := range tests {
+		if got := LoadEditorConfig(filepath.Join(dir, tt.path)).IndentSize; got != tt.want {
+			t.Errorf("%s: expected indent_size %d, got %d", tt.path, tt.want, got)
+		}
+	}
+}
