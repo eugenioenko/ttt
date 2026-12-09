@@ -338,7 +338,8 @@ The last attempt is stored as `lastUpdateCheckAt` in `state.json`, not in `setti
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `git.fileView` | string | `"list"` | Show working-tree and expanded commit files as a compact `"tree"` or full-path `"list"` |
-| `git.pollInterval` | integer | `10` | Seconds between fallback status refreshes while Changes or a Current Changes tab is visible. Use a positive value. Metadata events and manual refreshes trigger separate status refreshes. |
+| `git.pollInterval` | integer | `10` | Seconds between fallback status refreshes while Changes or a Current Changes tab is visible. Use a positive value. Metadata events and manual refreshes trigger separate status refreshes. While fswatch is watching, the poll runs at most once a minute. |
+| `git.fswatch` | string | `"auto"` | Use [fswatch](https://github.com/emcrisostomo/fswatch) to refresh status as soon as any file in a repository changes, including files that are not open. `"auto"` uses it when `fswatch` is on `PATH` and polls otherwise; `"on"` also warns when it is missing; `"off"` always polls. `.git`, `.jj` and `node_modules` are excluded. |
 
 ## Terminal
 
@@ -628,7 +629,8 @@ When `editor.formatOnSave` is `true`, external formatters take priority over LSP
   },
   "git": {
     "fileView": "list",
-    "pollInterval": 10
+    "pollInterval": 10,
+    "fswatch": "auto"
   },
   "terminal": {
     "padding_x": 1,

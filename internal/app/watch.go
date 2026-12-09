@@ -60,6 +60,7 @@ func (a *App) SyncWatched() {
 		paths = append(paths, a.Repository.WatchPaths()...)
 	}
 	a.Watcher.Sync(paths)
+	a.syncFSWatch()
 	if a.Explorer != nil {
 		a.Watcher.SyncDirs(a.Explorer.WatchedDirs())
 	}

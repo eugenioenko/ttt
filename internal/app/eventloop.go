@@ -38,6 +38,8 @@ func RunEventLoop(
 	if app.Watcher != nil {
 		defer func() { _ = app.Watcher.Close() }()
 	}
+	app.applyFSWatchMode(app.Settings.Git.FSWatch)
+	defer app.stopFSWatch()
 	if app.Repository != nil {
 		defer app.Repository.Close()
 	}
@@ -259,7 +261,7 @@ func RunEventLoop(
 						break
 					}
 					if interrupt, ok := pev.(*tcell.EventInterrupt); ok {
-						switch interrupt.Data().(type) {
+						switch v := interrupt.Data().(type) {
 						case eventLoopShutdown:
 							*running = false
 							return
@@ -267,6 +269,10 @@ func RunEventLoop(
 							// Else the frame timer counts as pending forever and no
 							// animation gets another frame.
 							app.handleAnimFrame()
+						case *fswatchExited:
+							app.handleFSWatchExited(v)
+						case *RepositoryInvalidationRequest:
+							app.handleRepositoryInvalidation(v)
 						}
 						if tick, ok := interrupt.Data().(*borderTracerTick); ok && tick.tracer == app.borderTracer {
 							tick.tracer.schedule(screen)
@@ -464,6 +470,8 @@ func RunEventLoop(
 				app.Repository.HandleCurrentChanges(v)
 			case *RepositoryInvalidationRequest:
 				app.handleRepositoryInvalidation(v)
+			case *fswatchExited:
+				app.handleFSWatchExited(v)
 			case *DebugWriteRequest:
 				app.HandleDebugWriteRequest(v)
 			case *repositoryDebounceTick:

@@ -24,6 +24,7 @@ var (
 	WordWrapBreaks      = []string{WordWrapBreakWord, WordWrapBreakCharacter}
 	DiffContexts        = []string{"changes", "full"}
 	GitFileViews        = []string{"tree", "list"}
+	GitFSWatchModes     = []string{GitFSWatchAuto, GitFSWatchOn, GitFSWatchOff}
 	IconModes           = []string{IconsNerdFont, IconsNone}
 	SidebarTabStyles    = []string{SidebarTabStyleLabel, SidebarTabStyleLabelIcon, SidebarTabStyleIcon}
 	ScrollbarGlyphModes = []string{ScrollbarGlyphsBlocks, ScrollbarGlyphsLegacy}
@@ -43,6 +44,9 @@ const (
 	DiffContextFull          = "full"
 	GitFileViewTree          = "tree"
 	GitFileViewList          = "list"
+	GitFSWatchAuto           = "auto"
+	GitFSWatchOn             = "on"
+	GitFSWatchOff            = "off"
 	IconsNone                = "none"
 	IconsNerdFont            = "nerd-font"
 	SidebarTabStyleLabel     = "label"
@@ -510,10 +514,11 @@ type PanelSettings struct {
 type GitSettings struct {
 	FileView     string `json:"fileView"`
 	PollInterval int    `json:"pollInterval"`
+	FSWatch      string `json:"fswatch"`
 }
 
 func DefaultGitSettings() GitSettings {
-	return GitSettings{FileView: GitFileViewList, PollInterval: 10}
+	return GitSettings{FileView: GitFileViewList, PollInterval: 10, FSWatch: GitFSWatchAuto}
 }
 
 func (g GitSettings) PollDuration() time.Duration {
@@ -833,6 +838,9 @@ func normalizeSettings(s *Settings) {
 	}
 	if !slices.Contains(GitFileViews, s.Git.FileView) {
 		s.Git.FileView = GitFileViewList
+	}
+	if !slices.Contains(GitFSWatchModes, s.Git.FSWatch) {
+		s.Git.FSWatch = GitFSWatchAuto
 	}
 	s.Git.PollInterval = int(s.Git.PollDuration() / time.Second)
 	if !slices.Contains([]string{ImageProtocolAuto, ImageProtocolKitty, ImageProtocolNone}, s.Image.Protocol) {
