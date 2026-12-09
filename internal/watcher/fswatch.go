@@ -15,14 +15,16 @@ type FSWatch struct {
 	done   chan struct{}
 }
 
-// FSWatchArgs keeps only write events and excludes VCS metadata. On Linux
+// FSWatchArgs keeps only mutation events and excludes VCS metadata. On Linux
 // fswatch reports reads too, so git status reading the tree, or writing its
-// index, would otherwise report a change and refresh in a loop.
+// index, would otherwise report a change and refresh in a loop. Overflow is
+// left fatal: fswatch does not re-watch directories created during one, so
+// the caller restarts it instead.
 func FSWatchArgs(roots []string) []string {
-	args := []string{"-r", "-o", "-l", "0.2", "--allow-overflow",
+	args := []string{"-r", "-o", "-l", "0.2",
 		"--event", "Created", "--event", "Updated", "--event", "Removed",
 		"--event", "Renamed", "--event", "MovedFrom", "--event", "MovedTo",
-		"--event", "Overflow",
+		"--event", "AttributeModified",
 		"-e", `/\.git/`, "-e", `/\.jj/`, "-e", `/node_modules/`, "--"}
 	return append(args, roots...)
 }

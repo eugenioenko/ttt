@@ -3,6 +3,7 @@ package app
 import (
 	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/i18n"
@@ -18,7 +19,13 @@ type fswatchState struct {
 	watch    *watcher.FSWatch
 	roots    string
 	gen      uint64
+	started  time.Time
 }
+
+// fswatchRestartAfter separates an fswatch that ended after running, such as
+// on an event queue overflow, from one that fails at startup and would
+// otherwise restart in a loop.
+const fswatchRestartAfter = 30 * time.Second
 
 type fswatchExited struct{ Gen uint64 }
 
@@ -74,6 +81,7 @@ func (a *App) syncFSWatch() {
 		return
 	}
 	a.fswatch.watch = watch
+	a.fswatch.started = time.Now()
 	a.Repository.SetWorktreeWatched(true)
 }
 
@@ -93,4 +101,8 @@ func (a *App) handleFSWatchExited(v *fswatchExited) {
 	}
 	a.fswatch.watch = nil
 	a.Repository.SetWorktreeWatched(false)
+	if time.Since(a.fswatch.started) >= fswatchRestartAfter {
+		a.fswatch.roots = ""
+	}
+	a.Repository.InvalidateAll(RepositoryWorktree)
 }

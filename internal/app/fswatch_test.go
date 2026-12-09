@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/eugenioenko/ttt/internal/config"
+	"github.com/eugenioenko/ttt/internal/watcher"
 )
 
 func TestResolveFSWatch(t *testing.T) {
@@ -53,5 +54,38 @@ func TestRepositoryWorktreeWatchSlowsPollUntilWatchingStops(t *testing.T) {
 	s.SetWorktreeWatched(false)
 	if got := scheduler.latest(t).wait; got != 5*time.Second {
 		t.Fatalf("unwatched poll wait = %s, want 5s", got)
+	}
+}
+
+func TestFSWatchExitRestartsOnlyAfterRunning(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		ran     time.Duration
+		restart bool
+	}{
+		{"overflow after running", time.Minute, true},
+		{"failure at startup", time.Second, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _, _ := testRepositoryState(nil, "/repo")
+			s.SetWorktreeWatched(true)
+			a := &App{Repository: s}
+			a.fswatch = fswatchState{watch: &watcher.FSWatch{}, roots: "/repo", gen: 3, started: time.Now().Add(-tc.ran)}
+
+			a.handleFSWatchExited(&fswatchExited{Gen: 2})
+			if a.fswatch.watch == nil {
+				t.Fatal("stale exit cleared the current watch")
+			}
+			a.handleFSWatchExited(&fswatchExited{Gen: 3})
+			if a.fswatch.watch != nil || s.worktreeWatched {
+				t.Fatal("exit kept the watch or the slow poll")
+			}
+			if restart := a.fswatch.roots == ""; restart != tc.restart {
+				t.Fatalf("restart = %v, want %v", restart, tc.restart)
+			}
+			if s.dirty&RepositoryWorktree == 0 {
+				t.Fatal("exit did not refresh status")
+			}
+		})
 	}
 }

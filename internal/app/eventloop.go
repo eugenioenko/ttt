@@ -271,6 +271,8 @@ func RunEventLoop(
 							app.handleAnimFrame()
 						case *fswatchExited:
 							app.handleFSWatchExited(v)
+						case *RepositoryInvalidationRequest:
+							app.handleRepositoryInvalidation(v)
 						}
 						if tick, ok := interrupt.Data().(*borderTracerTick); ok && tick.tracer == app.borderTracer {
 							tick.tracer.schedule(screen)
