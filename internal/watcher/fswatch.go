@@ -15,10 +15,14 @@ type FSWatch struct {
 	done   chan struct{}
 }
 
-// FSWatchArgs excludes VCS metadata so git's own index writes during status
-// refreshes do not report a change and loop.
+// FSWatchArgs keeps only write events and excludes VCS metadata. On Linux
+// fswatch reports reads too, so git status reading the tree, or writing its
+// index, would otherwise report a change and refresh in a loop.
 func FSWatchArgs(roots []string) []string {
-	args := []string{"-r", "-o", "-l", "0.2",
+	args := []string{"-r", "-o", "-l", "0.2", "--allow-overflow",
+		"--event", "Created", "--event", "Updated", "--event", "Removed",
+		"--event", "Renamed", "--event", "MovedFrom", "--event", "MovedTo",
+		"--event", "Overflow",
 		"-e", `/\.git/`, "-e", `/\.jj/`, "-e", `/node_modules/`, "--"}
 	return append(args, roots...)
 }

@@ -13,10 +13,14 @@ import (
 
 func fakeFSWatch(t *testing.T, body string) (string, string) {
 	t.Helper()
-	dir := t.TempDir()
+	dir := filepath.Join(t.TempDir(), "it's a dir")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	argsFile := filepath.Join(dir, "args")
 	bin := filepath.Join(dir, "fswatch")
-	script := "#!/bin/sh\nprintf '%s\\n' \"$@\" > " + argsFile + "\n" + body + "\n"
+	quoted := "'" + strings.ReplaceAll(argsFile, "'", `'\''`) + "'"
+	script := "#!/bin/sh\nprintf '%s\\n' \"$@\" > " + quoted + "\n" + body + "\n"
 	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}

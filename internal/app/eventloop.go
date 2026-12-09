@@ -261,7 +261,7 @@ func RunEventLoop(
 						break
 					}
 					if interrupt, ok := pev.(*tcell.EventInterrupt); ok {
-						switch interrupt.Data().(type) {
+						switch v := interrupt.Data().(type) {
 						case eventLoopShutdown:
 							*running = false
 							return
@@ -269,6 +269,8 @@ func RunEventLoop(
 							// Else the frame timer counts as pending forever and no
 							// animation gets another frame.
 							app.handleAnimFrame()
+						case *fswatchExited:
+							app.handleFSWatchExited(v)
 						}
 						if tick, ok := interrupt.Data().(*borderTracerTick); ok && tick.tracer == app.borderTracer {
 							tick.tracer.schedule(screen)
