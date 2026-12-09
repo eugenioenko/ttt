@@ -153,7 +153,11 @@ func (v *languageToolsView) check(t langtools.Tool) {
 		if path != "" {
 			start = filepath.Dir(path)
 		}
-		if found := lsp.FindRoot(start, t.Server.RootMarkers); found != "" {
+		markers := t.Server.RootMarkers
+		if langtools.Enabled(v.settings(), t) {
+			markers = v.settings().LSP.Servers[t.Key].RootMarkers
+		}
+		if found := lsp.FindRoot(start, markers); found != "" {
 			root = found
 		}
 		cmd[0] = lsp.CommandPath(cmd[0], root)

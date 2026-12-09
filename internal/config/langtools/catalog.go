@@ -271,7 +271,14 @@ func sameExecutable(a, b []string) bool {
 	if len(a) == 0 || len(b) == 0 {
 		return false
 	}
-	return executableName(a[0]) == executableName(b[0])
+	name := executableName(a[0])
+	if name != executableName(b[0]) {
+		return false
+	}
+	if name == "cmd" {
+		return slices.Equal(a[1:], b[1:])
+	}
+	return true
 }
 
 func executableName(path string) string {

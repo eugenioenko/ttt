@@ -230,3 +230,13 @@ func TestLatheAndJDTLSAreJavaAlternatives(t *testing.T) {
 		t.Fatal("JDT LS must replace Lathe")
 	}
 }
+
+func TestShellCommandsDoNotIdentifyDifferentServersAsLathe(t *testing.T) {
+	lathe := []string{"cmd.exe", "/d", "/s", "/c", `.lathe\lathe-launcher.cmd`}
+	if sameExecutable([]string{"cmd.exe", "/c", "jdtls.cmd"}, lathe) {
+		t.Fatal("different Java servers share only the shell")
+	}
+	if !sameExecutable(lathe, lathe) {
+		t.Fatal("same launcher was not recognized")
+	}
+}
