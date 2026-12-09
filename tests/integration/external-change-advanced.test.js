@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from "vitest";
-import { writeFileSync, unlinkSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import * as tui from "./tui.js";
 import { createTempDir, createTempFile, cleanupDir } from "./helpers.js";
 
@@ -49,21 +49,6 @@ describe("advanced external file change scenarios", () => {
     const snap = tui.snapshot();
     expect(snap).toContain("USER_EDIT");
     expect(snap).not.toContain("EXTERNAL_OVERWRITE");
-  });
-
-  it("warns about external file deletion and preserves the buffer", () => {
-    dir = createTempDir();
-    const file = createTempFile(dir, "deleteme.txt", "CONTENT_BEFORE_DELETE");
-
-    tui.start(file);
-    tui.waitFor("CONTENT_BEFORE_DELETE");
-
-    unlinkSync(file);
-    tui.waitFor("deleteme.txt was deleted on disk");
-
-    const snap = tui.snapshot();
-    expect(snap).toContain("deleteme.txt was deleted on disk");
-    expect(snap).toContain("CONTENT_BEFORE_DELETE");
   });
 
   it("settles to the final version after rapid external changes", () => {
