@@ -188,7 +188,16 @@ See [kotlin-language-server releases](https://github.com/fwcd/kotlin-language-se
 
 ### Java {#java}
 
-See [Eclipse JDT Language Server](https://github.com/eclipse-jdtls/eclipse.jdt.ls).
+Language Tools offers **Lathe (Maven/Gradle)** and **jdtls**. Selecting either
+replaces the configured Java server.
+
+For Lathe, follow the [official project setup instructions](https://github.com/ag-libs/lathe#set-up-a-project)
+first. The build creates a `.lathe/` workspace and launcher. Select **Lathe (Maven/Gradle)**
+in Language Tools; TTT finds the project root and starts that launcher automatically.
+No hand-written TTT command or wrapper is required. Run the documented build sync
+again after changing dependencies or build configuration.
+
+For Eclipse JDT LS, see its [installation instructions](https://github.com/eclipse-jdtls/eclipse.jdt.ls).
 
 ### Ruby {#ruby}
 

@@ -70,6 +70,19 @@
         "initializationOptions": {"provideFormatter": true}
       }
     },
+    "lathe": {
+      "label": "Java",
+      "name": "Lathe (Maven/Gradle)",
+      "docs": "https://github.com/ag-libs/lathe#set-up-a-project",
+      "language": "java",
+      "priority": 1,
+      "server": {
+        "command": [".lathe/lathe-launcher.sh"],
+        "rootMarkers": [".lathe", "pom.xml", "settings.gradle.kts", "settings.gradle"]
+      },
+      "windowsCommand": ["cmd.exe", "/d", "/s", "/c", ".lathe\\lathe-launcher.cmd"],
+      "windowsDetect": [".lathe/lathe-launcher.cmd"]
+    },
     "jdtls": {
       "label": "Java",
       "docs": "https://github.com/eclipse-jdtls/eclipse.jdt.ls",

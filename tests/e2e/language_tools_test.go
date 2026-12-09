@@ -296,3 +296,48 @@ func TestLanguageToolsAutoDetectFormattersWhileFiltered(t *testing.T) {
 	}
 	h.assertNotContains("Python")
 }
+
+func TestLanguageToolsDetectsLatheInProjectRoot(t *testing.T) {
+	h := newTestHarness(t, 160, 65)
+	project := filepath.Join(h.dir, "java-project")
+	requireNoError(t, os.MkdirAll(filepath.Join(project, ".lathe"), 0755))
+	requireNoError(t, os.MkdirAll(filepath.Join(project, "src"), 0755))
+	launcher := "lathe-launcher.sh"
+	body := "#!/bin/sh\nexit 0\n"
+	if runtime.GOOS == "windows" {
+		launcher, body = "lathe-launcher.cmd", "@exit /b 0\r\n"
+	}
+	requireNoError(t, os.WriteFile(filepath.Join(project, ".lathe", launcher), []byte(body), 0755))
+	file := filepath.Join(project, "src", "Main.java")
+	requireNoError(t, os.WriteFile(file, []byte("class Main {}"), 0644))
+	requireNoError(t, h.app.EditorGroup.OpenFile(file))
+	h.exec("languageTools.show")
+	toggle := func() {
+		for y, line := range strings.Split(h.screenText(), "\n") {
+			if strings.Contains(line, "Lathe (Maven/Gradle)") {
+				glyph := "☐"
+				if strings.Contains(line, "☑") {
+					glyph = "☑"
+				}
+				h.click(displayColumnOf(line, glyph), y)
+				return
+			}
+		}
+		t.Fatal("Lathe row missing")
+	}
+	toggle()
+	line := screenLineWith(h, "Lathe (Maven/Gradle)")
+	if !strings.Contains(line, "Installed") {
+		t.Fatalf("project launcher not found: %q", line)
+	}
+	if strings.Contains(line, "recommended") {
+		t.Fatalf("unexpected recommendation: %q", line)
+	}
+	requireNoError(t, os.Remove(filepath.Join(project, ".lathe", launcher)))
+	toggle()
+	toggle()
+	if line := screenLineWith(h, "Lathe (Maven/Gradle)"); !strings.Contains(line, "Not found") {
+		t.Fatalf("missing launcher not reported: %q", line)
+	}
+	h.assertContains("https://github.com/ag-libs/lathe")
+}

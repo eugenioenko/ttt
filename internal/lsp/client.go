@@ -63,7 +63,7 @@ func NewClient(command []string, workDir string, hooks ClientHooks) (*Client, er
 	if len(command) == 0 {
 		return nil, fmt.Errorf("empty command")
 	}
-	cmd := exec.Command(command[0], command[1:]...)
+	cmd := exec.Command(CommandPath(command[0], workDir), command[1:]...)
 	cmd.Dir = workDir
 
 	stdin, err := cmd.StdinPipe()

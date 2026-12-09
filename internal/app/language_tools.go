@@ -27,6 +27,7 @@ const (
 // languageToolsView is shared by the Language Tools tab and the Settings tab;
 // settings returns the copy each one edits.
 type languageToolsView struct {
+	filePath string
 	app      *App
 	settings func() *config.Settings
 	changed  func()
@@ -56,7 +57,7 @@ func (a *App) newLanguageToolsView(settings func() *config.Settings, changed fun
 	if err != nil {
 		a.LogOutput("error", "languages", err.Error())
 	}
-	v := &languageToolsView{app: a, settings: settings, changed: changed, tools: tools, checking: map[string]bool{}}
+	v := &languageToolsView{filePath: a.EditorGroup.ActiveFilePath(), app: a, settings: settings, changed: changed, tools: tools, checking: map[string]bool{}}
 	v.detector = newToolDetector(a, v.onDetected)
 
 	v.table = widgets.NewTableWidget(widgets.TableConfig{
@@ -121,6 +122,9 @@ func (v *languageToolsView) columns() []widgets.TableColumn {
 }
 
 func toolName(t langtools.Tool) string {
+	if t.Name != "" {
+		return t.Name
+	}
 	if t.Kind == langtools.KindFormatter {
 		return t.Command()[0]
 	}
@@ -141,7 +145,20 @@ func toolStatusText(st toolStatus) string {
 
 func (v *languageToolsView) check(t langtools.Tool) {
 	v.checking[t.ID] = true
-	v.detector.check(t.ID, t.DetectCommand(v.settings()))
+	cmd := slices.Clone(t.DetectCommand(v.settings()))
+	if t.Kind == langtools.KindLSP && len(cmd) > 0 {
+		path := v.filePath
+		root := v.app.lspWorkDir(path)
+		start := root
+		if path != "" {
+			start = filepath.Dir(path)
+		}
+		if found := lsp.FindRoot(start, t.Server.RootMarkers); found != "" {
+			root = found
+		}
+		cmd[0] = lsp.CommandPath(cmd[0], root)
+	}
+	v.detector.check(t.ID, cmd)
 }
 
 // checkEnabled looks up configured tools only; scanning the whole catalog
@@ -312,7 +329,7 @@ func (v *languageToolsView) refresh() {
 		} else if t.Kind == langtools.KindFormatter {
 			kind = i18n.Text("languageTools.formatter")
 		}
-		searchable := strings.ToLower(strings.Join([]string{t.Label, kind, t.ID, strings.Join(t.Extensions, " ")}, " "))
+		searchable := strings.ToLower(strings.Join([]string{t.Label, kind, t.ID, toolName(t), strings.Join(t.Extensions, " ")}, " "))
 		if slices.ContainsFunc(query, func(word string) bool { return !strings.Contains(searchable, word) }) {
 			continue
 		}
@@ -473,6 +490,9 @@ func (a *App) ShowLanguageTools() {
 
 func (a *App) showLanguageTools(selectTool func(*languageToolsView)) {
 	if t := a.languageTools; t != nil {
+		if path := a.EditorGroup.ActiveFilePath(); path != "" && !a.EditorGroup.IsActiveVirtual() {
+			t.view.filePath = path
+		}
 		selectTool(t.view)
 		t.view.checkEnabled()
 		if !a.EditorGroup.SwitchToTabByPath(languageToolsTabID) {

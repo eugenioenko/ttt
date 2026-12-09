@@ -65,7 +65,7 @@ func (a *App) lspServerState(serverKey string) (state lsp.ServerState, binaryOK 
 	binaryOK = true
 	if state == lsp.ServerStopped {
 		if cfg := a.LspManager.ServerConfig(serverKey); len(cfg.Command) > 0 {
-			_, err := exec.LookPath(cfg.Command[0])
+			_, err := exec.LookPath(lsp.CommandPath(cfg.Command[0], a.lspWorkDirForServer(a.EditorGroup.ActiveFilePath(), serverKey)))
 			binaryOK = err == nil
 		}
 	}

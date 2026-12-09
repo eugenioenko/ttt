@@ -209,3 +209,24 @@ func TestFormatterAutoDetectPreservesCustomAndDisabledExtensions(t *testing.T) {
 		t.Fatal("repeated auto-detect should leave settings alone")
 	}
 }
+
+func TestLatheAndJDTLSAreJavaAlternatives(t *testing.T) {
+	lathe, jdtls := catalogTool(t, "lathe"), catalogTool(t, "jdtls")
+	if lathe.Name != "Lathe (Maven/Gradle)" || !lathe.Serves(".java", "Java", "java") {
+		t.Fatalf("unexpected Lathe entry: %+v", lathe)
+	}
+	s := config.DefaultSettings()
+	Enable(&s, jdtls)
+	Enable(&s, lathe)
+	if !Enabled(&s, lathe) || Enabled(&s, jdtls) {
+		t.Fatal("Lathe must replace JDT LS")
+	}
+	Disable(&s, jdtls)
+	if !Enabled(&s, lathe) {
+		t.Fatal("disabling JDT LS removed Lathe")
+	}
+	Enable(&s, jdtls)
+	if Enabled(&s, lathe) || !Enabled(&s, jdtls) {
+		t.Fatal("JDT LS must replace Lathe")
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -27,12 +28,15 @@ const (
 )
 
 type lspEntry struct {
-	Label    string                 `json:"label"`
-	Language string                 `json:"language"`
-	Priority int                    `json:"priority,omitempty"`
-	Docs     string                 `json:"docs"`
-	Detect   []string               `json:"detect,omitempty"`
-	Server   config.LSPServerConfig `json:"server"`
+	Name           string                 `json:"name,omitempty"`
+	WindowsCommand []string               `json:"windowsCommand,omitempty"`
+	WindowsDetect  []string               `json:"windowsDetect,omitempty"`
+	Label          string                 `json:"label"`
+	Language       string                 `json:"language"`
+	Priority       int                    `json:"priority,omitempty"`
+	Docs           string                 `json:"docs"`
+	Detect         []string               `json:"detect,omitempty"`
+	Server         config.LSPServerConfig `json:"server"`
 }
 
 type debugEntry struct {
@@ -60,6 +64,7 @@ type catalogFile struct {
 // Tool is one catalog entry. Key is where it lives in settings: the language
 // key under lsp.servers, the adapter name under debug.adapters, or the first formatter extension.
 type Tool struct {
+	Name       string
 	ID         string
 	Label      string
 	Kind       Kind
@@ -158,7 +163,11 @@ func parse(data []byte) ([]Tool, error) {
 	}
 	tools := make([]Tool, 0, len(f.LSP)+len(f.Debug)+len(f.Formatters))
 	for id, e := range f.LSP {
-		tools = append(tools, Tool{ID: id, Label: e.Label, Kind: KindLSP, Key: e.Language, Priority: e.Priority, Docs: e.Docs, Detect: e.Detect, Server: e.Server})
+		if runtime.GOOS == "windows" && len(e.WindowsCommand) > 0 {
+			e.Server.Command = e.WindowsCommand
+			e.Detect = e.WindowsDetect
+		}
+		tools = append(tools, Tool{ID: id, Name: e.Name, Label: e.Label, Kind: KindLSP, Key: e.Language, Priority: e.Priority, Docs: e.Docs, Detect: e.Detect, Server: e.Server})
 	}
 	for id, e := range f.Debug {
 		tools = append(tools, Tool{ID: id, Label: e.Label, Kind: KindDebug, Key: e.Adapter, Docs: e.Docs, Detect: e.Detect, Adapter: e.Config})
