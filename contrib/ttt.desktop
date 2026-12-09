@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=TTT
+GenericName=Text Editor
+Comment=Terminal Text Tool, an IDE that lives in your terminal
+Exec=ttt %F
+TryExec=ttt
+Icon=ttt
+Terminal=true
+Categories=Development;TextEditor;IDE;
+Keywords=editor;text;code;ide;terminal;
+MimeType=text/plain;
+StartupNotify=false
