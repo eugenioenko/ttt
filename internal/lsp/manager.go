@@ -238,6 +238,9 @@ func (m *Manager) startClient(ctx context.Context, server, key, lang, workDir st
 	}
 	start.starting.Store(client)
 	client.configure(serverCfg.InitializationOptions, serverCfg.Settings)
+	if ms := int64(serverCfg.InitializationTimeout); ms > 0 && ms <= int64((1<<63-1)/time.Millisecond) {
+		client.initializationTimeout = time.Duration(ms) * time.Millisecond
+	}
 	client.OnDiagnostics = func(params PublishDiagnosticsParams) {
 		if m.OnDiagnostics != nil {
 			m.OnDiagnostics(server, workDir, params)

@@ -115,11 +115,12 @@ func DefaultAutocompleteSettings() AutocompleteSettings {
 }
 
 type LSPServerConfig struct {
-	InlayHints           *bool             `json:"inlayHints,omitempty"`
-	InlayHintsByLanguage map[string]bool   `json:"inlayHintsByLanguage,omitempty"`
-	Command              []string          `json:"command"`
-	Languages            map[string]string `json:"languages,omitempty"`
-	RootMarkers          []string          `json:"rootMarkers,omitempty"`
+	InitializationTimeout int               `json:"initializationTimeout,omitempty"`
+	InlayHints            *bool             `json:"inlayHints,omitempty"`
+	InlayHintsByLanguage  map[string]bool   `json:"inlayHintsByLanguage,omitempty"`
+	Command               []string          `json:"command"`
+	Languages             map[string]string `json:"languages,omitempty"`
+	RootMarkers           []string          `json:"rootMarkers,omitempty"`
 	// InitializationOptions is sent verbatim as initializationOptions of the
 	// initialize request. Settings is sent as workspace/didChangeConfiguration
 	// after initialization and answers the server's workspace/configuration
