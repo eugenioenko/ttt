@@ -437,13 +437,14 @@ The server is started lazily on first use. It shuts down when the editor exits, 
 
 ## Initialization timeout
 
-Each server can set `initializationTimeout` in milliseconds. It applies only to
-that server's `initialize` request; ordinary requests and other servers keep their
-10-second timeout. Omitted, zero, negative, or unrepresentable durations use the
-10-second default. After editing `settings.json`, run **Reload Settings** to apply
+A server has 30 seconds to answer its `initialize` request; ordinary requests
+time out after 10 seconds. Each server can set `initializationTimeout` in
+milliseconds to change its own `initialize` timeout; other requests and other
+servers are unaffected. Omitted, zero, negative, or unrepresentable durations use
+the 30-second default. After editing `settings.json`, run **Reload Settings** to apply
 the change and restart affected servers.
 
-For example, give Eclipse JDT LS 60 seconds to initialize:
+For example, give Eclipse JDT LS 60 seconds to initialize a large project:
 
 ```json
 {

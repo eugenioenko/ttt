@@ -201,8 +201,11 @@ func (c *Client) call(method string, params any) (json.RawMessage, error) {
 
 func (c *Client) callContext(ctx context.Context, method string, params any) (json.RawMessage, error) {
 	timeout := requestTimeout
-	if method == "initialize" && c.initializationTimeout > 0 {
-		timeout = c.initializationTimeout
+	if method == "initialize" {
+		timeout = defaultInitializationTimeout
+		if c.initializationTimeout > 0 {
+			timeout = c.initializationTimeout
+		}
 	}
 	timeoutCtx, cancel := context.WithTimeoutCause(ctx, timeout, errRequestTimeout)
 	defer cancel()
@@ -214,6 +217,8 @@ func (c *Client) callContext(ctx context.Context, method string, params any) (js
 }
 
 var requestTimeout = 10 * time.Second
+
+var defaultInitializationTimeout = 30 * time.Second
 
 var errRequestTimeout = errors.New("lsp request timeout")
 

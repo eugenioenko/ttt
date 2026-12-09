@@ -12,9 +12,9 @@ import (
 
 func startingManager(t *testing.T) (*Manager, <-chan error) {
 	t.Helper()
-	previous := requestTimeout
-	requestTimeout = time.Second
-	t.Cleanup(func() { requestTimeout = previous })
+	previous := defaultInitializationTimeout
+	defaultInitializationTimeout = time.Second
+	t.Cleanup(func() { defaultInitializationTimeout = previous })
 	m := fakeServerManager(t, "initialize-hang")
 	started := make(chan struct{}, 1)
 	m.OnLog = func(_, _, message string) {
