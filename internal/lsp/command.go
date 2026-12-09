@@ -27,8 +27,16 @@ func MissingCommand(command []string, workDir string) string {
 	if strings.EqualFold(filepath.Base(command[0]), "cmd.exe") && len(command) == 5 &&
 		strings.EqualFold(command[1], "/d") && strings.EqualFold(command[2], "/s") && strings.EqualFold(command[3], "/c") &&
 		strings.EqualFold(filepath.Ext(command[4]), ".cmd") {
-		script := CommandPath(strings.ReplaceAll(command[4], `\`, "/"), workDir)
+		script := strings.ReplaceAll(command[4], `\`, "/")
+		if !filepath.IsAbs(script) {
+			script = filepath.Join(workDir, script)
+		}
 		if info, err := os.Stat(script); err != nil || !info.Mode().IsRegular() {
+			if !strings.ContainsAny(command[4], `/\`) {
+				if _, err := exec.LookPath(command[4]); err == nil {
+					return ""
+				}
+			}
 			return script
 		}
 	}

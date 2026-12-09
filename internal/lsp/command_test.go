@@ -61,6 +61,27 @@ func TestMissingCommandChecksWindowsScript(t *testing.T) {
 	if got := MissingCommand(command, root); got != "" {
 		t.Fatalf("available command reported missing: %s", got)
 	}
+	bare := filepath.Join(root, "server.cmd")
+	if err := os.WriteFile(bare, nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	command[4] = "server.cmd"
+	if got := MissingCommand(command, root); got != "" {
+		t.Fatalf("bare project script reported missing: %s", got)
+	}
+	command[4] = bare
+	if got := MissingCommand(command, root); got != "" {
+		t.Fatalf("absolute script reported missing: %s", got)
+	}
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "path-server.cmd"), nil, 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	command[4] = "path-server.cmd"
+	if got := MissingCommand(command, root); got != "" {
+		t.Fatalf("PATH script reported missing: %s", got)
+	}
 	if err := os.Remove(shell); err != nil {
 		t.Fatal(err)
 	}

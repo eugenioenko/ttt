@@ -337,6 +337,16 @@ func TestLanguageToolsDetectsLatheInProjectRoot(t *testing.T) {
 	if line := screenLineWith(h, "Lathe (Maven/Gradle)"); !strings.Contains(line, "Installed") {
 		t.Fatalf("reopening lost project: %q", line)
 	}
+	if !h.app.EditorGroup.SwitchToTabByPath(file) {
+		t.Fatal("Java document missing")
+	}
+	h.app.EditorGroup.CloseTab()
+	h.exec("languageTools.show")
+	if line := screenLineWith(h, "Lathe (Maven/Gradle)"); !strings.Contains(line, "Not found") {
+		t.Fatalf("closed document retained launcher context: %q", line)
+	}
+	requireNoError(t, h.app.EditorGroup.OpenFile(file))
+	h.exec("languageTools.show")
 	requireNoError(t, os.Remove(filepath.Join(project, ".lathe", launcher)))
 	toggle()
 	toggle()

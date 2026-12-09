@@ -494,9 +494,7 @@ func (a *App) ShowLanguageTools() {
 
 func (a *App) showLanguageTools(selectTool func(*languageToolsView)) {
 	if t := a.languageTools; t != nil {
-		if path := a.EditorGroup.RecentDocumentPath(); path != "" {
-			t.view.filePath = path
-		}
+		t.view.filePath = a.EditorGroup.RecentDocumentPath()
 		selectTool(t.view)
 		t.view.checkEnabled()
 		if !a.EditorGroup.SwitchToTabByPath(languageToolsTabID) {
