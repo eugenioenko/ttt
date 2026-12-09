@@ -1359,7 +1359,6 @@
   "status.unsupportedWorkspaceEdit": "The language server's edit creates, renames or deletes files, which ttt does not support yet",
   "status.workspaceEditNotApplied": "The language server's workspace edit could not be applied",
   "status.usageXY": "Usage: x y",
-  "status.wasDeletedOnDisk": "{name} was deleted on disk",
   "status.workspaceSaved": "Workspace saved: {abs}",
   "statusbar.okButton": " [OK] ",
   "tabbar.readonly": " (readonly)",
