@@ -18,13 +18,17 @@ TTT ships with a collection of built-in themes:
 - High Contrast Light
 - Hotline
 - Monokai
+- Neon Dark
 - Nord
 - One Dark
+- Patagonia
 - Rainy Day
 - Rainy Day Dark
 - Solarized Dark
 - Solarized Light
 - Turbo Vision
+- Ukiyo-e
+- Vermeer
 - Virtru Dark
 - Zenith
 
