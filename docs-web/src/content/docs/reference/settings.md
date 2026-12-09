@@ -338,7 +338,7 @@ The last attempt is stored as `lastUpdateCheckAt` in `state.json`, not in `setti
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `git.fileView` | string | `"list"` | Show working-tree and expanded commit files as a compact `"tree"` or full-path `"list"` |
-| `git.pollInterval` | integer | `10` | Seconds between fallback status refreshes while Changes or a Current Changes tab is visible. Use a positive value. Metadata events and manual refreshes trigger separate status refreshes. |
+| `git.pollInterval` | integer | `5` | Seconds between fallback status refreshes while Changes or a Current Changes tab is visible. Use a positive value. Metadata events and manual refreshes trigger separate status refreshes. |
 
 ## Terminal
 
@@ -628,7 +628,7 @@ When `editor.formatOnSave` is `true`, external formatters take priority over LSP
   },
   "git": {
     "fileView": "list",
-    "pollInterval": 10
+    "pollInterval": 5
   },
   "terminal": {
     "padding_x": 1,

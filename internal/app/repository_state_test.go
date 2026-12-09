@@ -617,8 +617,8 @@ func TestRepositoryVisibilityPollRearmAndGenerationLifecycle(t *testing.T) {
 	if firstPoll.stopped || s.pollTimer == nil {
 		t.Fatal("visible repository did not arm polling")
 	}
-	if firstPoll.wait != 10*time.Second {
-		t.Fatalf("default poll wait = %s, want 10s", firstPoll.wait)
+	if want := config.DefaultGitSettings().PollDuration(); firstPoll.wait != want {
+		t.Fatalf("default poll wait = %s, want %s", firstPoll.wait, want)
 	}
 	s.SetPollInterval(30 * time.Second)
 	replacement := scheduler.latest(t)

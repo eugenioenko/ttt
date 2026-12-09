@@ -513,7 +513,7 @@ type GitSettings struct {
 }
 
 func DefaultGitSettings() GitSettings {
-	return GitSettings{FileView: GitFileViewList, PollInterval: 10}
+	return GitSettings{FileView: GitFileViewList, PollInterval: 5}
 }
 
 func (g GitSettings) PollDuration() time.Duration {
