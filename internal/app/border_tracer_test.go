@@ -93,9 +93,11 @@ func TestBorderTracerContinuesAfterPasteConsumesTick(t *testing.T) {
 
 func TestPasteDeliversInterruptsAfterCollecting(t *testing.T) {
 	a := prepareListenTestApp(t)
-	var ranDuringPaste, ran bool
-	pasting := true
-	task := tcell.NewEventInterrupt(&taskDelivery{run: func() { ran, ranDuringPaste = true, pasting }})
+	pastedFirst := make(chan bool, 1)
+	task := tcell.NewEventInterrupt(&taskDelivery{run: func() {
+		buf := a.EditorGroup.ActiveBuffer()
+		pastedFirst <- buf != nil && len(buf.Lines) > 0 && buf.Lines[0] == "x"
+	}})
 	for _, event := range []tcell.Event{
 		tcell.NewEventPaste(true),
 		tcell.NewEventKey(tcell.KeyRune, "x", tcell.ModNone),
@@ -105,14 +107,12 @@ func TestPasteDeliversInterruptsAfterCollecting(t *testing.T) {
 		requireNoError(t, a.Screen.PostEvent(event))
 	}
 	startListenTestEventLoop(t, a)
-	requireNoError(t, runExecMain(a, func() error {
-		pasting = false
-		return nil
-	}))
-	requireNoError(t, runExecMain(a, func() error {
-		if !ran || ranDuringPaste {
-			return fmt.Errorf("interrupt from paste: ran = %v, during paste = %v", ran, ranDuringPaste)
+	select {
+	case ok := <-pastedFirst:
+		if !ok {
+			t.Fatal("interrupt ran before the paste was applied")
 		}
-		return nil
-	}))
+	case <-time.After(5 * time.Second):
+		t.Fatal("interrupt received during paste was dropped")
+	}
 }

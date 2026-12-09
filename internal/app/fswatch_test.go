@@ -70,13 +70,13 @@ func TestFSWatchExitRestartsOnlyAfterRunning(t *testing.T) {
 			s, _, _ := testRepositoryState(nil, "/repo")
 			s.SetWorktreeWatched(true)
 			a := &App{Repository: s}
-			a.fswatch = fswatchState{watch: &watcher.FSWatch{}, roots: "/repo", gen: 3, started: time.Now().Add(-tc.ran)}
+			a.fswatch = fswatchState{watch: &watcher.FSWatch{}, roots: "/repo", gen: 3}
 
-			a.handleFSWatchExited(&fswatchExited{Gen: 2})
+			a.handleFSWatchExited(&fswatchExited{Gen: 2, Ran: tc.ran})
 			if a.fswatch.watch == nil {
 				t.Fatal("stale exit cleared the current watch")
 			}
-			a.handleFSWatchExited(&fswatchExited{Gen: 3})
+			a.handleFSWatchExited(&fswatchExited{Gen: 3, Ran: tc.ran})
 			if a.fswatch.watch != nil || s.worktreeWatched {
 				t.Fatal("exit kept the watch or the slow poll")
 			}
@@ -100,8 +100,7 @@ func TestFSWatchEarlyExitRetriesWithGrowingDelay(t *testing.T) {
 	for range 7 {
 		a.fswatch.watch = &watcher.FSWatch{}
 		a.fswatch.roots = "/repo"
-		a.fswatch.started = time.Now()
-		a.handleFSWatchExited(&fswatchExited{Gen: a.fswatch.gen})
+		a.handleFSWatchExited(&fswatchExited{Gen: a.fswatch.gen, Ran: time.Second})
 		delays = append(delays, a.fswatch.backoff)
 	}
 	want := []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 4 * time.Minute, 8 * time.Minute, 10 * time.Minute, 10 * time.Minute}

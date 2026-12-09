@@ -19,7 +19,6 @@ type fswatchState struct {
 	watch    *watcher.FSWatch
 	roots    string
 	gen      uint64
-	started  time.Time
 	backoff  time.Duration
 }
 
@@ -31,7 +30,10 @@ const (
 	fswatchMaxBackoff   = 10 * time.Minute
 )
 
-type fswatchExited struct{ Gen uint64 }
+type fswatchExited struct {
+	Gen uint64
+	Ran time.Duration
+}
 
 type fswatchRetry struct{ Gen uint64 }
 
@@ -78,15 +80,17 @@ func (a *App) syncFSWatch() {
 	}
 	gen := a.fswatch.gen
 	screen := a.Screen
+	start := time.Now()
 	watch, err := watcher.StartFSWatch(a.fswatch.bin, roots,
 		func() { a.postRepositoryInvalidation("", RepositoryWorktree) },
-		func(error) { _ = screen.PostEvent(tcell.NewEventInterrupt(&fswatchExited{Gen: gen})) },
+		func(error) {
+			_ = screen.PostEvent(tcell.NewEventInterrupt(&fswatchExited{Gen: gen, Ran: time.Since(start)}))
+		},
 	)
 	if err != nil {
 		return
 	}
 	a.fswatch.watch = watch
-	a.fswatch.started = time.Now()
 	a.Repository.SetWorktreeWatched(true)
 }
 
@@ -107,7 +111,7 @@ func (a *App) handleFSWatchExited(v *fswatchExited) {
 	a.fswatch.watch = nil
 	a.Repository.SetWorktreeWatched(false)
 	a.Repository.InvalidateAll(RepositoryWorktree)
-	if time.Since(a.fswatch.started) >= fswatchRestartAfter {
+	if v.Ran >= fswatchRestartAfter {
 		a.fswatch.backoff = 0
 		a.fswatch.roots = ""
 		return
