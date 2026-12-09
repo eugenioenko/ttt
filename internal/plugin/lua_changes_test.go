@@ -41,3 +41,31 @@ assert(ttt.open_changes({diff="patch"})=="Changes")
 		t.Fatal(err)
 	}
 }
+
+func TestRefreshChangesForwardsPath(t *testing.T) {
+	p, cleanup := newTestPluginBase(PermissionSet{})
+	defer cleanup()
+	var got []string
+	p.RefreshChanges = func(path string) { got = append(got, path) }
+	if err := p.State.DoString(`
+local ttt = require("ttt")
+ttt.refresh_changes()
+ttt.refresh_changes("/repo/file.go")
+local ok, err = pcall(ttt.refresh_changes, "relative/file.go")
+assert(not ok and tostring(err):find("absolute"))
+assert(not pcall(ttt.refresh_changes, {}))
+`); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0] != "" || got[1] != "/repo/file.go" {
+		t.Fatalf("refresh paths = %q", got)
+	}
+}
+
+func TestRefreshChangesWithoutHostIsNoop(t *testing.T) {
+	p, cleanup := newTestPluginBase(PermissionSet{})
+	defer cleanup()
+	if err := p.State.DoString(`require("ttt").refresh_changes()`); err != nil {
+		t.Fatal(err)
+	}
+}

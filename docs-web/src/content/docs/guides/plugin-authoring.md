@@ -894,6 +894,21 @@ local id, err = ttt.open_changes({
 })
 ```
 
+### `ttt.refresh_changes([path])`
+
+Ask ttt to refresh source-control status now instead of waiting for the next `git.pollInterval` poll. No special permission is required. ttt watches open files and repository metadata, but edits to other files only appear on the next poll. Call this when a plugin learns about such an edit, for example from an agent hook or an external file watcher.
+
+| Parameter | Type   | Required | Description |
+|-----------|--------|----------|-------------|
+| `path`    | string | no       | Absolute path of the changed file or directory, which may already be deleted. Paths outside every open repository are ignored. Omit to refresh unconditionally. |
+
+Refreshes are debounced and coalesced, so calling this once per changed file is fine. A relative path raises a Lua argument error.
+
+```lua
+ttt.refresh_changes("/home/me/project/src/main.go")
+ttt.refresh_changes()
+```
+
 ### `ttt.open_file(path, [line], [readonly])`
 
 Open a file in the editor, optionally jumping to a specific line and/or opening it in readonly mode.
@@ -3584,7 +3599,7 @@ local id = crypto.uuid()               -- "550e8400-e29b-41d4-a716-446655440000"
 
 | Module         | Description                    |
 |----------------|--------------------------------|
-| `ttt`          | Core module: `register`, `log`, `confirm`, `show_info`, `notify`, `set_status_item`, `remove_status_item`, `exec_command`, `list_commands`, `open_drawer`, `close_drawer`, `show_panel`, `focus_panel`, `open_tab`, `focus_tab`, `close_tab`, `open_dialog`, `close_dialog`, `open_changes`, `open_file`, `plugin_dir`, `platform`, `arch`, `version`, `set_timeout`, `set_interval`, `clear_timeout`, `clear_interval`, `debounce`, `on_install`, `on_uninstall`, `markdown`, `screenshot`, `debug`, `click`, `drag`, `quit` |
+| `ttt`          | Core module: `register`, `log`, `confirm`, `show_info`, `notify`, `set_status_item`, `remove_status_item`, `exec_command`, `list_commands`, `open_drawer`, `close_drawer`, `show_panel`, `focus_panel`, `open_tab`, `focus_tab`, `close_tab`, `open_dialog`, `close_dialog`, `open_changes`, `refresh_changes`, `open_file`, `plugin_dir`, `platform`, `arch`, `version`, `set_timeout`, `set_interval`, `clear_timeout`, `clear_interval`, `debounce`, `on_install`, `on_uninstall`, `markdown`, `screenshot`, `debug`, `click`, `drag`, `quit` |
 | `ttt.json`     | JSON encode/decode             |
 | `ttt.regex`    | RE2 regular expressions        |
 | `ttt.text`     | Text width in terminal columns |

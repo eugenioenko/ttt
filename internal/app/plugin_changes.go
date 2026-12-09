@@ -13,6 +13,9 @@ import (
 )
 
 func (a *App) wirePluginChanges(p *plugin.Plugin) {
+	p.RefreshChanges = func(path string) {
+		a.postRepositoryInvalidation(path, RepositoryWorktree)
+	}
 	p.OpenChanges = func(opts plugin.ChangesOptions) (string, error) {
 		parts := github.SplitMultiFileDiff(opts.Diff)
 		if len(parts) == 0 {

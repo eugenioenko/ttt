@@ -94,6 +94,7 @@ type Plugin struct {
 	OpenToast          func(*widgets.ToastWidget, time.Duration) bool
 	CloseToast         func()
 	OpenChanges        func(ChangesOptions) (string, error)
+	RefreshChanges     func(path string)
 	RenderMarkdown     func(text string) []MarkdownLine
 	Graphics           func() GraphicsInfo
 	Markdown           config.MarkdownSettings
@@ -345,6 +346,7 @@ func (p *Plugin) Destroy() {
 	p.OpenToast = nil
 	p.CloseToast = nil
 	p.OpenChanges = nil
+	p.RefreshChanges = nil
 	p.RenderMarkdown = nil
 	p.Graphics = nil
 	p.Borders = nil
