@@ -104,7 +104,7 @@ func TestExternalChangeClampsCursor(t *testing.T) {
 	}
 }
 
-func TestExternalDeletionLogsAndPreservesBuffer(t *testing.T) {
+func TestExternalDeletionSilentlyPreservesBuffer(t *testing.T) {
 	for _, name := range []string{"clean", "dirty"} {
 		t.Run(name, func(t *testing.T) {
 			h := newTestHarness(t, 80, 24)
@@ -134,12 +134,8 @@ func TestExternalDeletionLogsAndPreservesBuffer(t *testing.T) {
 			if h.app.Status.Notification != notification || h.app.Status.NotifyLevel != notifyLevel {
 				t.Fatal("deletion changed the status notification")
 			}
-			if len(h.app.Output.Lines) != outputCount+1 {
-				t.Fatal("expected one deletion log entry")
-			}
-			entry := h.app.Output.Lines[outputCount]
-			if entry.Message != "deleted.txt was deleted on disk" || entry.Level != "warn" || entry.PluginName != "notice" {
-				t.Fatalf("unexpected deletion log entry: %+v", entry)
+			if len(h.app.Output.Lines) != outputCount {
+				t.Fatal("deletion added an output log entry")
 			}
 			if h.app.EditorGroup.ActiveBuffer() != buf || editorText(h) != before || buf.Dirty != dirty {
 				t.Fatal("deletion changed the buffer or its dirty state")

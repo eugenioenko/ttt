@@ -6,6 +6,7 @@
 package watcher
 
 import (
+	"os"
 	"path/filepath"
 	"sync"
 	"time"
@@ -35,6 +36,7 @@ type Watcher struct {
 
 	mu        sync.Mutex
 	files     map[string]string // cleaned-abs path -> path as tracked
+	missing   map[string]bool
 	watchDirs map[string]string // cleaned-abs dir -> path as tracked
 	dirRefs   map[string]int    // fsnotify-watched dir -> refcount (file parents + watchDirs)
 	timers    map[string]*time.Timer
@@ -60,6 +62,7 @@ func New(onChange func(path string), onDirChange func(dir string)) (*Watcher, er
 		debounce:    defaultDebounce,
 		maxWait:     defaultMaxWait,
 		files:       make(map[string]string),
+		missing:     make(map[string]bool),
 		watchDirs:   make(map[string]string),
 		dirRefs:     make(map[string]int),
 		timers:      make(map[string]*time.Timer),
@@ -96,10 +99,39 @@ func (w *Watcher) Sync(paths []string) {
 		}
 	}
 	for key, orig := range want {
+		if w.missing[key] {
+			if _, err := os.Stat(key); os.IsNotExist(err) {
+				continue
+			}
+			delete(w.missing, key)
+		}
 		if _, ok := w.files[key]; !ok {
 			w.trackLocked(key, orig)
 		}
 	}
+	for key := range w.missing {
+		if _, ok := want[key]; !ok {
+			delete(w.missing, key)
+		}
+	}
+}
+
+// UnwatchMissing suppresses re-registration by Sync until the file exists again
+// or is removed from the desired set. Other missing paths (such as SCM metadata
+// that has not been created yet) remain eligible for watching.
+func (w *Watcher) UnwatchMissing(path string) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return
+	}
+	key := filepath.Clean(abs)
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed {
+		return
+	}
+	w.untrackLocked(key)
+	w.missing[key] = true
 }
 
 // SyncDirs reconciles the tracked directory set with paths. onDirChange fires

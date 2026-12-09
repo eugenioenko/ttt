@@ -70,7 +70,7 @@ func (a *App) SyncWatched() {
 // untouched (the save path still guards against clobbering) and the user is
 // warned. The recorded disk state of a dirty buffer is deliberately not
 // updated, so the save-time conflict check keeps working.
-// A missing file is reported without changing the buffer contents.
+// A missing file is unwatched without changing the buffer contents.
 func (a *App) HandleFileChanged(path string) {
 	a.handleFileChanged(path, os.Stat)
 }
@@ -90,7 +90,9 @@ func (a *App) handleFileChanged(path string, stat func(string) (os.FileInfo, err
 	info, err := stat(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			a.LogOutput("warn", "notice", i18n.Format("status.wasDeletedOnDisk", i18n.Args{"name": name}))
+			if a.Watcher != nil {
+				a.Watcher.UnwatchMissing(path)
+			}
 		} else {
 			a.StatusWarn(i18n.Format("status.failedToCheck", i18n.Args{"name": name, "error": err}))
 		}
