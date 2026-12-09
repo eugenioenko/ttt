@@ -13,9 +13,9 @@ import (
 )
 
 func TestInitializationTimeoutOverride(t *testing.T) {
-	previous := requestTimeout
-	requestTimeout = 30 * time.Millisecond
-	t.Cleanup(func() { requestTimeout = previous })
+	previous, previousInit := requestTimeout, defaultInitializationTimeout
+	requestTimeout, defaultInitializationTimeout = 30*time.Millisecond, 30*time.Millisecond
+	t.Cleanup(func() { requestTimeout, defaultInitializationTimeout = previous, previousInit })
 	for _, tc := range []struct {
 		name     string
 		timeout  time.Duration
