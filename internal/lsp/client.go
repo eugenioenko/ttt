@@ -30,6 +30,8 @@ type Client struct {
 	initializationOptions any
 	settings              any
 
+	initializationTimeout time.Duration
+
 	completionTriggers  []string
 	signatureTriggers   []string
 	signatureRetriggers []string
@@ -198,7 +200,11 @@ func (c *Client) call(method string, params any) (json.RawMessage, error) {
 }
 
 func (c *Client) callContext(ctx context.Context, method string, params any) (json.RawMessage, error) {
-	timeoutCtx, cancel := context.WithTimeoutCause(ctx, requestTimeout, errRequestTimeout)
+	timeout := requestTimeout
+	if method == "initialize" && c.initializationTimeout > 0 {
+		timeout = c.initializationTimeout
+	}
+	timeoutCtx, cancel := context.WithTimeoutCause(ctx, timeout, errRequestTimeout)
 	defer cancel()
 	result, err := c.conn.Call(timeoutCtx, method, params)
 	if err != nil && ctx.Err() == nil && errors.Is(context.Cause(timeoutCtx), errRequestTimeout) {
