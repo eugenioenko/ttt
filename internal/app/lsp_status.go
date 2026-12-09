@@ -2,7 +2,6 @@ package app
 
 import (
 	"fmt"
-	"os/exec"
 
 	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/lsp"
@@ -65,8 +64,7 @@ func (a *App) lspServerState(serverKey string) (state lsp.ServerState, binaryOK 
 	binaryOK = true
 	if state == lsp.ServerStopped {
 		if cfg := a.LspManager.ServerConfig(serverKey); len(cfg.Command) > 0 {
-			_, err := exec.LookPath(lsp.CommandPath(cfg.Command[0], a.lspWorkDirForServer(a.EditorGroup.ActiveFilePath(), serverKey)))
-			binaryOK = err == nil
+			binaryOK = lsp.MissingCommand(cfg.Command, a.lspWorkDirForServer(a.EditorGroup.RecentDocumentPath(), serverKey)) == ""
 		}
 	}
 	return state, binaryOK

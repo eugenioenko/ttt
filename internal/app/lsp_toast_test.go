@@ -160,7 +160,7 @@ func TestLSPToastMissingAndReinstalledBinary(t *testing.T) {
 		t.Fatal("missing notice repeated")
 	}
 	requireNoError(t, os.WriteFile(executable, nil, 0700))
-	if !a.lspBinaryAvailable("go", []string{executable}) {
+	if !a.lspBinaryAvailable("go", []string{executable}, "") {
 		t.Fatal("installed executable not found")
 	}
 	requireNoError(t, os.Remove(executable))
@@ -221,5 +221,31 @@ func TestLSPToastCustomServerPreservesLanguageToolsSelection(t *testing.T) {
 				t.Fatalf("custom server changed selection to %s; index = %d, want %d", a.languageTools.view.tools[got].Key, got, expected)
 			}
 		})
+	}
+}
+
+func TestLSPToastForMissingWindowsProjectLauncher(t *testing.T) {
+	a := lspToastApp(t)
+	root := t.TempDir()
+	file := filepath.Join(root, "Main.java")
+	requireNoError(t, os.WriteFile(file, []byte("class Main {}"), 0600))
+	requireNoError(t, os.WriteFile(filepath.Join(root, "pom.xml"), nil, 0600))
+	shell := filepath.Join(root, "cmd.exe")
+	requireNoError(t, os.WriteFile(shell, nil, 0700))
+	a.Settings.LSP.Servers["java"] = config.LSPServerConfig{
+		Command: []string{shell, "/d", "/s", "/c", `.lathe\lathe-launcher.cmd`}, RootMarkers: []string{"pom.xml"},
+	}
+	requireNoError(t, a.EditorGroup.OpenFile(file))
+	a.NotifyLSPOpen(file, "Java", nil)
+	if a.Root.Toast == nil {
+		t.Fatal("missing launcher did not produce setup warning")
+	}
+	text := renderLSPToast(a, 120)
+	if !strings.Contains(text, "lathe-launcher.cmd") || !strings.Contains(text, i18n.Text("command.languageTools")) {
+		t.Fatalf("missing guidance: %s", text)
+	}
+	_, available := a.lspServerState("java")
+	if available {
+		t.Fatal("cmd.exe alone reported server available")
 	}
 }

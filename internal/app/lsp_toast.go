@@ -1,13 +1,13 @@
 package app
 
 import (
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/eugenioenko/ttt/internal/config/langtools"
 	"github.com/eugenioenko/ttt/internal/i18n"
+	"github.com/eugenioenko/ttt/internal/lsp"
 	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/eugenioenko/ttt/internal/widgets"
 )
@@ -36,12 +36,10 @@ func (a *App) suggestLanguageTools(path, lang string) {
 	}
 }
 
-func (a *App) lspBinaryAvailable(server string, command []string) bool {
-	if len(command) > 0 {
-		if _, err := exec.LookPath(command[0]); err != nil {
-			a.notifyMissingLSP(server, command[0])
-			return false
-		}
+func (a *App) lspBinaryAvailable(server string, command []string, workDir string) bool {
+	if missing := lsp.MissingCommand(command, workDir); missing != "" {
+		a.notifyMissingLSP(server, missing)
+		return false
 	}
 	delete(a.LspNotified, "missing:"+server)
 	return true

@@ -3,10 +3,7 @@ package app
 import (
 	"fmt"
 	"log/slog"
-	"slices"
 	"strings"
-
-	"github.com/eugenioenko/ttt/internal/lsp"
 )
 
 // EnsureLSPOpen sends didOpen for a file that became active without going
@@ -35,11 +32,7 @@ func (a *App) NotifyLSPOpen(path, lang string, lines []string) {
 
 	workDir := a.lspWorkDirFor(path, lang)
 	serverCfg := a.LspManager.ServerConfig(serverKey)
-	command := slices.Clone(serverCfg.Command)
-	if len(command) > 0 {
-		command[0] = lsp.CommandPath(command[0], workDir)
-	}
-	if !a.lspBinaryAvailable(serverKey, command) {
+	if !a.lspBinaryAvailable(serverKey, serverCfg.Command, workDir) {
 		return
 	}
 

@@ -40,3 +40,31 @@ func TestNewClientStartsProjectLauncherOutsideCWD(t *testing.T) {
 	}
 	client.Close()
 }
+
+func TestMissingCommandChecksWindowsScript(t *testing.T) {
+	root := t.TempDir()
+	shell := filepath.Join(t.TempDir(), "cmd.exe")
+	if err := os.WriteFile(shell, nil, 0755); err != nil {
+		t.Fatal(err)
+	}
+	command := []string{shell, "/d", "/s", "/c", `.lathe\lathe-launcher.cmd`}
+	script := filepath.Join(root, ".lathe", "lathe-launcher.cmd")
+	if got := MissingCommand(command, root); got != script {
+		t.Fatalf("missing = %q, want %q", got, script)
+	}
+	if err := os.MkdirAll(filepath.Dir(script), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(script, nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if got := MissingCommand(command, root); got != "" {
+		t.Fatalf("available command reported missing: %s", got)
+	}
+	if err := os.Remove(shell); err != nil {
+		t.Fatal(err)
+	}
+	if got := MissingCommand(command, root); got != shell {
+		t.Fatalf("missing shell = %q, want %q", got, shell)
+	}
+}

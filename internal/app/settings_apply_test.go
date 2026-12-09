@@ -1,6 +1,7 @@
 package app
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -204,15 +205,25 @@ func TestShowSettingsReopenPreservesPendingWorkingView(t *testing.T) {
 		a.cleanupPluginDetailTab(id)
 		a.cleanupSettingsTab(id)
 	}
+	firstFile := filepath.Join(t.TempDir(), "Main.java")
+	secondFile := filepath.Join(t.TempDir(), "Other.java")
+	for _, path := range []string{firstFile, secondFile} {
+		requireNoError(t, os.WriteFile(path, []byte("class Main {}"), 0600))
+	}
+	requireNoError(t, a.EditorGroup.OpenFile(firstFile))
 	a.ShowSettings()
 	first := a.settingsView
 	if first == nil {
 		t.Fatal("opening settings did not create a working view")
 	}
 	first.working.Editor.TabSize = 7
+	requireNoError(t, a.EditorGroup.OpenFile(secondFile))
 
 	a.ShowSettings()
 
+	if first.tools.filePath != secondFile {
+		t.Fatalf("tool context = %q, want %q", first.tools.filePath, secondFile)
+	}
 	if a.settingsView != first {
 		t.Fatalf("reopening settings discarded working view: got %p, want %p", a.settingsView, first)
 	}

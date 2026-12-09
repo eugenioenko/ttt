@@ -620,6 +620,10 @@ func (v *settingsView) closeSelectsExcept(keep *widgets.SelectWidget) {
 func (a *App) ShowSettings() {
 	// Reopening while the tab is already open must not discard pending edits.
 	if v := a.settingsView; v != nil {
+		if v.tools != nil {
+			v.tools.filePath = a.EditorGroup.RecentDocumentPath()
+			v.tools.checkEnabled()
+		}
 		if !a.EditorGroup.SwitchToTabByPath(settingsTabID) {
 			a.EditorGroup.OpenPluginTab(settingsTabID, i18n.Text("general.settings"), v.adapter)
 		}

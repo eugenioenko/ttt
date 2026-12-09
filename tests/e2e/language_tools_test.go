@@ -333,6 +333,10 @@ func TestLanguageToolsDetectsLatheInProjectRoot(t *testing.T) {
 	if strings.Contains(line, "recommended") {
 		t.Fatalf("unexpected recommendation: %q", line)
 	}
+	h.exec("languageTools.show")
+	if line := screenLineWith(h, "Lathe (Maven/Gradle)"); !strings.Contains(line, "Installed") {
+		t.Fatalf("reopening lost project: %q", line)
+	}
 	requireNoError(t, os.Remove(filepath.Join(project, ".lathe", launcher)))
 	toggle()
 	toggle()

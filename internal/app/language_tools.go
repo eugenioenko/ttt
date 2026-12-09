@@ -57,7 +57,7 @@ func (a *App) newLanguageToolsView(settings func() *config.Settings, changed fun
 	if err != nil {
 		a.LogOutput("error", "languages", err.Error())
 	}
-	v := &languageToolsView{filePath: a.EditorGroup.ActiveFilePath(), app: a, settings: settings, changed: changed, tools: tools, checking: map[string]bool{}}
+	v := &languageToolsView{filePath: a.EditorGroup.RecentDocumentPath(), app: a, settings: settings, changed: changed, tools: tools, checking: map[string]bool{}}
 	v.detector = newToolDetector(a, v.onDetected)
 
 	v.table = widgets.NewTableWidget(widgets.TableConfig{
@@ -494,7 +494,7 @@ func (a *App) ShowLanguageTools() {
 
 func (a *App) showLanguageTools(selectTool func(*languageToolsView)) {
 	if t := a.languageTools; t != nil {
-		if path := a.EditorGroup.ActiveFilePath(); path != "" && !a.EditorGroup.IsActiveVirtual() {
+		if path := a.EditorGroup.RecentDocumentPath(); path != "" {
 			t.view.filePath = path
 		}
 		selectTool(t.view)
