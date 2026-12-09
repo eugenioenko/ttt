@@ -90,3 +90,29 @@ func TestBorderTracerContinuesAfterPasteConsumesTick(t *testing.T) {
 		return nil
 	}))
 }
+
+func TestPasteDeliversInterruptsAfterCollecting(t *testing.T) {
+	a := prepareListenTestApp(t)
+	var ranDuringPaste, ran bool
+	pasting := true
+	task := tcell.NewEventInterrupt(&taskDelivery{run: func() { ran, ranDuringPaste = true, pasting }})
+	for _, event := range []tcell.Event{
+		tcell.NewEventPaste(true),
+		tcell.NewEventKey(tcell.KeyRune, "x", tcell.ModNone),
+		task,
+		tcell.NewEventPaste(false),
+	} {
+		requireNoError(t, a.Screen.PostEvent(event))
+	}
+	startListenTestEventLoop(t, a)
+	requireNoError(t, runExecMain(a, func() error {
+		pasting = false
+		return nil
+	}))
+	requireNoError(t, runExecMain(a, func() error {
+		if !ran || ranDuringPaste {
+			return fmt.Errorf("interrupt from paste: ran = %v, during paste = %v", ran, ranDuringPaste)
+		}
+		return nil
+	}))
+}

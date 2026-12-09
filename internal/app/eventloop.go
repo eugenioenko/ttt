@@ -255,6 +255,7 @@ func RunEventLoop(
 		case *tcell.EventPaste:
 			if tev.Start() {
 				var pasteKeys []*tcell.EventKey
+				var deferred []*tcell.EventInterrupt
 				for {
 					pev := screen.PollEvent()
 					if pev == nil || !*running {
@@ -269,13 +270,12 @@ func RunEventLoop(
 							// Else the frame timer counts as pending forever and no
 							// animation gets another frame.
 							app.handleAnimFrame()
-						case *fswatchExited:
-							app.handleFSWatchExited(v)
-						case *RepositoryInvalidationRequest:
-							app.handleRepositoryInvalidation(v)
-						}
-						if tick, ok := interrupt.Data().(*borderTracerTick); ok && tick.tracer == app.borderTracer {
-							tick.tracer.schedule(screen)
+						case *borderTracerTick:
+							if v.tracer == app.borderTracer {
+								v.tracer.schedule(screen)
+							}
+						default:
+							deferred = append(deferred, interrupt)
 						}
 					}
 					if pe, ok := pev.(*tcell.EventPaste); ok && !pe.Start() {
@@ -284,6 +284,11 @@ func RunEventLoop(
 					if ke, ok := pev.(*tcell.EventKey); ok {
 						pasteKeys = append(pasteKeys, ke)
 					}
+				}
+				// Else a dropped timer tick, such as the repository poll or debounce,
+				// counts as pending forever and never fires again.
+				for _, interrupt := range deferred {
+					_ = screen.PostEvent(interrupt)
 				}
 				text := term.CollectPasteText(pasteKeys)
 				if text != "" {
@@ -472,6 +477,8 @@ func RunEventLoop(
 				app.handleRepositoryInvalidation(v)
 			case *fswatchExited:
 				app.handleFSWatchExited(v)
+			case *fswatchRetry:
+				app.handleFSWatchRetry(v)
 			case *DebugWriteRequest:
 				app.HandleDebugWriteRequest(v)
 			case *repositoryDebounceTick:
