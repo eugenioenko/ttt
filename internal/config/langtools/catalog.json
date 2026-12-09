@@ -70,6 +70,16 @@
         "initializationOptions": {"provideFormatter": true}
       }
     },
+    "lathe": {
+      "label": "Java",
+      "docs": "https://github.com/ag-libs/lathe#set-up-a-project",
+      "language": "java",
+      "priority": 1,
+      "server": {
+        "command": ["lathe-launcher.sh"],
+        "rootMarkers": [".lathe"]
+      }
+    },
     "jdtls": {
       "label": "Java",
       "docs": "https://github.com/eclipse-jdtls/eclipse.jdt.ls",
