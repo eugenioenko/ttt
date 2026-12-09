@@ -90,7 +90,7 @@ func (a *App) handleFileChanged(path string, stat func(string) (os.FileInfo, err
 	info, err := stat(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			a.StatusWarn(i18n.Format("status.wasDeletedOnDisk", i18n.Args{"name": name}))
+			a.LogOutput("warn", "notice", i18n.Format("status.wasDeletedOnDisk", i18n.Args{"name": name}))
 		} else {
 			a.StatusWarn(i18n.Format("status.failedToCheck", i18n.Args{"name": name, "error": err}))
 		}
