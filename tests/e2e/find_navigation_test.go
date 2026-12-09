@@ -1,6 +1,8 @@
 package e2e
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -69,6 +71,47 @@ func TestFindNavigationKeepsCounterAndCursorTogether(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestFindNextClearsRetainedSelection(t *testing.T) {
+	h := newTestHarness(t, 90, 20)
+	defer h.stop()
+	h.exec("file.new")
+	pasteText(h, pasteKeys("foo Bar foo"))
+	editor := h.app.EditorGroup.Editor
+	editor.Selection.Start(0, 0)
+	editor.Cursor.Line, editor.Cursor.Col = 0, 3
+	editor.Selection.Active = true
+
+	h.exec("search.find")
+	h.pressKey(tcell.KeyEscape, tcell.ModNone)
+	h.pressKey(tcell.KeyF3, tcell.ModNone)
+
+	if editor.Selection.Active {
+		t.Fatalf("find next kept the old selection at cursor %d:%d", editor.Cursor.Line, editor.Cursor.Col)
+	}
+}
+
+func TestGlobalSearchNavigationClearsSelection(t *testing.T) {
+	h := newTestHarness(t, 90, 20)
+	defer h.stop()
+	path := filepath.Join(t.TempDir(), "target.txt")
+	if err := os.WriteFile(path, []byte("alpha\nbeta gamma\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.app.EditorGroup.OpenFile(path); err != nil {
+		t.Fatal(err)
+	}
+	editor := h.app.EditorGroup.Editor
+	editor.Selection.Start(0, 0)
+	editor.Cursor.Line, editor.Cursor.Col = 0, 5
+	editor.Selection.Active = true
+
+	h.app.NavigateToSearchMatch(path, 2, 5)
+
+	if editor.Selection.Active {
+		t.Fatalf("search navigation kept the old selection at cursor %d:%d", editor.Cursor.Line, editor.Cursor.Col)
 	}
 }
 
