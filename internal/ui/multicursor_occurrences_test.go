@@ -2,6 +2,7 @@ package ui
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/eugenioenko/ttt/internal/core/selection"
@@ -73,6 +74,17 @@ func TestSelectAllOccurrencesKeepsAdjacentBackwardMatch(t *testing.T) {
 	e.UndoLastCursor()
 	if e.Multi != nil || e.Cursor.Col != 5 || !e.Selection.Active || e.Selection.Anchor.Col != 10 {
 		t.Fatalf("removing added cursor lost original backward selection: cursor=%+v selection=%+v", e.Cursor, e.Selection)
+	}
+}
+
+func TestSelectNextOccurrenceKeepsMatchStartForLongMatch(t *testing.T) {
+	word := strings.Repeat("w", 12)
+	e := newRowsEditor([]string{word, strings.Repeat("x", 20) + word}, 10, 4)
+	e.Selection.Start(0, 0)
+	e.Cursor.Col = len(word)
+	e.SelectNextOccurrence()
+	if e.Viewport.LeftCol != 20 {
+		t.Fatalf("LeftCol = %d, want 20 (the match start)", e.Viewport.LeftCol)
 	}
 }
 

@@ -874,7 +874,7 @@ func (e *EditorPaneWidget) scrollViewportColumns(line, startCol, endCol int) {
 	if visEnd-leftCol >= e.Viewport.Width {
 		e.Viewport.LeftCol = visEnd - e.Viewport.Width + 1
 	}
-	if visStart < leftCol {
+	if visStart < e.Viewport.LeftCol {
 		e.Viewport.LeftCol = visStart
 	}
 }
