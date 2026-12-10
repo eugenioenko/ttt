@@ -30,6 +30,16 @@
     "tags": ["color", "css", "design", "utility"]
   },
   {
+    "name": "command-frequency",
+    "displayName": "Command Frequency",
+    "author": "byterotom",
+    "description": "Keep a private local count of executed commands (ttt 2.0 or later)",
+    "repo": "https://github.com/eugenioenko/ttt-plugins",
+    "path": "command-frequency",
+    "version": "0.1.0",
+    "tags": ["commands", "statistics", "productivity"]
+  },
+  {
     "name": "desktop-launcher-linux",
     "displayName": "Desktop Launcher (Linux)",
     "author": "SimonOcampo1",
@@ -50,6 +60,16 @@
     "path": "docker-manager",
     "version": "0.1.0",
     "tags": ["docker", "containers", "devops", "infrastructure"]
+  },
+  {
+    "name": "fswatch",
+    "displayName": "fswatch",
+    "author": "eugenioenko",
+    "description": "Refresh the Changes panel as soon as files change on disk. Requires fswatch and ttt 2.0 or later",
+    "repo": "https://github.com/eugenioenko/ttt-plugins",
+    "path": "fswatch",
+    "version": "0.1.0",
+    "tags": ["git", "changes", "watcher", "fswatch"]
   },
   {
     "name": "git-history",
@@ -435,6 +455,16 @@
     "path": "lang-cpp-header",
     "version": "0.1.0",
     "tags": ["grammar", "c", "cpp", "header"]
+  },
+  {
+    "name": "lang-fortran",
+    "displayName": "Fortran Syntax Highlighting",
+    "author": "cfelipesp",
+    "description": "Syntax highlighting for free-form (.f90 and later) and fixed-form (.f, .f77, .for) Fortran",
+    "repo": "https://github.com/eugenioenko/ttt-plugins",
+    "path": "lang-fortran",
+    "version": "0.1.0",
+    "tags": ["grammar", "fortran"]
   },
   {
     "name": "lsp-go",
