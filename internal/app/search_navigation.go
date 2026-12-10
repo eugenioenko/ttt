@@ -58,6 +58,7 @@ func (a *App) NavigateToSearchMatch(path string, line, col int) {
 	if err := a.EditorGroup.OpenFile(path); err != nil {
 		return
 	}
+	a.EditorGroup.SearchPane().Selection.Clear()
 	a.EditorGroup.GoToLine(line)
 	if a.EditorGroup.IsEditorActive() {
 		text := a.EditorGroup.Editor.Buf.Lines[a.EditorGroup.Editor.Cursor.Line]

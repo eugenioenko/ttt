@@ -264,6 +264,7 @@ func (g *EditorGroupWidget) stepFind(delta int) {
 	g.SetSearchActive(cur)
 	m := p.SearchMatches[cur]
 	p.ResetCursorGoal()
+	p.Selection.Clear()
 	p.ExpandFoldContaining(m.Line)
 	p.Cursor.Line, p.Cursor.Col = m.Line, m.Col
 	p.scrollViewport()
