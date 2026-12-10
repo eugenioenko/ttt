@@ -9,11 +9,10 @@ import (
 )
 
 var (
-	detailsStartRegex = regexp.MustCompile(`(?i)^<details(\s+[^>]*)?>`)
+	detailsStartRegex = regexp.MustCompile(`(?i)^<details(?:\s+(?:[^>"']|"[^"]*"|'[^']*')*)?>`)
 	detailsCloseRegex = regexp.MustCompile(`(?i)</details\s*>`)
 	summaryStartRegex = regexp.MustCompile(`(?i)^<summary(\s+[^>]*)?>`)
 	summaryCloseRegex = regexp.MustCompile(`(?i)</summary\s*>`)
-	openAttrRegex     = regexp.MustCompile(`(?i)\bopen(\b|=)`)
 	htmlTagRegex      = regexp.MustCompile(`<[^>]+>`)
 )
 
@@ -229,7 +228,7 @@ func parseDocumentMasked(lines, masked []string, nextID *int) *Document {
 
 			loc := detailsStartRegex.FindStringIndex(trimmedLeft)
 			tag := trimmedLeft[loc[0]:loc[1]]
-			isOpen := openAttrRegex.MatchString(tag)
+			isOpen := hasOpenAttr(tag)
 			afterDetails := trimmedLeft[loc[1]:]
 
 			var summaryText string
@@ -349,6 +348,12 @@ func parseDocumentMasked(lines, masked []string, nextID *int) *Document {
 						if hasClose {
 							depth--
 							if depth == 0 {
+								if closeLoc := detailsCloseRegex.FindStringIndex(currTagText); closeLoc != nil {
+									closeIdx := len(currMasked) - len(currTagText) + closeLoc[0]
+									if closeIdx <= len(curr) && strings.TrimSpace(curr[:closeIdx]) != "" {
+										appendInner(curr[:closeIdx], currMasked[:closeIdx])
+									}
+								}
 								break
 							}
 							appendInner(curr, currMasked)
@@ -393,6 +398,54 @@ func parseDocumentMasked(lines, masked []string, nextID *int) *Document {
 
 func findDetailsClose(s string) []int {
 	return detailsCloseRegex.FindStringIndex(maskInlineCode(s))
+}
+
+func hasOpenAttr(tag string) bool {
+	if len(tag) <= len("<details>") {
+		return false
+	}
+	attrs := tag[len("<details") : len(tag)-1]
+	i := 0
+	for i < len(attrs) {
+		for i < len(attrs) && (attrs[i] == ' ' || attrs[i] == '\t' || attrs[i] == '\n' || attrs[i] == '\r' || attrs[i] == '/') {
+			i++
+		}
+		if i >= len(attrs) {
+			break
+		}
+		nameStart := i
+		for i < len(attrs) && attrs[i] != ' ' && attrs[i] != '\t' && attrs[i] != '\n' && attrs[i] != '\r' && attrs[i] != '=' && attrs[i] != '/' {
+			i++
+		}
+		name := attrs[nameStart:i]
+		for i < len(attrs) && (attrs[i] == ' ' || attrs[i] == '\t' || attrs[i] == '\n' || attrs[i] == '\r') {
+			i++
+		}
+		if i < len(attrs) && attrs[i] == '=' {
+			i++
+			for i < len(attrs) && (attrs[i] == ' ' || attrs[i] == '\t' || attrs[i] == '\n' || attrs[i] == '\r') {
+				i++
+			}
+			if i < len(attrs) && (attrs[i] == '"' || attrs[i] == '\'') {
+				q := attrs[i]
+				i++
+				for i < len(attrs) && attrs[i] != q {
+					i++
+				}
+				if i < len(attrs) {
+					i++
+				}
+			} else {
+				for i < len(attrs) && attrs[i] != ' ' && attrs[i] != '\t' && attrs[i] != '\n' && attrs[i] != '\r' {
+					i++
+				}
+			}
+		}
+		if strings.EqualFold(name, "open") {
+			return true
+		}
+	}
+	return false
 }
 
 // maskInlineCode blanks out inline code spans, keeping byte offsets intact.
