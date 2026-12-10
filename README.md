@@ -636,6 +636,11 @@ TTT is better because of the people who took the time to try it, report bugs, re
   <a href="https://github.com/leeb003"><img src="https://avatars.githubusercontent.com/u/5447395?v=4&amp;s=96" width="48" height="48" alt="@leeb003" title="@leeb003" /></a>
   <a href="https://github.com/juankalleo"><img src="https://avatars.githubusercontent.com/u/64290690?v=4&amp;s=96" width="48" height="48" alt="@juankalleo" title="@juankalleo" /></a>
   <a href="https://github.com/shashank4412"><img src="https://avatars.githubusercontent.com/u/28898059?v=4&amp;s=96" width="48" height="48" alt="@shashank4412" title="@shashank4412" /></a>
+  <a href="https://github.com/JayDev-27"><img src="https://avatars.githubusercontent.com/u/279688498?v=4&amp;s=96" width="48" height="48" alt="@JayDev-27" title="@JayDev-27" /></a>
+  <a href="https://github.com/shagil786"><img src="https://avatars.githubusercontent.com/u/109960926?v=4&amp;s=96" width="48" height="48" alt="@shagil786" title="@shagil786" /></a>
+  <a href="https://github.com/Vivianlee77"><img src="https://avatars.githubusercontent.com/u/270994702?v=4&amp;s=96" width="48" height="48" alt="@Vivianlee77" title="@Vivianlee77" /></a>
+  <a href="https://github.com/AlexeyShirshov"><img src="https://avatars.githubusercontent.com/u/5462866?v=4&amp;s=96" width="48" height="48" alt="@AlexeyShirshov" title="@AlexeyShirshov" /></a>
+  <a href="https://github.com/pmmontanari"><img src="https://avatars.githubusercontent.com/u/67879177?v=4&amp;s=96" width="48" height="48" alt="@pmmontanari" title="@pmmontanari" /></a>
 </p>
 
 Want to help? Bug reports, feature requests, and pull requests are all welcome — open an [issue](https://github.com/eugenioenko/ttt/issues) or a PR.
