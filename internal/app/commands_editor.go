@@ -743,6 +743,18 @@ func registerEditorCommands(app *App) {
 	})
 
 	reg.Register(command.Command{
+		ID: "editor.navigateBack", Title: i18n.Text("command.navigateBack"),
+		Keywords: []string{"editor", "navigate", "jump", "history", "back"},
+		Handler:  app.NavigateBack,
+	})
+
+	reg.Register(command.Command{
+		ID: "editor.navigateForward", Title: i18n.Text("command.navigateForward"),
+		Keywords: []string{"editor", "navigate", "jump", "history", "forward"},
+		Handler:  app.NavigateForward,
+	})
+
+	reg.Register(command.Command{
 		ID: "editor.findReferences", Title: i18n.Text("command.findAllReferences"),
 		Keywords: []string{"editor", "navigate", "search", "usages"},
 		Handler:  func() { app.withEditorLSP(app.RequestReferences) },

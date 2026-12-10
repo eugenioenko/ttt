@@ -81,6 +81,7 @@ func (a *App) RequestTypeDefinition(path, lang string, line, col int) {
 }
 
 func (a *App) jumpToLocation(loc lsp.Location) {
+	before, beforeOK := a.currentNavPosition()
 	path := URIToPath(loc.URI)
 	// A queued plugin can switch tabs while acceptance finishes.
 	buf := a.editorBufferForPath(path)
@@ -112,6 +113,7 @@ func (a *App) jumpToLocation(loc lsp.Location) {
 	}
 	pos := lsp.PositionToRunes(a.lspLines(path), loc.Range.Start)
 	a.EditorGroup.GoToLineCol(pos.Line+1, pos.Character+1)
+	a.recordNavigationJump(before, beforeOK)
 	a.Root.SetFocus(a.EditorGroup)
 }
 
