@@ -860,13 +860,16 @@ func (e *EditorPaneWidget) scrollViewportColumns(line, startCol, endCol int) {
 		e.hScrollPending = true
 		return
 	}
+	// A fixed-offset row (collapsed diff label) is drawn at column 0 whatever
+	// LeftCol is, so it never needs to scroll the viewport: keeping the offset
+	// preserves the horizontal position of the rows around it.
+	if e.DiffOverlay.kind(line) == diff.Collapsed {
+		return
+	}
 	tabW := e.resolveTabSize()
 	ghosts := e.previewsOnLine(line)
 	visStart := bufColToVisualCol(e.Buf.Lines[line], startCol, tabW) + ghostShiftBefore(ghosts, startCol, tabW)
 	visEnd := bufColToVisualCol(e.Buf.Lines[line], endCol, tabW) + ghostShiftBefore(ghosts, endCol, tabW)
-	// A fixed-offset row (collapsed diff label) is drawn at column 0 whatever
-	// LeftCol is, so it never needs to scroll the viewport: keeping the offset
-	// preserves the horizontal position of the rows around it.
 	leftCol := e.rowLeftCol(line)
 	if visEnd-leftCol >= e.Viewport.Width {
 		e.Viewport.LeftCol = visEnd - e.Viewport.Width + 1
