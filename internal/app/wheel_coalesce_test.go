@@ -63,3 +63,19 @@ func TestDrainWheelEventsReturnsNilWhenQueueEmpties(t *testing.T) {
 		t.Fatalf("got %v after %d handled, want nil after 1", got, count)
 	}
 }
+
+func TestDrainWheelEventsStopsAtBatchLimit(t *testing.T) {
+	evs := make([]tcell.Event, maxWheelBatch+10)
+	for i := range evs {
+		evs[i] = tcell.NewEventMouse(1, 1, tcell.WheelDown, tcell.ModNone)
+	}
+	next := queuedEvents(evs...)
+	count := 0
+	got := drainWheelEvents(next, func(*tcell.EventMouse) { count++ })
+	if got != nil || count != maxWheelBatch {
+		t.Fatalf("got %v after %d handled, want nil after %d", got, count, maxWheelBatch)
+	}
+	if next() != evs[maxWheelBatch] {
+		t.Fatal("events past the limit were consumed, want them left queued")
+	}
+}
