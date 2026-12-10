@@ -27,6 +27,10 @@ type PluginPanelWidget struct {
 	// under the most recent press. Copy prefers it so a stale selection in
 	// another child cannot be copied in panels with several markdown widgets.
 	childSelectionOwner widgets.Widget
+	// treeCurrent reports whether the latest Render reconciled pw.state.root
+	// from the current render callback. A widget-less or failed render keeps
+	// the previous tree in place, which must not be used for copy delegation.
+	treeCurrent bool
 }
 
 func NewPluginPanelWidget(p *Plugin, renderFunc, eventFunc *lua.LFunction) *PluginPanelWidget {
@@ -48,6 +52,10 @@ func (pw *PluginPanelWidget) Render(surface widgets.Surface) {
 	}
 
 	surface.Fill(term.Cell{Ch: ' ', Style: term.StyleDefault})
+	// The render may fail or emit no widgets, in which case Reconcile is
+	// skipped and state.root keeps the previous tree. Mark it stale so copy
+	// delegation never reads a selection that is no longer rendered.
+	pw.treeCurrent = false
 
 	proxy := NewPanelProxy(surface, pw.plugin)
 	if err := pw.plugin.CallRenderWith(pw.renderFunc, proxy); err != nil {
@@ -60,6 +68,7 @@ func (pw *PluginPanelWidget) Render(surface widgets.Surface) {
 
 	if proxy.UsedWidgets() {
 		root := pw.state.Reconcile(proxy.Descriptors(), pw.plugin)
+		pw.treeCurrent = true
 		if pw.autofocus {
 			pw.autofocus = false
 			if pw.focused {
@@ -171,7 +180,7 @@ type textSelectionCopier interface {
 // the first child with an active selection. It returns false when no child
 // handles the copy.
 func (pw *PluginPanelWidget) copyChildTextSelection() bool {
-	if pw.state == nil || pw.state.root == nil {
+	if pw.state == nil || pw.state.root == nil || !pw.treeCurrent {
 		return false
 	}
 	if owner := pw.childSelectionOwner; owner != nil && widgetTreeContains(pw.state.root, owner) {

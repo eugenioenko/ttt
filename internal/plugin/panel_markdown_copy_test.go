@@ -7,6 +7,7 @@ import (
 	"github.com/eugenioenko/ttt/internal/core/clipboard"
 	"github.com/eugenioenko/ttt/internal/widgets"
 	"github.com/gdamore/tcell/v3"
+	lua "github.com/yuin/gopher-lua"
 )
 
 func newMarkdownPanel(t *testing.T, texts ...string) *PluginPanelWidget {
@@ -177,6 +178,89 @@ func findLabelWidget(w widgets.Widget) *widgets.LabelWidget {
 func pressRelease(pw *PluginPanelWidget, x, y int) {
 	pw.HandleEvent(tcell.NewEventMouse(x, y, tcell.Button1, tcell.ModNone))
 	pw.HandleEvent(tcell.NewEventMouse(x, y, tcell.ButtonNone, tcell.ModNone))
+}
+
+// When the latest render produces no widget tree (the callback renders only
+// immediate text or nothing), Render skips reconciliation and the previous
+// markdown tree stays in pw.state.root. Its selection is no longer on screen,
+// so child delegation must not copy that stale selection.
+func TestPanelCopySkipsStaleTreeAfterEmptyRerender(t *testing.T) {
+	clipboard.DisableSystem()
+	p := &Plugin{Enabled: true, Name: "stale", Granted: PermissionSet{PanelSidebar: true}}
+	p.State = NewSandbox()
+	t.Cleanup(p.State.Close)
+	setupTTTModule(p.State, p)
+	if err := p.State.DoString(`
+		show_md = true
+		require("ttt").register({ sidebar = { title = "S", render = function(panel)
+			if show_md then panel:markdown({ text = "STALEMARKDOWNTEXT" }) end
+		end } })
+	`); err != nil {
+		t.Fatal(err)
+	}
+	pw := NewPluginPanelWidget(p, p.RenderFunc, p.EventFunc)
+	pw.SetRect(widgets.Rect{X: 0, Y: 0, W: 80, H: 24})
+	surface := newMockSurface(80, 24)
+	pw.Render(surface)
+
+	mds := markdownWidgets(pw.state.root)
+	if len(mds) != 1 {
+		t.Fatalf("markdown widgets = %d, want 1", len(mds))
+	}
+	mds[0].SelectAllText()
+
+	// Re-render with a callback that emits no widgets; reconciliation is
+	// skipped, so the old markdown tree (with its active selection) remains.
+	p.State.SetGlobal("show_md", lua.LFalse)
+	pw.Render(surface)
+	if pw.treeCurrent {
+		t.Fatal("treeCurrent should be false after a widget-less render")
+	}
+
+	clipboard.Set("keep")
+	if pw.CopyTextSelection() {
+		t.Fatal("CopyTextSelection copied a selection from the stale, no-longer-rendered tree")
+	}
+	if got := clipboard.Get(); got != "keep" {
+		t.Fatalf("clipboard = %q, want it unchanged", got)
+	}
+}
+
+// A render error likewise invalidates the widget tree for copy delegation.
+func TestPanelCopySkipsStaleTreeAfterRenderError(t *testing.T) {
+	clipboard.DisableSystem()
+	p := &Plugin{Enabled: true, Name: "staleerr", Granted: PermissionSet{PanelSidebar: true}}
+	p.State = NewSandbox()
+	t.Cleanup(p.State.Close)
+	setupTTTModule(p.State, p)
+	if err := p.State.DoString(`
+		broken = false
+		require("ttt").register({ sidebar = { title = "S", render = function(panel)
+			if broken then error("boom") end
+			panel:markdown({ text = "STALEERRORTEXT" })
+		end } })
+	`); err != nil {
+		t.Fatal(err)
+	}
+	pw := NewPluginPanelWidget(p, p.RenderFunc, p.EventFunc)
+	pw.SetRect(widgets.Rect{X: 0, Y: 0, W: 80, H: 24})
+	surface := newMockSurface(80, 24)
+	pw.Render(surface)
+	mds := markdownWidgets(pw.state.root)
+	mds[0].SelectAllText()
+
+	p.State.SetGlobal("broken", lua.LTrue)
+	pw.Render(surface)
+	if pw.treeCurrent {
+		t.Fatal("treeCurrent should be false after a render error")
+	}
+	clipboard.Set("keep")
+	if pw.CopyTextSelection() {
+		t.Fatal("CopyTextSelection copied stale markdown after a render error")
+	}
+	if got := clipboard.Get(); got != "keep" {
+		t.Fatalf("clipboard = %q, want it unchanged", got)
+	}
 }
 
 // An active panel cell selection takes precedence over any child selection:
