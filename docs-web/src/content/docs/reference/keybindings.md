@@ -145,7 +145,8 @@ In find/replace dialogs, use Alt+C to toggle case sensitivity and Alt+R (or Alt+
 
 | Shortcut | Command | Description |
 |----------|---------|-------------|
-| Ctrl+U | `editor.autocomplete` | Trigger autocomplete |
+| Ctrl+Space | `editor.autocomplete` | Trigger autocomplete |
+| Ctrl+U | `editor.autocomplete` | Trigger autocomplete (fallback) |
 | Ctrl+K I | `editor.hover` | Hover info |
 | Ctrl+. | `editor.codeActions` | Code actions |
 | F2 | `editor.rename` | Rename symbol |

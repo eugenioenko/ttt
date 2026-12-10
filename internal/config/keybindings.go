@@ -314,6 +314,7 @@ func DefaultKeybindings() []KeyBinding {
 		{Key: "ctrl+k c", Command: "sidebar.changes"},
 		{Key: "ctrl+k t", Command: "terminal.new"},
 		{Key: "ctrl+k s", Command: "file.saveAs"},
+		{Key: "ctrl+space", Command: "editor.autocomplete"},
 		{Key: "ctrl+u", Command: "editor.autocomplete"},
 		{Key: "ctrl+.", Command: "editor.codeActions"},
 		{Key: "ctrl+k i", Command: "editor.hover"},
