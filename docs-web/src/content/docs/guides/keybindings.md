@@ -125,7 +125,7 @@ Panel taller and Panel shorter remain available in the command palette and can b
 
 | Shortcut | Action |
 |----------|--------|
-| Ctrl+U | Autocomplete |
+| Ctrl+Space or Ctrl+U | Autocomplete |
 | F12 | Go to definition |
 | Shift+F12 | Go to implementation |
 | F2 | Rename symbol |

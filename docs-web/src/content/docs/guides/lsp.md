@@ -478,7 +478,7 @@ You can also run **LSP: Show Server Log** from the command palette. It opens the
 
 | Feature | Keybinding | Description |
 |---------|-----------|-------------|
-| Autocomplete | Ctrl+U | Trigger completion at cursor position |
+| Autocomplete | Ctrl+Space or Ctrl+U | Trigger completion at cursor position |
 | Signature Help | *(automatic)* | Parameter hints shown on `(` and `,` |
 | Go to Definition | F12 | Jump to the definition of the symbol under the cursor |
 | Go to Implementation | Shift+F12 | Jump to the implementation |
@@ -498,7 +498,7 @@ You can also run **LSP: Show Server Log** from the command palette. It opens the
 
 Completions trigger automatically as you type with a configurable debounce (default 150ms). The completion list filters live as you continue typing, and supports `completionItem/resolve` for additional details and auto-imports.
 
-**Ctrl+U** also works as a manual trigger.
+**Ctrl+Space** (or **Ctrl+U**) also works as a manual trigger.
 
 ### Configuration
 
