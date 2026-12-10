@@ -405,6 +405,9 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 			if e.WordWrap {
 				startCol, leftCol = segStartCol, 0
 			}
+			if e.DiffOverlay.kind(lineIdx) == diff.Collapsed {
+				leftCol = 0
+			}
 			diffBg := e.diffLineBg(lineIdx)
 			var lineSpans []ColSpan
 			if e.DiffOverlay != nil {
