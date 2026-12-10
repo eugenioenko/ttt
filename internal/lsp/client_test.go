@@ -638,6 +638,58 @@ func TestWorkspaceApplyEditUsesHandler(t *testing.T) {
 	}
 }
 
+func TestWorkspaceSymbolsRequestAndParse(t *testing.T) {
+	c, server := pipeClient(t)
+	c.workspaceSymbols = true
+	done := make(chan []WorkspaceSymbol, 1)
+	go func() {
+		symbols, err := c.WorkspaceSymbols(context.Background(), "fakeWorkspace")
+		if err != nil {
+			t.Errorf("WorkspaceSymbols: %v", err)
+		}
+		done <- symbols
+	}()
+	req := receiveWithin(t, server)
+	if req.Method != "workspace/symbol" {
+		t.Fatalf("method = %q, want workspace/symbol", req.Method)
+	}
+	var params WorkspaceSymbolParams
+	if err := json.Unmarshal(req.Params, &params); err != nil {
+		t.Fatal(err)
+	}
+	if params.Query != "fakeWorkspace" {
+		t.Fatalf("params = %+v, want query fakeWorkspace", params)
+	}
+	if err := server.Send(jsonrpc.Reply{JSONRPC: "2.0", ID: req.ID,
+		Result: json.RawMessage(`[{"name":"fakeWorkspaceTarget","kind":12,"containerName":"FakeContainer","location":{"uri":"file:///other.js","range":{"start":{"line":2,"character":9},"end":{"line":2,"character":29}}}}]`)}); err != nil {
+		t.Error(err)
+	}
+	select {
+	case symbols := <-done:
+		if len(symbols) != 1 || symbols[0].Name != "fakeWorkspaceTarget" || symbols[0].ContainerName != "FakeContainer" ||
+			symbols[0].Location.URI != "file:///other.js" || symbols[0].Location.Range.Start.Line != 2 || symbols[0].Location.Range.Start.Character != 9 {
+			t.Fatalf("symbols = %+v, want fakeWorkspaceTarget in file:///other.js at 2:9", symbols)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("WorkspaceSymbols did not return")
+	}
+}
+
+func TestWorkspaceSymbolsUnsupportedSendsNothing(t *testing.T) {
+	var output bytes.Buffer
+	c := newClient(blockingReader(t), &output, ClientHooks{})
+	if c.SupportsWorkspaceSymbols() {
+		t.Fatal("client without workspaceSymbolProvider reported support")
+	}
+	symbols, err := c.WorkspaceSymbols(context.Background(), "anything")
+	if err != nil || symbols != nil {
+		t.Fatalf("WorkspaceSymbols = %v, %v, want nil, nil", symbols, err)
+	}
+	if output.Len() != 0 {
+		t.Fatal("unsupported workspace symbols request was sent")
+	}
+}
+
 func serveAsync(serve func() error) <-chan error {
 	done := make(chan error, 1)
 	go func() { done <- serve() }()

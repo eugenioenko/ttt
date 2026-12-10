@@ -34,6 +34,7 @@ type Client struct {
 	initializationTimeout time.Duration
 
 	hover              bool
+	workspaceSymbols   bool
 	codeActions        CodeActionOptions
 	locationProviders  map[string]BoolOrObject
 	references         bool
@@ -372,6 +373,8 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 				},
 				Diagnostics: &DiagnosticWorkspaceClientCapabilities{RefreshSupport: true},
 				InlayHint:   &InlayHintWorkspaceClientCapabilities{RefreshSupport: true},
+				// No workspace.symbol client capability: WorkspaceSymbols is gated on the
+				// server's workspaceSymbolProvider advertisement, not on this.
 			},
 		},
 	})
@@ -399,6 +402,7 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 	c.diagnosticProvider = caps.DiagnosticProvider
 	c.inlayHints = caps.InlayHintProvider.Supported
 	c.inlayHintResolve = caps.InlayHintProvider.ResolveProvider
+	c.workspaceSymbols = bool(caps.WorkspaceSymbolProvider)
 	c.formatting = bool(caps.DocumentFormattingProvider)
 	c.rangeFormatting = bool(caps.DocumentRangeFormattingProvider)
 
@@ -795,6 +799,30 @@ func (c *Client) DocumentSymbols(ctx context.Context, uri string) ([]DocumentSym
 		return nil, nil
 	}
 	return parseDocumentSymbols(result)
+}
+
+func (c *Client) SupportsWorkspaceSymbols() bool {
+	return c.workspaceSymbols
+}
+
+// WorkspaceSymbols searches symbols across the project. A server that did not
+// advertise workspaceSymbolProvider is never asked, as the protocol requires.
+func (c *Client) WorkspaceSymbols(ctx context.Context, query string) ([]WorkspaceSymbol, error) {
+	if !c.workspaceSymbols {
+		return nil, nil
+	}
+	result, err := c.callContext(ctx, "workspace/symbol", WorkspaceSymbolParams{Query: query})
+	if err != nil {
+		return nil, err
+	}
+	if isNullResult(result) {
+		return nil, nil
+	}
+	var symbols []WorkspaceSymbol
+	if err := json.Unmarshal(result, &symbols); err != nil {
+		return nil, fmt.Errorf("parse workspace/symbol result: %w", err)
+	}
+	return symbols, nil
 }
 
 func parseDocumentSymbols(result json.RawMessage) ([]DocumentSymbol, error) {

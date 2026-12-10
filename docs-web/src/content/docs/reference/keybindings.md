@@ -130,6 +130,7 @@ In find/replace dialogs, use Alt+C to toggle case sensitivity and Alt+R (or Alt+
 | Ctrl+K F | `sidebar.search` | Search across files |
 | Ctrl+K R | `sidebar.searchReplace` | Search and replace in files |
 | Ctrl+K C | `sidebar.changes` | Show changes |
+| Ctrl+K G | `sidebar.outline` | Show outline (symbols in the active file) |
 | Ctrl+K Y | `view.keybindings` | Open keybindings |
 | Ctrl+K , | `settings.openUI` | Open the settings editor |
 | Ctrl+0 | `sidebar.focus` | Focus sidebar |
@@ -164,6 +165,7 @@ In find/replace dialogs, use Alt+C to toggle case sensitivity and Alt+R (or Alt+
 | Ctrl+L X | `editor.fixAll` | Fix all |
 | Ctrl+L R | `editor.findReferences` | Find references |
 | Ctrl+L T | `editor.goToTypeDefinition` | Go to type definition |
+| Ctrl+K W | `editor.goToWorkspaceSymbol` | Go to workspace symbol (search symbols across the project) |
 
 ## Terminal
 

@@ -733,6 +733,12 @@ func registerEditorCommands(app *App) {
 	})
 
 	reg.Register(command.Command{
+		ID: "editor.goToWorkspaceSymbol", Title: i18n.Text("command.goToWorkspaceSymbol"),
+		Keywords: []string{"editor", "navigate", "jump", "symbol", "workspace", "project"},
+		Handler:  app.ShowWorkspaceSymbolSearch,
+	})
+
+	reg.Register(command.Command{
 		ID: "editor.goToImplementation", Title: i18n.Text("command.goToImplementation"),
 		Keywords: []string{"editor", "navigate", "jump"},
 		Handler:  func() { app.withEditorLSP(app.RequestImplementation) },
