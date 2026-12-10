@@ -22,6 +22,22 @@ type WorkspaceSymbolsResult struct {
 	Err     error
 }
 
+// maxWorkspaceSymbolPickerEntries bounds the dialog entries built for one
+// reply, independent of how many records the caller already holds.
+const maxWorkspaceSymbolPickerEntries = 1000
+
+// maxWorkspaceSymbolPickerRecords bounds how many records the picker will
+// even examine for one reply, so a direct caller supplying arbitrarily many
+// rejected records cannot make it scan unbounded input. The RPC path already
+// supplies at most the client's 1000-record ceiling; this bounds the rest.
+const maxWorkspaceSymbolPickerRecords = 10000
+
+const (
+	maxWorkspaceSymbolLabelRunes = 1024
+	maxWorkspaceSymbolNameRunes  = 256
+	maxWorkspaceSymbolErrorRunes = 512
+)
+
 // ShowWorkspaceSymbolSearch prompts for a query, then asks the active file's
 // language server for workspace/symbol matches.
 func (a *App) ShowWorkspaceSymbolSearch() {
@@ -49,7 +65,7 @@ func (a *App) RequestWorkspaceSymbols(path, lang, query string) {
 	go func() {
 		client, err := a.LspManager.ClientForLanguage(serverKey, workDir)
 		if err != nil {
-			slog.Error("lsp client", "err", err)
+			slog.Error("lsp client", "err", lsp.SanitizeLSPText(err.Error(), maxWorkspaceSymbolErrorRunes))
 			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&WorkspaceSymbolsResult{Err: err}))
 			return
 		}
@@ -59,7 +75,7 @@ func (a *App) RequestWorkspaceSymbols(path, lang, query string) {
 		}
 		symbols, err := client.WorkspaceSymbols(context.Background(), query)
 		if err != nil {
-			slog.Error("lsp workspace/symbol", "err", err)
+			slog.Error("lsp workspace/symbol", "err", lsp.SanitizeLSPText(err.Error(), maxWorkspaceSymbolErrorRunes))
 		}
 		_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&WorkspaceSymbolsResult{Symbols: symbols, Err: err}))
 	}()
@@ -67,7 +83,7 @@ func (a *App) RequestWorkspaceSymbols(path, lang, query string) {
 
 func (a *App) applyWorkspaceSymbolsResult(v *WorkspaceSymbolsResult) {
 	if v.Err != nil {
-		a.StatusWarn(v.Err.Error())
+		a.StatusWarn(lsp.SanitizeLSPText(v.Err.Error(), maxWorkspaceSymbolErrorRunes))
 		return
 	}
 	if len(v.Symbols) == 0 {
@@ -78,26 +94,78 @@ func (a *App) applyWorkspaceSymbolsResult(v *WorkspaceSymbolsResult) {
 }
 
 // ShowWorkspaceSymbols lists workspace/symbol matches; selecting one opens
-// its file (even when it was not open) and jumps to the symbol.
+// its file (even when it was not open) and jumps to the symbol. Listing or
+// cancelling opens nothing. Records with an unsupported target URI or an
+// invalid position never reach the picker, and at most
+// maxWorkspaceSymbolPickerEntries entries are built.
 func (a *App) ShowWorkspaceSymbols(symbols []lsp.WorkspaceSymbol) {
-	items := make([]widgets.SelectItem, len(symbols))
-	for i, sym := range symbols {
-		label := sym.Name
-		path := URIToPath(sym.Location.URI)
-		detail := a.workspaceSymbolPath(path)
-		if sym.ContainerName != "" {
-			detail = sym.ContainerName + " · " + detail
-		}
-		label = fmt.Sprintf("%s — %s:%d", label, detail, sym.Location.Range.Start.Line+1)
-		items[i] = widgets.SelectItem{ID: strconv.Itoa(i), Label: label}
+	items, shown := a.workspaceSymbolPicker(symbols)
+	if len(items) == 0 {
+		a.StatusNotify(i18n.Text("status.noWorkspaceSymbolsFound"))
+		return
 	}
 	a.ShowSelectDialog(i18n.Text("command.goToWorkspaceSymbol"), items, func(id string) {
 		idx, err := strconv.Atoi(id)
-		if err != nil || idx < 0 || idx >= len(symbols) {
+		if err != nil || idx < 0 || idx >= len(shown) {
 			return
 		}
-		a.jumpToLocation(symbols[idx].Location)
+		// Selection opens the destination validated here, passed through
+		// directly — the URI is never reparsed into a different target.
+		path, ok := lsp.FilePathFromURI(shown[idx].Location.URI)
+		if !ok {
+			return
+		}
+		a.applyLocationResultAt(path, shown[idx].Location)
 	}, nil)
+}
+
+func (a *App) workspaceSymbolPicker(symbols []lsp.WorkspaceSymbol) ([]widgets.SelectItem, []lsp.WorkspaceSymbol) {
+	capacity := min(len(symbols), maxWorkspaceSymbolPickerEntries)
+	items := make([]widgets.SelectItem, 0, capacity)
+	shown := make([]lsp.WorkspaceSymbol, 0, capacity)
+	for i, sym := range symbols {
+		if i >= maxWorkspaceSymbolPickerRecords || len(items) >= maxWorkspaceSymbolPickerEntries {
+			break
+		}
+		path, ok := lsp.FilePathFromURI(sym.Location.URI)
+		if !ok || !workspaceSymbolRangeOK(sym.Location.Range) {
+			continue
+		}
+		name := lsp.SanitizeLSPText(sym.Name, maxWorkspaceSymbolNameRunes)
+		if name == "" {
+			continue
+		}
+		container := lsp.SanitizeLSPText(sym.ContainerName, maxWorkspaceSymbolNameRunes)
+		detail := a.workspaceSymbolPath(path)
+		if container != "" {
+			detail = container + " · " + detail
+		}
+		label := fmt.Sprintf("%s — %s:%d", name, detail, sym.Location.Range.Start.Line+1)
+		label = lsp.SanitizeLSPText(label, maxWorkspaceSymbolLabelRunes)
+		items = append(items, widgets.SelectItem{ID: strconv.Itoa(len(shown)), Label: label})
+		sym.Name = name
+		sym.ContainerName = container
+		shown = append(shown, sym)
+	}
+	return items, shown
+}
+
+// workspaceSymbolRangeOK validates a range handed to the picker. The LSP
+// client already requires a complete, well-ordered range from the wire;
+// here a zero End is the point-range shorthand (only Start set) that
+// internal callers use, while any explicit End must still be a valid
+// position not before Start.
+func workspaceSymbolRangeOK(r lsp.Range) bool {
+	if !lsp.ValidPosition(r.Start) || !lsp.ValidPosition(r.End) {
+		return false
+	}
+	if r.End == (lsp.Position{}) {
+		return true
+	}
+	if r.End.Line < r.Start.Line {
+		return false
+	}
+	return r.End.Line > r.Start.Line || r.End.Character >= r.Start.Character
 }
 
 func (a *App) workspaceSymbolPath(path string) string {

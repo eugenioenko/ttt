@@ -236,8 +236,8 @@ func (m *Manager) startClient(ctx context.Context, server, key, lang, workDir st
 
 	client, err := NewClient(serverCfg.Command, workDir, ClientHooks{
 		OnLog: func(level, message string) { m.log(server, level, message) },
-		OnExit: func() {
-			if m.forget(key, start) && m.OnRootFailed != nil {
+		OnExit: func(err error) {
+			if m.forgetErr(key, start, err) && m.OnRootFailed != nil {
 				m.OnRootFailed(server, workDir)
 			}
 		},
@@ -292,24 +292,47 @@ func (m *Manager) startClient(ctx context.Context, server, key, lang, workDir st
 }
 
 func (m *Manager) forget(key string, start *serverStart) bool {
+	return m.forgetErr(key, start, nil)
+}
+
+// forgetErr drops an exited client and tears it down. When the read loop
+// ended on an oversized frame the server process may still be running and
+// blocked on a pipe nobody reads any more, so dropping the reference alone
+// leaks it: the captured client is closed (pipes closed, process killed and
+// reaped) after the lock is released. The exit reason — for example the
+// size-limit error — is surfaced in the recorded failure instead of being
+// discarded.
+func (m *Manager) forgetErr(key string, start *serverStart, exitErr error) bool {
 	failed := false
+	var client *Client
 	m.mu.Lock()
 	changed := false
 	if m.servers[key] == start {
 		start.exited = true
 		if start.client != nil {
 			failed = true
+			client = start.client
 			start.client = nil
-			start.err = fmt.Errorf("LSP server %s exited; restart it to retry", key)
+			if exitErr != nil {
+				if reason := SanitizeLSPText(exitErr.Error(), 512); reason != "" {
+					start.err = fmt.Errorf("LSP server %s exited: %s; restart it to retry", key, reason)
+				} else {
+					start.err = fmt.Errorf("LSP server %s exited; restart it to retry", key)
+				}
+			} else {
+				start.err = fmt.Errorf("LSP server %s exited; restart it to retry", key)
+			}
 			changed = m.setStateLocked(key, ServerFailed)
 		}
 	}
 	m.mu.Unlock()
 	m.notifyStateChange(changed)
+	if client != nil {
+		client.Close()
+	}
 	return failed
 }
 
-// A server can publish workspace diagnostics before initialization finishes.
 func (m *Manager) IsCurrentClient(server, root string, client *Client) bool {
 	key := clientKey(server, root)
 	m.mu.Lock()

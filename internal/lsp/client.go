@@ -62,8 +62,10 @@ type Client struct {
 type ClientHooks struct {
 	// OnLog receives server-reported messages.
 	OnLog func(level, message string)
-	// OnExit fires when the server goes away without ttt asking it to.
-	OnExit func()
+	// OnExit fires when the server goes away without ttt asking it to, with
+	// the error that ended the read loop (for example the size-limit reason
+	// when an oversized frame ends the connection).
+	OnExit func(err error)
 }
 
 const CodeServerCancelled = -32802
@@ -146,6 +148,7 @@ func (c *Client) connect(r io.Reader, w io.Writer) {
 		OnRequest:      c.answer,
 		OnCancel:       c.cancelRequest,
 		OnClose:        c.handleClose,
+		MaxMessageSize: maxLSPMessageSize,
 	})
 }
 
@@ -174,7 +177,7 @@ func (c *Client) handleClose(err error) {
 	if !c.closing.Load() {
 		c.log("error", "server exited unexpectedly: "+err.Error())
 		if c.hooks.OnExit != nil {
-			c.hooks.OnExit()
+			c.hooks.OnExit(err)
 		}
 	}
 }
@@ -813,16 +816,12 @@ func (c *Client) WorkspaceSymbols(ctx context.Context, query string) ([]Workspac
 	}
 	result, err := c.callContext(ctx, "workspace/symbol", WorkspaceSymbolParams{Query: query})
 	if err != nil {
-		return nil, err
+		return nil, boundWorkspaceSymbolError(err)
 	}
 	if isNullResult(result) {
 		return nil, nil
 	}
-	var symbols []WorkspaceSymbol
-	if err := json.Unmarshal(result, &symbols); err != nil {
-		return nil, fmt.Errorf("parse workspace/symbol result: %w", err)
-	}
-	return symbols, nil
+	return parseWorkspaceSymbols(result)
 }
 
 func parseDocumentSymbols(result json.RawMessage) ([]DocumentSymbol, error) {

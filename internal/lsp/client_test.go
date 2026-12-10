@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"github.com/eugenioenko/ttt/internal/jsonrpc"
 	"io"
+	"strings"
 	"testing"
 	"time"
+	"unicode"
 )
 
 func pipeClient(t *testing.T) (*Client, *jsonrpc.Codec) {
@@ -690,8 +692,448 @@ func TestWorkspaceSymbolsUnsupportedSendsNothing(t *testing.T) {
 	}
 }
 
+func TestLSPTransportMessageSizeBounded(t *testing.T) {
+	c, server := pipeClient(t)
+	c.workspaceSymbols = true
+	done := make(chan error, 1)
+	go func() {
+		_, err := c.WorkspaceSymbols(context.Background(), "huge")
+		done <- err
+	}()
+	req := receiveWithin(t, server)
+	huge := `[{"name":"` + strings.Repeat("a", maxLSPMessageSize) + `"}]`
+	// The client rejects the frame from its Content-Length header and
+	// stops reading, so the send stays blocked on the pipe; pipeClient
+	// cleanup closes it.
+	go func() {
+		_ = server.Send(jsonrpc.Reply{JSONRPC: "2.0", ID: req.ID, Result: json.RawMessage(huge)})
+	}()
+	select {
+	case err := <-done:
+		if !errors.Is(err, jsonrpc.ErrClosed) {
+			t.Fatalf("err = %v, want transport rejection (connection closed) before buffering", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("WorkspaceSymbols did not return")
+	}
+}
+
+func TestParseWorkspaceSymbolsRejectsOverByteLimitWithoutDecode(t *testing.T) {
+	// Invalid JSON beyond the ceiling: a decode-first implementation would
+	// report a syntax error, so the sentinel proves rejection before decode.
+	payload := append([]byte{'['}, []byte(strings.Repeat("x", maxWorkspaceSymbolResponseBytes))...)
+	symbols, err := parseWorkspaceSymbols(payload)
+	if !errors.Is(err, errWorkspaceSymbolResponseTooLarge) {
+		t.Fatalf("err = %v, want size-limit rejection", err)
+	}
+	if symbols != nil {
+		t.Fatalf("symbols = %v, want nil", symbols)
+	}
+}
+
+func TestWorkspaceSymbolsOverByteLimitReplyRejected(t *testing.T) {
+	c, server := pipeClient(t)
+	c.workspaceSymbols = true
+	done := make(chan error, 1)
+	go func() {
+		_, err := c.WorkspaceSymbols(context.Background(), "big")
+		done <- err
+	}()
+	req := receiveWithin(t, server)
+	big := `[{"name":"` + strings.Repeat("a", maxWorkspaceSymbolResponseBytes) +
+		`","kind":12,"location":{"uri":"file:///a.go","range":{"start":{"line":0,"character":0},"end":{"line":0,"character":0}}}}]`
+	if err := server.Send(jsonrpc.Reply{JSONRPC: "2.0", ID: req.ID, Result: json.RawMessage(big)}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if !errors.Is(err, errWorkspaceSymbolResponseTooLarge) {
+			t.Fatalf("err = %v, want size-limit rejection", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("WorkspaceSymbols did not return")
+	}
+}
+
+func TestParseWorkspaceSymbolsRecordCapStopsDecoding(t *testing.T) {
+	var b strings.Builder
+	b.WriteByte('[')
+	record := `{"name":"sym","kind":12,"location":{"uri":"file:///a.go","range":{"start":{"line":1,"character":2},"end":{"line":1,"character":3}}}}`
+	for i := 0; i < maxWorkspaceSymbolRecords; i++ {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString(record)
+	}
+	// Syntactically invalid if decoded: reaching it must not error, which
+	// proves decoding stopped at the record ceiling instead of building
+	// the whole array first.
+	b.WriteString(",{\"name\":}]}")
+	symbols, err := parseWorkspaceSymbols(json.RawMessage(b.String()))
+	if err != nil {
+		t.Fatalf("err = %v, want bounded subset without decoding past the cap", err)
+	}
+	if len(symbols) != maxWorkspaceSymbolRecords {
+		t.Fatalf("len(symbols) = %d, want %d", len(symbols), maxWorkspaceSymbolRecords)
+	}
+}
+
+func TestParseWorkspaceSymbolsFiltersInvalidRecords(t *testing.T) {
+	loc := func(uri, rng string) string {
+		return `{"uri":"` + uri + `","range":` + rng + `}`
+	}
+	goodRange := `{"start":{"line":2,"character":9},"end":{"line":2,"character":29}}`
+	zeroRange := `{"start":{"line":0,"character":0},"end":{"line":0,"character":0}}`
+	record := func(name, location string) string {
+		return `{"name":"` + name + `","kind":12,"location":` + location + `}`
+	}
+	cases := []struct {
+		name  string
+		bad   string
+		valid string
+	}{
+		{"missing location", `{"name":"bad","kind":12}`, "good"},
+		{"missing range", record("bad", `{"uri":"file:///a.go"}`), "good"},
+		{"missing start", record("bad", loc("file:///a.go", `{"end":{"line":0,"character":0}}`)), "good"},
+		{"missing end", record("bad", loc("file:///a.go", `{"start":{"line":0,"character":0}}`)), "good"},
+		{"missing line", record("bad", loc("file:///a.go", `{"start":{"character":0},"end":{"line":0,"character":0}}`)), "good"},
+		{"missing character", record("bad", loc("file:///a.go", `{"start":{"line":0},"end":{"line":0,"character":0}}`)), "good"},
+		{"null line", record("bad", loc("file:///a.go", `{"start":{"line":null,"character":0},"end":{"line":0,"character":0}}`)), "good"},
+		{"negative line", record("bad", loc("file:///a.go", `{"start":{"line":-1,"character":0},"end":{"line":0,"character":0}}`)), "good"},
+		{"negative character", record("bad", loc("file:///a.go", `{"start":{"line":0,"character":-2},"end":{"line":0,"character":0}}`)), "good"},
+		{"end before start", record("bad", loc("file:///a.go", `{"start":{"line":3,"character":5},"end":{"line":3,"character":4}}`)), "good"},
+		{"end line before start", record("bad", loc("file:///a.go", `{"start":{"line":3,"character":0},"end":{"line":2,"character":9}}`)), "good"},
+		{"explicit zero end before start", record("bad", loc("file:///a.go", `{"start":{"line":2,"character":9},"end":{"line":0,"character":0}}`)), "good"},
+		{"fractional line", record("bad", loc("file:///a.go", `{"start":{"line":1.5,"character":0},"end":{"line":2,"character":0}}`)), "good"},
+		{"string line", record("bad", loc("file:///a.go", `{"start":{"line":"2","character":0},"end":{"line":2,"character":0}}`)), "good"},
+		{"line beyond uinteger", record("bad", loc("file:///a.go", `{"start":{"line":4294967296,"character":0},"end":{"line":4294967296,"character":0}}`)), "good"},
+		{"unsupported scheme", record("bad", loc("https://example.com/a.go", goodRange)), "good"},
+		{"foreign authority", record("bad", loc("file://./a.go", goodRange)), "good"},
+		{"relative uri", record("bad", loc("file:a.go", goodRange)), "good"},
+		{"query uri", record("bad", loc("file:///a.go?x=1", goodRange)), "good"},
+		{"missing name", `{"kind":12,"location":` + loc("file:///a.go", goodRange) + `}`, "good"},
+		{"empty name", record("", loc("file:///a.go", goodRange)), "good"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			payload := "[" + tc.bad + "," + record("zero", loc("file:///zero.go", zeroRange)) + "]"
+			symbols, err := parseWorkspaceSymbols(json.RawMessage(payload))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(symbols) != 1 || symbols[0].Name != "zero" ||
+				symbols[0].Location.Range.Start.Line != 0 || symbols[0].Location.Range.Start.Character != 0 {
+				t.Fatalf("symbols = %+v, want only the explicit valid (0,0) record", symbols)
+			}
+		})
+	}
+}
+
+func TestParseWorkspaceSymbolsSanitizesServerText(t *testing.T) {
+	payload := `[{"name":"café \u001b[31msym\nnext\ttab` +
+		`","kind":12,"containerName":"box\u202eevil","data":{"huge":"` + strings.Repeat("d", 4096) +
+		`"},"location":{"uri":"file:///a.go","range":{"start":{"line":1,"character":1},"end":{"line":1,"character":2}}}}]`
+	symbols, err := parseWorkspaceSymbols(json.RawMessage(payload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(symbols) != 1 {
+		t.Fatalf("symbols = %+v, want one", symbols)
+	}
+	for _, text := range []string{symbols[0].Name, symbols[0].ContainerName} {
+		for _, r := range text {
+			if unicode.IsControl(r) {
+				t.Fatalf("text %q contains control rune %q", text, r)
+			}
+		}
+	}
+	if !strings.Contains(symbols[0].Name, "café") || !strings.Contains(symbols[0].Name, "next tab") {
+		t.Fatalf("name = %q, want readable text preserved without controls", symbols[0].Name)
+	}
+	if symbols[0].ContainerName != "box evil" {
+		t.Fatalf("container = %q, want bidi override stripped", symbols[0].ContainerName)
+	}
+	if symbols[0].Data != nil {
+		t.Fatalf("unused server data retained: %d bytes", len(symbols[0].Data))
+	}
+	long := `[{"name":"` + strings.Repeat("a", maxWorkspaceSymbolTextRunes+50) +
+		`","kind":12,"location":{"uri":"file:///a.go","range":{"start":{"line":0,"character":0},"end":{"line":0,"character":0}}}}]`
+	symbols, err = parseWorkspaceSymbols(json.RawMessage(long))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := len([]rune(symbols[0].Name)); got != maxWorkspaceSymbolTextRunes {
+		t.Fatalf("long name kept %d runes, want cap %d", got, maxWorkspaceSymbolTextRunes)
+	}
+}
+
+func TestWorkspaceSymbolsCancellation(t *testing.T) {
+	c, server := pipeClient(t)
+	c.workspaceSymbols = true
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := c.WorkspaceSymbols(ctx, "query")
+		done <- err
+	}()
+	request := receiveWithin(t, server)
+	if request.Method != "workspace/symbol" {
+		t.Fatalf("method = %q, want workspace/symbol", request.Method)
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("err = %v, want context cancellation", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("WorkspaceSymbols did not return after cancellation")
+	}
+	message := receiveWithin(t, server)
+	var params struct {
+		ID json.RawMessage `json:"id"`
+	}
+	if err := json.Unmarshal(message.Params, &params); err != nil {
+		t.Fatal(err)
+	}
+	if message.Method != "$/cancelRequest" || string(params.ID) != string(request.ID) {
+		t.Fatalf("cancellation = %s %s, want request %s", message.Method, message.Params, request.ID)
+	}
+}
+
+func TestWorkspaceSymbolsTimeout(t *testing.T) {
+	previous := requestTimeout
+	requestTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { requestTimeout = previous })
+	c, server := pipeClient(t)
+	c.workspaceSymbols = true
+	done := make(chan error, 1)
+	go func() {
+		_, err := c.WorkspaceSymbols(context.Background(), "query")
+		done <- err
+	}()
+	_ = receiveWithin(t, server)
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "timed out") {
+			t.Fatalf("err = %v, want request timeout", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("WorkspaceSymbols did not time out")
+	}
+}
+
 func serveAsync(serve func() error) <-chan error {
 	done := make(chan error, 1)
 	go func() { done <- serve() }()
 	return done
+}
+
+// TestWorkspaceSymbolTransportRejectsHeaderOnlyOversizedFrame proves the
+// 32 MiB transport ceiling (maxLSPMessageSize as wired in newClient) rejects
+// a frame from its Content-Length header alone: only the header is ever
+// written, the pipe stays open with no body behind it, and the pending call
+// still fails promptly instead of blocking on a body read. Written against
+// symbols that predate the correction (literal ceiling, pipeClient-free
+// setup) so the same test runs red on the pre-fix anchor.
+func TestWorkspaceSymbolTransportRejectsHeaderOnlyOversizedFrame(t *testing.T) {
+	clientR, serverW := io.Pipe()
+	serverR, clientW := io.Pipe()
+	defer func() {
+		_ = serverW.Close()
+		_ = clientW.Close()
+	}()
+	c := newClient(clientR, clientW, ClientHooks{})
+	c.workspaceSymbols = true
+	done := make(chan error, 1)
+	go func() {
+		_, err := c.WorkspaceSymbols(context.Background(), "huge-header")
+		done <- err
+	}()
+	server := jsonrpc.NewCodec(serverR, io.Discard)
+	req := receiveWithin(t, server)
+	if req.Method != "workspace/symbol" {
+		t.Fatalf("method = %q, want workspace/symbol", req.Method)
+	}
+	const oversizedFrame = (32 << 20) + 1
+	header := fmt.Sprintf("Content-Length: %d\r\n\r\n", oversizedFrame)
+	go func() {
+		// Header only: no body bytes are ever sent and the pipe stays open,
+		// so a read loop that tried to buffer the body would block here.
+		_, _ = io.WriteString(serverW, header)
+	}()
+	select {
+	case err := <-done:
+		if !errors.Is(err, jsonrpc.ErrClosed) {
+			t.Fatalf("err = %v, want transport rejection (ErrClosed) from the header alone", err)
+		}
+		t.Logf("header-only rejection: headerBytesSent=%d bodyBytesSent=0 ceiling=%d err=%v", len(header), oversizedFrame-1, err)
+	case <-time.After(5 * time.Second):
+		t.Fatalf("no rejection within 5s of an oversized header with no body sent (%d header bytes); the frame must be rejected before body buffering/read", len(header))
+	}
+}
+
+// TestParseWorkspaceSymbolsInvalidRecordsCountTowardCap proves the record
+// ceiling counts work performed, not results retained: 600 invalid records
+// consume ceiling slots, so of the 600 valid records behind them only the
+// first 400 are constructed. A build-everything-then-trim implementation
+// would return all 600 valid records.
+func TestParseWorkspaceSymbolsInvalidRecordsCountTowardCap(t *testing.T) {
+	var b strings.Builder
+	b.WriteByte('[')
+	for i := 0; i < 600; i++ {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		fmt.Fprintf(&b, `{"name":"bad%d","kind":12,"location":{"uri":"file:///a.go","range":{"start":{"line":-1,"character":0},"end":{"line":0,"character":0}}}}`, i)
+	}
+	for i := 0; i < 600; i++ {
+		b.WriteByte(',')
+		fmt.Fprintf(&b, `{"name":"valid%d","kind":12,"location":{"uri":"file:///a.go","range":{"start":{"line":%d,"character":0},"end":{"line":%d,"character":1}}}}`, i, i, i)
+	}
+	b.WriteByte(']')
+	symbols, err := parseWorkspaceSymbols(json.RawMessage(b.String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("construction counts: payloadBytes=%d recordsProcessed=%d invalidProcessed=600 validAvailable=600 validConstructed=%d returned=%d",
+		b.Len(), maxWorkspaceSymbolRecords, len(symbols), len(symbols))
+	if len(symbols) != 400 {
+		t.Fatalf("len(symbols) = %d, want 400 (1000 processed - 600 invalid), proving invalid records count toward the cap and decoding stopped", len(symbols))
+	}
+	if symbols[0].Name != "valid0" || symbols[len(symbols)-1].Name != "valid399" {
+		t.Fatalf("constructed range = %q..%q, want valid0..valid399", symbols[0].Name, symbols[len(symbols)-1].Name)
+	}
+}
+
+// TestParseWorkspaceSymbolsConstructionStopsAtThousandthRecord proves
+// exactly the first 1000 valid records are constructed, in order, and
+// nothing past the ceiling is decoded (the tail is syntactically invalid
+// and 500 further valid records are never reached).
+func TestParseWorkspaceSymbolsConstructionStopsAtThousandthRecord(t *testing.T) {
+	var b strings.Builder
+	b.WriteByte('[')
+	for i := 0; i < 1500; i++ {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		fmt.Fprintf(&b, `{"name":"sym%d","kind":12,"location":{"uri":"file:///a.go","range":{"start":{"line":%d,"character":0},"end":{"line":%d,"character":1}}}}`, i, i, i)
+	}
+	b.WriteString(",{\"name\":}]}")
+	symbols, err := parseWorkspaceSymbols(json.RawMessage(b.String()))
+	if err != nil {
+		t.Fatalf("err = %v, want bounded subset without decoding past the cap", err)
+	}
+	t.Logf("construction counts: recordsAvailable=1500+invalidTail recordsProcessed=%d validConstructed=%d returned=%d",
+		maxWorkspaceSymbolRecords, len(symbols), len(symbols))
+	if len(symbols) != maxWorkspaceSymbolRecords {
+		t.Fatalf("len(symbols) = %d, want constructed %d", len(symbols), maxWorkspaceSymbolRecords)
+	}
+	for i, sym := range symbols {
+		if want := fmt.Sprintf("sym%d", i); sym.Name != want {
+			t.Fatalf("symbols[%d].Name = %q, want %q (in-order construction of the first 1000)", i, sym.Name, want)
+		}
+	}
+}
+
+// TestSanitizeLSPTextStripsEscapeSequencesAndSeparators: ANSI escape
+// sequences are removed whole (no printable remnants), ALM and Unicode
+// line/paragraph separators become spaces, and ordinary readable Unicode —
+// including literal bracket text that is not an escape sequence — survives.
+func TestSanitizeLSPTextStripsEscapeSequencesAndSeparators(t *testing.T) {
+	got := SanitizeLSPText("a\x1b[31mred\u061cword\u2028line\u2029para", 256)
+	t.Logf("sanitized probe = %q", got)
+	if strings.Contains(got, "[31m") {
+		t.Errorf("sanitized text %q retains ANSI sequence remnant [31m", got)
+	}
+	for _, r := range []rune{'\u061c', '\u2028', '\u2029'} {
+		if strings.ContainsRune(got, r) {
+			t.Errorf("sanitized text %q retains rune U+%04X (ALM/line/paragraph separator)", got, r)
+		}
+	}
+	if got != "ared word line para" {
+		t.Errorf("sanitized = %q, want %q", got, "ared word line para")
+	}
+	osc := SanitizeLSPText("link\x1b]8;;http://example.com\x07label\x1b]8;;\x07 end", 256)
+	if strings.Contains(osc, "http://") || strings.Contains(osc, "]8") {
+		t.Errorf("OSC sequence remnant kept: %q", osc)
+	}
+	if !strings.Contains(osc, "linklabel") || !strings.Contains(osc, "end") {
+		t.Errorf("OSC surrounding text lost: %q", osc)
+	}
+	readable := SanitizeLSPText("café 中文 🎉 literal [31m bracket", 256)
+	if readable != "café 中文 🎉 literal [31m bracket" {
+		t.Errorf("readable text changed: %q", readable)
+	}
+}
+
+// TestWorkspaceSymbolsRPCErrorBounded: a multi-megabyte server RPC error must
+// reach the caller bounded and summarized (the 4 MiB success-result cap does
+// not cover errors), with its code and readable prefix preserved.
+func TestWorkspaceSymbolsRPCErrorBounded(t *testing.T) {
+	c, server := pipeClient(t)
+	c.workspaceSymbols = true
+	done := make(chan error, 1)
+	go func() {
+		_, err := c.WorkspaceSymbols(context.Background(), "boom")
+		done <- err
+	}()
+	req := receiveWithin(t, server)
+	bigMsg := "café search failed " + strings.Repeat("a", 5<<20)
+	go func() {
+		_ = server.Send(jsonrpc.Reply{JSONRPC: "2.0", ID: req.ID,
+			Error: &jsonrpc.Error{Code: -32603, Message: bigMsg}})
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("want server error")
+		}
+		t.Logf("bounded rpc error: bytes=%d runes=%d", len(err.Error()), len([]rune(err.Error())))
+		if len(err.Error()) > 8192 {
+			t.Errorf("rpc error of %d bytes returned unbounded; want it bounded/summarized before logging or display", len(err.Error()))
+		}
+		var rpcErr *jsonrpc.Error
+		if !errors.As(err, &rpcErr) {
+			t.Fatalf("err = %T %v, want *jsonrpc.Error with code preserved", err, err)
+		}
+		if rpcErr.Code != -32603 || !strings.Contains(rpcErr.Message, "café search failed") {
+			t.Errorf("bounded error lost code/readable prefix: code=%d message prefix=%q", rpcErr.Code, rpcErr.Message[:min(40, len(rpcErr.Message))])
+		}
+		if n := len([]rune(rpcErr.Message)); n > 512 {
+			t.Errorf("bounded error message kept %d runes, want cap 512", n)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("WorkspaceSymbols did not return")
+	}
+}
+
+// TestWorkspaceSymbolsFakeServerErrorSurfaces feeds a crafted server error
+// (controls, newline, bidi override, readable non-ASCII) through the real
+// client path; sanitization to a single notice field is the app layer's
+// job and is covered there.
+func TestWorkspaceSymbolsFakeServerErrorSurfaces(t *testing.T) {
+	c, server := pipeClient(t)
+	c.workspaceSymbols = true
+	done := make(chan error, 1)
+	go func() {
+		_, err := c.WorkspaceSymbols(context.Background(), "boom")
+		done <- err
+	}()
+	req := receiveWithin(t, server)
+	msg := "café search failed \x1b[31mred\nFAKE-NEXT-LINE \u202eevil"
+	if err := server.Send(jsonrpc.Reply{JSONRPC: "2.0", ID: req.ID,
+		Error: &jsonrpc.Error{Code: -32603, Message: msg}}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "café search failed") || !strings.Contains(err.Error(), "FAKE-NEXT-LINE") {
+			t.Fatalf("err = %v, want the fake server's readable message surfaced", err)
+		}
+		t.Logf("fake-server error surfaced: %q", err.Error())
+	case <-time.After(5 * time.Second):
+		t.Fatal("WorkspaceSymbols did not return after server error")
+	}
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/eugenioenko/ttt/internal/core/selection"
 	"github.com/eugenioenko/ttt/internal/core/undo"
 	"github.com/eugenioenko/ttt/internal/highlight"
+	"github.com/eugenioenko/ttt/internal/lsp"
 	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/eugenioenko/ttt/internal/view"
 	"github.com/eugenioenko/ttt/internal/widgets"
@@ -280,7 +281,15 @@ func (g *EditorGroupWidget) SetFocused(focused bool) {
 	}
 }
 
+// maxEditorErrorRunes bounds an editor error before any emission.
+// reportError is the single emission point for open/load/save errors, and a
+// failure path can carry an unbounded server-derived path, so the cap must
+// apply here — before the OnError callback and before the slog fallback —
+// not only where a caller later displays the returned error in a notice.
+const maxEditorErrorRunes = 512
+
 func (g *EditorGroupWidget) reportError(msg string) {
+	msg = lsp.SanitizeLSPText(msg, maxEditorErrorRunes)
 	if g.OnError != nil {
 		g.OnError(msg)
 	} else {
