@@ -247,8 +247,13 @@ func RunEventLoop(
 		onStartupComplete()
 	}
 
+	var pending tcell.Event
 	for *running {
-		ev := screen.PollEvent()
+		ev := pending
+		pending = nil
+		if ev == nil {
+			ev = screen.PollEvent()
+		}
 		switch tev := ev.(type) {
 		case *tcell.EventPaste:
 			if tev.Start() {
@@ -295,6 +300,9 @@ func RunEventLoop(
 
 		case *tcell.EventMouse:
 			handleMouse(tev)
+			if isWheelOnly(tev) {
+				pending = drainWheelEvents(screen.TryPollEvent, handleMouse)
+			}
 			redraw()
 		case *tcell.EventFocus:
 			app.Root.HandleEvent(tev)

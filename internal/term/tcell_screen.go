@@ -195,6 +195,16 @@ func (t *TcellScreen) PollEvent() tcell.Event {
 	return <-t.scr.EventQ()
 }
 
+// TryPollEvent returns the next queued event, or nil when none is waiting.
+func (t *TcellScreen) TryPollEvent() tcell.Event {
+	select {
+	case ev := <-t.scr.EventQ():
+		return ev
+	default:
+		return nil
+	}
+}
+
 func (t *TcellScreen) Fini() {
 	if t.osc != nil {
 		t.osc.BeginShutdown()
