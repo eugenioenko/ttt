@@ -1335,3 +1335,49 @@ func TestWrapLinePreservesDetailID(t *testing.T) {
 		}
 	}
 }
+
+func TestDetailsPreservesTextBeforeClosingTag(t *testing.T) {
+	input := "<details open>\n<summary>More</summary>\nFirst line\nLast line</details>\nOutside."
+	doc := Parse(input)
+	if len(doc.Details()) != 1 {
+		t.Fatalf("expected 1 detail block, got %d", len(doc.Details()))
+	}
+	body := strings.Join(textLines(doc.Details()[0].Content.Render()), "\n")
+	if !strings.Contains(body, "Last line") {
+		t.Fatalf("expected text before </details> in body, got %q", body)
+	}
+}
+
+func TestDetailsOpenAttributeIgnoresQuotedAndHyphenatedMatches(t *testing.T) {
+	closedSamples := []string{
+		"<details data-open=\"1\">\n<summary>A</summary>\nBody\n</details>",
+		"<details class=\"not-open\">\n<summary>B</summary>\nBody\n</details>",
+		"<details title=\"click to open\">\n<summary>C</summary>\nBody\n</details>",
+	}
+	for _, sample := range closedSamples {
+		doc := Parse(sample)
+		if len(doc.Details()) != 1 {
+			t.Fatalf("expected 1 detail block for %q, got %d", sample, len(doc.Details()))
+		}
+		if doc.Details()[0].Open {
+			t.Fatalf("expected details closed for %q", sample)
+		}
+	}
+
+	openSamples := []string{
+		"<details open>\n<summary>A</summary>\nBody\n</details>",
+		"<details class=\"box\" OPEN=\"\">\n<summary>B</summary>\nBody\n</details>",
+		"<details title=\"a > b\" open>\n<summary>C</summary>\nBody\n</details>",
+		"<details\fopen>\n<summary>D</summary>\nBody\n</details>",
+		"<details title=x\fopen>\n<summary>E</summary>\nBody\n</details>",
+	}
+	for _, sample := range openSamples {
+		doc := Parse(sample)
+		if len(doc.Details()) != 1 {
+			t.Fatalf("expected 1 detail block for %q, got %d", sample, len(doc.Details()))
+		}
+		if !doc.Details()[0].Open {
+			t.Fatalf("expected details open for %q", sample)
+		}
+	}
+}
