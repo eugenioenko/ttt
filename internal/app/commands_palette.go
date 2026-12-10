@@ -45,7 +45,7 @@ func (a *App) OpenCommandPalette(fileMode bool, initialText ...string) {
 	}
 	palette.OnGoToLine = func(line int) {
 		a.DismissDialog()
-		a.EditorGroup.GoToLine(line)
+		a.goToLine(line)
 		a.FocusEditor()
 	}
 	palette.OnDismiss = func() {

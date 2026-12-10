@@ -114,6 +114,7 @@ Once installed, bind it to a key (e.g. `Ctrl+b e`) to launch TTT in the active w
 - **Bracket matching** with highlighted pairs
 - **Find and Replace** — inline find bar (Ctrl+F) with match navigation, replace bar (Ctrl+R) with replace-one and replace-all
 - **Go to Line** (Ctrl+G)
+- **Navigation history** — Alt+Left/Alt+Right to go back and forward after jumps (go to definition/implementation/type definition, references, search results, Problems)
 - **Selection, copy/cut/paste** (Ctrl+C/X/V) with system clipboard support
 - **Undo/redo** (Ctrl+Z/Y) via a command-pattern undo stack
 - **Code folding** — toggle folds (Ctrl+K [), fold/unfold all, fold-aware search and navigation

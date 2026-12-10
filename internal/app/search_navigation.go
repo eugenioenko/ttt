@@ -36,6 +36,7 @@ func (a *App) DiffSearchSources() []ui.DiffSearchSource {
 
 func (a *App) NavigateToSearchMatch(path string, line, col int) {
 	if strings.HasSuffix(path, " (diff)") {
+		before, beforeOK := a.currentNavPosition()
 		if !a.switchToDiffTab(path) {
 			filePath := strings.TrimSuffix(path, " (diff)")
 			for _, g := range a.Changes.Groups() {
@@ -50,11 +51,14 @@ func (a *App) NavigateToSearchMatch(path string, line, col int) {
 		}
 		if dv := a.EditorGroup.ActiveDiffWidget(); dv != nil {
 			dv.ScrollToLine(line - 1)
+			placeDiffCursorCol(dv, col)
 			dv.ApplySearchHighlight(a.Search.Input.Text(), a.Search.Options)
+			a.recordDiffNavigationJump(before, beforeOK, path, line-1, col)
 		}
 		a.Root.SetFocus(a.EditorGroup)
 		return
 	}
+	before, beforeOK := a.currentNavPosition()
 	if err := a.EditorGroup.OpenFile(path); err != nil {
 		return
 	}
@@ -69,6 +73,7 @@ func (a *App) NavigateToSearchMatch(path string, line, col int) {
 		matches, _ := ui.FindInLines(a.EditorGroup.Editor.Buf.Lines, a.Search.Input.Text(), a.Search.Options)
 		a.EditorGroup.SetSearch(a.Search.Input.Text(), a.Search.Options, matches)
 	}
+	a.recordNavigationJump(before, beforeOK)
 	a.Root.SetFocus(a.EditorGroup)
 }
 

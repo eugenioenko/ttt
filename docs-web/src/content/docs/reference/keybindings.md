@@ -50,6 +50,8 @@ In-app shortcut labels use `Ctrl` in Control mode, `Mod` (Ctrl or Super) in Both
 | Ctrl+X | `editor.cut` | Cut |
 | Ctrl+V | `editor.paste` | Paste |
 | Ctrl+G | `editor.goToLine` | Go to line |
+| Alt+Left | `editor.navigateBack` | Go back in navigation history |
+| Alt+Right | `editor.navigateForward` | Go forward in navigation history |
 | Ctrl+/ | `editor.toggleComment` | Toggle line comment |
 | Ctrl+Enter | `editor.insertLineBelow` | Insert line below |
 | Alt+Up | `editor.moveLineUp` | Move line up |

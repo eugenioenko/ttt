@@ -26,6 +26,11 @@ const (
 	// fakePullRetriggerEnv names a file whose first pull the fake server
 	// cancels with retriggerRequest.
 	fakePullRetriggerEnv = "TTT_APP_FAKE_PULL_RETRIGGER"
+	// fakeNavTargetEnv names the URI the fake server returns for
+	// definition/implementation/type-definition requests (line 1,
+	// character 2) and reference searches (line 0 character 0, then
+	// line 1 character 2).
+	fakeNavTargetEnv = "TTT_APP_FAKE_NAV_TARGET"
 	// fakeInlayLogEnv names a file the fake server appends each inlay hint
 	// request's file name to.
 	fakeInlayLogEnv = "TTT_APP_FAKE_INLAY_LOG"
@@ -143,6 +148,36 @@ func runFakePullServer(interFile bool) error {
 				"position": map[string]int{"line": 0, "character": 5},
 				"label":    "hint",
 			}}); err != nil {
+				return err
+			}
+		case "textDocument/definition", "textDocument/implementation", "textDocument/typeDefinition":
+			locs := []map[string]any{}
+			if uri := os.Getenv(fakeNavTargetEnv); uri != "" {
+				locs = append(locs, map[string]any{
+					"uri": uri,
+					"range": map[string]any{
+						"start": map[string]int{"line": 1, "character": 2},
+						"end":   map[string]int{"line": 1, "character": 2},
+					},
+				})
+			}
+			if err := reply(msg.ID, locs); err != nil {
+				return err
+			}
+		case "textDocument/references":
+			locs := []map[string]any{}
+			if uri := os.Getenv(fakeNavTargetEnv); uri != "" {
+				for _, start := range []map[string]int{
+					{"line": 0, "character": 0},
+					{"line": 1, "character": 2},
+				} {
+					locs = append(locs, map[string]any{
+						"uri":   uri,
+						"range": map[string]any{"start": start, "end": start},
+					})
+				}
+			}
+			if err := reply(msg.ID, locs); err != nil {
 				return err
 			}
 		case "shutdown":

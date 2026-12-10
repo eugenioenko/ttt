@@ -75,7 +75,9 @@ func (a *App) newFindBar() *ui.FindBarWidget {
 	findBar.AnchorRect = a.activeEditorContentRect
 	a.wireFindPreview(&findBar.FindBarSearch)
 	findBar.OnNavigate = func(match ui.FindMatch) {
+		before, ok := a.currentNavPosition()
 		a.EditorGroup.NavigateSearchMatch(match, findBar.Current)
+		a.recordNavigationJump(before, ok)
 	}
 	findBar.OnDismiss = func() {
 		a.cancelFindPreview()
@@ -259,7 +261,9 @@ func (a *App) newReplaceBar() *ui.ReplaceBarWidget {
 	bar.AnchorRect = a.activeEditorContentRect
 	a.wireFindPreview(&bar.FindBarSearch)
 	bar.OnNavigate = func(match ui.FindMatch) {
+		before, ok := a.currentNavPosition()
 		a.EditorGroup.NavigateSearchMatch(match, bar.Current)
+		a.recordNavigationJump(before, ok)
 	}
 	bar.OnReplace = func(match ui.FindMatch, replacement string) {
 		a.EditorGroup.ReplaceMatch(match, replacement)
