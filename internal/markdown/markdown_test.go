@@ -1368,6 +1368,8 @@ func TestDetailsOpenAttributeIgnoresQuotedAndHyphenatedMatches(t *testing.T) {
 		"<details open>\n<summary>A</summary>\nBody\n</details>",
 		"<details class=\"box\" OPEN=\"\">\n<summary>B</summary>\nBody\n</details>",
 		"<details title=\"a > b\" open>\n<summary>C</summary>\nBody\n</details>",
+		"<details\fopen>\n<summary>D</summary>\nBody\n</details>",
+		"<details title=x\fopen>\n<summary>E</summary>\nBody\n</details>",
 	}
 	for _, sample := range openSamples {
 		doc := Parse(sample)

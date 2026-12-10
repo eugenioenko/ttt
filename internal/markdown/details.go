@@ -400,6 +400,10 @@ func findDetailsClose(s string) []int {
 	return detailsCloseRegex.FindStringIndex(maskInlineCode(s))
 }
 
+func isHTMLAttrSpace(b byte) bool {
+	return b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == '\f'
+}
+
 func hasOpenAttr(tag string) bool {
 	if len(tag) <= len("<details>") {
 		return false
@@ -407,23 +411,23 @@ func hasOpenAttr(tag string) bool {
 	attrs := tag[len("<details") : len(tag)-1]
 	i := 0
 	for i < len(attrs) {
-		for i < len(attrs) && (attrs[i] == ' ' || attrs[i] == '\t' || attrs[i] == '\n' || attrs[i] == '\r' || attrs[i] == '/') {
+		for i < len(attrs) && (isHTMLAttrSpace(attrs[i]) || attrs[i] == '/') {
 			i++
 		}
 		if i >= len(attrs) {
 			break
 		}
 		nameStart := i
-		for i < len(attrs) && attrs[i] != ' ' && attrs[i] != '\t' && attrs[i] != '\n' && attrs[i] != '\r' && attrs[i] != '=' && attrs[i] != '/' {
+		for i < len(attrs) && !isHTMLAttrSpace(attrs[i]) && attrs[i] != '=' && attrs[i] != '/' {
 			i++
 		}
 		name := attrs[nameStart:i]
-		for i < len(attrs) && (attrs[i] == ' ' || attrs[i] == '\t' || attrs[i] == '\n' || attrs[i] == '\r') {
+		for i < len(attrs) && isHTMLAttrSpace(attrs[i]) {
 			i++
 		}
 		if i < len(attrs) && attrs[i] == '=' {
 			i++
-			for i < len(attrs) && (attrs[i] == ' ' || attrs[i] == '\t' || attrs[i] == '\n' || attrs[i] == '\r') {
+			for i < len(attrs) && isHTMLAttrSpace(attrs[i]) {
 				i++
 			}
 			if i < len(attrs) && (attrs[i] == '"' || attrs[i] == '\'') {
@@ -436,7 +440,7 @@ func hasOpenAttr(tag string) bool {
 					i++
 				}
 			} else {
-				for i < len(attrs) && attrs[i] != ' ' && attrs[i] != '\t' && attrs[i] != '\n' && attrs[i] != '\r' {
+				for i < len(attrs) && !isHTMLAttrSpace(attrs[i]) {
 					i++
 				}
 			}
