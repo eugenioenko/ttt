@@ -12,8 +12,8 @@ Full documentation lives in [`docs-web/src/content/docs/`](docs-web/src/content/
 
 Neither tool is required to install or use ttt for basic editing. They enable additional functionality:
 
-- [Git](https://git-scm.com/) — enables source control features
-- [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`) — enables workspace search
+- [Git](https://git-scm.com/): enables source control features
+- [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`): enables workspace search
 
 ### Quick Install MacOS (brew)
 ```sh
