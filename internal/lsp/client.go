@@ -37,6 +37,7 @@ type Client struct {
 	signatureRetriggers []string
 	diagnosticProvider  *DiagnosticOptions
 	inlayHints          bool
+	inlayHintResolve    bool
 	formatting          bool
 	rangeFormatting     bool
 
@@ -313,7 +314,9 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 					},
 				},
 				Diagnostic: &DiagnosticClientCapabilities{},
-				InlayHint:  &InlayHintClientCapabilities{},
+				InlayHint: &InlayHintClientCapabilities{
+					ResolveSupport: &InlayHintResolveSupport{Properties: []string{"label", "tooltip", "label.tooltip"}},
+				},
 			},
 			Workspace: &WorkspaceClientCapabilities{
 				ApplyEdit:     true,
@@ -344,7 +347,8 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 		c.signatureRetriggers = caps.SignatureHelpProvider.RetriggerCharacters
 	}
 	c.diagnosticProvider = caps.DiagnosticProvider
-	c.inlayHints = bool(caps.InlayHintProvider)
+	c.inlayHints = caps.InlayHintProvider.Supported
+	c.inlayHintResolve = caps.InlayHintProvider.ResolveProvider
 	c.formatting = bool(caps.DocumentFormattingProvider)
 	c.rangeFormatting = bool(caps.DocumentRangeFormattingProvider)
 
@@ -417,6 +421,10 @@ func (c *Client) SupportsInlayHints() bool {
 	return c.inlayHints
 }
 
+func (c *Client) SupportsInlayHintResolve() bool {
+	return c.inlayHints && c.inlayHintResolve
+}
+
 func (c *Client) SupportsFormatting() bool {
 	return c.formatting
 }
@@ -446,6 +454,24 @@ func (c *Client) InlayHints(ctx context.Context, uri string, r Range) ([]InlayHi
 		return nil, fmt.Errorf("parse inlayHint result: %w", err)
 	}
 	return hints, nil
+}
+
+// ResolveInlayHint asks the server to fill in what it left out of a hint it
+// returned, such as its label or tooltip. It is only sent to a server that
+// advertised resolveProvider.
+func (c *Client) ResolveInlayHint(ctx context.Context, hint InlayHint) (*InlayHint, error) {
+	result, err := c.callContext(ctx, "inlayHint/resolve", hint)
+	if err != nil {
+		return nil, err
+	}
+	if isNullResult(result) {
+		return nil, nil
+	}
+	var resolved InlayHint
+	if err := json.Unmarshal(result, &resolved); err != nil {
+		return nil, fmt.Errorf("parse inlayHint resolve result: %w", err)
+	}
+	return &resolved, nil
 }
 
 // ok is false for an "unchanged" report, whose diagnostics the caller should

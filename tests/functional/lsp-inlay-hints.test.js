@@ -56,16 +56,39 @@ function clientMessages(trace) {
 }
 
 describe("inlay hints", () => {
-  it("draws the server's hints inline and clears them when toggled off", () => {
-    startCase(true);
+  it("draws the server's hints inline, resolving the labels it leaves out", () => {
+    const { trace } = startCase(true);
     tui.waitFor("value int := 1 (unused)");
     const shown = tui.snapshot();
     tui.exec("Toggle Inlay Hints");
     const hidden = tui.snapshot();
     const { snapshots } = tui.run();
+    const resolved = clientMessages(trace).filter((message) => message.method === "inlayHint/resolve");
 
     expect(snapshots[shown]).toContain("value int := 1 (unused)");
     expect(snapshots[hidden]).not.toContain("int :=");
+    expect(resolved).toHaveLength(1);
+    expect(resolved[0].params).toMatchObject({
+      position: { line: 0, character: 5 },
+      label: "",
+      data: "inlay-1",
+    });
+  });
+
+  it("shows the label part tooltip a server fills in when the hint is resolved", () => {
+    const { trace } = startCase(true);
+    tui.waitFor("value int := 1 (unused)");
+    	tui.hover(55, 4);
+    tui.waitFor("FAKE_INLAY_PART_TOOLTIP");
+    const shown = tui.snapshot();
+    const { snapshots } = tui.run();
+    const resolvedPart = clientMessages(trace).find(
+      (message) => message.method === "inlayHint/resolve" && message.params.data === "inlay-2",
+    );
+
+    expect(snapshots[shown]).toContain("FAKE_INLAY_PART_TOOLTIP");
+    expect(resolvedPart).toBeDefined();
+    expect(resolvedPart.params.label).toEqual([{ value: "(unused)" }]);
   });
 
   it("opts in globally from the default through the command palette", () => {
