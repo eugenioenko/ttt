@@ -152,6 +152,17 @@ func TestSplitDiffGapLinesCarryLabels(t *testing.T) {
 	}
 }
 
+func TestCollapsedDiffRowPointerIgnoresHorizontalScroll(t *testing.T) {
+	e := newRowsEditor([]string{"head", "abcdefghij", "tail"}, 40, 6)
+	e.SetDiffOverlay(&DiffOverlay{Kinds: []diff.LineKind{diff.Context, diff.Collapsed, diff.Context}})
+	e.Viewport.LeftCol = 3
+	r := e.GetRect()
+	line, col := e.mouseToPos(r, r.X+e.GutterWidth(), r.Y+1)
+	if line != 1 || col != 0 {
+		t.Fatalf("click on the collapsed row = line %d col %d, want line 1 col 0", line, col)
+	}
+}
+
 func TestEditorRendersDiffOverlay(t *testing.T) {
 	oldLines := []string{"a", "b", "c", "d"}
 	newLines := []string{"a", "B", "c", "e", "f"}

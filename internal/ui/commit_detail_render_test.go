@@ -132,9 +132,9 @@ func TestCommitDetailHorizontalScrollLeavesHeadingsAndGapLabelsInPlace(t *testin
 	if !ok {
 		t.Fatalf("setup failed: no collapsed-lines row:\n%s", detailTestText(grid))
 	}
-	statsX, statsY, ok := detailFind(grid, "+2 −2")
-	if !ok {
-		t.Fatalf("setup failed: no file stats:\n%s", detailTestText(grid))
+	statsAt := strings.Index(strings.Split(detailTestText(grid), "\n")[headingY], "+2 −2")
+	if statsAt < 0 {
+		t.Fatalf("setup failed: no file stats on the heading row:\n%s", detailTestText(grid))
 	}
 	for range 100 {
 		detail.HandleEvent(tcell.NewEventKey(tcell.KeyRight, "", tcell.ModNone))
@@ -146,8 +146,8 @@ func TestCommitDetailHorizontalScrollLeavesHeadingsAndGapLabelsInPlace(t *testin
 	if x, y, ok := detailFind(grid, "⋯"); !ok || x != gapX || y != gapY {
 		t.Fatalf("collapsed-lines row moved with horizontal scroll: %q", stringGridLine(grid[gapY]))
 	}
-	if x, y, ok := detailFind(grid, "+2 −2"); !ok || x != statsX || y != statsY {
-		t.Fatalf("file stats moved with horizontal scroll: %q", stringGridLine(grid[statsY]))
+	if at := strings.Index(strings.Split(detailTestText(grid), "\n")[headingY], "+2 −2"); at != statsAt {
+		t.Fatalf("file stats moved with horizontal scroll: %q", stringGridLine(grid[headingY]))
 	}
 }
 
