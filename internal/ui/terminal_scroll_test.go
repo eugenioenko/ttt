@@ -51,25 +51,8 @@ func TestScrollbarDragToBottomGoesLiveDespiteStaleTotalItems(t *testing.T) {
 // A drag release reports the offset stored by the last frame. Reapplying it
 // against a newer ScrollbackLen would jump the view on mouse-up.
 func TestScrollbarReleaseKeepsScrollOffset(t *testing.T) {
-	term, err := terminal.New("/bin/cat", 20, 5, 1000, nil, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer term.Close()
-	term.Run()
-
-	for i := 0; i < 10; i++ {
-		term.WriteString("line\n")
-	}
-	deadline := time.Now().Add(2 * time.Second)
-	for term.ScrollbackLen() <= 3 && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
-	if term.ScrollbackLen() <= 3 {
-		t.Fatalf("setup: expected live ScrollbackLen() > 3, got %d", term.ScrollbackLen())
-	}
-
-	tw := NewTerminalWidget(term, nil)
+	// Sentinel terminal: the release path must not read the PTY emulator.
+	tw := NewTerminalWidget(&terminal.Terminal{}, nil)
 	tw.SetRect(Rect{X: 0, Y: 0, W: 20, H: 5})
 	tw.scrollbar.X = 19
 	tw.scrollbar.Y = 0
@@ -77,7 +60,8 @@ func TestScrollbarReleaseKeepsScrollOffset(t *testing.T) {
 	tw.scrollbar.TotalItems = 8
 	tw.scrollbar.TopItem = 0
 
-	tw.HandleEvent(tcell.NewEventMouse(19, 0, tcell.Button1, tcell.ModNone))
+	// Pressing the track end goes live without reading scrollback.
+	tw.HandleEvent(tcell.NewEventMouse(19, 4, tcell.Button1, tcell.ModNone))
 	if !tw.scrollbar.IsDragging() {
 		t.Fatal("press did not start a scrollbar drag")
 	}

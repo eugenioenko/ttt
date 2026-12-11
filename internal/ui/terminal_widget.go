@@ -565,7 +565,7 @@ func (tw *TerminalWidget) HandleEvent(ev tcell.Event) EventResult {
 					tw.scrollOffset = 0
 				} else {
 					sbLen := tw.Term.ScrollbackLen()
-					tw.scrollOffset = max(sbLen - newTop, 0)
+					tw.scrollOffset = max(sbLen-newTop, 0)
 				}
 			}
 			if tw.scrollbar.IsDragging() {
