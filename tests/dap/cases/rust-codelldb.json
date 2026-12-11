@@ -66,6 +66,7 @@
         "target create ${workspaceFolder}/rust-attach"
       ],
       "processCreateCommands": [
+        "script lldb.debugger.SetAsync(False)",
         "gdb-remote 127.0.0.1:${port}"
       ]
     },
