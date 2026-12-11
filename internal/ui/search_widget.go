@@ -767,6 +767,22 @@ func (s *SearchWidget) Render(surface Surface) {
 	s.scrollbar.Render(surface, w-1, startY)
 }
 
+// scrollWheel applies a three-row wheel step to the results list.
+func (s *SearchWidget) scrollWheel(btn tcell.ButtonMask) {
+	if btn&tcell.WheelUp != 0 {
+		s.ScrollTop -= 3
+		if s.ScrollTop < 0 {
+			s.ScrollTop = 0
+		}
+		return
+	}
+	maxTop := max(len(s.FlatList) - 5, 0)
+	s.ScrollTop += 3
+	if s.ScrollTop > maxTop {
+		s.ScrollTop = maxTop
+	}
+}
+
 func (s *SearchWidget) toggleRow() int {
 	y := 1
 	if s.showReplace {
@@ -777,8 +793,17 @@ func (s *SearchWidget) toggleRow() int {
 
 func (s *SearchWidget) HandleEvent(ev tcell.Event) EventResult {
 	defer s.syncInputFocus()
-	if mev, ok := ev.(*tcell.EventMouse); ok && mev.Buttons() == tcell.ButtonNone {
-		s.scrollbarPress = false
+	if mev, ok := ev.(*tcell.EventMouse); ok {
+		btn := mev.Buttons()
+		if btn == tcell.ButtonNone {
+			s.scrollbarPress = false
+		}
+		// A scrollbar drag swallows wheel events, so handle them first to keep
+		// wheel scrolling working mid-drag.
+		if wheel := btn & (tcell.WheelUp | tcell.WheelDown); wheel != 0 && btn&^wheel == 0 {
+			s.scrollWheel(btn)
+			return EventConsumed
+		}
 	}
 	if result := handleInputDrag(ev, s.Input, s.ReplaceInput, s.Include, s.Exclude); result != EventIgnored {
 		return result
@@ -876,22 +901,8 @@ func (s *SearchWidget) HandleEvent(ev tcell.Event) EventResult {
 			}
 			return EventConsumed
 		}
-		if btn&tcell.WheelUp != 0 {
-			s.ScrollTop -= 3
-			if s.ScrollTop < 0 {
-				s.ScrollTop = 0
-			}
-			return EventConsumed
-		}
-		if btn&tcell.WheelDown != 0 {
-			max := len(s.FlatList) - 5
-			if max < 0 {
-				max = 0
-			}
-			s.ScrollTop += 3
-			if s.ScrollTop > max {
-				s.ScrollTop = max
-			}
+		if btn&tcell.WheelUp != 0 || btn&tcell.WheelDown != 0 {
+			s.scrollWheel(btn)
 			return EventConsumed
 		}
 	case *tcell.EventKey:
