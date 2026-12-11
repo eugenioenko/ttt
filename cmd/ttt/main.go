@@ -22,6 +22,7 @@ import (
 	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/image"
 	"github.com/eugenioenko/ttt/internal/lsp"
+	"github.com/eugenioenko/ttt/internal/netdns"
 	"github.com/eugenioenko/ttt/internal/plugin"
 	"github.com/eugenioenko/ttt/internal/render"
 	"github.com/eugenioenko/ttt/internal/term"
@@ -277,6 +278,8 @@ Docs: https://tttedit.dev
 	if dir := os.Getenv("TTT_CONFIG_DIR"); dir != "" {
 		config.OverrideConfigDir = dir
 	}
+
+	netdns.ConfigureTermux()
 
 	flags := parseFlags()
 	cfg := config.Load(flags.configFile)
