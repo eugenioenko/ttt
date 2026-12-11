@@ -50,6 +50,8 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
     ```
 
     The installer selects `ttt-android-arm64` and installs it to `$PREFIX/bin`. Set `INSTALL_DIR` on `sh` to choose another directory.
+
+    Android has no `/etc/resolv.conf`, so in Termux the release binary sends its DNS lookups to Cloudflare (`1.1.1.1`) and Google (`8.8.8.8`). Builds with cgo enabled use Android's resolver instead.
   </TabItem>
   <TabItem label="Arch Linux (AUR)">
     [`ttt-bin`](https://aur.archlinux.org/packages/ttt-bin) installs the prebuilt release binary:
