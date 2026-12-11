@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {execFileSync, spawn} from "node:child_process";
 import {once} from "node:events";
-import {mkdtempSync, readFileSync, rmSync} from "node:fs";
+import {closeSync, mkdtempSync, openSync, readFileSync, rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {test} from "node:test";
@@ -37,9 +37,21 @@ for (const spec of cases) {
     test(`[${spec.name}] attach by ${mode}, inspect, step, detach`, {skip: cfg.skip}, async () => {
       const dir = mkdtempSync(join(tmpdir(), "ttt-attach-"));
       const children = [];
+      const started = Date.now();
+      const childLogs = [];
+      const failureState = join(dir, "failure-state.json");
       const start = argv => {
-        const child = spawn(argv[0], argv.slice(1), {cwd: dir});
+        const path = join(dir, `child-${children.length}.log`);
+        const fd = openSync(path, "w");
+        let child;
+        try {
+          // execFileSync blocks Node's pipe readers while the editor runs.
+          child = spawn(argv[0], argv.slice(1), {cwd: dir, stdio: ["ignore", fd, fd]});
+        } finally {
+          closeSync(fd);
+        }
         children.push(child);
+        childLogs.push(path);
         return child;
       };
       const pulse = () => {
@@ -57,9 +69,8 @@ for (const spec of cases) {
           vars["${pid}"] = mode === "picker" ? "${command:pickProcess}" : target.pid;
         }
         async function portFrom(child, pattern) {
-          let output = "";
-          for (const stream of [child.stdout, child.stderr]) stream.on("data", data => {output += data;});
-          return Number(await waitUntil(() => pattern.exec(output)?.[1], "debug server address"));
+          const path = childLogs[children.indexOf(child)];
+          return Number(await waitUntil(() => pattern.exec(readFileSync(path, "utf8"))?.[1], "debug server address"));
         }
         if (byAddress) {
           const fixtures = fileURLToPath(new URL("../fixtures/", import.meta.url));
@@ -90,10 +101,20 @@ for (const spec of cases) {
         tui.waitFor(executionMarker(dir, file)(spec.service.nextLine));
         tui.exec("Detach Debugger");
         tui.waitFor("Debug session ended");
-        tui.run(45000);
+        tui.run(45000, {failureState});
         const first = await waitUntil(pulse, "heartbeat after detach");
         await waitUntil(() => pulse() > first, "target progress after detach");
         if (target) assert.equal(target.exitCode, null);
+      } catch (error) {
+        console.error(`DAP attach diagnostics: ${spec.name}, ${mode}, elapsed=${Date.now() - started}ms`);
+        for (const child of children) console.error(JSON.stringify({
+          command: child.spawnargs, pid: child.pid, exitCode: child.exitCode, signalCode: child.signalCode,
+        }));
+        for (const path of [failureState, join(dir, "config", "ttt.log"), join(dir, ".ttt", "launch.json"), ...childLogs]) {
+          try { console.error(`${path}:\n${readFileSync(path, "utf8")}`); }
+          catch (diagnosticError) { console.error(`Cannot read ${path}: ${diagnosticError.message}`); }
+        }
+        throw error;
       } finally {
         for (const child of children.reverse()) {
           if (child.exitCode === null && child.signalCode === null) {
