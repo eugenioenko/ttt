@@ -16,19 +16,25 @@ func listenUDP(t *testing.T) string {
 	return conn.LocalAddr().String()
 }
 
-func TestResolverRotatesServers(t *testing.T) {
+func TestResolverMapsEachRequestedServer(t *testing.T) {
 	servers := []string{listenUDP(t), listenUDP(t)}
 	r := newResolver(servers)
-	want := []string{servers[0], servers[1], servers[0]}
-	for i, w := range want {
-		conn, err := r.Dial(context.Background(), "udp", "127.0.0.1:53")
+	dials := []struct{ requested, want string }{
+		{"127.0.0.1:53", servers[0]},
+		{"127.0.0.1:53", servers[0]},
+		{"[::1]:53", servers[1]},
+		{"127.0.0.1:53", servers[0]},
+		{"[::1]:53", servers[1]},
+	}
+	for i, d := range dials {
+		conn, err := r.Dial(context.Background(), "udp", d.requested)
 		if err != nil {
 			t.Fatal(err)
 		}
 		got := conn.RemoteAddr().String()
 		_ = conn.Close()
-		if got != w {
-			t.Fatalf("dial %d: got %s, want %s", i, got, w)
+		if got != d.want {
+			t.Fatalf("dial %d (%s): got %s, want %s", i, d.requested, got, d.want)
 		}
 	}
 }

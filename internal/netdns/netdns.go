@@ -4,7 +4,7 @@ import (
 	"context"
 	"net"
 	"os"
-	"sync/atomic"
+	"sync"
 )
 
 var termuxServers = []string{"1.1.1.1:53", "8.8.8.8:53"}
@@ -20,14 +20,27 @@ func ConfigureTermux() {
 	net.DefaultResolver = newResolver(termuxServers)
 }
 
+// newResolver maps each server Go's resolver asks for to one of servers, in
+// the order Go first asks for them. Go retries a question by walking its own
+// server list, so the mapping gives every question its own failover path.
 func newResolver(servers []string) *net.Resolver {
-	var next atomic.Uint32
+	var mu sync.Mutex
+	assigned := map[string]string{}
+	pick := func(addr string) string {
+		mu.Lock()
+		defer mu.Unlock()
+		server, ok := assigned[addr]
+		if !ok {
+			server = servers[len(assigned)%len(servers)]
+			assigned[addr] = server
+		}
+		return server
+	}
 	return &net.Resolver{
 		PreferGo: true,
-		Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
-			addr := servers[int(next.Add(1)-1)%len(servers)]
+		Dial: func(ctx context.Context, network, addr string) (net.Conn, error) {
 			var d net.Dialer
-			return d.DialContext(ctx, network, addr)
+			return d.DialContext(ctx, network, pick(addr))
 		},
 	}
 }
