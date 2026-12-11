@@ -777,7 +777,7 @@ func (s *SearchWidget) HandleEvent(ev tcell.Event) EventResult {
 	if result := handleInputDrag(ev, s.Input, s.ReplaceInput, s.Include, s.Exclude); result != EventIgnored {
 		return result
 	}
-	if newTop, consumed := s.scrollbar.HandleEvent(ev); consumed {
+	if newTop, result := s.scrollbar.HandleEvent(ev); result != EventIgnored {
 		s.ScrollTop = newTop
 		if s.scrollbar.IsDragging() {
 			return EventCaptured

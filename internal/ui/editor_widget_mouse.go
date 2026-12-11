@@ -16,7 +16,8 @@ func (e *EditorPaneWidget) CancelPointerCapture() bool {
 		return false
 	}
 	e.mouseDown, e.conflictPress = false, false
-	e.scrollbar.dragging, e.hscrollbar.dragging = false, false
+	e.scrollbar.CancelDrag()
+	e.hscrollbar.CancelDrag()
 	e.cancelDragAutoScroll()
 	return true
 }
@@ -211,7 +212,7 @@ func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 }
 
 func (e *EditorPaneWidget) handleScrollbarMouse(mev *tcell.EventMouse) (EventResult, bool) {
-	if newTop, consumed := e.scrollbar.HandleEvent(mev); consumed {
+	if newTop, result := e.scrollbar.HandleEvent(mev); result != EventIgnored {
 		e.setTopRow(e.layout(), newTop)
 		if e.scrollbar.IsDragging() {
 			return EventCaptured, true
@@ -221,7 +222,7 @@ func (e *EditorPaneWidget) handleScrollbarMouse(mev *tcell.EventMouse) (EventRes
 	if e.scrollbar.IsDragging() {
 		return EventCaptured, true
 	}
-	if newLeft, consumed := e.hscrollbar.HandleEvent(mev); consumed {
+	if newLeft, result := e.hscrollbar.HandleEvent(mev); result != EventIgnored {
 		e.Viewport.LeftCol = newLeft
 		e.clampLeftCol()
 		if e.hscrollbar.IsDragging() {

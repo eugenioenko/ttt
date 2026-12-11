@@ -403,7 +403,7 @@ func (a *AutocompleteWidget) HandleEvent(ev tcell.Event) EventResult {
 			return EventConsumed
 		}
 
-		if newTop, consumed := a.scrollbar.HandleEvent(ev); consumed {
+		if newTop, result := a.scrollbar.HandleEvent(ev); result != EventIgnored {
 			a.scrollTop = newTop
 			return EventConsumed
 		}

@@ -39,7 +39,7 @@ type SelectWidget struct {
 	focused    bool
 
 	scrollTop                 int
-	scrollbar                 scrollbar
+	scrollbar                 Scrollbar
 	popupBounds               Rect
 	open                      bool
 	suppress                  bool
@@ -154,7 +154,7 @@ func (s *SelectWidget) setOpen(open bool) {
 	wasOpen := s.open
 	s.open = open
 	if !open {
-		s.notifyPointerCaptureInvalidated(s.scrollbar.cancel())
+		s.notifyPointerCaptureInvalidated(s.scrollbar.CancelDrag())
 		s.suppress = true
 		s.input.SetText("")
 		s.suppress = false
@@ -219,8 +219,7 @@ func (s *SelectWidget) RenderPopup(surface Surface) {
 	w, h := pr.W, pr.H
 	listH := h - 2
 	if w <= 2 || listH <= 0 {
-		_, invalidated := s.scrollbar.Render(surface, scrollbarGeometry{}, newScrollRange(0, len(s.filtered), s.scrollTop))
-		s.notifyPointerCaptureInvalidated(invalidated)
+		s.notifyPointerCaptureInvalidated(s.scrollbar.Hide())
 		return
 	}
 
@@ -252,12 +251,12 @@ func (s *SelectWidget) RenderPopup(surface Surface) {
 		surface.DrawText(2, i+1, item.Label, w-4, style)
 	}
 
-	geometry := scrollbarGeometry{
-		localTrack: Rect{X: w - 2, Y: 1, W: 1, H: listH},
-		hitTrack:   Rect{X: pr.X + w - 2, Y: pr.Y + 1, W: 1, H: listH},
-	}
-	_, invalidated := s.scrollbar.Render(surface, geometry, rangeModel)
-	s.notifyPointerCaptureInvalidated(invalidated)
+	s.scrollbar.X = pr.X + w - 2
+	s.scrollbar.Y = pr.Y + 1
+	s.scrollbar.Height = listH
+	s.scrollbar.TotalItems = len(s.filtered)
+	s.scrollbar.TopItem = s.scrollTop
+	s.notifyPointerCaptureInvalidated(s.scrollbar.Render(surface, w-2, 1))
 }
 func (s *SelectWidget) Width() int { return s.FixedWidth }
 
@@ -311,8 +310,7 @@ func (s *SelectWidget) ensureVisible(visibleH int) {
 func (s *SelectWidget) Render(surface Surface) {
 	w, h := surface.Size()
 	if w <= 0 || h <= 0 {
-		_, invalidated := s.scrollbar.Render(surface, scrollbarGeometry{}, newScrollRange(0, len(s.filtered), s.scrollTop))
-		s.notifyPointerCaptureInvalidated(invalidated)
+		s.notifyPointerCaptureInvalidated(s.scrollbar.Hide())
 		return
 	}
 
@@ -339,8 +337,7 @@ func (s *SelectWidget) Render(surface Surface) {
 	// A collapsed select is just the one-line control; its list lives in a popup.
 	if s.Config.Collapsible {
 		if !s.open {
-			_, invalidated := s.scrollbar.Render(surface, scrollbarGeometry{}, newScrollRange(0, len(s.filtered), s.scrollTop))
-			s.notifyPointerCaptureInvalidated(invalidated)
+			s.notifyPointerCaptureInvalidated(s.scrollbar.Hide())
 		}
 		return
 	}
@@ -355,8 +352,7 @@ func (s *SelectWidget) Render(surface Surface) {
 	listStart := y
 	listH := h - listStart
 	if listH <= 0 {
-		_, invalidated := s.scrollbar.Render(surface, scrollbarGeometry{}, newScrollRange(0, len(s.filtered), s.scrollTop))
-		s.notifyPointerCaptureInvalidated(invalidated)
+		s.notifyPointerCaptureInvalidated(s.scrollbar.Hide())
 		return
 	}
 
@@ -380,12 +376,12 @@ func (s *SelectWidget) Render(surface Surface) {
 		surface.DrawText(1, ly, item.Label, w-1, style)
 	}
 
-	geometry := scrollbarGeometry{
-		localTrack: Rect{X: w - 1, Y: listStart, W: 1, H: listH},
-		hitTrack:   Rect{X: s.rect.X + w - 1, Y: s.rect.Y + listStart, W: 1, H: listH},
-	}
-	_, invalidated := s.scrollbar.Render(surface, geometry, rangeModel)
-	s.notifyPointerCaptureInvalidated(invalidated)
+	s.scrollbar.X = s.rect.X + w - 1
+	s.scrollbar.Y = s.rect.Y + listStart
+	s.scrollbar.Height = listH
+	s.scrollbar.TotalItems = len(s.filtered)
+	s.scrollbar.TopItem = s.scrollTop
+	s.notifyPointerCaptureInvalidated(s.scrollbar.Render(surface, w-1, listStart))
 }
 
 func (s *SelectWidget) HandleEvent(ev tcell.Event) EventResult {
@@ -407,13 +403,13 @@ func (s *SelectWidget) HandleEvent(ev tcell.Event) EventResult {
 }
 
 func (s *SelectWidget) CancelPointerCapture() bool {
-	canceled := s.scrollbar.cancel()
+	canceled := s.scrollbar.CancelDrag()
 	s.notifyPointerCaptureInvalidated(canceled)
 	return canceled
 }
 
 func (s *SelectWidget) OwnsPointerCapture() bool {
-	return s.scrollbar.isDragging()
+	return s.scrollbar.IsDragging()
 }
 
 func (s *SelectWidget) InvalidatePointerInteraction() bool {
@@ -431,7 +427,7 @@ func (s *SelectWidget) notifyPointerCaptureInvalidated(invalidated bool) {
 }
 
 func (s *SelectWidget) PointerShapeAt(mx, my int) string {
-	if s.scrollbar.isDragging() {
+	if s.scrollbar.IsDragging() {
 		return term.PointerDefault
 	}
 
@@ -446,7 +442,7 @@ func (s *SelectWidget) PointerShapeAt(mx, my int) string {
 			if mx == pr.X || mx == pr.X+w-1 || my == pr.Y || my == pr.Y+h-1 {
 				return term.PointerDefault
 			}
-			if s.scrollbar.interaction.geometry.hitTrack.Contains(mx, my) {
+			if s.scrollbar.HitTest(mx, my) {
 				return term.PointerDefault
 			}
 			idx := s.scrollTop + (my - pr.Y - 1)
@@ -476,7 +472,7 @@ func (s *SelectWidget) PointerShapeAt(mx, my int) string {
 	}
 
 	// Non-collapsible inline list.
-	if s.scrollbar.interaction.geometry.hitTrack.Contains(mx, my) {
+	if s.scrollbar.HitTest(mx, my) {
 		return term.PointerDefault
 	}
 

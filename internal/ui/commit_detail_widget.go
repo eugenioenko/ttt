@@ -1533,7 +1533,7 @@ func (d *CommitDetailWidget) HandleEvent(ev tcell.Event) EventResult {
 			return result
 		}
 	}
-	if newTop, consumed := d.scrollbar.HandleEvent(ev); consumed {
+	if newTop, result := d.scrollbar.HandleEvent(ev); result != EventIgnored {
 		d.navValid = false
 		d.TopLine = newTop
 		if d.scrollbar.IsDragging() {
@@ -1542,14 +1542,14 @@ func (d *CommitDetailWidget) HandleEvent(ev tcell.Event) EventResult {
 		return EventConsumed
 	}
 	if d.maxLeftCol > 0 {
-		if newLeft, consumed := d.hscrollbar.HandleEvent(ev); consumed {
+		if newLeft, result := d.hscrollbar.HandleEvent(ev); result != EventIgnored {
 			d.LeftCol = newLeft
 			if d.hscrollbar.IsDragging() {
 				return EventCaptured
 			}
 			return EventConsumed
 		}
-		if newLeft, consumed := d.rhscroll.HandleEvent(ev); consumed {
+		if newLeft, result := d.rhscroll.HandleEvent(ev); result != EventIgnored {
 			d.LeftCol = newLeft
 			if d.rhscroll.IsDragging() {
 				return EventCaptured

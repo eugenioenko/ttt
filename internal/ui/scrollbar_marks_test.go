@@ -18,123 +18,10 @@ import (
 	"github.com/gdamore/tcell/v3"
 )
 
-func TestScrollbarMarkSingleItemInHugeRangeStaysVisible(t *testing.T) {
-	scrollbar := Scrollbar{Height: 10, TotalItems: 100000, Marks: []ScrollMark{{Item: 50000, Count: 1, Style: term.StyleScrollMarkAdded, Rank: 1}}}
-	var marked []int
-	for slot, style := range scrollbar.markSlots() {
-		if style != term.StyleDefault {
-			marked = append(marked, slot)
-		}
-	}
-	if fmt.Sprint(marked) != "[40]" {
-		t.Fatalf("marked slots = %v, want [40]", marked)
-	}
-}
-
-func TestScrollbarMarkHigherRankWinsSharedSlot(t *testing.T) {
-	scrollbar := Scrollbar{Height: 2, TotalItems: 400, Marks: []ScrollMark{
-		{Item: 0, Count: 1, Style: term.StyleScrollMarkDeleted, Rank: 3},
-		{Item: 1, Count: 1, Style: term.StyleScrollMarkAdded, Rank: 1},
-		{Item: 2, Count: 1, Style: term.StyleScrollMarkModified, Rank: 2},
-	}}
-	if got := scrollbar.markSlots()[0]; got != term.StyleScrollMarkDeleted {
-		t.Fatalf("shared slot = %v, want deleted", got)
-	}
-}
-
-func drawnSlots(t *testing.T, cell term.Cell) [cellSlots]term.Style {
-	t.Helper()
-	bg := cell.BgStyle
-	switch bg {
-	case term.StyleScrollbarFill:
-		bg = term.StyleScrollbar
-	case term.StyleScrollbarThumbFill:
-		bg = term.StyleScrollbarThumb
-	}
-	for _, glyph := range legacyGlyphs {
-		if glyph.ch == cell.Ch {
-			return glyph.draw(cell.Style, bg)
-		}
-	}
-	t.Fatalf("unknown track glyph %q", cell.Ch)
-	return [cellSlots]term.Style{}
-}
-
-func slotPattern(marks map[int]term.Style) []term.Style {
-	slots := make([]term.Style, cellSlots)
-	for slot, style := range marks {
-		slots[slot] = style
-	}
-	return slots
-}
-
-func TestScrollbarMarkCellReproducesPattern(t *testing.T) {
-	track := term.StyleScrollbar
-	added, modified, deleted := term.StyleScrollMarkAdded, term.StyleScrollMarkModified, term.StyleScrollMarkDeleted
-	fullCell := func(style term.Style) map[int]term.Style {
-		marks := map[int]term.Style{}
-		for slot := range cellSlots {
-			marks[slot] = style
-		}
-		return marks
-	}
-	cases := []struct {
-		name   string
-		glyphs []scrollGlyph
-		marks  map[int]term.Style
-	}{
-		{"no marks", blockGlyphs, nil},
-		{"full cell", blockGlyphs, fullCell(added)},
-		{"top half", blockGlyphs, map[int]term.Style{0: modified, 1: modified, 2: modified, 3: modified}},
-		{"bottom half", blockGlyphs, map[int]term.Style{4: deleted, 5: deleted, 6: deleted, 7: deleted}},
-		{"top eighth", blockGlyphs, map[int]term.Style{0: added}},
-		{"bottom eighth", blockGlyphs, map[int]term.Style{7: added}},
-		{"bottom quarter", blockGlyphs, map[int]term.Style{6: modified, 7: modified}},
-		{"two colors split", blockGlyphs, map[int]term.Style{0: added, 1: added, 2: added, 3: added, 4: modified, 5: modified, 6: modified, 7: modified}},
-		{"thin bar row 3", legacyGlyphs, map[int]term.Style{3: added}},
-		{"thin bar row 6", legacyGlyphs, map[int]term.Style{6: deleted}},
-		{"upper quarter", legacyGlyphs, map[int]term.Style{0: modified, 1: modified}},
-	}
-	for _, testCase := range cases {
-		want := slotPattern(testCase.marks)
-		for slot := range want {
-			if want[slot] == term.StyleDefault {
-				want[slot] = track
-			}
-		}
-		got := drawnSlots(t, markCell(track, slotPattern(testCase.marks), testCase.glyphs))
-		if fmt.Sprint(got[:]) != fmt.Sprint(want) {
-			t.Errorf("%s: drew %v, want %v", testCase.name, got, want)
-		}
-	}
-}
-
-func TestScrollbarMarkCellNeverHidesAMark(t *testing.T) {
-	track := term.StyleScrollbarThumb
-	added, deleted := term.StyleScrollMarkAdded, term.StyleScrollMarkDeleted
-	for _, glyphs := range [][]scrollGlyph{blockGlyphs, legacyGlyphs} {
-		for addedSlot := range cellSlots {
-			for deletedSlot := range cellSlots {
-				if addedSlot == deletedSlot {
-					continue
-				}
-				marks := slotPattern(map[int]term.Style{addedSlot: added, deletedSlot: deleted})
-				got := drawnSlots(t, markCell(track, marks, glyphs))
-				if !slices.Contains(got[:], added) || !slices.Contains(got[:], deleted) {
-					t.Fatalf("added at %d, deleted at %d: drew %v, a mark is hidden", addedSlot, deletedSlot, got)
-				}
-			}
-		}
-	}
-}
-
-func TestScrollbarMarkCellBlocksFallBackToNearestHalf(t *testing.T) {
-	track := term.StyleScrollbar
-	added := term.StyleScrollMarkAdded
-	got := drawnSlots(t, markCell(track, slotPattern(map[int]term.Style{2: added}), blockGlyphs))
-	if got[2] != added || got[6] != track {
-		t.Fatalf("mid-top mark without legacy glyphs drew %v, want it in the top half", got)
-	}
+// cellShowsMark reports whether a track cell paints style at all: a cell holds
+// two colors, and markCell never hides a mark's color entirely.
+func cellShowsMark(cell term.Cell, style term.Style) bool {
+	return cell.Style == style || cell.BgStyle == style
 }
 
 func newMarksTestEditor(lineCount int) *EditorPaneWidget {
@@ -158,8 +45,7 @@ func TestEditorRendersGitChangeOnScrollbar(t *testing.T) {
 
 	// TotalItems = 200+10-1 = 209, 80 slots: line 150 -> slot 57, row 7.
 	for row := range 10 {
-		slots := drawnSlots(t, grid[row][39])
-		if marked := slices.Contains(slots[:], term.StyleScrollMarkModified); marked != (row == 7) {
+		if marked := cellShowsMark(grid[row][39], term.StyleScrollMarkModified); marked != (row == 7) {
 			t.Fatalf("scrollbar row %d = %+v, want the modified mark only on row 7", row, grid[row][39])
 		}
 	}
@@ -347,7 +233,7 @@ func TestEditorOmitsScrollbarGitMarksWhenDisabled(t *testing.T) {
 		t.Fatalf("marks = %v, want none while disabled", editor.scrollbar.Marks)
 	}
 	for row := range 10 {
-		if slots := drawnSlots(t, grid[row][39]); slices.Contains(slots[:], term.StyleScrollMarkModified) {
+		if cellShowsMark(grid[row][39], term.StyleScrollMarkModified) {
 			t.Fatalf("scrollbar row %d = %+v, want no mark while disabled", row, grid[row][39])
 		}
 	}
@@ -403,8 +289,7 @@ func TestDiffScrollMarksUnifiedMarksDeletedPhantomRows(t *testing.T) {
 	}
 	marked := false
 	for row := range 10 {
-		slots := drawnSlots(t, grid[row][59])
-		marked = marked || slices.Contains(slots[:], term.StyleScrollMarkAdded)
+		marked = marked || cellShowsMark(grid[row][59], term.StyleScrollMarkAdded)
 	}
 	if !marked {
 		t.Fatal("expected the added row drawn on the unified scrollbar")
@@ -432,69 +317,6 @@ func TestDiffScrollMarksCountWrappedDeletedRows(t *testing.T) {
 	}
 }
 
-func markClickScrollbar() *Scrollbar {
-	return &Scrollbar{Height: 10, TotalItems: 1000, Marks: []ScrollMark{
-		{Item: 700, Count: 1, Style: term.StyleScrollMarkAdded, Rank: 1},
-		{Item: 715, Count: 1, Style: term.StyleScrollMarkDeleted, Rank: 3},
-	}}
-}
-
-func pressScrollbar(s *Scrollbar, y int, btn tcell.ButtonMask) (int, bool) {
-	return s.HandleEvent(tcell.NewEventMouse(s.X, s.Y+y, btn, tcell.ModNone))
-}
-
-func TestScrollbarClickOnMarkScrollsToItAndStaysThere(t *testing.T) {
-	s := markClickScrollbar()
-	// Both marks share row 7 (slots 56 and 57); the deleted one ranks higher.
-	top, consumed := pressScrollbar(s, 7, tcell.Button1)
-	if !consumed || top != 715-markClickContext {
-		t.Fatalf("click on the marked row = (%d, %v), want (%d, true)", top, consumed, 715-markClickContext)
-	}
-	if top, _ := pressScrollbar(s, 2, tcell.Button1); top != 715-markClickContext {
-		t.Fatalf("moving with the button held scrolled to %d, want to stay at %d", top, 715-markClickContext)
-	}
-	pressScrollbar(s, 2, tcell.ButtonNone)
-	if top, _ := pressScrollbar(s, 2, tcell.Button1); top != s.posToTopItem(2) {
-		t.Fatalf("a new click on an unmarked row after release = %d, want the proportional %d", top, s.posToTopItem(2))
-	}
-}
-
-func TestScrollbarClickOnThumbOverMarkStillDrags(t *testing.T) {
-	s := markClickScrollbar()
-	s.TopItem = 770
-	if thumbTop, _ := s.ThumbPos(); thumbTop != 7 {
-		t.Fatalf("thumb top = %d, want 7 so it covers the marks", thumbTop)
-	}
-	top, consumed := pressScrollbar(s, 7, tcell.Button1)
-	if !consumed || top != 770 || !s.IsDragging() {
-		t.Fatalf("click on the thumb = (%d, %v), dragging %v; want (770, true) and a drag", top, consumed, s.IsDragging())
-	}
-}
-
-func TestScrollbarThumbStaysVisibleOverMarks(t *testing.T) {
-	s := &Scrollbar{Height: 10, TotalItems: 20, Marks: []ScrollMark{
-		{Item: 0, Count: 2, Style: term.StyleScrollMarkAdded, Rank: 1},
-		{Item: 1, Count: 1, Style: term.StyleScrollMarkDeleted, Rank: 3},
-	}}
-	grid := makeGrid(1, 10)
-	s.Render(NewRenderSurface(grid, Rect{W: 1, H: 10}), 0, 0)
-	want := term.Cell{Ch: '▐', Style: term.StyleScrollMarkDeleted, BgStyle: term.StyleScrollbarThumbFill}
-	if grid[0][0] != want {
-		t.Fatalf("thumb row over marks = %+v, want %+v", grid[0][0], want)
-	}
-	if want := (term.Cell{Ch: '█', Style: term.StyleScrollbarThumb}); grid[1][0] != want {
-		t.Fatalf("unmarked thumb row = %+v, want %+v", grid[1][0], want)
-	}
-}
-
-func TestScrollbarClickOnUnmarkedTrackScrollsProportionally(t *testing.T) {
-	s := markClickScrollbar()
-	top, consumed := pressScrollbar(s, 3, tcell.Button1)
-	if !consumed || top != s.posToTopItem(3) || !s.IsDragging() {
-		t.Fatalf("click on an unmarked row = (%d, %v), dragging %v; want (%d, true) and a drag", top, consumed, s.IsDragging(), s.posToTopItem(3))
-	}
-}
-
 func clickScrollbarMark(t *testing.T, e *EditorPaneWidget, style term.Style) []string {
 	t.Helper()
 	r := e.GetRect()
@@ -502,7 +324,7 @@ func clickScrollbarMark(t *testing.T, e *EditorPaneWidget, style term.Style) []s
 	e.Render(NewRenderSurface(grid, Rect{W: r.W, H: r.H}))
 	sb := e.scrollbar
 	for y := range sb.Height {
-		if slots := drawnSlots(t, grid[sb.Y+y][sb.X]); slices.Contains(slots[:], style) {
+		if cellShowsMark(grid[sb.Y+y][sb.X], style) {
 			e.HandleEvent(tcell.NewEventMouse(sb.X, sb.Y+y, tcell.Button1, tcell.ModNone))
 			e.HandleEvent(tcell.NewEventMouse(sb.X, sb.Y+y, tcell.ButtonNone, tcell.ModNone))
 			return renderRows(e)

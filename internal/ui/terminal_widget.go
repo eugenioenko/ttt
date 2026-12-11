@@ -555,7 +555,7 @@ func (tw *TerminalWidget) HandleEvent(ev tcell.Event) EventResult {
 	case *tcell.EventMouse:
 		tw.linkModifierHeld = tev.Modifiers()&tcell.ModCtrl != 0 || tw.superShortcut(tev.Modifiers())
 
-		if newTop, consumed := tw.scrollbar.HandleEvent(ev); consumed {
+		if newTop, result := tw.scrollbar.HandleEvent(ev); result != EventIgnored {
 			if newTop >= tw.scrollbar.TotalItems-tw.scrollbar.Height {
 				// Track end: go live instead of using TotalItems, stale vs a streaming PTY.
 				tw.scrollOffset = 0

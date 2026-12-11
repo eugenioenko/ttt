@@ -1588,7 +1588,7 @@ func TestTreeScrollbarNotVisibleWhenItemsFit(t *testing.T) {
 	renderWidget(tree, 0, 0, 20, 10)
 
 	// 2 items in 10-high viewport: scrollbar should not be visible
-	if tree.scrollbar.visible() {
+	if tree.scrollbar.Visible() {
 		t.Error("scrollbar should not be visible when all items fit")
 	}
 	if tree.contentW != 20 {
@@ -1605,7 +1605,7 @@ func TestTreeScrollbarVisibleWhenItemsOverflow(t *testing.T) {
 	renderWidget(tree, 0, 0, 20, 5)
 
 	// 20 items in 5-high viewport: scrollbar should be visible
-	if !tree.scrollbar.visible() {
+	if !tree.scrollbar.Visible() {
 		t.Error("scrollbar should be visible when items overflow")
 	}
 	if tree.contentW != 19 {
