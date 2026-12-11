@@ -392,3 +392,51 @@ func TestCommitDetailWheelRightDuringHScrollbarDrag(t *testing.T) {
 		t.Fatal("release did not end the horizontal scrollbar drag")
 	}
 }
+
+func TestCommitDetailBatchedWheelReportsAccumulate(t *testing.T) {
+	d := NewCommitDetailWidget("", "", "", false)
+	d.SetWrapped(true)
+	var b strings.Builder
+	b.WriteString("Prose.\n\n```go\n")
+	for i := 0; i < 60; i++ {
+		fmt.Fprintf(&b, "  %03d %sTAIL\n", i, strings.Repeat("x", 80))
+	}
+	b.WriteString("```\n")
+	d.SetDetail(b.String(), nil, "")
+	renderDetail(d, 30, 15)
+	if !d.scrollbar.Visible() || !d.hscrollbar.Visible() {
+		t.Fatal("fixture: expected both scrollbars")
+	}
+
+	vbar := d.scrollbar
+	d.HandleEvent(tcell.NewEventMouse(vbar.X, vbar.Y, tcell.Button1, 0))
+	if !d.scrollbar.IsDragging() {
+		t.Fatal("press did not start a vertical scrollbar drag")
+	}
+	d.HandleEvent(tcell.NewEventMouse(vbar.X, vbar.Y+2, tcell.Button1, 0))
+	top := d.TopLine
+	d.HandleEvent(tcell.NewEventMouse(5, 5, tcell.WheelDown, 0))
+	d.HandleEvent(tcell.NewEventMouse(5, 5, tcell.WheelDown, 0))
+	if d.TopLine != top+6 {
+		t.Fatalf("TopLine = %d, want %d from two batched wheel-down reports", d.TopLine, top+6)
+	}
+	d.HandleEvent(tcell.NewEventMouse(vbar.X, vbar.Y+2, tcell.ButtonNone, 0))
+	if d.scrollbar.IsDragging() {
+		t.Fatal("release did not end the vertical scrollbar drag")
+	}
+
+	hbar := d.hscrollbar
+	d.HandleEvent(tcell.NewEventMouse(hbar.X, hbar.Y, tcell.Button1, 0))
+	if !d.hscrollbar.IsDragging() {
+		t.Fatal("press did not start a horizontal scrollbar drag")
+	}
+	d.HandleEvent(tcell.NewEventMouse(hbar.X, hbar.Y, tcell.WheelRight, 0))
+	d.HandleEvent(tcell.NewEventMouse(hbar.X, hbar.Y, tcell.WheelRight, 0))
+	if d.LeftCol != 8 {
+		t.Fatalf("LeftCol = %d, want 8 from two batched wheel-right reports", d.LeftCol)
+	}
+	d.HandleEvent(tcell.NewEventMouse(hbar.X, hbar.Y, tcell.ButtonNone, 0))
+	if d.hscrollbar.IsDragging() || d.OwnsPointerCapture() {
+		t.Fatal("release did not end the horizontal scrollbar drag")
+	}
+}

@@ -1527,46 +1527,43 @@ func (d *CommitDetailWidget) OwnsPointerCapture() bool {
 	return d.divider.dragging || d.selecting || d.capturedFile >= 0 || d.scrollbar.IsDragging() || d.hscrollbar.IsDragging() || d.rhscroll.IsDragging()
 }
 
+// wheelButtons is the full set of wheel report bits; anything else in a wheel
+// report is a held button and belongs on the drag path.
+const wheelButtons = tcell.WheelUp | tcell.WheelDown | tcell.WheelLeft | tcell.WheelRight
+
 func (d *CommitDetailWidget) HandleEvent(ev tcell.Event) EventResult {
-	// A scrollbar drag consumes wheel events too, so wheel-only reports must
-	// fall through to the wheel handling below instead of ending there.
-	wheelOnly := false
 	if event, ok := ev.(*tcell.EventMouse); ok {
 		if result := d.handleDividerMouse(event); result != EventIgnored {
 			return result
 		}
-		const wheelButtons = tcell.WheelUp | tcell.WheelDown | tcell.WheelLeft | tcell.WheelRight
-		buttons := event.Buttons()
-		wheelOnly = buttons&wheelButtons != 0 && buttons&^wheelButtons == 0
+		// A scrollbar drag swallows wheel reports and hands back its cached
+		// offset, so wheel-only reports scroll here before the scrollbars.
+		if buttons := event.Buttons(); buttons&wheelButtons != 0 && buttons&^wheelButtons == 0 {
+			return d.handleWheel(event)
+		}
 	}
 	if newTop, result := d.scrollbar.HandleEvent(ev); result != EventIgnored {
 		d.navValid = false
 		d.TopLine = newTop
-		if !wheelOnly {
-			if d.scrollbar.IsDragging() {
-				return EventCaptured
-			}
-			return EventConsumed
+		if d.scrollbar.IsDragging() {
+			return EventCaptured
 		}
+		return EventConsumed
 	}
 	if d.maxLeftCol > 0 {
 		if newLeft, result := d.hscrollbar.HandleEvent(ev); result != EventIgnored {
 			d.LeftCol = newLeft
-			if !wheelOnly {
-				if d.hscrollbar.IsDragging() {
-					return EventCaptured
-				}
-				return EventConsumed
+			if d.hscrollbar.IsDragging() {
+				return EventCaptured
 			}
+			return EventConsumed
 		}
 		if newLeft, result := d.rhscroll.HandleEvent(ev); result != EventIgnored {
 			d.LeftCol = newLeft
-			if !wheelOnly {
-				if d.rhscroll.IsDragging() {
-					return EventCaptured
-				}
-				return EventConsumed
+			if d.rhscroll.IsDragging() {
+				return EventCaptured
 			}
+			return EventConsumed
 		}
 	}
 
@@ -1600,29 +1597,36 @@ func (d *CommitDetailWidget) HandleEvent(ev tcell.Event) EventResult {
 		d.clampScroll()
 		return EventConsumed
 	case *tcell.EventMouse:
-		buttons := event.Buttons()
-		sideways := widgets.HorizontalWheelMod(event.Modifiers())
-		switch {
-		case buttons&tcell.WheelUp != 0 && sideways:
-			d.LeftCol -= 4
-		case buttons&tcell.WheelDown != 0 && sideways:
-			d.LeftCol += 4
-		case buttons&tcell.WheelUp != 0:
-			d.TopLine -= 3
-		case buttons&tcell.WheelDown != 0:
-			d.TopLine += 3
-		case buttons&tcell.WheelLeft != 0:
-			d.LeftCol -= 4
-		case buttons&tcell.WheelRight != 0:
-			d.LeftCol += 4
-		default:
-			return d.handlePointer(event)
+		if result := d.handleWheel(event); result != EventIgnored {
+			return result
 		}
-		d.navValid = false
-		d.clampScroll()
-		return EventConsumed
+		return d.handlePointer(event)
 	}
 	return EventIgnored
+}
+
+func (d *CommitDetailWidget) handleWheel(event *tcell.EventMouse) EventResult {
+	buttons := event.Buttons()
+	sideways := widgets.HorizontalWheelMod(event.Modifiers())
+	switch {
+	case buttons&tcell.WheelUp != 0 && sideways:
+		d.LeftCol -= 4
+	case buttons&tcell.WheelDown != 0 && sideways:
+		d.LeftCol += 4
+	case buttons&tcell.WheelUp != 0:
+		d.TopLine -= 3
+	case buttons&tcell.WheelDown != 0:
+		d.TopLine += 3
+	case buttons&tcell.WheelLeft != 0:
+		d.LeftCol -= 4
+	case buttons&tcell.WheelRight != 0:
+		d.LeftCol += 4
+	default:
+		return EventIgnored
+	}
+	d.navValid = false
+	d.clampScroll()
+	return EventConsumed
 }
 
 func (d *CommitDetailWidget) handlePointer(event *tcell.EventMouse) EventResult {
