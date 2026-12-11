@@ -4,7 +4,7 @@ import {once} from "node:events";
 import {closeSync, mkdtempSync, openSync, readFileSync, rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {test} from "node:test";
+import {test} from "./retry.js";
 import {fileURLToPath} from "node:url";
 import {setTimeout as delay} from "node:timers/promises";
 import * as tui from "../../functional/tui.js";

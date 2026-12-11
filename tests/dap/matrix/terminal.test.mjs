@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {test} from "node:test";
+import {test} from "./retry.js";
 import {fileURLToPath} from "node:url";
 import * as tui from "../../functional/tui.js";
 

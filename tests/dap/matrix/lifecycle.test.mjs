@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {mkdtempSync, readFileSync, rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {test} from "node:test";
+import {test} from "./retry.js";
 import {setTimeout as delay} from "node:timers/promises";
 import * as tui from "../../functional/tui.js";
 import {cases, copyTarget, executionMarker, startEditor} from "./harness.js";
