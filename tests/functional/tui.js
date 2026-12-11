@@ -142,14 +142,13 @@ export function snapshot() {
 // being mistaken for a command boundary.
 const SEP = "\x1f";
 
-export function run(timeout = 15000, {failureState} = {}) {
+export function run(timeout = 15000) {
   commands.push("quit");
   const script = commands.join(SEP);
   let runError;
-  const diagnostics = failureState ? ["--debug", "--exec-on-error", `debug "${failureState}"`] : [];
 
   try {
-    execFileSync(BINARY, ["--size", size, "--exec-split-on", SEP, "--exec", script, ...diagnostics, ...args], {
+    execFileSync(BINARY, ["--size", size, "--exec-split-on", SEP, "--exec", script, ...args], {
       cwd,
       encoding: "utf8",
       timeout,

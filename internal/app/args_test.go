@@ -162,7 +162,6 @@ func TestForwardableTargets(t *testing.T) {
 		{"workspace", []string{"--workspace", "missing.ttt", dir, file}, nil, nil},
 		{"pull request", []string{file, "https://github.com/eugenioenko/ttt/pull/1"}, nil, nil},
 		{"config value", []string{"--config", "--listen", file}, []FileTarget{{Path: file}}, nil},
-		{"failure script", []string{"--exec-on-error", "debug state.json", file}, []FileTarget{{Path: file}}, nil},
 		{"split value", []string{"--exec-split-on", "--workspace", file}, []FileTarget{{Path: file}}, nil},
 		{"size value", []string{"--size", "-", file}, []FileTarget{{Path: file}}, nil},
 	} {

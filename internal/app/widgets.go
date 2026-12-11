@@ -115,7 +115,7 @@ func parseOpenArgs() openArgs {
 			i++
 			continue
 		}
-		if (args[i] == "--exec" || args[i] == "--exec-on-error") && i+1 < len(args) {
+		if args[i] == "--exec" && i+1 < len(args) {
 			i++
 			continue
 		}

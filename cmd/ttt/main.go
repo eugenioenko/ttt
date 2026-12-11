@@ -74,7 +74,6 @@ type cliFlags struct {
 	pluginFile   string
 	exec         string
 	execSplitOn  string
-	execOnError  string
 	sizeW, sizeH int
 	debug        bool
 	listen       bool
@@ -107,11 +106,6 @@ func parseFlags() cliFlags {
 			f.noForward = true
 			if i+1 < len(args) {
 				f.exec = args[i+1]
-				i++
-			}
-		case "--exec-on-error":
-			if i+1 < len(args) {
-				f.execOnError = args[i+1]
 				i++
 			}
 		case "--exec-split-on":
@@ -249,7 +243,6 @@ Options:
   --exec "commands"   Execute semicolon-separated commands after startup
                       (wait-for TEXT [timeout=MS] waits for visible text;
                       invalid or failed actions exit nonzero)
-  --exec-on-error "commands" Run diagnostic commands before shutdown if --exec fails
   --exec-split-on <s> Split --exec on <s> instead of ";" (for scripts that
                       need to send a literal semicolon)
   --plugin <file>     Load a Lua plugin file on startup without approval, with
@@ -488,11 +481,6 @@ Docs: https://tttedit.dev
 		execOutcome = make(chan cliExecOutcome, 1)
 		go func() {
 			result, err := app.RunExecScriptSep(editor, flags.exec, flags.execSplitOn)
-			if err != nil && flags.execOnError != "" {
-				if _, diagnosticErr := app.RunExecScriptSep(editor, flags.execOnError, flags.execSplitOn); diagnosticErr != nil {
-					fmt.Fprintf(os.Stderr, "ttt: --exec-on-error failed: %v\n", diagnosticErr)
-				}
-			}
 			execOutcome <- cliExecOutcome{result: result, err: err}
 			if err != nil || result.ShutdownRequested {
 				_ = app.StopExecLoop(editor)

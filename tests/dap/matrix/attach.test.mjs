@@ -39,7 +39,6 @@ for (const spec of cases) {
       const children = [];
       const started = Date.now();
       const childLogs = [];
-      const failureState = join(dir, "failure-state.json");
       const start = argv => {
         const path = join(dir, `child-${children.length}.log`);
         const fd = openSync(path, "w");
@@ -83,7 +82,7 @@ for (const spec of cases) {
         }, "target port");
         const args = substitute(cfg.arguments, vars);
         if (mode === "external adapter") args.debugServer = await portFrom(start(["js-debug-adapter", "0", "127.0.0.1"]), /listening at 127\.0\.0\.1:(\d+)/);
-        startEditor(dir, file, spec, {name: "Attach", request: "attach", ...args});
+        startEditor(dir, file, {...spec, settings: {...spec.settings, debugMode: true}}, {name: "Attach", request: "attach", ...args});
         for (let i = 1; i < spec.service.line; i++) tui.press("down");
         tui.exec("Toggle Breakpoint");
         tui.exec("Start Debugging");
@@ -101,7 +100,7 @@ for (const spec of cases) {
         tui.waitFor(executionMarker(dir, file)(spec.service.nextLine));
         tui.exec("Detach Debugger");
         tui.waitFor("Debug session ended");
-        tui.run(45000, {failureState});
+        tui.run(45000);
         const first = await waitUntil(pulse, "heartbeat after detach");
         await waitUntil(() => pulse() > first, "target progress after detach");
         if (target) assert.equal(target.exitCode, null);
@@ -110,7 +109,7 @@ for (const spec of cases) {
         for (const child of children) console.error(JSON.stringify({
           command: child.spawnargs, pid: child.pid, exitCode: child.exitCode, signalCode: child.signalCode,
         }));
-        for (const path of [failureState, join(dir, "config", "ttt.log"), join(dir, ".ttt", "launch.json"), ...childLogs]) {
+        for (const path of [join(dir, "config", "ttt.log"), join(dir, ".ttt", "launch.json"), ...childLogs]) {
           try { console.error(`${path}:\n${readFileSync(path, "utf8")}`); }
           catch (diagnosticError) { console.error(`Cannot read ${path}: ${diagnosticError.message}`); }
         }
