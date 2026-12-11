@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -326,5 +327,68 @@ func TestCommitDetailRefreshCancelsTheFileViewPress(t *testing.T) {
 	}
 	if view.pressed || view.captured != nil {
 		t.Fatal("the refresh cancelled the drag but left the file view pressed")
+	}
+}
+
+func TestCommitDetailWheelDuringScrollbarDrag(t *testing.T) {
+	d := NewCommitDetailWidget("", "", "", false)
+	lines := make([]string, 60)
+	for i := range lines {
+		lines[i] = fmt.Sprintf("line %d", i)
+	}
+	d.SetDetail(strings.Join(lines, "\n"), nil, "")
+	renderDetail(d, 40, 12)
+	if !d.scrollbar.Visible() {
+		t.Fatal("fixture: expected a vertical scrollbar")
+	}
+
+	bar := d.scrollbar
+	d.HandleEvent(tcell.NewEventMouse(bar.X, bar.Y, tcell.Button1, 0))
+	if !d.scrollbar.IsDragging() {
+		t.Fatal("press did not start a scrollbar drag")
+	}
+	d.HandleEvent(tcell.NewEventMouse(bar.X, bar.Y+2, tcell.Button1, 0))
+	top := d.TopLine
+
+	d.HandleEvent(tcell.NewEventMouse(5, 5, tcell.WheelDown, 0))
+	if d.TopLine != top+3 {
+		t.Fatalf("TopLine = %d, want %d from the wheel during the drag", d.TopLine, top+3)
+	}
+	if !d.scrollbar.IsDragging() {
+		t.Fatal("wheel ended the vertical scrollbar drag")
+	}
+
+	d.HandleEvent(tcell.NewEventMouse(bar.X, bar.Y+2, tcell.ButtonNone, 0))
+	if d.scrollbar.IsDragging() || d.OwnsPointerCapture() {
+		t.Fatal("release did not end the vertical scrollbar drag")
+	}
+}
+
+func TestCommitDetailWheelRightDuringHScrollbarDrag(t *testing.T) {
+	d := NewCommitDetailWidget("", "", "", false)
+	d.SetWrapped(true)
+	d.SetDetail("Prose stays here.\n\n```\n  "+strings.Repeat("x", 80)+"TAIL\n```", nil, "")
+	renderDetail(d, 30, 15)
+	if !d.hscrollbar.Visible() {
+		t.Fatal("fixture: expected a horizontal scrollbar")
+	}
+
+	bar := d.hscrollbar
+	d.HandleEvent(tcell.NewEventMouse(bar.X, bar.Y, tcell.Button1, 0))
+	if !d.hscrollbar.IsDragging() {
+		t.Fatal("press did not start a horizontal scrollbar drag")
+	}
+
+	d.HandleEvent(tcell.NewEventMouse(bar.X, bar.Y, tcell.WheelRight, 0))
+	if d.LeftCol != 4 {
+		t.Fatalf("LeftCol = %d, want 4 from the wheel during the drag", d.LeftCol)
+	}
+	if !d.hscrollbar.IsDragging() {
+		t.Fatal("wheel ended the horizontal scrollbar drag")
+	}
+
+	d.HandleEvent(tcell.NewEventMouse(bar.X, bar.Y, tcell.ButtonNone, 0))
+	if d.hscrollbar.IsDragging() || d.OwnsPointerCapture() {
+		t.Fatal("release did not end the horizontal scrollbar drag")
 	}
 }
