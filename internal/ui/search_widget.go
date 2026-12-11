@@ -64,15 +64,18 @@ type SearchWidget struct {
 	lastVisibleH int
 	ScrollTop    int
 	scrollbar    Scrollbar
-	WorkDirs     []string
-	Searching    bool
-	Error        string
-	DiffSources  func() []DiffSearchSource
-	OnOpenMatch  func(path string, line, col int)
-	OnPreview    func(filePath string, matches []SearchMatch, replacement string, opts SearchOptions)
-	OnClear      func()
-	PostBatch    func(batch *SearchBatch)
-	Debounce     Debouncer
+	// scrollbarPress marks a gesture that began on the scrollbar: rows stay
+	// inert until Button1 is released, even if Render cancels the thumb drag.
+	scrollbarPress bool
+	WorkDirs       []string
+	Searching      bool
+	Error          string
+	DiffSources    func() []DiffSearchSource
+	OnOpenMatch    func(path string, line, col int)
+	OnPreview      func(filePath string, matches []SearchMatch, replacement string, opts SearchOptions)
+	OnClear        func()
+	PostBatch      func(batch *SearchBatch)
+	Debounce       Debouncer
 
 	OnReplaceRequest func(SearchReplaceRequest)
 	OnCancelReplace  func()
@@ -774,11 +777,17 @@ func (s *SearchWidget) toggleRow() int {
 
 func (s *SearchWidget) HandleEvent(ev tcell.Event) EventResult {
 	defer s.syncInputFocus()
+	if mev, ok := ev.(*tcell.EventMouse); ok && mev.Buttons() == tcell.ButtonNone {
+		s.scrollbarPress = false
+	}
 	if result := handleInputDrag(ev, s.Input, s.ReplaceInput, s.Include, s.Exclude); result != EventIgnored {
 		return result
 	}
 	if newTop, result := s.scrollbar.HandleEvent(ev); result != EventIgnored {
 		s.ScrollTop = newTop
+		if mev, ok := ev.(*tcell.EventMouse); ok && mev.Buttons()&tcell.Button1 != 0 {
+			s.scrollbarPress = true
+		}
 		if s.scrollbar.IsDragging() {
 			return EventCaptured
 		}
@@ -788,6 +797,9 @@ func (s *SearchWidget) HandleEvent(ev tcell.Event) EventResult {
 	case *tcell.EventMouse:
 		btn := tev.Buttons()
 		if btn&tcell.Button1 != 0 {
+			if s.scrollbarPress {
+				return EventConsumed
+			}
 			mx, my := tev.Position()
 			r := s.GetRect()
 			localX := mx - r.X
@@ -1039,9 +1051,11 @@ func (s *SearchWidget) activateSelected() {
 }
 
 func (s *SearchWidget) CancelPointerCapture() bool {
-	return cancelInputDrags(s.Input, s.ReplaceInput, s.Include, s.Exclude)
+	canceled := s.scrollbarPress
+	s.scrollbarPress = false
+	return cancelInputDrags(s.Input, s.ReplaceInput, s.Include, s.Exclude) || canceled
 }
 
 func (s *SearchWidget) OwnsPointerCapture() bool {
-	return ownsInputDrag(s.Input, s.ReplaceInput, s.Include, s.Exclude) || s.scrollbar.IsDragging()
+	return ownsInputDrag(s.Input, s.ReplaceInput, s.Include, s.Exclude) || s.scrollbar.IsDragging() || s.scrollbarPress
 }
