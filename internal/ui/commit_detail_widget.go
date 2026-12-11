@@ -1545,6 +1545,7 @@ func (d *CommitDetailWidget) HandleEvent(ev tcell.Event) EventResult {
 	if newTop, result := d.scrollbar.HandleEvent(ev); result != EventIgnored {
 		d.navValid = false
 		d.TopLine = newTop
+		d.refreshGapHover(ev)
 		if d.scrollbar.IsDragging() {
 			return EventCaptured
 		}
@@ -1553,6 +1554,7 @@ func (d *CommitDetailWidget) HandleEvent(ev tcell.Event) EventResult {
 	if d.maxLeftCol > 0 {
 		if newLeft, result := d.hscrollbar.HandleEvent(ev); result != EventIgnored {
 			d.LeftCol = newLeft
+			d.refreshGapHover(ev)
 			if d.hscrollbar.IsDragging() {
 				return EventCaptured
 			}
@@ -1560,6 +1562,7 @@ func (d *CommitDetailWidget) HandleEvent(ev tcell.Event) EventResult {
 		}
 		if newLeft, result := d.rhscroll.HandleEvent(ev); result != EventIgnored {
 			d.LeftCol = newLeft
+			d.refreshGapHover(ev)
 			if d.rhscroll.IsDragging() {
 				return EventCaptured
 			}
@@ -1764,6 +1767,17 @@ func (d *CommitDetailWidget) updateHoveredGap(fileIndex int, overFile bool, mx, 
 		}
 	}
 	return changed
+}
+
+// refreshGapHover updates gap hover for a button release that a scrollbar consumes.
+func (d *CommitDetailWidget) refreshGapHover(ev tcell.Event) {
+	event, ok := ev.(*tcell.EventMouse)
+	if !ok || event.Buttons() != tcell.ButtonNone {
+		return
+	}
+	mx, my := event.Position()
+	fileIndex, overFile := d.fileAt(mx, my)
+	d.updateHoveredGap(fileIndex, overFile, mx, my)
 }
 
 func pointInCommitDetailRect(x, y int, rect Rect) bool {
