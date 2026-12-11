@@ -90,8 +90,8 @@ type TableWidget struct {
 	cellSel   tableCellSelection
 	now       func() time.Time
 
-	scrollbar                 scrollbar
-	hbar                      horizontalScrollbar
+	scrollbar                 Scrollbar
+	hbar                      HScrollbar
 	scrollLeft                int
 	contentW                  int
 	fullW                     int
@@ -171,8 +171,8 @@ func (t *TableWidget) Render(surface Surface) {
 
 	if h <= 0 || w <= 0 || len(t.Config.Columns) == 0 {
 		t.dataH = 0
-		_, invalidated := t.scrollbar.Render(surface, scrollbarGeometry{}, newScrollRange(0, len(t.Config.Rows), t.scrollTop))
-		_, hInvalidated := t.hbar.Render(surface, scrollbarGeometry{}, newScrollRange(0, 0, t.scrollLeft))
+		invalidated := t.scrollbar.Hide()
+		hInvalidated := t.hbar.Hide()
 		t.notifyPointerCaptureInvalidated(invalidated || hInvalidated)
 		return
 	}
@@ -210,16 +210,18 @@ func (t *TableWidget) Render(surface Surface) {
 	}
 
 	ox, oy := t.contentOrigin()
-	geometry := scrollbarGeometry{
-		localTrack: Rect{X: viewW, Y: headerH, W: 1, H: dataH},
-		hitTrack:   Rect{X: ox + viewW, Y: oy + headerH, W: 1, H: dataH},
-	}
-	_, invalidated := t.scrollbar.Render(surface, geometry, rangeModel)
-	hGeometry := scrollbarGeometry{
-		localTrack: Rect{X: 0, Y: headerH + dataH, W: viewW, H: 1},
-		hitTrack:   Rect{X: ox, Y: oy + headerH + dataH, W: viewW, H: 1},
-	}
-	_, hInvalidated := t.hbar.Render(surface, hGeometry, hRange)
+	t.scrollbar.X = ox + viewW
+	t.scrollbar.Y = oy + headerH
+	t.scrollbar.Height = dataH
+	t.scrollbar.TotalItems = len(t.Config.Rows)
+	t.scrollbar.TopItem = t.scrollTop
+	invalidated := t.scrollbar.Render(surface, viewW, headerH)
+	t.hbar.X = ox
+	t.hbar.Y = oy + headerH + dataH
+	t.hbar.Width = viewW
+	t.hbar.TotalCols = t.fullW
+	t.hbar.LeftCol = t.scrollLeft
+	hInvalidated := t.hbar.Render(surface, 0, headerH+dataH)
 	t.notifyPointerCaptureInvalidated(invalidated || hInvalidated)
 }
 
@@ -600,8 +602,8 @@ func (t *TableWidget) HandleEvent(ev tcell.Event) EventResult {
 }
 
 func (t *TableWidget) CancelPointerCapture() bool {
-	canceled := t.scrollbar.cancel()
-	if t.hbar.cancel() {
+	canceled := t.scrollbar.CancelDrag()
+	if t.hbar.CancelDrag() {
 		canceled = true
 	}
 	t.notifyPointerCaptureInvalidated(canceled)
@@ -609,7 +611,7 @@ func (t *TableWidget) CancelPointerCapture() bool {
 }
 
 func (t *TableWidget) OwnsPointerCapture() bool {
-	return t.scrollbar.isDragging() || t.hbar.isDragging()
+	return t.scrollbar.IsDragging() || t.hbar.IsDragging()
 }
 
 func (t *TableWidget) hRange() scrollRange {
@@ -710,7 +712,7 @@ func (t *TableWidget) handleMouse(ev *tcell.EventMouse) EventResult {
 	}
 
 	ox, oy := t.contentOrigin()
-	onHBar := t.hbar.visible() && my >= oy+headerH+t.dataH
+	onHBar := t.hbar.Visible() && my >= oy+headerH+t.dataH
 	localY := my - r.Y
 	idx := t.scrollTop + (localY - headerH)
 	if localY < headerH || onHBar || idx < 0 || idx >= len(t.Config.Rows) {
@@ -854,7 +856,7 @@ func (t *TableWidget) PointerShapeAt(mx, my int) string {
 	ox, oy := t.contentOrigin()
 	localY := my - r.Y
 	idx := t.scrollTop + (localY - headerH)
-	if localY < headerH || (t.hbar.visible() && my >= oy+headerH+t.dataH) || idx < 0 || idx >= len(t.Config.Rows) {
+	if localY < headerH || (t.hbar.Visible() && my >= oy+headerH+t.dataH) || idx < 0 || idx >= len(t.Config.Rows) {
 		return ""
 	}
 	if _, ok := t.actionAt(mx - ox); ok {

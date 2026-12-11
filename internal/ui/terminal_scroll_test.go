@@ -47,3 +47,34 @@ func TestScrollbarDragToBottomGoesLiveDespiteStaleTotalItems(t *testing.T) {
 		t.Errorf("scrollOffset = %d, want 0 after dragging to the scrollbar's bottom", tw.scrollOffset)
 	}
 }
+
+// A drag release reports the offset stored by the last frame. Reapplying it
+// against a newer ScrollbackLen would jump the view on mouse-up.
+func TestScrollbarReleaseKeepsScrollOffset(t *testing.T) {
+	// Sentinel terminal: the release path must not read the PTY emulator.
+	tw := NewTerminalWidget(&terminal.Terminal{}, nil)
+	tw.SetRect(Rect{X: 0, Y: 0, W: 20, H: 5})
+	tw.scrollbar.X = 19
+	tw.scrollbar.Y = 0
+	tw.scrollbar.Height = 5
+	tw.scrollbar.TotalItems = 8
+	tw.scrollbar.TopItem = 0
+
+	// Pressing the track end goes live without reading scrollback.
+	tw.HandleEvent(tcell.NewEventMouse(19, 4, tcell.Button1, tcell.ModNone))
+	if !tw.scrollbar.IsDragging() {
+		t.Fatal("press did not start a scrollbar drag")
+	}
+	tw.scrollbar.TopItem = 1
+	tw.scrollOffset = 2
+
+	if got := tw.HandleEvent(tcell.NewEventMouse(19, 3, tcell.ButtonNone, tcell.ModNone)); got != EventConsumed {
+		t.Fatalf("release result = %v, want consumed", got)
+	}
+	if tw.scrollOffset != 2 {
+		t.Fatalf("scrollOffset = %d, want the drag offset kept on release", tw.scrollOffset)
+	}
+	if tw.scrollbar.IsDragging() || tw.OwnsPointerCapture() {
+		t.Fatal("release did not end the scrollbar drag")
+	}
+}

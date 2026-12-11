@@ -343,7 +343,7 @@ func (p *SelectDialogWidget) HandleEvent(ev tcell.Event) EventResult {
 		mx, my := mev.Position()
 
 		if p.showScroll {
-			if newTop, consumed := p.scrollbar.HandleEvent(ev); consumed {
+			if newTop, result := p.scrollbar.HandleEvent(ev); result != EventIgnored {
 				p.scrollOffset = newTop
 				if p.Selected < p.scrollOffset {
 					p.Selected = p.scrollOffset

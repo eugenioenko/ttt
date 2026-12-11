@@ -64,15 +64,18 @@ type SearchWidget struct {
 	lastVisibleH int
 	ScrollTop    int
 	scrollbar    Scrollbar
-	WorkDirs     []string
-	Searching    bool
-	Error        string
-	DiffSources  func() []DiffSearchSource
-	OnOpenMatch  func(path string, line, col int)
-	OnPreview    func(filePath string, matches []SearchMatch, replacement string, opts SearchOptions)
-	OnClear      func()
-	PostBatch    func(batch *SearchBatch)
-	Debounce     Debouncer
+	// scrollbarPress marks a gesture that began on the scrollbar: rows stay
+	// inert until Button1 is released, even if Render cancels the thumb drag.
+	scrollbarPress bool
+	WorkDirs       []string
+	Searching      bool
+	Error          string
+	DiffSources    func() []DiffSearchSource
+	OnOpenMatch    func(path string, line, col int)
+	OnPreview      func(filePath string, matches []SearchMatch, replacement string, opts SearchOptions)
+	OnClear        func()
+	PostBatch      func(batch *SearchBatch)
+	Debounce       Debouncer
 
 	OnReplaceRequest func(SearchReplaceRequest)
 	OnCancelReplace  func()
@@ -764,6 +767,22 @@ func (s *SearchWidget) Render(surface Surface) {
 	s.scrollbar.Render(surface, w-1, startY)
 }
 
+// scrollWheel applies a three-row wheel step to the results list.
+func (s *SearchWidget) scrollWheel(btn tcell.ButtonMask) {
+	if btn&tcell.WheelUp != 0 {
+		s.ScrollTop -= 3
+		if s.ScrollTop < 0 {
+			s.ScrollTop = 0
+		}
+		return
+	}
+	maxTop := max(len(s.FlatList)-5, 0)
+	s.ScrollTop += 3
+	if s.ScrollTop > maxTop {
+		s.ScrollTop = maxTop
+	}
+}
+
 func (s *SearchWidget) toggleRow() int {
 	y := 1
 	if s.showReplace {
@@ -774,11 +793,26 @@ func (s *SearchWidget) toggleRow() int {
 
 func (s *SearchWidget) HandleEvent(ev tcell.Event) EventResult {
 	defer s.syncInputFocus()
+	if mev, ok := ev.(*tcell.EventMouse); ok {
+		btn := mev.Buttons()
+		if btn == tcell.ButtonNone {
+			s.scrollbarPress = false
+		}
+		// A scrollbar drag swallows wheel events, so handle them first to keep
+		// wheel scrolling working mid-drag.
+		if wheel := btn & (tcell.WheelUp | tcell.WheelDown); wheel != 0 && btn&^wheel == 0 {
+			s.scrollWheel(btn)
+			return EventConsumed
+		}
+	}
 	if result := handleInputDrag(ev, s.Input, s.ReplaceInput, s.Include, s.Exclude); result != EventIgnored {
 		return result
 	}
-	if newTop, consumed := s.scrollbar.HandleEvent(ev); consumed {
+	if newTop, result := s.scrollbar.HandleEvent(ev); result != EventIgnored {
 		s.ScrollTop = newTop
+		if mev, ok := ev.(*tcell.EventMouse); ok && mev.Buttons()&tcell.Button1 != 0 {
+			s.scrollbarPress = true
+		}
 		if s.scrollbar.IsDragging() {
 			return EventCaptured
 		}
@@ -788,6 +822,9 @@ func (s *SearchWidget) HandleEvent(ev tcell.Event) EventResult {
 	case *tcell.EventMouse:
 		btn := tev.Buttons()
 		if btn&tcell.Button1 != 0 {
+			if s.scrollbarPress {
+				return EventConsumed
+			}
 			mx, my := tev.Position()
 			r := s.GetRect()
 			localX := mx - r.X
@@ -864,22 +901,8 @@ func (s *SearchWidget) HandleEvent(ev tcell.Event) EventResult {
 			}
 			return EventConsumed
 		}
-		if btn&tcell.WheelUp != 0 {
-			s.ScrollTop -= 3
-			if s.ScrollTop < 0 {
-				s.ScrollTop = 0
-			}
-			return EventConsumed
-		}
-		if btn&tcell.WheelDown != 0 {
-			max := len(s.FlatList) - 5
-			if max < 0 {
-				max = 0
-			}
-			s.ScrollTop += 3
-			if s.ScrollTop > max {
-				s.ScrollTop = max
-			}
+		if btn&tcell.WheelUp != 0 || btn&tcell.WheelDown != 0 {
+			s.scrollWheel(btn)
 			return EventConsumed
 		}
 	case *tcell.EventKey:
@@ -1039,9 +1062,11 @@ func (s *SearchWidget) activateSelected() {
 }
 
 func (s *SearchWidget) CancelPointerCapture() bool {
-	return cancelInputDrags(s.Input, s.ReplaceInput, s.Include, s.Exclude)
+	canceled := s.scrollbarPress
+	s.scrollbarPress = false
+	return cancelInputDrags(s.Input, s.ReplaceInput, s.Include, s.Exclude) || canceled
 }
 
 func (s *SearchWidget) OwnsPointerCapture() bool {
-	return ownsInputDrag(s.Input, s.ReplaceInput, s.Include, s.Exclude) || s.scrollbar.IsDragging()
+	return ownsInputDrag(s.Input, s.ReplaceInput, s.Include, s.Exclude) || s.scrollbar.IsDragging() || s.scrollbarPress
 }

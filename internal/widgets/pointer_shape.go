@@ -66,10 +66,10 @@ func (inp *InputWidget) PointerShapeAt(mx, my int) string {
 }
 
 func (t *TreeWidget) PointerShapeAt(mx, my int) string {
-	if t.scrollbar.isDragging() {
+	if t.scrollbar.IsDragging() {
 		return term.PointerDefault
 	}
-	if !t.rect.Contains(mx, my) || t.scrollbar.interaction.geometry.hitTrack.Contains(mx, my) {
+	if !t.rect.Contains(mx, my) || t.scrollbar.HitTest(mx, my) {
 		return ""
 	}
 	idx := t.scrollTop + (my - t.contentY)

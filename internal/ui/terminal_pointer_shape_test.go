@@ -73,8 +73,7 @@ func TestTerminalWidgetPointerShape_Scrollbar(t *testing.T) {
 	// While dragging, pointer remains default even if cursor moves outside bounds
 	tw.scrollbar.HandleEvent(tcell.NewEventMouse(29, 2, tcell.Button1, 0))
 	if !tw.scrollbar.IsDragging() {
-		// If HandleEvent didn't start drag due to geometry, set directly for test
-		tw.scrollbar.dragging = true
+		t.Fatal("scrollbar press did not start a drag")
 	}
 	if got := tw.PointerShapeAt(50, 50); got != term.PointerDefault {
 		t.Errorf("while scrollbar dragging outside = %q, want %q", got, term.PointerDefault)

@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -537,4 +538,101 @@ func TestSearchFilterToggleAndPerFileReplaceFollowIconModeAndOverrides(t *testin
 			t.Fatalf("per-file replace callback = %q, want %q", replacedFile, "/repo/main.go:next")
 		}
 	})
+}
+
+func TestSearchScrollbarPressIgnoresRowsAfterDragCancel(t *testing.T) {
+	s := NewSearchWidget()
+	const w, h = 30, 12
+	s.SetRect(Rect{W: w, H: h})
+	for i := 0; i < 10; i++ {
+		s.Groups = append(s.Groups, SearchFileGroup{
+			FilePath: fmt.Sprintf("/repo/file%d.go", i),
+			RelPath:  fmt.Sprintf("file%d.go", i),
+			Expanded: true,
+			Matches:  []SearchMatch{{FilePath: fmt.Sprintf("/repo/file%d.go", i), LineNum: 1, LineText: "asdf"}},
+		})
+	}
+	s.flatten()
+	render := func() {
+		t.Helper()
+		s.Render(NewRenderSurface(makeGrid(w, h), s.GetRect()))
+	}
+	render()
+	if !s.scrollbar.Visible() {
+		t.Fatal("fixture: the results should need a scrollbar")
+	}
+
+	barX, rowY := s.scrollbar.X, s.scrollbar.Y
+	if got := s.HandleEvent(tcell.NewEventMouse(barX, rowY, tcell.Button1, tcell.ModNone)); got != EventCaptured {
+		t.Fatalf("scrollbar press result = %v, want captured", got)
+	}
+	if !s.OwnsPointerCapture() {
+		t.Fatal("scrollbar press did not own the pointer")
+	}
+
+	// Shrinking the results makes Render cancel the thumb drag mid-press.
+	s.Groups = s.Groups[:2]
+	s.flatten()
+	render()
+	if s.scrollbar.IsDragging() || !s.OwnsPointerCapture() {
+		t.Fatalf("drag=%t capture=%t, want the gesture kept after the canceled drag",
+			s.scrollbar.IsDragging(), s.OwnsPointerCapture())
+	}
+
+	if got := s.HandleEvent(tcell.NewEventMouse(2, rowY, tcell.Button1, tcell.ModNone)); got != EventConsumed {
+		t.Fatalf("row press during the scrollbar gesture = %v, want consumed", got)
+	}
+	if !s.Groups[0].Expanded {
+		t.Fatal("row press during the scrollbar gesture activated a result")
+	}
+
+	s.HandleEvent(tcell.NewEventMouse(2, rowY, tcell.ButtonNone, tcell.ModNone))
+	if s.OwnsPointerCapture() {
+		t.Fatal("release did not end the scrollbar gesture")
+	}
+
+	s.HandleEvent(tcell.NewEventMouse(2, rowY, tcell.Button1, tcell.ModNone))
+	if s.Groups[0].Expanded {
+		t.Fatal("a fresh press after release did not activate the row")
+	}
+}
+
+func TestSearchWheelDuringScrollbarDrag(t *testing.T) {
+	s := NewSearchWidget()
+	const w, h = 30, 12
+	s.SetRect(Rect{W: w, H: h})
+	for i := 0; i < 10; i++ {
+		s.Groups = append(s.Groups, SearchFileGroup{
+			FilePath: fmt.Sprintf("/repo/file%d.go", i),
+			RelPath:  fmt.Sprintf("file%d.go", i),
+			Expanded: true,
+			Matches:  []SearchMatch{{FilePath: fmt.Sprintf("/repo/file%d.go", i), LineNum: 1, LineText: "asdf"}},
+		})
+	}
+	s.flatten()
+	s.Render(NewRenderSurface(makeGrid(w, h), s.GetRect()))
+	if !s.scrollbar.Visible() {
+		t.Fatal("fixture: the results should need a scrollbar")
+	}
+
+	barX, barY := s.scrollbar.X, s.scrollbar.Y
+	if got := s.HandleEvent(tcell.NewEventMouse(barX, barY, tcell.Button1, tcell.ModNone)); got != EventCaptured {
+		t.Fatalf("scrollbar press result = %v, want captured", got)
+	}
+	top := s.ScrollTop
+
+	if got := s.HandleEvent(tcell.NewEventMouse(5, 5, tcell.WheelDown, tcell.ModNone)); got != EventConsumed {
+		t.Fatalf("wheel during drag result = %v, want consumed", got)
+	}
+	if s.ScrollTop != top+3 {
+		t.Fatalf("ScrollTop = %d, want %d from the wheel during the drag", s.ScrollTop, top+3)
+	}
+	if !s.scrollbar.IsDragging() {
+		t.Fatal("wheel ended the scrollbar drag")
+	}
+
+	s.HandleEvent(tcell.NewEventMouse(barX, barY+2, tcell.ButtonNone, tcell.ModNone))
+	if s.scrollbar.IsDragging() || s.OwnsPointerCapture() {
+		t.Fatal("release did not end the scrollbar drag")
+	}
 }

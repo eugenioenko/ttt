@@ -360,3 +360,34 @@ func TestTextPosAtMapsTabsFoldsAndWraps(t *testing.T) {
 		})
 	})
 }
+
+func TestEditorScrollbarReleaseRefreshesGutterHover(t *testing.T) {
+	e := newRowsEditor(numberedLines(40), 30, 10)
+	e.LineNumbers = true
+	renderRows(e)
+	r := e.GetRect()
+	if e.GutterWidth() < 2 || !e.scrollbar.Visible() {
+		t.Fatalf("fixture: gutter=%d scrollbar=%t", e.GutterWidth(), e.scrollbar.Visible())
+	}
+	hoverX := r.X + e.GutterWidth() - 1
+
+	e.HandleEvent(tcell.NewEventMouse(hoverX, r.Y+1, tcell.ButtonNone, tcell.ModNone))
+	if !e.gutterHover || e.gutterHoverLine != 1 {
+		t.Fatalf("initial hover = %t line %d, want line 1", e.gutterHover, e.gutterHoverLine)
+	}
+
+	sb := e.scrollbar
+	e.HandleEvent(tcell.NewEventMouse(sb.X, sb.Y+sb.Height-1, tcell.Button1, tcell.ModNone))
+	if !e.scrollbar.IsDragging() {
+		t.Fatal("scrollbar press did not start a drag")
+	}
+
+	const releaseRow = 4
+	e.HandleEvent(tcell.NewEventMouse(hoverX, r.Y+releaseRow, tcell.ButtonNone, tcell.ModNone))
+	if !e.gutterHover {
+		t.Fatal("release over the gutter left the stale hover off")
+	}
+	if want := e.screenToBufferLine(releaseRow); e.gutterHoverLine != want {
+		t.Fatalf("gutterHoverLine = %d, want %d from the release position", e.gutterHoverLine, want)
+	}
+}
