@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {execFileSync, spawn} from "node:child_process";
 import {once} from "node:events";
-import {closeSync, mkdtempSync, openSync, readFileSync, rmSync} from "node:fs";
+import {closeSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {test} from "node:test";
@@ -109,7 +109,7 @@ for (const spec of cases) {
         for (const child of children) console.error(JSON.stringify({
           command: child.spawnargs, pid: child.pid, exitCode: child.exitCode, signalCode: child.signalCode,
         }));
-        for (const path of [join(dir, "config", "ttt.log"), join(dir, ".ttt", "launch.json"), ...childLogs]) {
+        for (const path of [...readdirSync(dir).filter(name => name.endsWith(".log")).map(name => join(dir, name)), join(dir, "config", "ttt.log"), join(dir, ".ttt", "launch.json"), ...childLogs]) {
           try { console.error(`${path}:\n${readFileSync(path, "utf8")}`); }
           catch (diagnosticError) { console.error(`Cannot read ${path}: ${diagnosticError.message}`); }
         }

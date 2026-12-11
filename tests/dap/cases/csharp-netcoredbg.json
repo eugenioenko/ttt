@@ -12,7 +12,9 @@
         "coreclr": {
           "command": [
             "netcoredbg",
-            "--interpreter=vscode"
+            "--interpreter=vscode",
+            "--engineLogging=engine.log",
+            "--log"
           ],
           "languages": [
             "csharp"
