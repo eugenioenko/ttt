@@ -403,9 +403,13 @@ func (a *AutocompleteWidget) HandleEvent(ev tcell.Event) EventResult {
 			return EventConsumed
 		}
 
+		releasedFromScrollbar := false
 		if newTop, result := a.scrollbar.HandleEvent(ev); result != EventIgnored {
 			a.scrollTop = newTop
-			return EventConsumed
+			if btn != tcell.ButtonNone {
+				return EventConsumed
+			}
+			releasedFromScrollbar = true
 		}
 
 		if btn&tcell.Button1 != 0 {
@@ -431,6 +435,9 @@ func (a *AutocompleteWidget) HandleEvent(ev tcell.Event) EventResult {
 				if itemIdx >= 0 && itemIdx < len(a.Items) {
 					a.Selected = itemIdx
 				}
+				return EventConsumed
+			}
+			if releasedFromScrollbar {
 				return EventConsumed
 			}
 		}
