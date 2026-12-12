@@ -147,6 +147,7 @@ type SignatureHelpOptions struct {
 
 type CompletionOptions struct {
 	TriggerCharacters []string `json:"triggerCharacters,omitempty"`
+	ResolveProvider   *bool    `json:"resolveProvider,omitempty"`
 }
 
 type BoolOrObject bool

@@ -290,8 +290,12 @@ func TestChangeFromBeforeRestartIsNotSent(t *testing.T) {
 
 			done := a.NotifyLSPChange(path, "go", []string{"package a", "var x"})
 			if restarted {
-				// The change is still queued while the old server stops.
+				// Old queued updates and edits during Stop must both wait for
+				// the replacement's didOpen to deliver the current buffer.
+				a.NotifyLSPSave(path, "go", []string{"package a", "var x"})
 				a.RestartLSPServer()
+				a.NotifyLSPChange(path, "go", []string{"package a", "var y"})
+				a.NotifyLSPSave(path, "go", []string{"package a", "var y"})
 			}
 			close(previous)
 			select {
@@ -299,6 +303,7 @@ func TestChangeFromBeforeRestartIsNotSent(t *testing.T) {
 			case <-time.After(5 * time.Second):
 				t.Fatal("change never finished")
 			}
+			waitDocumentSent(t, a, path)
 
 			// Sending asks the manager for a client, which fails for the
 			// missing binary; a dropped change never gets that far.

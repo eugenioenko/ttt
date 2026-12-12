@@ -241,24 +241,25 @@ func (m *Manager) startClient(ctx context.Context, server, key, lang, workDir st
 	if ms := int64(serverCfg.InitializationTimeout); ms > 0 && ms <= int64((1<<63-1)/time.Millisecond) {
 		client.initializationTimeout = time.Duration(ms) * time.Millisecond
 	}
+	extra := completionOnly(serverCfg)
 	client.OnDiagnostics = func(params PublishDiagnosticsParams) {
-		if m.OnDiagnostics != nil {
+		if !extra && m.OnDiagnostics != nil {
 			m.OnDiagnostics(server, workDir, params)
 		}
 	}
 	client.OnApplyEdit = func(edit WorkspaceEdit) ApplyWorkspaceEditResult {
-		if m.OnApplyEdit != nil {
+		if !extra && m.OnApplyEdit != nil {
 			return m.OnApplyEdit(server, edit)
 		}
 		return ApplyWorkspaceEditResult{FailureReason: "workspace edits are not supported"}
 	}
 	client.OnDiagnosticRefresh = func() {
-		if m.OnDiagnosticRefresh != nil {
+		if !extra && m.OnDiagnosticRefresh != nil {
 			m.OnDiagnosticRefresh(server)
 		}
 	}
 	client.OnInlayHintRefresh = func() {
-		if m.OnInlayHintRefresh != nil {
+		if !extra && m.OnInlayHintRefresh != nil {
 			m.OnInlayHintRefresh(server)
 		}
 	}
@@ -351,10 +352,36 @@ func (m *Manager) ResolveLanguage(filePath, languageName string) (serverKey, lan
 		}
 	}
 	key := strings.ToLower(languageName)
-	if _, found := m.config.Servers[key]; found {
+	if cfg, found := m.config.Servers[key]; found && !completionOnly(cfg) {
 		return key, key, true
 	}
 	return "", "", false
+}
+
+func completionOnly(cfg config.LSPServerConfig) bool {
+	return len(cfg.Languages) == 0 && len(cfg.AdditionalLanguages) > 0
+}
+
+type Provider struct {
+	Server, LanguageID string
+}
+
+func (m *Manager) Providers(filePath, languageName string) []Provider {
+	primary, id, ok := m.ResolveLanguage(filePath, languageName)
+	if !ok {
+		return nil
+	}
+	providers := []Provider{{primary, id}}
+	ext := strings.ToLower(filepath.Ext(filePath))
+	for name, cfg := range m.config.Servers {
+		if langID := cfg.AdditionalLanguages[ext]; name != primary && langID != "" && completionOnly(cfg) {
+			providers = append(providers, Provider{name, langID})
+		}
+	}
+	// Map iteration and reply timing must not decide ownership of duplicate items.
+	extras := providers[1:]
+	sort.Slice(extras, func(i, j int) bool { return extras[i].Server < extras[j].Server })
+	return providers
 }
 
 var shutdownTimeout = 3 * time.Second

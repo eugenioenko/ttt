@@ -212,6 +212,7 @@ func (a *App) runPluginAutomation(ctx context.Context, p *plugin.Plugin, action,
 					}
 					id = cmd.ID
 				}
+				a.completion.flushAccepted()
 				if !a.Reg.ExecuteWithSource(id, command.ExecutionSourcePlugin) {
 					return fmt.Errorf("unknown command %q", id)
 				}

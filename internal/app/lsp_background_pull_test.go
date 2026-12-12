@@ -31,6 +31,10 @@ const (
 )
 
 func TestMain(m *testing.M) {
+	if len(os.Args) == 2 && strings.HasPrefix(os.Args[1], "fake-completion:") {
+		runFakeCompletionServer(strings.TrimPrefix(os.Args[1], "fake-completion:"))
+		os.Exit(0)
+	}
 	if os.Getenv(fakeSyncFailureEnv) != "" {
 		runFakeSyncFailureServer()
 		os.Exit(0)

@@ -2,6 +2,7 @@ package jsonrpc
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -94,6 +95,10 @@ func (c *Codec) SetMaxContentLength(n int) {
 }
 
 func (c *Codec) Send(msg any) error {
+	return c.send(context.Background(), msg)
+}
+
+func (c *Codec) send(ctx context.Context, msg any) error {
 	data, err := json.Marshal(msg)
 	if err != nil {
 		return err
@@ -101,6 +106,9 @@ func (c *Codec) Send(msg any) error {
 	header := fmt.Sprintf("Content-Length: %d\r\n\r\n", len(data))
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if writer, ok := c.writer.(FrameWriter); ok {
 		return writer.WriteFrame(header, data)
 	}

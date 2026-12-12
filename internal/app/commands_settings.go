@@ -232,6 +232,16 @@ func (a *App) ApplySettings(s config.Settings) {
 	for _, key := range changedServers {
 		a.reloadLSPServer(key)
 	}
+	if s.LSP.IsEnabled() != prev.LSP.IsEnabled() {
+		a.CloseAutocomplete()
+		for _, d := range a.openEditorDocuments() {
+			if !s.LSP.IsEnabled() {
+				a.NotifyLSPClose(d.Path, d.Language)
+			} else if _, _, ok := a.lspResolve(d.Path, d.Language); ok {
+				a.NotifyLSPOpen(d.Path, d.Language, []string{d.Text})
+			}
+		}
+	}
 	if inlayChanged {
 		a.inlayHints.Schedule(true)
 	}

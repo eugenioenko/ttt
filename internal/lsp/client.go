@@ -32,7 +32,7 @@ type Client struct {
 
 	initializationTimeout time.Duration
 
-	completionTriggers  []string
+	completionProvider  *CompletionOptions
 	signatureTriggers   []string
 	signatureRetriggers []string
 	diagnosticProvider  *DiagnosticOptions
@@ -85,19 +85,54 @@ func NewClient(command []string, workDir string, hooks ClientHooks) (*Client, er
 		return nil, fmt.Errorf("start %s: %w", command[0], err)
 	}
 
-	c := newClient(stdout, stdin, hooks)
-	c.cmd = cmd
+	c := &Client{cmd: cmd, hooks: hooks}
+	c.connect(stdout, stdin)
 	go c.drainStderr(stderr)
 	return c, nil
 }
 
 func newClient(r io.Reader, w io.Writer, hooks ClientHooks) *Client {
 	c := &Client{hooks: hooks}
+	c.connect(r, w)
+	return c
+}
+
+// Time only the write, so waiting for a slow reply never kills the server.
+type serverInput struct {
+	io.Writer
+	client  *Client
+	timeout time.Duration
+}
+
+func (w serverInput) Write(p []byte) (int, error) {
+	timer := time.AfterFunc(w.timeout, w.abort)
+	n, err := w.Writer.Write(p)
+	if !timer.Stop() {
+		return n, os.ErrDeadlineExceeded
+	}
+	if err != nil {
+		w.abort()
+	}
+	return n, err
+}
+
+func (w serverInput) abort() {
+	// A broken pipe can leave stdout open. Make the manager observe the exit.
+	if c := w.client; c.cmd != nil {
+		_ = c.cmd.Process.Kill()
+		c.wait()
+	} else {
+		w.client.Close()
+	}
+}
+
+func (c *Client) connect(r io.Reader, w io.Writer) {
 	c.configure(nil, nil)
 	// Closing stdin is the only way to release a write blocked on a server
 	// that stopped reading, so keep it when the transport supports it.
 	if closer, ok := w.(io.Closer); ok {
 		c.stdin = closer
+		w = serverInput{w, c, requestTimeout}
 	}
 	c.conn = jsonrpc.NewConn(r, w, jsonrpc.Options{
 		OnNotification: c.handleNotification,
@@ -105,7 +140,6 @@ func newClient(r io.Reader, w io.Writer, hooks ClientHooks) *Client {
 		OnCancel:       c.cancelRequest,
 		OnClose:        c.handleClose,
 	})
-	return c
 }
 
 func (c *Client) log(level, message string) {
@@ -336,9 +370,7 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 	slog.Debug("lsp initialized", "capabilities", initResult.Capabilities)
 
 	caps := initResult.Capabilities
-	if caps.CompletionProvider != nil {
-		c.completionTriggers = caps.CompletionProvider.TriggerCharacters
-	}
+	c.completionProvider = caps.CompletionProvider
 	if caps.SignatureHelpProvider != nil {
 		c.signatureTriggers = caps.SignatureHelpProvider.TriggerCharacters
 		c.signatureRetriggers = caps.SignatureHelpProvider.RetriggerCharacters
@@ -393,8 +425,15 @@ func (c *Client) DidClose(uri string) error {
 	})
 }
 
+func (c *Client) SupportsCompletion() bool {
+	return c.completionProvider != nil
+}
+
 func (c *Client) CompletionTriggerCharacters() []string {
-	return c.completionTriggers
+	if c.completionProvider == nil {
+		return nil
+	}
+	return c.completionProvider.TriggerCharacters
 }
 
 func (c *Client) SignatureHelpTriggerCharacters() []string {
@@ -510,8 +549,14 @@ func (c *Client) Completion(ctx context.Context, uri string, line, col int, trig
 	return list.Items, nil
 }
 
-func (c *Client) ResolveCompletion(item CompletionItem) (*CompletionItem, error) {
-	result, err := c.call("completionItem/resolve", item)
+func (c *Client) SupportsCompletionResolve() bool {
+	// Older servers can handle resolve without advertising the optional flag.
+	opts := c.completionProvider
+	return opts != nil && (opts.ResolveProvider == nil || *opts.ResolveProvider)
+}
+
+func (c *Client) ResolveCompletion(ctx context.Context, item CompletionItem) (*CompletionItem, error) {
+	result, err := c.callContext(ctx, "completionItem/resolve", item)
 	if err != nil {
 		return nil, err
 	}
