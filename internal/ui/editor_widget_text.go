@@ -149,28 +149,43 @@ func (e *EditorPaneWidget) SelectLine() {
 	}
 	e.ResetCursorGoal()
 
+	last := len(e.Buf.Lines) - 1
+
 	if e.isMultiActive() {
 		e.multiMoveAll(true, func(cs *multicursor.CursorState) {
-			runes := []rune(e.Buf.Lines[cs.Line])
-			if !cs.Sel.Active {
-				cs.Sel.Start(cs.Line, 0)
-			}
-			if cs.Line < len(e.Buf.Lines)-1 {
-				cs.Line++
-				cs.Col = 0
+			// Initialize inactive selections at column 0 (multiMoveAll activates
+			// them at the cursor column) and expand existing selections to
+			// whole-line bounds using the ordered selection range.
+			start, end := cs.Sel.Range(cs.Line, cs.Col)
+			cs.Sel.Start(start.Line, 0)
+			target := end.Line + 1
+			if target > last {
+				cs.Line = last
+				cs.Col = len([]rune(e.Buf.Lines[last]))
 			} else {
-				cs.Col = len(runes)
+				cs.Line = target
+				cs.Col = 0
 			}
 		})
 	} else {
-		if !e.Selection.Active {
-			e.Selection.Start(e.Cursor.Line, 0)
-		}
-		if e.Cursor.Line < len(e.Buf.Lines)-1 {
-			e.Cursor.Line++
-			e.Cursor.Col = 0
+		var top, bottom int
+		if e.Selection.Active {
+			start, end := e.Selection.Range(e.Cursor.Line, e.Cursor.Col)
+			top = start.Line
+			bottom = end.Line
+			e.Selection.Start(top, 0)
 		} else {
-			e.Cursor.Col = len([]rune(e.Buf.Lines[e.Cursor.Line]))
+			top = e.Cursor.Line
+			bottom = e.Cursor.Line
+			e.Selection.Start(top, 0)
+		}
+		target := bottom + 1
+		if target > last {
+			e.Cursor.Line = last
+			e.Cursor.Col = len([]rune(e.Buf.Lines[last]))
+		} else {
+			e.Cursor.Line = target
+			e.Cursor.Col = 0
 		}
 	}
 	e.clampCursor()
