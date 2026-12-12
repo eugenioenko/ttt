@@ -1087,6 +1087,11 @@ func registerEditorCommands(app *App) {
 		Handler:  func() { app.EditorGroup.MoveToLineEdge(true, true) },
 	})
 	reg.Register(command.Command{
+		ID: "editor.selectLine", Title: i18n.Text("command.selectLine"),
+		Keywords: []string{"editor", "selection", "line"},
+		Handler:  func() { app.EditorGroup.SelectLine() },
+	})
+	reg.Register(command.Command{
 		ID: "editor.selectCharLeft", Title: i18n.Text("command.selectCharLeft"),
 		Keywords: []string{"editor", "selection", "multicursor"},
 		Handler:  func() { app.EditorGroup.SelectCharacter(false) },

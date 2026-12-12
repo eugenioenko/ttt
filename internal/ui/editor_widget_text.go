@@ -143,6 +143,40 @@ func (e *EditorPaneWidget) MoveToLineEdge(end, shift bool) {
 	e.scrollViewport()
 }
 
+func (e *EditorPaneWidget) SelectLine() {
+	if e.Buf == nil || len(e.Buf.Lines) == 0 {
+		return
+	}
+	e.ResetCursorGoal()
+
+	if e.isMultiActive() {
+		e.multiMoveAll(true, func(cs *multicursor.CursorState) {
+			runes := []rune(e.Buf.Lines[cs.Line])
+			if !cs.Sel.Active {
+				cs.Sel.Start(cs.Line, 0)
+			}
+			if cs.Line < len(e.Buf.Lines)-1 {
+				cs.Line++
+				cs.Col = 0
+			} else {
+				cs.Col = len(runes)
+			}
+		})
+	} else {
+		if !e.Selection.Active {
+			e.Selection.Start(e.Cursor.Line, 0)
+		}
+		if e.Cursor.Line < len(e.Buf.Lines)-1 {
+			e.Cursor.Line++
+			e.Cursor.Col = 0
+		} else {
+			e.Cursor.Col = len([]rune(e.Buf.Lines[e.Cursor.Line]))
+		}
+	}
+	e.clampCursor()
+	e.scrollViewport()
+}
+
 func (e *EditorPaneWidget) MoveWordLeft(shift bool) {
 	e.ResetCursorGoal()
 	if e.isMultiActive() {

@@ -341,6 +341,7 @@
   "command.selectAllOccurrences": "Select All Occurrences",
   "command.selectToEndOfFile": "Select to End of File",
   "command.selectToEndOfLine": "Select to End of Line",
+  "command.selectLine": "Select Line",
   "command.selectToStartOfFile": "Select to Start of File",
   "command.selectToStartOfLine": "Select to Start of Line",
   "command.selectCharLeft": "Select Character Left",
