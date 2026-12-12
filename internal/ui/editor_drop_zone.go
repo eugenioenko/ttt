@@ -203,6 +203,10 @@ func clearWideGlyphUnder(surface Surface, reader widgets.CellReader, bx, y int) 
 		cell.Ch = ' '
 		cell.Text = ""
 		surface.SetCell(gx, y, cell)
-		surface.SetCell(gx+1, y, cell)
+		if next, ok := reader.CellAt(gx+1, y); ok {
+			next.Ch = ' '
+			next.Text = ""
+			surface.SetCell(gx+1, y, next)
+		}
 	}
 }

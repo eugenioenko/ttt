@@ -114,6 +114,7 @@ func TestDropPreviewBordersDoNotOverlapFullwidthGlyphs(t *testing.T) {
 		glyphX int
 		border int
 	}{
+		{"starts on right border", EditorDropLeft, 19, 19},
 		{"spans right border", EditorDropLeft, 18, 19},
 		{"starts on left border", EditorDropRight, 20, 20},
 		{"ends on left border", EditorDropRight, 19, 20},
@@ -126,7 +127,7 @@ func TestDropPreviewBordersDoNotOverlapFullwidthGlyphs(t *testing.T) {
 			}
 			cells := makeGrid(w, h)
 			cells[row][tc.glyphX] = term.Cell{Ch: '界', Style: term.StyleDefault}
-			cells[row][tc.glyphX+1] = term.Cell{}
+			cells[row][tc.glyphX+1] = term.Cell{BgStyle: term.StyleDefault}
 
 			group := NewEditorGroupWidget(nil, 4, true, "relative")
 			group.SetDropZone(tc.zone)
@@ -139,6 +140,9 @@ func TestDropPreviewBordersDoNotOverlapFullwidthGlyphs(t *testing.T) {
 				if cells[row][x].Ch == '界' {
 					t.Fatalf("glyph still at column %d beside the border at %d", x, tc.border)
 				}
+			}
+			if tc.zone == EditorDropLeft && tc.glyphX == tc.border && cells[row][tc.border+1].BgStyle != term.StyleDefault {
+				t.Fatal("preview tint leaked past the right border")
 			}
 			other := tc.glyphX
 			if other == tc.border {
