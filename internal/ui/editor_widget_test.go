@@ -726,6 +726,35 @@ func TestSelectLineSingleNoSelection(t *testing.T) {
 	}
 }
 
+func TestSelectLineReplaceUndoRestoresBuffer(t *testing.T) {
+	e := newEditorWithLines("foobar", "baz")
+	e.Selection = &selection.Selection{}
+	e.Cursor.Line, e.Cursor.Col = 0, 0
+	e.Undo = &undo.UndoStack{}
+
+	e.SelectLine()
+
+	if !e.Selection.Active || e.Selection.Anchor.Line != 0 || e.Selection.Anchor.Col != 0 {
+		t.Fatalf("selection = %+v, want active anchor (0,0)", e.Selection)
+	}
+	if e.Cursor.Line != 1 || e.Cursor.Col != 0 {
+		t.Fatalf("cursor = (%d,%d), want (1,0)", e.Cursor.Line, e.Cursor.Col)
+	}
+
+	// Typing over the selected "foobar\n" must be a single undoable replace
+	// (delete + insert grouped), not separate deletion and insertion entries.
+	e.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "x", 0))
+
+	if got := strings.Join(e.Buf.Lines, "\n"); got != "xbaz" {
+		t.Fatalf("after replacement = %q, want %q", got, "xbaz")
+	}
+
+	e.Undo.Undo(e.Buf)
+	if got := strings.Join(e.Buf.Lines, "\n"); got != "foobar\nbaz" {
+		t.Fatalf("one undo = %q, want original buffer %q", got, "foobar\nbaz")
+	}
+}
+
 func TestSelectLineSingleExpandsPartialToWholeLine(t *testing.T) {
 	e := newEditorWithLines("foobar", "baz")
 	e.Selection = &selection.Selection{Active: true, Anchor: selection.Position{Line: 0, Col: 2}}
