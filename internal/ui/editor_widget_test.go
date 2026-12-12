@@ -3,6 +3,7 @@ package ui
 import (
 	"github.com/eugenioenko/ttt/internal/core/buffer"
 	"github.com/eugenioenko/ttt/internal/core/cursor"
+	"github.com/eugenioenko/ttt/internal/core/multicursor"
 	"github.com/eugenioenko/ttt/internal/core/selection"
 	"github.com/eugenioenko/ttt/internal/core/undo"
 	"github.com/eugenioenko/ttt/internal/highlight"
@@ -707,5 +708,210 @@ func TestScrollLineWithWrapKeepsCursor(t *testing.T) {
 	}
 	if e.Cursor.Line != 0 || e.Cursor.Col != 3 {
 		t.Fatalf("scrollDown moved the cursor to (%d,%d), want (0,3)", e.Cursor.Line, e.Cursor.Col)
+	}
+}
+
+func TestSelectLineSingleNoSelection(t *testing.T) {
+	e := newEditorWithLines("foobar", "baz")
+	e.Selection = &selection.Selection{}
+	e.Cursor.Line, e.Cursor.Col = 0, 0
+
+	e.SelectLine()
+
+	if e.Cursor.Line != 1 || e.Cursor.Col != 0 {
+		t.Fatalf("cursor = (%d,%d), want (1,0)", e.Cursor.Line, e.Cursor.Col)
+	}
+	if !e.Selection.Active || e.Selection.Anchor.Line != 0 || e.Selection.Anchor.Col != 0 {
+		t.Fatalf("selection = %+v, want active anchor (0,0)", e.Selection)
+	}
+}
+
+func TestSelectLineReplaceUndoRestoresBuffer(t *testing.T) {
+	e := newEditorWithLines("foobar", "baz")
+	e.Selection = &selection.Selection{}
+	e.Cursor.Line, e.Cursor.Col = 0, 0
+	e.Undo = &undo.UndoStack{}
+
+	e.SelectLine()
+
+	if !e.Selection.Active || e.Selection.Anchor.Line != 0 || e.Selection.Anchor.Col != 0 {
+		t.Fatalf("selection = %+v, want active anchor (0,0)", e.Selection)
+	}
+	if e.Cursor.Line != 1 || e.Cursor.Col != 0 {
+		t.Fatalf("cursor = (%d,%d), want (1,0)", e.Cursor.Line, e.Cursor.Col)
+	}
+
+	// Typing over the selected "foobar\n" must be a single undoable replace
+	// (delete + insert grouped), not separate deletion and insertion entries.
+	e.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "x", 0))
+
+	if got := strings.Join(e.Buf.Lines, "\n"); got != "xbaz" {
+		t.Fatalf("after replacement = %q, want %q", got, "xbaz")
+	}
+
+	e.Undo.Undo(e.Buf)
+	if got := strings.Join(e.Buf.Lines, "\n"); got != "foobar\nbaz" {
+		t.Fatalf("one undo = %q, want original buffer %q", got, "foobar\nbaz")
+	}
+}
+
+func TestSelectLineSingleExpandsPartialToWholeLine(t *testing.T) {
+	e := newEditorWithLines("foobar", "baz")
+	e.Selection = &selection.Selection{Active: true, Anchor: selection.Position{Line: 0, Col: 2}}
+	e.Cursor.Line, e.Cursor.Col = 0, 4
+
+	e.SelectLine()
+
+	if e.Cursor.Line != 1 || e.Cursor.Col != 0 {
+		t.Fatalf("cursor = (%d,%d), want (1,0)", e.Cursor.Line, e.Cursor.Col)
+	}
+	if !e.Selection.Active || e.Selection.Anchor.Line != 0 || e.Selection.Anchor.Col != 0 {
+		t.Fatalf("selection = %+v, want active anchor (0,0) covering whole line 0", e.Selection)
+	}
+}
+
+func TestSelectLineSingleBackwardCoversAllSelectedLines(t *testing.T) {
+	e := newEditorWithLines("foobar", "bazqux", "quux")
+	e.Selection = &selection.Selection{Active: true, Anchor: selection.Position{Line: 2, Col: 3}}
+	e.Cursor.Line, e.Cursor.Col = 0, 1
+
+	e.SelectLine()
+
+	if e.Cursor.Line != 2 || e.Cursor.Col != 4 {
+		t.Fatalf("cursor = (%d,%d), want (2,4)", e.Cursor.Line, e.Cursor.Col)
+	}
+	if !e.Selection.Active || e.Selection.Anchor.Line != 0 || e.Selection.Anchor.Col != 0 {
+		t.Fatalf("selection = %+v, want active anchor (0,0) covering lines 0-2", e.Selection)
+	}
+}
+
+func TestSelectLineSingleExtendsExistingWholeLine(t *testing.T) {
+	e := newEditorWithLines("a", "b", "c", "d", "e")
+	e.Selection = &selection.Selection{Active: true, Anchor: selection.Position{Line: 0, Col: 0}}
+	e.Cursor.Line, e.Cursor.Col = 3, 0
+
+	e.SelectLine()
+
+	if e.Cursor.Line != 4 || e.Cursor.Col != 0 {
+		t.Fatalf("cursor = (%d,%d), want (4,0)", e.Cursor.Line, e.Cursor.Col)
+	}
+	if !e.Selection.Active || e.Selection.Anchor.Line != 0 || e.Selection.Anchor.Col != 0 {
+		t.Fatalf("selection = %+v, want active anchor (0,0) extended to line 4", e.Selection)
+	}
+}
+
+func TestSelectLineMultiStartsAtColumnZero(t *testing.T) {
+	e := newEditorWithLines("aaaa", "bbbb", "cccc")
+	e.Cursor.Line, e.Cursor.Col = 0, 2
+	e.Multi = multicursor.New(0, 2)
+	e.Multi.Add(1, 2)
+	e.Selection = &selection.Selection{}
+
+	e.SelectLine()
+
+	if e.Cursor.Line != 1 || e.Cursor.Col != 0 {
+		t.Fatalf("primary cursor = (%d,%d), want (1,0)", e.Cursor.Line, e.Cursor.Col)
+	}
+	if !e.Selection.Active || e.Selection.Anchor.Line != 0 || e.Selection.Anchor.Col != 0 {
+		t.Fatalf("primary selection = %+v, want active anchor (0,0)", e.Selection)
+	}
+	want := [][3]int{
+		{0, 0, 1},
+		{1, 0, 2},
+	}
+	for i, w := range want {
+		cs := &e.Multi.Cursors[i]
+		if !cs.Sel.Active || cs.Sel.Anchor.Line != w[0] || cs.Sel.Anchor.Col != w[1] || cs.Line != w[2] || cs.Col != 0 {
+			t.Fatalf("cursor %d = line:%d col:%d anchor:(%d,%d) active:%v, want line:%d col:%d anchor:(%d,%d) active:true",
+				i, cs.Line, cs.Col, cs.Sel.Anchor.Line, cs.Sel.Anchor.Col, cs.Sel.Active, w[2], 0, w[0], w[1])
+		}
+	}
+}
+
+func TestSelectLineMultiExpandsExistingPartialSelections(t *testing.T) {
+	e := newEditorWithLines("foobar", "bazqux", "quux")
+	e.Cursor.Line, e.Cursor.Col = 0, 4
+	e.Multi = multicursor.New(0, 4)
+	e.Multi.Add(1, 2)
+	e.Selection = &selection.Selection{}
+	e.Multi.Cursors[0].Sel = selection.Selection{Active: true, Anchor: selection.Position{Line: 0, Col: 2}}
+	e.Multi.Cursors[1].Sel = selection.Selection{Active: true, Anchor: selection.Position{Line: 1, Col: 2}}
+	e.syncFromMulti()
+
+	e.SelectLine()
+
+	if e.Cursor.Line != 1 || e.Cursor.Col != 0 {
+		t.Fatalf("primary cursor = (%d,%d), want (1,0)", e.Cursor.Line, e.Cursor.Col)
+	}
+	if !e.Selection.Active || e.Selection.Anchor.Line != 0 || e.Selection.Anchor.Col != 0 {
+		t.Fatalf("primary selection = %+v, want active anchor (0,0)", e.Selection)
+	}
+	// Each cursor selects its whole line starting at column 0.
+	want := [][3]int{{0, 0, 1}, {1, 0, 2}}
+	for i, w := range want {
+		cs := &e.Multi.Cursors[i]
+		if !cs.Sel.Active || cs.Sel.Anchor.Line != w[0] || cs.Sel.Anchor.Col != w[1] || cs.Line != w[2] || cs.Col != 0 {
+			t.Fatalf("cursor %d = line:%d col:%d anchor:(%d,%d) active:%v, want line:%d col:%d anchor:(%d,%d) active:true",
+				i, cs.Line, cs.Col, cs.Sel.Anchor.Line, cs.Sel.Anchor.Col, cs.Sel.Active, w[2], 0, w[0], w[1])
+		}
+	}
+}
+
+func TestSelectLineMultiExtendsExistingWholeLineSelections(t *testing.T) {
+	e := newEditorWithLines("a", "b", "c", "d", "e", "f")
+	e.Multi = multicursor.New(1, 0)
+	e.Multi.Add(3, 0)
+	e.Selection = &selection.Selection{}
+	e.Multi.Cursors[0].Sel = selection.Selection{Active: true, Anchor: selection.Position{Line: 0, Col: 0}}
+	e.Multi.Cursors[1].Sel = selection.Selection{Active: true, Anchor: selection.Position{Line: 2, Col: 0}}
+	e.syncFromMulti()
+
+	e.SelectLine()
+
+	if e.Cursor.Line != 2 || e.Cursor.Col != 0 {
+		t.Fatalf("primary cursor = (%d,%d), want (2,0)", e.Cursor.Line, e.Cursor.Col)
+	}
+	if !e.Selection.Active || e.Selection.Anchor.Line != 0 || e.Selection.Anchor.Col != 0 {
+		t.Fatalf("primary selection = %+v, want active anchor (0,0)", e.Selection)
+	}
+	want := [][3]int{{0, 0, 2}, {2, 0, 4}}
+	for i, w := range want {
+		cs := &e.Multi.Cursors[i]
+		if !cs.Sel.Active || cs.Sel.Anchor.Line != w[0] || cs.Sel.Anchor.Col != w[1] || cs.Line != w[2] || cs.Col != 0 {
+			t.Fatalf("cursor %d = line:%d col:%d anchor:(%d,%d) active:%v, want line:%d col:%d anchor:(%d,%d) active:true",
+				i, cs.Line, cs.Col, cs.Sel.Anchor.Line, cs.Sel.Anchor.Col, cs.Sel.Active, w[2], 0, w[0], w[1])
+		}
+	}
+}
+
+func TestSelectLineMultiBackwardCoversAllSelectedLines(t *testing.T) {
+	e := newEditorWithLines("foobar", "bazqux", "quux", "corge", "grault")
+	e.Multi = multicursor.New(0, 1)
+	e.Multi.Add(3, 1)
+	e.Selection = &selection.Selection{}
+	e.Multi.Cursors[0].Sel = selection.Selection{Active: true, Anchor: selection.Position{Line: 2, Col: 3}}
+	e.Multi.Cursors[1].Sel = selection.Selection{Active: true, Anchor: selection.Position{Line: 4, Col: 2}}
+	e.syncFromMulti()
+
+	e.SelectLine()
+
+	if e.Cursor.Line != 3 || e.Cursor.Col != 0 {
+		t.Fatalf("primary cursor = (%d,%d), want (3,0)", e.Cursor.Line, e.Cursor.Col)
+	}
+	if !e.Selection.Active || e.Selection.Anchor.Line != 0 || e.Selection.Anchor.Col != 0 {
+		t.Fatalf("primary selection = %+v, want active anchor (0,0)", e.Selection)
+	}
+	want := []struct {
+		anchorLine, anchorCol, line, col int
+	}{
+		{0, 0, 3, 0},
+		{3, 0, 4, 6},
+	}
+	for i, w := range want {
+		cs := &e.Multi.Cursors[i]
+		if !cs.Sel.Active || cs.Sel.Anchor.Line != w.anchorLine || cs.Sel.Anchor.Col != w.anchorCol || cs.Line != w.line || cs.Col != w.col {
+			t.Fatalf("cursor %d = line:%d col:%d anchor:(%d,%d) active:%v, want line:%d col:%d anchor:(%d,%d) active:true",
+				i, cs.Line, cs.Col, cs.Sel.Anchor.Line, cs.Sel.Anchor.Col, cs.Sel.Active, w.line, w.col, w.anchorLine, w.anchorCol)
+		}
 	}
 }
