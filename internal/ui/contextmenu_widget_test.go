@@ -676,3 +676,44 @@ func TestContextMenuClearsFullwidthAtLeftBorder(t *testing.T) {
 		}
 	})
 }
+
+func TestContextMenuClearsFullwidthContinuationAtRightBorder(t *testing.T) {
+	const (
+		anchorX = 20
+		anchorY = 1
+	)
+	vertical := term.SingleBorderSet().Vertical
+	wide := term.Cell{Ch: '界', Style: term.StyleDefault, BgStyle: term.StyleActiveLine}
+
+	t.Run("zero continuation", func(t *testing.T) {
+		menu := NewContextMenuWidget([]ContextMenuItem{{Label: "Copy"}}, anchorX, anchorY)
+		right := anchorX + menu.menuWidth() - 1
+		cells := makeGrid(80, 12)
+		cells[anchorY+1][right] = wide
+		cells[anchorY+1][right+1] = term.Cell{Style: term.StyleDefault, BgStyle: term.StyleActiveLine}
+		renderMenuOn(menu, cells)
+
+		if got := cells[anchorY+1][right]; got.Ch != vertical {
+			t.Fatalf("right border = %+v, want %q", got, vertical)
+		}
+		if got := cells[anchorY+1][right+1]; got.Ch != ' ' || got.BgStyle != term.StyleActiveLine {
+			t.Fatalf("orphan continuation not cleared: %+v", got)
+		}
+	})
+
+	t.Run("emoji grapheme", func(t *testing.T) {
+		menu := NewContextMenuWidget([]ContextMenuItem{{Label: "Copy"}}, anchorX, anchorY)
+		right := anchorX + menu.menuWidth() - 1
+		cells := makeGrid(80, 12)
+		cells[anchorY+1][right] = term.Cell{Ch: '❤', Text: "❤️", Style: term.StyleDefault, BgStyle: term.StyleActiveLine}
+		cells[anchorY+1][right+1] = term.Cell{Style: term.StyleDefault, BgStyle: term.StyleActiveLine}
+		renderMenuOn(menu, cells)
+
+		if got := cells[anchorY+1][right]; got.Ch != vertical {
+			t.Fatalf("right border = %+v, want %q", got, vertical)
+		}
+		if got := cells[anchorY+1][right+1]; got.Ch != ' ' || got.BgStyle != term.StyleActiveLine {
+			t.Fatalf("orphan emoji continuation not cleared: %+v", got)
+		}
+	})
+}
