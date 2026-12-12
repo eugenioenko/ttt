@@ -95,6 +95,62 @@ func TestCommitDetailHeadingWrappingIncludesFileIconWidth(t *testing.T) {
 	}
 }
 
+func TestCommitDetailHorizontalScrollLeavesMetadataInPlace(t *testing.T) {
+	detail := NewCommitDetailWidget("/repo", "full", "abc1234", false)
+	detail.Metadata = "Authored Aug 22, 2026 at 3:14 AM -0400"
+	detail.SetDetail("Subject", []CommitDetailFile{{
+		Path: "test.go",
+		Diff: diff.Parse("--- a/test.go\n+++ b/test.go\n@@ -1 +1 @@\n-old " + strings.Repeat("x", 60) + "\n+new " + strings.Repeat("y", 60) + "\n"),
+	}}, "")
+	grid := renderDetail(detail, 40, 12)
+	_, metadataY, ok := detailFind(grid, "Authored")
+	if !ok || detail.maxLeftCol == 0 {
+		t.Fatalf("setup failed: metadata found=%v horizontal limit=%d", ok, detail.maxLeftCol)
+	}
+	for range 100 {
+		detail.HandleEvent(tcell.NewEventKey(tcell.KeyRight, "", tcell.ModNone))
+	}
+	grid = renderDetail(detail, 40, 12)
+	if got := stringGridLine(grid[metadataY]); !strings.HasPrefix(got, " Authored Aug 22") {
+		t.Fatalf("metadata row moved with horizontal scroll: %q", got)
+	}
+}
+
+func TestCommitDetailHorizontalScrollLeavesHeadingsAndGapLabelsInPlace(t *testing.T) {
+	long := strings.Repeat("x", 80)
+	detail := NewCommitDetailWidget("/repo", "full", "abc1234", false)
+	detail.SetDetail("Subject", []CommitDetailFile{{
+		Path: "test.go",
+		Diff: diff.Parse("--- a/test.go\n+++ b/test.go\n@@ -1,1 +1,1 @@\n-old " + long + "\n+new " + long + "\n@@ -20,1 +20,1 @@\n-old twenty " + long + "\n+new twenty " + long + "\n"),
+	}}, "")
+	grid := renderDetail(detail, 60, 20)
+	headingX, headingY, ok := detailFind(grid, "test.go")
+	if !ok || detail.maxLeftCol == 0 {
+		t.Fatalf("setup failed: heading found=%v horizontal limit=%d", ok, detail.maxLeftCol)
+	}
+	gapX, gapY, ok := detailFind(grid, "⋯")
+	if !ok {
+		t.Fatalf("setup failed: no collapsed-lines row:\n%s", detailTestText(grid))
+	}
+	statsAt := strings.Index(strings.Split(detailTestText(grid), "\n")[headingY], "+2 −2")
+	if statsAt < 0 {
+		t.Fatalf("setup failed: no file stats on the heading row:\n%s", detailTestText(grid))
+	}
+	for range 100 {
+		detail.HandleEvent(tcell.NewEventKey(tcell.KeyRight, "", tcell.ModNone))
+	}
+	grid = renderDetail(detail, 60, 20)
+	if x, y, ok := detailFind(grid, "test.go"); !ok || x != headingX || y != headingY {
+		t.Fatalf("heading moved with horizontal scroll: %q", stringGridLine(grid[headingY]))
+	}
+	if x, y, ok := detailFind(grid, "⋯"); !ok || x != gapX || y != gapY {
+		t.Fatalf("collapsed-lines row moved with horizontal scroll: %q", stringGridLine(grid[gapY]))
+	}
+	if at := strings.Index(strings.Split(detailTestText(grid), "\n")[headingY], "+2 −2"); at != statsAt {
+		t.Fatalf("file stats moved with horizontal scroll: %q", stringGridLine(grid[headingY]))
+	}
+}
+
 func countCommitHeadingRows(detail *CommitDetailWidget) int {
 	count := 0
 	for _, visual := range detail.visualRows {

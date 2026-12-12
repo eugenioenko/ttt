@@ -401,9 +401,9 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 				suffix = " ⋯"
 			}
 
-			startCol, leftCol := 0, e.Viewport.LeftCol
+			startCol, leftCol := 0, e.rowLeftCol(lineIdx)
 			if e.WordWrap {
-				startCol, leftCol = segStartCol, 0
+				startCol = segStartCol
 			}
 			diffBg := e.diffLineBg(lineIdx)
 			var lineSpans []ColSpan
@@ -650,7 +650,7 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 	}
 	curRow, curScreenCol := layout.rowOf(e.Cursor.Line, e.Cursor.Col)
 	if !e.WordWrap {
-		curScreenCol = bufColToVisualCol(e.Buf.Lines[e.Cursor.Line], e.Cursor.Col, tabW) - e.Viewport.LeftCol
+		curScreenCol = bufColToVisualCol(e.Buf.Lines[e.Cursor.Line], e.Cursor.Col, tabW) - e.rowLeftCol(e.Cursor.Line)
 	}
 	ghosts := e.ghostTextsAt(layout.rowInBlock(layout.rowToTop(curRow)), editorW)
 	curScreenCol += ghostShiftBefore(ghosts, e.Cursor.Col, tabW)
@@ -686,6 +686,15 @@ func (e *EditorPaneWidget) wrapTextWidth(editorW int) int {
 		w = min(w, e.WordWrapColumn)
 	}
 	return w
+}
+
+// rowLeftCol is the horizontal scroll offset text on the line is drawn at.
+// Collapsed diff rows start at column 0: their label is never scrolled.
+func (e *EditorPaneWidget) rowLeftCol(line int) int {
+	if e.WordWrap || e.DiffOverlay.kind(line) == diff.Collapsed {
+		return 0
+	}
+	return e.Viewport.LeftCol
 }
 
 func (e *EditorPaneWidget) diagStyleAt(line, col int) term.Style {

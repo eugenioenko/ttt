@@ -781,7 +781,6 @@ func (d *CommitDetailWidget) buildRows() {
 	d.rows = append(d.rows, commitDetailRow{kind: commitDetailMessageHeaderRow, text: header, bold: true})
 	if d.Metadata != "" {
 		d.rows = append(d.rows, commitDetailRow{kind: commitDetailMetadataRow, text: d.Metadata})
-		d.recordWidth(d.Metadata)
 		d.rows = append(d.rows, commitDetailRow{kind: commitDetailSpacerRow})
 	}
 	if summary := d.summaryText(); summary != "" {
@@ -805,8 +804,6 @@ func (d *CommitDetailWidget) buildRows() {
 		}
 		heading := commitDetailFileHeading(*file)
 		d.rows = append(d.rows, commitDetailRow{kind: commitDetailHeadingRow, text: heading, bold: true, fileIndex: fileIndex})
-		d.recordWidth(heading)
-		d.maxLineW = max(d.maxLineW, diffLineVisualWidth(heading)+fileIconPrefixWidth(d.Icons, file.Path))
 		if fileIndex < len(d.collapsedFiles) && d.collapsedFiles[fileIndex] {
 			continue
 		}
@@ -1146,7 +1143,10 @@ func (d *CommitDetailWidget) renderRow(surface Surface, rowIndex int, row commit
 	case commitDetailHeaderDividerRow:
 		d.renderHeaderDivider(surface, y, viewW)
 	case commitDetailMetadataRow:
-		d.drawTextRow(surface, 1, y, viewW-2, row.text, term.StyleMuted, term.StyleCommitHeader, false, visual.leftStart, rowIndex)
+		blank := term.Cell{Ch: ' ', Style: term.StyleDefault, BgStyle: term.StyleCommitHeader}
+		drawTextSegment(surface, 1, y, viewW-2, row.text, visual.leftStart, 0, blank, func(_ int, ch rune) term.Cell {
+			return term.Cell{Ch: ch, Style: term.StyleMuted, BgStyle: term.StyleCommitHeader}
+		})
 	case commitDetailSummaryRow:
 		d.renderSummary(surface, y, viewW)
 	case commitDetailSpacerRow:
@@ -1160,7 +1160,7 @@ func (d *CommitDetailWidget) renderRow(surface Surface, rowIndex int, row commit
 		if row.danger || row.fileIndex >= 0 && row.fileIndex < len(d.Files) && d.Files[row.fileIndex].Error != "" {
 			style = term.StyleDanger
 		}
-		d.drawTextRow(surface, 0, y, viewW, row.text, style, term.StyleDefault, false, visual.leftStart, rowIndex)
+		d.drawTextRow(surface, 0, y, viewW, row.text, style, term.StyleDefault, false, visual.leftStart, rowIndex, true)
 	}
 }
 
@@ -1233,7 +1233,7 @@ func (d *CommitDetailWidget) renderHeading(surface Surface, rowIndex int, row co
 			})
 		}
 	}
-	d.drawTextRow(surface, textX, y, viewW-textX, row.text, headingStyle, bg, row.bold, visual.leftStart, rowIndex)
+	d.drawTextRow(surface, textX, y, viewW-textX, row.text, headingStyle, bg, row.bold, visual.leftStart, rowIndex, false)
 	if !visual.continuation && row.fileIndex >= 0 && row.fileIndex < len(d.Files) {
 		d.renderFileStats(surface, &d.Files[row.fileIndex], textX, y, viewW, row.text, bg)
 	}
@@ -1246,10 +1246,10 @@ func (d *CommitDetailWidget) drawStaticText(surface Surface, x, y, width int, te
 	})
 }
 
-func (d *CommitDetailWidget) drawTextRow(surface Surface, x, y, width int, text string, style, bg term.Style, bold bool, segmentStart, rowIndex int) {
-	leftScroll := d.LeftCol
-	if d.IsWrapped() {
-		leftScroll = 0
+func (d *CommitDetailWidget) drawTextRow(surface Surface, x, y, width int, text string, style, bg term.Style, bold bool, segmentStart, rowIndex int, scroll bool) {
+	leftScroll := 0
+	if scroll && !d.IsWrapped() {
+		leftScroll = d.LeftCol
 	}
 	blank := term.Cell{Ch: ' ', Style: term.StyleDefault, BgStyle: bg}
 	drawTextSegment(surface, x, y, width, text, segmentStart, leftScroll, blank, func(runeIndex int, ch rune) term.Cell {
@@ -1344,7 +1344,7 @@ func (d *CommitDetailWidget) screenToSelection(mx, my int) (pos diffSelPos, ok b
 		col := diffSegmentVisualColToRune(text, visual.leftStart, max(0, visualCol-visual.prefixWidth()))
 		return diffSelPos{Line: rowIndex, Col: min(col, visual.messageEnd)}, true
 	}
-	if !d.IsWrapped() {
+	if !d.IsWrapped() && d.rows[rowIndex].kind != commitDetailHeadingRow {
 		visualCol += d.LeftCol
 	}
 	return diffSelPos{Line: rowIndex, Col: diffSegmentVisualColToRune(text, visual.leftStart, visualCol)}, true
