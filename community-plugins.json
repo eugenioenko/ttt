@@ -83,6 +83,16 @@
     "tags": ["git", "history", "diff", "vcs"]
   },
   {
+    "name": "git-worktrees",
+    "displayName": "Git Worktrees",
+    "author": "AlexeyShirshov",
+    "description": "Browse, switch between, and remove Git worktrees after checking for local changes and a published commit. Requires GNU du and stat.",
+    "repo": "https://github.com/AlexeyShirshov/ttt-plugins",
+    "path": "git-worktrees",
+    "version": "0.4.0",
+    "tags": ["git", "worktree", "navigation", "vcs"]
+  },
+  {
     "name": "go-test-runner",
     "displayName": "Go Test Runner",
     "author": "eugenioenko",
@@ -133,6 +143,16 @@
     "path": "notepad",
     "version": "0.1.0",
     "tags": ["notes", "scratchpad", "productivity", "utility"]
+  },
+  {
+    "name": "opencode-selection",
+    "displayName": "OpenCode",
+    "author": "AlexeyShirshov",
+    "description": "Send selected text and its file location to an existing or new OpenCode session. Requires the OpenCode V2 CLI.",
+    "repo": "https://github.com/AlexeyShirshov/ttt-plugins",
+    "path": "opencode-selection",
+    "version": "0.1.0",
+    "tags": ["opencode", "ai", "agents", "selection"]
   },
   {
     "name": "omarchy-theme",
