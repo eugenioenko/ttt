@@ -152,10 +152,23 @@ func (e *EditorPaneWidget) SelectLine() {
 	last := len(e.Buf.Lines) - 1
 
 	if e.isMultiActive() {
+		// multiMoveAll activates inactive selections at the cursor column,
+		// so anchor them at column 0 first. Mirror the primary back into
+		// e.Selection so multiMoveAll's syncToMulti does not overwrite it.
+		e.syncToMulti()
+		for i := range e.Multi.Cursors {
+			c := &e.Multi.Cursors[i]
+			c.Line = e.Buf.ClampLine(c.Line)
+			if !c.Sel.Active {
+				c.Sel.Start(c.Line, 0)
+			}
+		}
+		if e.Selection != nil {
+			*e.Selection = e.Multi.Cursors[e.Multi.Primary].Sel
+		}
 		e.multiMoveAll(true, func(cs *multicursor.CursorState) {
-			// Initialize inactive selections at column 0 (multiMoveAll activates
-			// them at the cursor column) and expand existing selections to
-			// whole-line bounds using the ordered selection range.
+			// Expand existing selections to whole-line bounds using the
+			// ordered selection range.
 			start, end := cs.Sel.Range(cs.Line, cs.Col)
 			cs.Sel.Start(start.Line, 0)
 			target := end.Line + 1
