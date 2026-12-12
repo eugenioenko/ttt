@@ -55,6 +55,9 @@ type App struct {
 	loadedGrammars []config.GrammarSetting
 	// Last applied snapshot. Callers may mutate Settings before ApplySettings.
 	appliedSettings config.Settings
+	// Set while the last save of the panel state failed, so the next show,
+	// hide or layout change saves it again even when nothing changed.
+	panelStateUnsaved bool
 
 	Sidebar               *ui.SidebarWidget
 	SplitPanel            *ui.SplitPanelWidget
