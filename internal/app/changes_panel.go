@@ -63,6 +63,7 @@ type ChangesPanel struct {
 	// commitMessages holds each repository's loaded history subjects, newest
 	// first, for Up/Down recall in the commit box. See changes_commit_history.go.
 	commitMessages         map[string][]string
+	commitHistoryMessages  []string
 	commitHistoryDir       string
 	commitHistoryDraft     string
 	commitHistoryIndex     int
@@ -929,15 +930,7 @@ func (cp *ChangesPanel) commitFocusedGroup() {
 	if msg == "" {
 		return
 	}
-	dir := cp.selectedGroupDir()
-	if dir == "" {
-		for _, g := range cp.groups {
-			if len(g.Changes) > 0 {
-				dir = g.Dir
-				break
-			}
-		}
-	}
+	dir := cp.commitHistoryTargetDir()
 	if dir != "" && cp.OnCommit != nil {
 		cp.OnCommit(dir, msg)
 		cp.Input.Clear()

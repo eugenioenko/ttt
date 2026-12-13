@@ -35,6 +35,14 @@ func (cp *ChangesPanel) storeCommitMessages(dir string, entries []scm.HistoryEnt
 	if cp.commitMessages == nil {
 		cp.commitMessages = make(map[string][]string)
 	}
+	// A refresh replacing the list must not move an in-progress recall: the
+	// index would then name a different message in the new list. Snapshot the
+	// list being recalled from so navigation keeps its position and draft.
+	if cp.commitHistoryActive && cp.commitHistoryDir == dir && len(cp.commitHistoryMessages) == 0 {
+		if old := cp.commitMessages[dir]; len(old) > 0 {
+			cp.commitHistoryMessages = append([]string(nil), old...)
+		}
+	}
 	cp.commitMessages[dir] = commitMessagesFrom(nil, entries)
 }
 
@@ -42,11 +50,21 @@ func (cp *ChangesPanel) appendCommitMessages(dir string, entries []scm.HistoryEn
 	if cp.commitMessages == nil {
 		cp.commitMessages = make(map[string][]string)
 	}
-	cp.commitMessages[dir] = commitMessagesFrom(cp.commitMessages[dir], entries)
+	old := cp.commitMessages[dir]
+	cp.commitMessages[dir] = commitMessagesFrom(old, entries)
+	if cp.commitHistoryActive && cp.commitHistoryDir == dir {
+		if len(cp.commitHistoryMessages) == 0 && len(old) > 0 {
+			cp.commitHistoryMessages = append([]string(nil), old...)
+		}
+		if len(cp.commitHistoryMessages) > 0 {
+			cp.commitHistoryMessages = commitMessagesFrom(cp.commitHistoryMessages, entries)
+		}
+	}
 }
 
-// commitHistoryTargetDir is the repository a commit from the box would target
-// right now, mirroring commitFocusedGroup with the displayed log as fallback.
+// commitHistoryTargetDir is the single repository both recall and committing
+// from the box target: the selection, else the displayed log, else the first
+// group with changes.
 func (cp *ChangesPanel) commitHistoryTargetDir() string {
 	if dir := cp.selectedGroupDir(); dir != "" {
 		return dir
@@ -67,6 +85,7 @@ func (cp *ChangesPanel) commitHistoryTargetDir() string {
 
 func (cp *ChangesPanel) resetCommitHistoryNavigation() {
 	cp.commitHistoryActive = false
+	cp.commitHistoryMessages = nil
 	cp.commitHistoryDir = ""
 	cp.commitHistoryDraft = ""
 	cp.commitHistoryIndex = 0
@@ -91,16 +110,22 @@ func (cp *ChangesPanel) handleCommitHistoryKey(ev *tcell.EventKey) bool {
 	default:
 		return false
 	}
-	if ev.Modifiers()&^tcell.ModShift != 0 {
+	if ev.Modifiers() != tcell.ModNone {
 		return false
 	}
 	dir := cp.commitHistoryTargetDir()
+	if cp.commitHistoryActive && cp.commitHistoryDir != dir {
+		cp.resetCommitHistoryNavigation()
+	}
 	messages := cp.commitMessages[dir]
+	if cp.commitHistoryActive && len(cp.commitHistoryMessages) > 0 {
+		messages = cp.commitHistoryMessages
+	}
 	if len(messages) == 0 {
 		return true
 	}
-	if cp.commitHistoryActive && cp.commitHistoryDir != dir {
-		cp.resetCommitHistoryNavigation()
+	if cp.commitHistoryActive && len(cp.commitHistoryMessages) == 0 {
+		cp.commitHistoryMessages = append([]string(nil), messages...)
 	}
 	if cp.commitHistoryActive && cp.commitHistoryIndex >= len(messages) {
 		cp.commitHistoryIndex = len(messages) - 1
@@ -109,6 +134,7 @@ func (cp *ChangesPanel) handleCommitHistoryKey(ev *tcell.EventKey) bool {
 		if !cp.commitHistoryActive {
 			cp.commitHistoryDraft = cp.Input.Text()
 			cp.commitHistoryDir = dir
+			cp.commitHistoryMessages = append([]string(nil), messages...)
 			cp.commitHistoryIndex = 0
 			cp.commitHistoryActive = true
 		} else if cp.commitHistoryIndex < len(messages)-1 {

@@ -309,6 +309,10 @@ describe("git changes panel", () => {
 
     tui.press("a");
     tui.waitFor("Staged (1)");
+    // Staging proves status applied, not that the initial history read did;
+    // wait for the newest subject before sending recall keys. The sidebar
+    // truncates log rows, so match the visible prefix of the subject.
+    tui.waitFor("fix(changes): stage sel");
     // Tab moves focus from the file tree to the commit message input.
     tui.press("tab");
     // Empty box: Up recalls the newest message, Up again the one before it,

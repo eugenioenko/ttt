@@ -106,7 +106,7 @@ func TestCommitBoxEditingRecalledMessageEndsCycling(t *testing.T) {
 func TestCommitBoxModifiedArrowsAreLeftAlone(t *testing.T) {
 	cp := commitHistoryPanel("/repo", "newest message")
 	typeIntoCommitBox(cp, "draft")
-	for _, mod := range []tcell.ModMask{tcell.ModCtrl, tcell.ModAlt} {
+	for _, mod := range []tcell.ModMask{tcell.ModCtrl, tcell.ModAlt, tcell.ModShift, tcell.ModCtrl | tcell.ModShift} {
 		if res := pressCommitHistoryKey(cp, tcell.KeyUp, mod); res != widgets.EventIgnored {
 			t.Errorf("Up with %v result = %v, want ignored", mod, res)
 		}
@@ -235,4 +235,56 @@ func TestCommitBoxCyclesIntoOlderPagesLoadedOnDemand(t *testing.T) {
 	wantCommitBoxText(t, cp, "initial")
 	pressCommitHistoryKey(cp, tcell.KeyUp, tcell.ModNone)
 	wantCommitBoxText(t, cp, "initial")
+}
+
+func TestCommitBoxRefreshPreservesActiveRecallPosition(t *testing.T) {
+	cp := commitHistoryPanel("/repo", "newest A", "middle B", "oldest C")
+	typeIntoCommitBox(cp, "draft")
+
+	pressCommitHistoryKey(cp, tcell.KeyUp, tcell.ModNone)
+	wantCommitBoxText(t, cp, "newest A")
+	pressCommitHistoryKey(cp, tcell.KeyUp, tcell.ModNone)
+	wantCommitBoxText(t, cp, "middle B")
+
+	// An external commit prepends a message and the refreshed list replaces
+	// the old one; the box still shows B, so Down must reach A, not the new
+	// newest message, and Down past A must restore the draft.
+	cp.storeCommitMessages("/repo", commitHistoryEntries("external X", "newest A", "middle B", "oldest C"))
+	pressCommitHistoryKey(cp, tcell.KeyDown, tcell.ModNone)
+	wantCommitBoxText(t, cp, "newest A")
+	pressCommitHistoryKey(cp, tcell.KeyUp, tcell.ModNone)
+	wantCommitBoxText(t, cp, "middle B")
+	pressCommitHistoryKey(cp, tcell.KeyDown, tcell.ModNone)
+	pressCommitHistoryKey(cp, tcell.KeyDown, tcell.ModNone)
+	wantCommitBoxText(t, cp, "draft")
+}
+
+func TestCommitBoxRecallAndCommitUseDisplayedLogRepository(t *testing.T) {
+	cp := NewChangesPanel("/a", "/b")
+	cp.groups = []changesGroup{
+		{Dir: "/a", Name: "a"},
+		{Dir: "/b", Name: "b", Changes: testSCMChanges(scm.WorkingTree, []git.FileStatus{{Status: "M", Path: "b.txt"}})},
+	}
+	cp.multiRoot = true
+	// The displayed log is the first, clean group and nothing in the working
+	// tree is selected, as when the selection is the PR root.
+	cp.logDir = "/a"
+	cp.storeCommitMessages("/a", commitHistoryEntries("repo a newest"))
+	cp.storeCommitMessages("/b", commitHistoryEntries("repo b newest"))
+	cp.Input.SetFocused(true)
+
+	if dir := cp.selectedGroupDir(); dir != "" {
+		t.Fatalf("selected group dir = %q, want none", dir)
+	}
+	pressCommitHistoryKey(cp, tcell.KeyUp, tcell.ModNone)
+	wantCommitBoxText(t, cp, "repo a newest")
+
+	var committedDir, committedMessage string
+	cp.OnCommit = func(dir, message string) {
+		committedDir, committedMessage = dir, message
+	}
+	cp.commitFocusedGroup()
+	if committedDir != "/a" || committedMessage != "repo a newest" {
+		t.Fatalf("committed %q to %q, want the recalled message to the displayed log repository /a", committedMessage, committedDir)
+	}
 }
