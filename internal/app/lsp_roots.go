@@ -77,8 +77,10 @@ func (a *App) unpinLSPRoot(path string) {
 }
 
 // lspIdleTimeout is how long a root's server outlives its last open document,
-// so closing and reopening a file does not pay for a cold start.
-const lspIdleTimeout = time.Minute
+// so closing and reopening a file does not pay for a cold start. Five minutes
+// keeps heavy servers (such as Roslyn on a large solution) warm across
+// ordinary pauses in reading or editing without keeping every server alive.
+const lspIdleTimeout = 5 * time.Minute
 
 // lspAfterFunc schedules idle stops; tests replace it to fire them on demand.
 var lspAfterFunc = func(d time.Duration, f func()) { time.AfterFunc(d, f) }

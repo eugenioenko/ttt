@@ -83,6 +83,19 @@ func waitRootStopped(t *testing.T, sim *term.SimScreen) *LSPRootStopped {
 	}
 }
 
+func TestIdleStopUsesFiveMinuteDefault(t *testing.T) {
+	var got time.Duration
+	previous := lspAfterFunc
+	lspAfterFunc = func(d time.Duration, _ func()) { got = d }
+	t.Cleanup(func() { lspAfterFunc = previous })
+
+	a := &App{}
+	a.scheduleLSPIdleStop("go", "/project")
+	if got != 5*time.Minute {
+		t.Fatalf("idle stop scheduled after %v, want the 5m default", got)
+	}
+}
+
 func TestIdleRootServerStopsAfterLastDocumentCloses(t *testing.T) {
 	timers := fakeIdleTimers(t)
 	a, sim, project, paths := idleRootApp(t)
