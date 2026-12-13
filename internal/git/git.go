@@ -484,16 +484,24 @@ func parseWorktreePlain(out string) map[string]string {
 	valid := true
 	sawHead := false
 	sawBranch := false
+	pendingName, pendingPath := "", ""
 	reset := func() {
 		pathLines = nil
 		collecting = false
 		valid = true
 		sawHead = false
 		sawBranch = false
+		pendingName, pendingPath = "", ""
+	}
+	flush := func() {
+		if valid && pendingName != "" {
+			paths[pendingName] = pendingPath
+		}
+		reset()
 	}
 	for _, line := range strings.Split(out, "\n") {
 		if path, found := strings.CutPrefix(line, "worktree "); found {
-			reset()
+			flush()
 			pathLines = []string{path}
 			collecting = true
 			continue
@@ -519,15 +527,19 @@ func parseWorktreePlain(out string) map[string]string {
 				valid = false
 			}
 			sawBranch = true
-			if ref, found := strings.CutPrefix(line, "branch "); found && valid && sawHead {
-				if name, found := strings.CutPrefix(ref, "refs/heads/"); found && len(pathLines) > 0 {
-					paths[name] = strings.Join(pathLines, "\n")
+			if pendingName == "" {
+				if ref, found := strings.CutPrefix(line, "branch "); found && valid && sawHead {
+					if name, found := strings.CutPrefix(ref, "refs/heads/"); found && len(pathLines) > 0 {
+						pendingName = name
+						pendingPath = strings.Join(pathLines, "\n")
+					}
 				}
 			}
 		case line == "":
-			reset()
+			flush()
 		}
 	}
+	flush()
 	return paths
 }
 

@@ -484,6 +484,17 @@ func TestParseWorktreePlainRejectsFakeHeadInPath(t *testing.T) {
 	}
 }
 
+func TestParseWorktreePlainFakeBranchDoesNotOverwrite(t *testing.T) {
+	out := "worktree /tmp/main\nHEAD " + strings.Repeat("b", 40) + "\nbranch refs/heads/master\n\nworktree /tmp/wt\nHEAD " + strings.Repeat("0", 40) + "\nbranch refs/heads/master\nHEAD " + strings.Repeat("c", 40) + "\nbranch refs/heads/newline-test\n"
+	paths := parseWorktreePorcelain(out)
+	if paths["master"] != "/tmp/main" {
+		t.Errorf("master path = %q, want /tmp/main untouched by the ambiguous record", paths["master"])
+	}
+	if _, found := paths["newline-test"]; found {
+		t.Errorf("paths = %v, want the ambiguous record dropped", paths)
+	}
+}
+
 func TestCheckoutBranchRemoteOnlyRefspecMismatch(t *testing.T) {
 	root := t.TempDir()
 	bare := filepath.Join(root, "origin.git")
