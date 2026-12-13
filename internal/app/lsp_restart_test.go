@@ -120,10 +120,10 @@ func TestPulledDiagnosticsFromAnotherRootAreRejected(t *testing.T) {
 	key := a.lspDocs.target(path, "go").pullKey()
 	diags := []lsp.Diagnostic{{Message: "stale"}}
 
-	if a.setPulledDiagnostics("go", key, pulledDiagnostics{diags: diags, replace: true, root: "/old"}) {
+	if a.pulls.set("go", key, pulledDiagnostics{diags: diags, replace: true, root: "/old"}) {
 		t.Fatal("applied a pull from a root the document left")
 	}
-	if !a.setPulledDiagnostics("go", key, pulledDiagnostics{diags: diags, replace: true, root: "/new"}) {
+	if !a.pulls.set("go", key, pulledDiagnostics{diags: diags, replace: true, root: "/new"}) {
 		t.Fatal("rejected a pull from the document's own root")
 	}
 }

@@ -393,7 +393,6 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 		Problems:            problems,
 		References:          references,
 		Output:              output,
-		lastPulled:          make(map[lspDocumentKey]pullKey),
 		LspNotified:         make(map[string]bool),
 		pluginDetailWidgets: make(map[string]*pluginDetailState),
 	}
@@ -403,8 +402,7 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	root.OnMouseMove = app.updateAutoHiddenTabs
 	app.wireEditorTabAutoHide(editorGroup)
 	app.setExplorerSearchDebounce(cfg.Settings.Search.Debounce)
-	app.diagPull = make(map[string]*asynctask.Task[pulledDiagnostics])
-	app.diagBackground = make(map[string]*asynctask.Task[[]backgroundPull])
+	app.pulls = newDiagnosticPulls(app)
 	app.inlayHints = newInlayHintOwner(app)
 	app.Repository = NewRepositoryState(changes, ws.Paths())
 	app.Repository.SetPollInterval(cfg.Settings.Git.PollDuration())

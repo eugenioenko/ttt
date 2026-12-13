@@ -72,6 +72,7 @@ func (a *App) lspProviders(path, lang string) []lsp.Provider {
 func (a *App) applyLSPDiagnostics(v *DiagnosticsResult) {
 	d := a.lspDocs.target(v.Path, v.Server)
 	if !a.Settings.LSP.IsEnabled() || a.lspDocs.isRestarting(v.Server) || d.doc != v.doc ||
+		(v.client != nil && !a.LspManager.IsCurrentClient(v.Server, v.Root, v.client)) ||
 		(d.doc != nil && (d.root != v.Root || (v.Version != nil && *v.Version != d.version))) {
 		return
 	}

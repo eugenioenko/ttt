@@ -43,7 +43,7 @@ func TestApplyPulledDiagnosticsDropsSupersededResults(t *testing.T) {
 				tt.setup(a)
 			}
 
-			a.applyPulledDiagnostics("typescript", key, tt.res, tt.err)
+			a.pulls.apply("typescript", key, tt.res, tt.err)
 
 			got := a.EditorGroup.DiagnosticsByPath()[path]
 			var msg string
@@ -61,14 +61,14 @@ func TestFailedDiagnosticPullCanBeRetried(t *testing.T) {
 	a := buildTestApp(t, config.DefaultSettings())
 	key := pullKey{path: "/tmp/a.ts", version: 1}
 	task := NewTask[pulledDiagnostics](a, asynctask.TaskOptions{})
-	a.diagPull["typescript"] = task
+	a.pulls.active["typescript"] = task
 	runs := 0
 	schedule := func(err error) {
 		task.ScheduleKey(key, func(context.Context) (pulledDiagnostics, error) {
 			runs++
 			return pulledDiagnostics{}, err
 		}, func(res pulledDiagnostics, err error) {
-			a.applyPulledDiagnostics("typescript", key, res, err)
+			a.pulls.apply("typescript", key, res, err)
 		})
 	}
 

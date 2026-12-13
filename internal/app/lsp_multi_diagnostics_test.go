@@ -58,7 +58,7 @@ func TestMultiLSPDiagnosticPull(t *testing.T) {
 	if len(a.Problems.Items) != 4 || len(a.EditorGroup.Editor.Diagnostics) != 2 {
 		t.Fatalf("problems = %v, active = %v", a.Problems.Items, a.EditorGroup.Editor.Diagnostics)
 	}
-	a.handleDiagnosticRefresh("lint")
+	a.pulls.refresh("lint")
 	drain()
 	check("lint", active, "a.go#2")
 	check("lint", background, "b.go#2")
@@ -119,11 +119,11 @@ func TestMultiLSPDiagnosticsRejectStaleResults(t *testing.T) {
 	fresh := a.lspDocs.target(path, "lint")
 	diags := []lsp.Diagnostic{{Message: "stale"}}
 	a.applyLSPDiagnostics(&DiagnosticsResult{Server: "lint", Path: path, Root: old.root, doc: old.doc, Diagnostics: diags})
-	if a.setPulledDiagnostics("lint", old.pullKey(), pulledDiagnostics{replace: true, root: old.root, diags: diags}) {
+	if a.pulls.set("lint", old.pullKey(), pulledDiagnostics{replace: true, root: old.root, diags: diags}) {
 		t.Fatal("applied a pull from a previous open")
 	}
 	a.NotifyLSPChange(path, "go", []string{"package b"})
-	if a.setPulledDiagnostics("lint", fresh.pullKey(), pulledDiagnostics{replace: true, root: fresh.root, diags: diags}) {
+	if a.pulls.set("lint", fresh.pullKey(), pulledDiagnostics{replace: true, root: fresh.root, diags: diags}) {
 		t.Fatal("applied a pull from a previous version")
 	}
 	a.applyLSPDiagnostics(&DiagnosticsResult{Server: "lint", Path: path, Root: fresh.root, doc: fresh.doc, Version: &fresh.version, Diagnostics: diags})
@@ -133,5 +133,29 @@ func TestMultiLSPDiagnosticsRejectStaleResults(t *testing.T) {
 	a.ScheduleDiagnosticPull(true)
 	if got := a.EditorGroup.Editor.Diagnostics; len(got) != 2 {
 		t.Fatalf("missing new diagnostics: %v", got)
+	}
+}
+
+func TestDelayedWorkspaceDiagnosticsAfterProviderStop(t *testing.T) {
+	a, active, _ := multiDiagnosticApp(t)
+	a.ScheduleDiagnosticPull(true)
+	root := a.lspDocs.target(active, "lint").root
+	path := filepath.Join(root, "unopened.go")
+	report := &DiagnosticsResult{
+		Server: "lint", Root: root, Path: path, client: a.LspManager.ReadyClient("lint", root),
+		Diagnostics: []lsp.Diagnostic{{Message: "workspace warning"}},
+	}
+	source := lspDiagnosticsSource("lint")
+	a.applyLSPDiagnostics(report)
+	if len(a.EditorGroup.DiagnosticsForSource(source, path)) != 1 {
+		t.Fatal("live provider's workspace diagnostics missing")
+	}
+	a.LspManager.Stop("lint")
+	a.handleLSPRootStopped(&LSPRootStopped{Server: "lint", Root: root})
+	_, err := a.LspManager.ClientForLanguage("lint", root)
+	requireNoError(t, err)
+	a.applyLSPDiagnostics(report)
+	if got := a.EditorGroup.DiagnosticsForSource(source, path); len(got) != 0 {
+		t.Fatalf("delayed diagnostics from replaced client applied: %v", got)
 	}
 }

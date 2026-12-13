@@ -475,7 +475,7 @@ func RunEventLoop(
 			case *LSPRootStopped:
 				app.handleLSPRootStopped(v)
 			case *LSPDiagnosticRefresh:
-				app.handleDiagnosticRefresh(v.Server)
+				app.pulls.refresh(v.Server)
 			case *LSPInlayHintRefresh:
 				app.inlayHints.Refresh(v.Server)
 			case *LSPServerStopped:

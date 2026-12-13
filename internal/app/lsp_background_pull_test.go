@@ -278,7 +278,7 @@ func TestDiagnosticRefreshPullsEveryOpenDocument(t *testing.T) {
 	a, active, background := pullServerApp(t, false)
 	a.ScheduleDiagnosticPull(true)
 
-	a.handleDiagnosticRefresh("go")
+	a.pulls.refresh("go")
 
 	if got := pulledMessage(a, active); got != "a.go#2" {
 		t.Errorf("active document = %q, want a.go#2", got)
@@ -294,7 +294,7 @@ func TestReopenedDocumentIsPulledAgain(t *testing.T) {
 
 	a.NotifyLSPClose(background, "go")
 	a.NotifyLSPOpen(background, "go", []string{"package a", ""})
-	a.pullOpenDocuments("go", "", false)
+	a.pulls.pullOpenDocuments("go", "", false)
 
 	if got := pulledMessage(a, background); got != "b.go#2" {
 		t.Errorf("reopened document = %q, want b.go#2", got)
@@ -306,10 +306,10 @@ func TestRefreshSurvivesActivePullApplyingDuringIt(t *testing.T) {
 	a.ScheduleDiagnosticPull(true)
 	drain := queueTaskDelivery(t, a)
 
-	a.handleDiagnosticRefresh("go")
+	a.pulls.refresh("go")
 	d := a.lspDocs.target(active, "go")
 	key := d.pullKey()
-	a.applyPulledDiagnostics("go", key, pulledDiagnostics{replace: true, root: d.root}, nil)
+	a.pulls.apply("go", key, pulledDiagnostics{replace: true, root: d.root}, nil)
 	drain()
 
 	if got := pulledMessage(a, background); got == "b.go#1" || !strings.HasPrefix(got, "b.go#") {
@@ -321,8 +321,8 @@ func TestEditOnAnotherServerKeepsBackgroundPull(t *testing.T) {
 	a, paths := fakePullServersApp(t, false, "b.go", "a.go", "c.py")
 	drain := queueTaskDelivery(t, a)
 
-	a.handleDiagnosticRefresh("go")
-	a.cancelBackgroundPull(paths[2], "")
+	a.pulls.refresh("go")
+	a.pulls.cancelBackground(paths[2], "")
 	drain()
 
 	if got := pulledMessage(a, paths[0]); got != "b.go#1" {
@@ -334,8 +334,8 @@ func TestBackgroundPullsForTwoServersBothApply(t *testing.T) {
 	a, paths := fakePullServersApp(t, false, "a.go", "b.go", "c.py", "d.py")
 	drain := queueTaskDelivery(t, a)
 
-	a.pullOpenDocuments("go", paths[0], true)
-	a.pullOpenDocuments("py", paths[2], true)
+	a.pulls.pullOpenDocuments("go", paths[0], true)
+	a.pulls.pullOpenDocuments("py", paths[2], true)
 	drain()
 
 	if got := pulledMessage(a, paths[1]); got != "b.go#1" {
@@ -372,7 +372,7 @@ func TestBackgroundPullDoesNotStartARestartingServer(t *testing.T) {
 				}
 			}
 
-			a.pullOpenDocuments("go", active, false)
+			a.pulls.pullOpenDocuments("go", active, false)
 			// RestartLSPServer's order.
 			if restarted {
 				a.lspDocs.beginRestart("go", false)

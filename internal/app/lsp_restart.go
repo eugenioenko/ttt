@@ -67,9 +67,6 @@ func (a *App) restartLSPServer(serverKey, workDir string, quiet bool) {
 	}()
 }
 
-// Runs only after the old client's read loop has exited, so every diagnostic it
-// posted is already queued ahead of this event and is cleared here rather than
-// landing after the restart.
 func (a *App) handleLSPServerStopped(ev *LSPServerStopped) {
 	// A restart that began while this one was stopping has already repinned and
 	// reopened every document under the newer epoch.
@@ -80,15 +77,7 @@ func (a *App) handleLSPServerStopped(ev *LSPServerStopped) {
 		a.restartLSPServer(ev.Server, ev.WorkDir, ev.Quiet && !pending.notify)
 		return
 	}
-	a.forgetServerPulls(ev.Server)
-	if task := a.diagPull[ev.Server]; task != nil {
-		a.releaseTask(task)
-		delete(a.diagPull, ev.Server)
-	}
-	if task := a.diagBackground[ev.Server]; task != nil {
-		a.releaseTask(task)
-		delete(a.diagBackground, ev.Server)
-	}
+	a.pulls.stopServer(ev.Server)
 	for _, group := range a.editorGroups() {
 		group.ClearDiagnosticsSource(lspDiagnosticsSource(ev.Server))
 		group.ClearDiagnosticsSource(lspPullDiagnosticsSource(ev.Server))
