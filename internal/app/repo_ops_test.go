@@ -10,6 +10,7 @@ func TestRepositoryResourcesForRepoTask(t *testing.T) {
 	}{
 		{name: "push", ops: []RepoOp{OpPush}, want: RepositoryWorktree},
 		{name: "branch", ops: []RepoOp{{Name: "branch"}}, want: RepositoryWorktree | RepositoryHistory},
+		{name: "checkout", ops: []RepoOp{{Name: "checkout"}}, want: RepositoryWorktree | RepositoryHistory},
 		{name: "commit", ops: []RepoOp{OpCommit("message")}, want: RepositoryWorktree | RepositoryHistory},
 		{name: "pull", ops: []RepoOp{OpPull}, want: RepositoryWorktree | RepositoryHistory},
 		{name: "sync", ops: []RepoOp{OpPull, OpPush}, want: RepositoryWorktree | RepositoryHistory},

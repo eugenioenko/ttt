@@ -1062,7 +1062,7 @@ func (a *App) SyncRepositoryBranch() string {
 	}
 	a.Repository.SetActiveFile(filePath)
 	root, branch := a.Repository.ActiveRepository()
-	a.Status.SetSegment(view.StatusSegment{ID: "branch", Side: "left", Priority: 100, Text: branch})
+	a.Status.SetSegment(view.StatusSegment{ID: "branch", Side: "left", Priority: 100, Text: branch, OnClick: a.CheckoutBranchDialog})
 	return root
 }
 

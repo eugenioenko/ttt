@@ -35,6 +35,10 @@ func OpCreateBranch(name string) RepoOp {
 	return RepoOp{Name: "branch", Run: func(dir string) error { return git.CheckoutNewBranch(dir, name) }, GitOnly: true}
 }
 
+func OpCheckoutBranch(name string) RepoOp {
+	return RepoOp{Name: "checkout", Run: func(dir string) error { return git.CheckoutBranch(dir, name) }, GitOnly: true}
+}
+
 // isJJDir discovers afresh rather than trusting the panel's cached repository,
 // which predates a jj workspace initialized since the last refresh.
 func (a *App) isJJDir(dir string) bool {
@@ -137,7 +141,7 @@ func (a *App) HandleRepoOpResult(r *RepoOpResult) {
 func repositoryResourcesForTask(task RepoTask) RepositoryResource {
 	resources := RepositoryWorktree
 	for _, op := range task.Ops {
-		if op.Name == "commit" || op.Name == "pull" || op.Name == "branch" {
+		if op.Name == "commit" || op.Name == "pull" || op.Name == "branch" || op.Name == "checkout" {
 			resources |= RepositoryHistory
 		}
 	}

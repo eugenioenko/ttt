@@ -21,6 +21,7 @@ func (a *App) BuildChangesPanelMenu() []ui.ContextMenuItem {
 		{Label: i18n.Text("menu.push"), Command: "git.push"},
 		{Label: i18n.Text("menu.sync"), Command: "git.sync"},
 		{Label: i18n.Text("menu.newBranch"), Command: "git.newBranch"},
+		{Label: i18n.Text("menu.checkoutBranch"), Command: "git.checkoutBranch"},
 		ui.MenuSep(),
 		{Label: i18n.Text("menu.openPRDiff"), Command: "pr.openDiff"},
 	}

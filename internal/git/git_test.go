@@ -331,6 +331,134 @@ func TestCheckoutNewBranchRejectsInvalidName(t *testing.T) {
 	}
 }
 
+func TestBranchesAndCheckoutBranch(t *testing.T) {
+	dir := setupTestRepo(t)
+	writeFile(t, dir, "initial.txt", "initial\n")
+	gitRun(t, dir, "add", "initial.txt")
+	gitRun(t, dir, "commit", "-m", "initial")
+	initial := BranchName(dir)
+
+	gitRun(t, dir, "checkout", "-qb", "feature/topic")
+	gitRun(t, dir, "update-ref", "refs/remotes/origin/remoteonly", "HEAD")
+	writeFile(t, dir, "topic.txt", "topic\n")
+	gitRun(t, dir, "add", "topic.txt")
+	gitRun(t, dir, "commit", "-m", "topic")
+
+	branches, err := Branches(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	FillBranchDetails(dir, branches)
+	if len(branches) != 3 {
+		t.Fatalf("Branches() = %v, want locals followed by the remote-only branch", branches)
+	}
+	if branches[2].Name != "origin/remoteonly" {
+		t.Fatalf("Branches() = %v, want the remote-only branch last", branches)
+	}
+	byName := make(map[string]BranchInfo, len(branches))
+	subjects := map[string]string{initial: "initial", "feature/topic": "topic", "origin/remoteonly": "initial"}
+	for _, branch := range branches {
+		byName[branch.Name] = branch
+		if branch.Subject != subjects[branch.Name] || branch.LastCommit.IsZero() {
+			t.Errorf("branch %q info = %+v, want subject %q and a commit time", branch.Name, branch, subjects[branch.Name])
+		}
+	}
+	if info := byName["feature/topic"]; !info.Local || !info.Current || info.WorktreePath == "" || info.WorktreeDirty || info.SizeBytes == 0 {
+		t.Errorf("feature/topic info = %+v, want the current clean branch in the main worktree with on-disk size", info)
+	}
+	if info := byName[initial]; !info.Local || info.Current || info.WorktreePath != "" || info.SizeBytes != 0 {
+		t.Errorf("%s info = %+v, want a non-current local branch outside any worktree with no unique objects", initial, info)
+	}
+	if info := byName["origin/remoteonly"]; info.Local || info.Current {
+		t.Errorf("origin/remoteonly info = %+v, want a non-local branch", info)
+	}
+
+	if err := CheckoutBranch(dir, initial); err != nil {
+		t.Fatal(err)
+	}
+	if got := BranchName(dir); got != initial {
+		t.Fatalf("current branch = %q, want %q", got, initial)
+	}
+
+	if err := CheckoutBranch(dir, "origin/remoteonly"); err != nil {
+		t.Fatal(err)
+	}
+	if got := BranchName(dir); got != "remoteonly" {
+		t.Fatalf("current branch = %q, want created local %q", got, "remoteonly")
+	}
+
+	if err := CheckoutBranch(dir, "missing-branch"); err == nil {
+		t.Fatal("expected checkout of a missing branch to fail")
+	}
+	if got := BranchName(dir); got != "remoteonly" {
+		t.Fatalf("current branch changed to %q after failed checkout", got)
+	}
+}
+
+func TestBranchesWorktreeDirtyAndSize(t *testing.T) {
+	repo := setupTestRepo(t)
+	writeFile(t, repo, "initial.txt", "initial\n")
+	gitRun(t, repo, "add", "initial.txt")
+	gitRun(t, repo, "commit", "-m", "initial")
+	initial := BranchName(repo)
+
+	linked := filepath.Join(t.TempDir(), "linked")
+	gitRun(t, repo, "worktree", "add", "-q", "-b", "wtbranch", linked)
+	writeFile(t, linked, "initial.txt", "dirty\n")
+
+	branches, err := Branches(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	FillBranchDetails(repo, branches)
+
+	byName := make(map[string]BranchInfo, len(branches))
+	for _, branch := range branches {
+		byName[branch.Name] = branch
+	}
+	if info := byName["wtbranch"]; !info.WorktreeDirty || info.SizeBytes == 0 {
+		t.Errorf("wtbranch info = %+v, want a dirty worktree with on-disk size", info)
+	} else if canonicalTestPath(t, info.WorktreePath) != canonicalTestPath(t, linked) {
+		t.Errorf("wtbranch worktree = %q, want %q", info.WorktreePath, linked)
+	}
+	if info := byName[initial]; info.WorktreeDirty || info.SizeBytes == 0 {
+		t.Errorf("%s info = %+v, want the clean main worktree with on-disk size", initial, info)
+	}
+}
+
+func TestParseUpstreamTrack(t *testing.T) {
+	tests := []struct {
+		track         string
+		ahead, behind int
+		gone          bool
+	}{
+		{track: ""},
+		{track: "[ahead 1, behind 2]", ahead: 1, behind: 2},
+		{track: "[behind 3]", behind: 3},
+		{track: "[ahead 2]", ahead: 2},
+		{track: "[gone]", gone: true},
+	}
+	for _, test := range tests {
+		ahead, behind, gone := parseUpstreamTrack(test.track)
+		if ahead != test.ahead || behind != test.behind || gone != test.gone {
+			t.Errorf("parseUpstreamTrack(%q) = (%d, %d, %v), want (%d, %d, %v)",
+				test.track, ahead, behind, gone, test.ahead, test.behind, test.gone)
+		}
+	}
+}
+
+func TestBranchesEmptyRepository(t *testing.T) {
+	dir := setupTestRepo(t)
+
+	branches, err := Branches(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(branches) != 0 {
+		t.Fatalf("Branches() = %v, want none in an unborn repository", branches)
+	}
+}
+
 func TestReadRepositoryIdentityFindsLinkedWorktreeFromNestedDirectory(t *testing.T) {
 	repo := setupTestRepo(t)
 	writeFile(t, repo, "initial.txt", "initial\n")
