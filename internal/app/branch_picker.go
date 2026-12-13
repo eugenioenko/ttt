@@ -426,3 +426,5 @@ func (p *branchPickerWidget) SetFocused(focused bool) { p.sel.SetFocused(focused
 func (p *branchPickerWidget) IsFocused() bool { return p.sel.IsFocused() }
 
 func (p *branchPickerWidget) CursorPosition() (int, int, bool) { return p.sel.CursorPosition() }
+
+func (p *branchPickerWidget) FocusedInput() *widgets.InputWidget { return p.sel.FocusedInput() }

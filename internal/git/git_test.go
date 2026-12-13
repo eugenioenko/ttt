@@ -465,6 +465,17 @@ func TestParseWorktreePorcelainZ(t *testing.T) {
 	}
 }
 
+func TestParseWorktreePorcelainPlainFallback(t *testing.T) {
+	out := "worktree /tmp/wt\nline\nHEAD abc\nbranch refs/heads/topic\n\nworktree /tmp/main\nHEAD def\nbranch refs/heads/main\n"
+	paths := parseWorktreePorcelain(out)
+	if paths["topic"] != "/tmp/wt\nline" {
+		t.Errorf("topic path = %q, want the newline-containing path reassembled", paths["topic"])
+	}
+	if paths["main"] != "/tmp/main" {
+		t.Errorf("main path = %q, want /tmp/main", paths["main"])
+	}
+}
+
 func TestCheckoutBranchRemoteOnlySetsUpstream(t *testing.T) {
 	root := t.TempDir()
 	bare := filepath.Join(root, "origin.git")

@@ -291,15 +291,13 @@ func (a *App) CheckoutBranchDialog() {
 		return
 	}
 	root := a.SyncRepositoryBranch()
-	current := ""
 	if a.Repository != nil {
-		root, current = a.Repository.ActiveRepository()
+		root, _ = a.Repository.ActiveRepository()
 	}
 	noActiveFile := a.EditorGroup == nil || a.EditorGroup.ActiveFilePath() == "" || a.EditorGroup.IsActiveVirtual()
 	if root == "" && noActiveFile {
 		if dirs := a.gitRepoDirs(); len(dirs) == 1 {
 			root = dirs[0]
-			current = git.BranchName(root)
 		}
 	}
 	if root == "" {
@@ -336,7 +334,7 @@ func (a *App) CheckoutBranchDialog() {
 		OnSelect: func(name string) {
 			a.DismissDialog()
 			clearPicker()
-			if name == "" || name == current {
+			if name == "" || name == git.BranchName(root) {
 				return
 			}
 			a.RunRepoTask(RepoTask{

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -17,6 +18,20 @@ func branchPickerIDs(p *branchPickerWidget) []string {
 		ids[i] = item.ID
 	}
 	return ids
+}
+
+func TestShutdownGitReadsCancelsBranchPicker(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	app := &App{branchPicker: &branchPickerWidget{cancel: cancel}}
+
+	app.ShutdownGitReads()
+
+	if ctx.Err() == nil {
+		t.Fatal("picker context not cancelled on shutdown")
+	}
+	if app.branchPicker != nil {
+		t.Fatal("branchPicker not cleared on shutdown")
+	}
 }
 
 func TestBranchItemsWorktreeColumns(t *testing.T) {

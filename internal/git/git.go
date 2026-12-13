@@ -396,12 +396,12 @@ func FillBranchDetailsContext(ctx context.Context, dir string, branches []Branch
 		if ctx.Err() != nil {
 			return
 		}
-		args := []string{"-C", dir, "rev-list", "--objects", branches[i].Name}
+		args := []string{"-C", dir, "rev-list", "--objects", "refs/heads/" + branches[i].Name}
 		if len(names) > 1 {
 			args = append(args, "--not")
 			for _, name := range names {
 				if name != branches[i].Name {
-					args = append(args, name)
+					args = append(args, "refs/heads/"+name)
 				}
 			}
 		}
@@ -450,13 +450,16 @@ func worktreeBranchPaths(dir string) map[string]string {
 }
 
 func parseWorktreePorcelain(out string) map[string]string {
+	if strings.Contains(out, "\x00") {
+		return parseWorktreeRecords(strings.Split(out, "\x00"))
+	}
+	return parseWorktreePlain(out)
+}
+
+func parseWorktreeRecords(lines []string) map[string]string {
 	paths := make(map[string]string)
 	var worktree string
-	separator := "\n"
-	if strings.Contains(out, "\x00") {
-		separator = "\x00"
-	}
-	for _, line := range strings.Split(out, separator) {
+	for _, line := range lines {
 		if path, found := strings.CutPrefix(line, "worktree "); found {
 			worktree = path
 		} else if ref, found := strings.CutPrefix(line, "branch "); found {
@@ -466,6 +469,48 @@ func parseWorktreePorcelain(out string) map[string]string {
 		}
 	}
 	return paths
+}
+
+// parseWorktreePlain handles pre-2.36 porcelain output without -z, where a
+// newline inside a worktree path splits it across lines. Lines that do not
+// start a known attribute continue the path.
+func parseWorktreePlain(out string) map[string]string {
+	paths := make(map[string]string)
+	var pathLines []string
+	collecting := false
+	flush := func() {
+		collecting = false
+	}
+	recordBranch := func(line string) {
+		if ref, found := strings.CutPrefix(line, "branch "); found {
+			if name, found := strings.CutPrefix(ref, "refs/heads/"); found && len(pathLines) > 0 {
+				paths[name] = strings.Join(pathLines, "\n")
+			}
+		}
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if path, found := strings.CutPrefix(line, "worktree "); found {
+			pathLines = []string{path}
+			collecting = true
+			continue
+		}
+		if collecting && !isWorktreeAttrLine(line) {
+			pathLines = append(pathLines, line)
+			continue
+		}
+		flush()
+		recordBranch(line)
+	}
+	return paths
+}
+
+func isWorktreeAttrLine(line string) bool {
+	for _, prefix := range []string{"HEAD ", "branch ", "detached", "bare", "locked", "prunable"} {
+		if strings.HasPrefix(line, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 // worktreeStatus reports (dirty, readable). A failed status read is not a
@@ -529,12 +574,26 @@ func parseUpstreamTrack(track string) (ahead, behind int, gone bool) {
 
 func CheckoutBranch(dir, name string) error {
 	if base, ok := remoteOnlyBranchBase(dir, name); ok {
-		if err := runSwitch(dir, "-c", base, "--track", name); err == nil {
+		trackedErr := runSwitch(dir, "-c", base, "--track", name)
+		if trackedErr == nil {
 			return nil
+		}
+		// The tracked attempt may already have created and checked out
+		// the branch before failing (for example a post-checkout hook);
+		// preserve its diagnostic instead of masking it with a retry.
+		if branchCheckedOut(dir, base) {
+			return trackedErr
 		}
 		return runSwitch(dir, "-c", base, name)
 	}
 	return runSwitch(dir, name)
+}
+
+func branchCheckedOut(dir, base string) bool {
+	if err := exec.Command("git", "-C", dir, "show-ref", "--verify", "--quiet", "refs/heads/"+base).Run(); err != nil {
+		return false
+	}
+	return BranchName(dir) == base
 }
 
 func runSwitch(dir string, args ...string) error {

@@ -630,6 +630,12 @@ func (a *App) cancelCommitDetailRequest(tabID string, incarnation uint64) {
 }
 
 func (a *App) ShutdownGitReads() {
+	if a.branchPicker != nil {
+		if a.branchPicker.cancel != nil {
+			a.branchPicker.cancel()
+		}
+		a.branchPicker = nil
+	}
 	a.cancelPendingDiff()
 	a.commitDetailMu.Lock()
 	requests := a.commitDetailRequests

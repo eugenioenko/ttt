@@ -60,6 +60,17 @@ func TestCheckoutBranchCommandSwitchesBranch(t *testing.T) {
 		}
 		h.t.Fatalf("text %q not found on screen:\n%s", text, h.screenText())
 	}
+	clickText("Filter branches")
+	for _, r := range "remote:" {
+		h.pressRune(r)
+	}
+	h.assertContains("descending · remote")
+	h.assertNotContains("feature/topic")
+	for _, r := range "all:" {
+		h.pressRune(r)
+	}
+	h.assertContains("feature/topic")
+
 	clickText("Remote")
 	h.assertContains("descending · remote")
 	clickText("D date")

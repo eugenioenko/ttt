@@ -128,10 +128,15 @@ func (s *SelectWidget) syncSelectedToCurrent() {
 	for fi, idx := range s.filtered {
 		if s.Config.Items[idx].ID == s.currentID {
 			s.selected = fi
-			return
+			break
 		}
 	}
+	if visibleH := s.visibleListH(); visibleH > 0 {
+		s.ensureVisible(visibleH)
+	}
 }
+
+func (s *SelectWidget) FocusedInput() *InputWidget { return s.input }
 
 func (s *SelectWidget) selectedID() string {
 	if s.selected >= 0 && s.selected < len(s.filtered) {
@@ -414,6 +419,7 @@ func (s *SelectWidget) Render(surface Surface) {
 		return
 	}
 
+	s.ensureVisible(listH)
 	rangeModel := newScrollRange(listH, len(s.filtered), s.scrollTop)
 	s.scrollTop = rangeModel.offset
 

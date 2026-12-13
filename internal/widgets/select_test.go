@@ -24,6 +24,24 @@ func sendKey(w Widget, key tcell.Key) EventResult {
 	return w.HandleEvent(ev)
 }
 
+func TestSelectSetSelectedIDScrollsSelectedIntoView(t *testing.T) {
+	labels := make([]string, 50)
+	for i := range labels {
+		labels[i] = "item" + string(rune('0'+i/10)) + string(rune('0'+i%10))
+	}
+	sw := NewSelectWidget(SelectConfig{Items: makeSelectItems(labels...), ShowDivider: true})
+	sw.SetRect(Rect{X: 0, Y: 0, W: 40, H: 12})
+
+	sw.SetSelectedID("item40")
+	if got := sw.SelectedID(); got != "item40" {
+		t.Fatalf("selected = %q, want item40", got)
+	}
+	visibleH := sw.visibleListH()
+	if sw.scrollTop > 40 || 40 >= sw.scrollTop+visibleH {
+		t.Fatalf("selected 40 outside viewport scrollTop=%d visibleH=%d", sw.scrollTop, visibleH)
+	}
+}
+
 func TestSelectFilteringShowsAll(t *testing.T) {
 	sw := NewSelectWidget(SelectConfig{
 		Items: makeSelectItems("Apple", "Banana", "Cherry"),
