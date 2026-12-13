@@ -120,7 +120,7 @@ type LSPServerConfig struct {
 	InlayHintsByLanguage  map[string]bool   `json:"inlayHintsByLanguage,omitempty"`
 	Command               []string          `json:"command"`
 	Languages             map[string]string `json:"languages,omitempty"`
-	AdditionalLanguages   map[string]string `json:"additionalLanguages,omitempty"`
+	Order                 int               `json:"order,omitempty"`
 	RootMarkers           []string          `json:"rootMarkers,omitempty"`
 	// InitializationOptions is sent verbatim as initializationOptions of the
 	// initialize request. Settings is sent as workspace/didChangeConfiguration

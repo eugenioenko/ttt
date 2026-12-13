@@ -241,25 +241,26 @@ func (m *Manager) startClient(ctx context.Context, server, key, lang, workDir st
 	if ms := int64(serverCfg.InitializationTimeout); ms > 0 && ms <= int64((1<<63-1)/time.Millisecond) {
 		client.initializationTimeout = time.Duration(ms) * time.Millisecond
 	}
-	extra := completionOnly(serverCfg)
+	// Diagnostics are stored per path, so one from a server that does not own
+	// the document would replace the owner's.
 	client.OnDiagnostics = func(params PublishDiagnosticsParams) {
-		if !extra && m.OnDiagnostics != nil {
+		if m.OnDiagnostics != nil && m.ownsDocument(server, URIToPath(params.URI)) {
 			m.OnDiagnostics(server, workDir, params)
 		}
 	}
 	client.OnApplyEdit = func(edit WorkspaceEdit) ApplyWorkspaceEditResult {
-		if !extra && m.OnApplyEdit != nil {
+		if m.OnApplyEdit != nil && m.ownsEdit(server, edit) {
 			return m.OnApplyEdit(server, edit)
 		}
 		return ApplyWorkspaceEditResult{FailureReason: "workspace edits are not supported"}
 	}
 	client.OnDiagnosticRefresh = func() {
-		if !extra && m.OnDiagnosticRefresh != nil {
+		if m.OnDiagnosticRefresh != nil {
 			m.OnDiagnosticRefresh(server)
 		}
 	}
 	client.OnInlayHintRefresh = func() {
-		if !extra && m.OnInlayHintRefresh != nil {
+		if m.OnInlayHintRefresh != nil {
 			m.OnInlayHintRefresh(server)
 		}
 	}
@@ -345,43 +346,72 @@ func (m *Manager) SignatureHelpTriggerCharacters(serverKey string) []string {
 }
 
 func (m *Manager) ResolveLanguage(filePath, languageName string) (serverKey, languageID string, ok bool) {
-	ext := strings.ToLower(filepath.Ext(filePath))
-	for name, cfg := range m.config.Servers {
-		if langID, found := cfg.Languages[ext]; found {
-			return name, langID, true
-		}
+	if providers := m.extensionProviders(filePath); len(providers) > 0 {
+		return providers[0].Server, providers[0].LanguageID, true
 	}
 	key := strings.ToLower(languageName)
-	if cfg, found := m.config.Servers[key]; found && !completionOnly(cfg) {
+	if _, found := m.config.Servers[key]; found {
 		return key, key, true
 	}
 	return "", "", false
-}
-
-func completionOnly(cfg config.LSPServerConfig) bool {
-	return len(cfg.Languages) == 0 && len(cfg.AdditionalLanguages) > 0
 }
 
 type Provider struct {
 	Server, LanguageID string
 }
 
+// Providers lists the servers attached to a file, owner first. The owner
+// answers every feature; the others only contribute completions.
 func (m *Manager) Providers(filePath, languageName string) []Provider {
-	primary, id, ok := m.ResolveLanguage(filePath, languageName)
-	if !ok {
+	if providers := m.extensionProviders(filePath); len(providers) > 0 {
+		return providers
+	}
+	if server, id, ok := m.ResolveLanguage(filePath, languageName); ok {
+		return []Provider{{server, id}}
+	}
+	return nil
+}
+
+// Map iteration must not decide which server owns a file, so servers that
+// list the extension are sorted by order, then by key.
+func (m *Manager) extensionProviders(filePath string) []Provider {
+	ext := strings.ToLower(filepath.Ext(filePath))
+	if ext == "" {
 		return nil
 	}
-	providers := []Provider{{primary, id}}
-	ext := strings.ToLower(filepath.Ext(filePath))
+	var providers []Provider
 	for name, cfg := range m.config.Servers {
-		if langID := cfg.AdditionalLanguages[ext]; name != primary && langID != "" && completionOnly(cfg) {
+		if langID, found := cfg.Languages[ext]; found {
 			providers = append(providers, Provider{name, langID})
 		}
 	}
-	// Map iteration and reply timing must not decide ownership of duplicate items.
-	extras := providers[1:]
-	sort.Slice(extras, func(i, j int) bool { return extras[i].Server < extras[j].Server })
+	sort.Slice(providers, func(i, j int) bool {
+		oi, oj := m.config.Servers[providers[i].Server].Order, m.config.Servers[providers[j].Server].Order
+		if oi != oj {
+			return oi < oj
+		}
+		return providers[i].Server < providers[j].Server
+	})
 	return providers
+}
+
+func (m *Manager) ownsDocument(server, path string) bool {
+	providers := m.extensionProviders(path)
+	return len(providers) == 0 || providers[0].Server == server
+}
+
+func (m *Manager) ownsEdit(server string, edit WorkspaceEdit) bool {
+	for uri := range edit.Changes {
+		if !m.ownsDocument(server, URIToPath(uri)) {
+			return false
+		}
+	}
+	for _, change := range edit.DocumentChanges {
+		if change.Kind == "" && !m.ownsDocument(server, URIToPath(change.TextDocument.URI)) {
+			return false
+		}
+	}
+	return true
 }
 
 var shutdownTimeout = 3 * time.Second
