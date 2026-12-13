@@ -426,6 +426,89 @@ func TestBranchesWorktreeDirtyAndSize(t *testing.T) {
 	}
 }
 
+func TestBranchesWorktreeUnknownStatus(t *testing.T) {
+	repo := setupTestRepo(t)
+	writeFile(t, repo, "initial.txt", "initial\n")
+	gitRun(t, repo, "add", "initial.txt")
+	gitRun(t, repo, "commit", "-m", "initial")
+
+	linked := filepath.Join(t.TempDir(), "linked")
+	gitRun(t, repo, "worktree", "add", "-q", "-b", "wtbranch", linked)
+	if err := os.RemoveAll(linked); err != nil {
+		t.Fatal(err)
+	}
+
+	branches, err := Branches(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	FillBranchDetails(repo, branches)
+	for _, branch := range branches {
+		if branch.Name == "wtbranch" {
+			if !branch.WorktreeUnknown {
+				t.Errorf("wtbranch info = %+v, want unknown status for the removed worktree", branch)
+			}
+			return
+		}
+	}
+	t.Fatalf("Branches() = %v, missing wtbranch", branches)
+}
+
+func TestParseWorktreePorcelainZ(t *testing.T) {
+	out := "worktree /tmp/wt\nline\x00HEAD abc\x00branch refs/heads/topic\x00\x00worktree /tmp/main\x00HEAD def\x00branch refs/heads/main\x00\x00"
+	paths := parseWorktreePorcelain(out)
+	if paths["topic"] != "/tmp/wt\nline" {
+		t.Errorf("topic path = %q, want the newline-containing path intact", paths["topic"])
+	}
+	if paths["main"] != "/tmp/main" {
+		t.Errorf("main path = %q, want /tmp/main", paths["main"])
+	}
+}
+
+func TestCheckoutBranchRemoteOnlySetsUpstream(t *testing.T) {
+	root := t.TempDir()
+	bare := filepath.Join(root, "origin.git")
+	gitRun(t, root, "init", "--bare", "-q", bare)
+	work := filepath.Join(root, "work")
+	gitRun(t, root, "clone", "-q", bare, work)
+	gitRun(t, work, "config", "user.email", "test@test.com")
+	gitRun(t, work, "config", "user.name", "Test User")
+	writeFile(t, work, "initial.txt", "initial\n")
+	gitRun(t, work, "add", "initial.txt")
+	gitRun(t, work, "commit", "-m", "initial")
+	initial := BranchName(work)
+	gitRun(t, work, "push", "-q", "origin", "HEAD:"+initial)
+
+	gitRun(t, work, "checkout", "-qb", "topic")
+	writeFile(t, work, "topic.txt", "topic\n")
+	gitRun(t, work, "add", "topic.txt")
+	gitRun(t, work, "commit", "-m", "topic")
+	gitRun(t, work, "push", "-q", "-u", "origin", "topic")
+	gitRun(t, work, "checkout", "-q", initial)
+	gitRun(t, work, "branch", "-D", "topic")
+	gitRun(t, work, "config", "branch.autoSetupMerge", "false")
+
+	if err := CheckoutBranch(work, "origin/topic"); err != nil {
+		t.Fatal(err)
+	}
+	if got := BranchName(work); got != "topic" {
+		t.Fatalf("current branch = %q, want topic", got)
+	}
+	branches, err := Branches(work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, branch := range branches {
+		if branch.Name == "topic" {
+			if branch.Upstream != "origin/topic" {
+				t.Errorf("topic upstream = %q, want origin/topic", branch.Upstream)
+			}
+			return
+		}
+	}
+	t.Fatalf("Branches() = %v, missing topic", branches)
+}
+
 func TestParseUpstreamTrack(t *testing.T) {
 	tests := []struct {
 		track         string

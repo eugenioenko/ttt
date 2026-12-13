@@ -463,7 +463,7 @@ func RunEventLoop(
 			case *RepoOpResult:
 				app.HandleRepoOpResult(v)
 			case *branchSizesResult:
-				if app.branchPicker != nil {
+				if app.branchPicker != nil && app.branchPicker == v.picker {
 					app.branchPicker.setBranches(v.branches)
 				}
 			case *RepositoryStatusResult:

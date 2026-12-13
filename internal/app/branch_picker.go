@@ -2,6 +2,7 @@ package app
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"slices"
 	"strconv"
@@ -29,6 +30,7 @@ const (
 
 type branchSizesResult struct {
 	branches []git.BranchInfo
+	picker   *branchPickerWidget
 }
 
 func branchSortHint(mode, typeFilter int, reverse bool) string {
@@ -107,9 +109,13 @@ func branchItems(branches []git.BranchInfo, sizesLoaded bool) []widgets.SelectIt
 			if branch.WorktreePath != "" {
 				status = "…"
 				if sizesLoaded {
-					status = i18n.Text("git.worktreeClean")
-					if branch.WorktreeDirty {
+					switch {
+					case branch.WorktreeUnknown:
+						status = i18n.Text("git.worktreeUnknown")
+					case branch.WorktreeDirty:
 						status = i18n.Text("git.worktreeDirty")
+					default:
+						status = i18n.Text("git.worktreeClean")
 					}
 				}
 			}
@@ -231,6 +237,8 @@ type branchPickerWidget struct {
 	sizesLoaded bool
 	buttons     []branchButton
 	buttonY     int
+	highlightID string
+	cancel      context.CancelFunc
 }
 
 func (p *branchPickerWidget) Height() int { return p.sel.Height() + 2 }
@@ -296,7 +304,11 @@ func (p *branchPickerWidget) visibleBranches() []git.BranchInfo {
 }
 
 func (p *branchPickerWidget) refresh() {
+	id := p.highlightID
 	p.sel.SetItems(branchItems(p.visibleBranches(), p.sizesLoaded))
+	if id != "" {
+		p.sel.SetSelectedID(id)
+	}
 	p.sel.SetPlaceholder(i18n.Text("git.filterBranches"))
 }
 
@@ -414,7 +426,3 @@ func (p *branchPickerWidget) SetFocused(focused bool) { p.sel.SetFocused(focused
 func (p *branchPickerWidget) IsFocused() bool { return p.sel.IsFocused() }
 
 func (p *branchPickerWidget) CursorPosition() (int, int, bool) { return p.sel.CursorPosition() }
-
-func (p *branchPickerWidget) WidgetChildren() []widgets.Widget {
-	return []widgets.Widget{p.sel}
-}

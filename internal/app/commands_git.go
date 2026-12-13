@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -294,7 +295,8 @@ func (a *App) CheckoutBranchDialog() {
 	if a.Repository != nil {
 		root, current = a.Repository.ActiveRepository()
 	}
-	if root == "" {
+	noActiveFile := a.EditorGroup == nil || a.EditorGroup.ActiveFilePath() == "" || a.EditorGroup.IsActiveVirtual()
+	if root == "" && noActiveFile {
 		if dirs := a.gitRepoDirs(); len(dirs) == 1 {
 			root = dirs[0]
 			current = git.BranchName(root)
@@ -319,6 +321,9 @@ func (a *App) CheckoutBranchDialog() {
 	}
 	var picker *branchPickerWidget
 	clearPicker := func() {
+		if picker != nil && picker.cancel != nil {
+			picker.cancel()
+		}
 		if a.branchPicker == picker {
 			a.branchPicker = nil
 		}
@@ -342,6 +347,11 @@ func (a *App) CheckoutBranchDialog() {
 			})
 		},
 		OnDismiss: func() { a.DismissDialog() },
+		OnChange: func(id string) {
+			if picker != nil {
+				picker.highlightID = id
+			}
+		},
 	})
 	picker = &branchPickerWidget{sel: sel, branches: branches, mode: branchSortDate, typeFilter: branchTypeAll}
 
@@ -358,10 +368,12 @@ func (a *App) CheckoutBranchDialog() {
 
 	a.branchPicker = picker
 	if a.Screen != nil {
+		ctx, cancel := context.WithCancel(context.Background())
+		picker.cancel = cancel
 		go func() {
 			loaded := append([]git.BranchInfo{}, branches...)
-			git.FillBranchDetails(root, loaded)
-			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&branchSizesResult{branches: loaded}))
+			git.FillBranchDetailsContext(ctx, root, loaded)
+			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&branchSizesResult{branches: loaded, picker: picker}))
 		}()
 	}
 }

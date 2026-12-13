@@ -84,6 +84,8 @@ func (s *SelectWidget) SetPlaceholder(placeholder string) {
 	s.input.Config.Placeholder = placeholder
 }
 
+func (s *SelectWidget) SelectedID() string { return s.selectedID() }
+
 func (s *SelectWidget) FilterText() string { return s.input.Text() }
 
 func (s *SelectWidget) SetFilterText(text string) {

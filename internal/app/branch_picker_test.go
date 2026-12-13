@@ -47,6 +47,34 @@ func TestBranchItemsWorktreeColumns(t *testing.T) {
 	}
 }
 
+func TestBranchPickerRefreshPreservesHighlight(t *testing.T) {
+	branches := []git.BranchInfo{
+		{Name: "alpha", Local: true, LastCommit: time.Unix(300, 0)},
+		{Name: "beta", Local: true, LastCommit: time.Unix(200, 0)},
+		{Name: "gamma", Local: true, LastCommit: time.Unix(100, 0)},
+	}
+	var picker *branchPickerWidget
+	sel := widgets.NewSelectWidget(widgets.SelectConfig{
+		Items: branchItems(sortedBranches(branches, branchSortDate, false), true),
+		OnChange: func(id string) {
+			if picker != nil {
+				picker.highlightID = id
+			}
+		},
+	})
+	picker = &branchPickerWidget{sel: sel, branches: branches, mode: branchSortDate}
+
+	picker.HandleEvent(tcell.NewEventKey(tcell.KeyDown, "", tcell.ModNone))
+	if picker.highlightID != "beta" {
+		t.Fatalf("highlightID = %q, want beta after Down", picker.highlightID)
+	}
+
+	picker.setBranches(branches)
+	if got := sel.SelectedID(); got != "beta" {
+		t.Fatalf("selected after metadata refresh = %q, want beta preserved", got)
+	}
+}
+
 func TestBranchPickerSortModesAndReverse(t *testing.T) {
 	branches := []git.BranchInfo{
 		{Name: "alpha", Local: true, LastCommit: time.Unix(300, 0), SizeBytes: 10},

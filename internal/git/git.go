@@ -297,6 +297,9 @@ type BranchInfo struct {
 	// WorktreeDirty reports uncommitted changes in WorktreePath. It is set
 	// by FillBranchDetails.
 	WorktreeDirty bool
+	// WorktreeUnknown reports that the worktree status could not be read
+	// (for example its directory was removed). Set by FillBranchDetails.
+	WorktreeUnknown bool
 	// SizeBytes is the on-disk footprint attributed to a local branch: its
 	// worktree directory size (excluding .git) when checked out, otherwise
 	// the total size of objects reachable only from this branch.
@@ -336,7 +339,7 @@ func Branches(dir string) ([]BranchInfo, error) {
 }
 
 func branchInfos(dir, pattern string) ([]BranchInfo, error) {
-	format := "%(refname:short)%09%(upstream:short)%09%(upstream:track)%09%(committerdate:unix)%09%(subject)"
+	format := "%(refname)%09%(upstream:short)%09%(upstream:track)%09%(committerdate:unix)%09%(subject)"
 	cmd := exec.Command("git", "-C", dir, "for-each-ref", "--format="+format, pattern)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -345,11 +348,15 @@ func branchInfos(dir, pattern string) ([]BranchInfo, error) {
 	var branches []BranchInfo
 	for _, line := range strings.Split(string(out), "\n") {
 		fields := strings.SplitN(line, "\t", 5)
-		if len(fields) != 5 || strings.TrimSpace(fields[0]) == "" {
+		if len(fields) != 5 {
+			continue
+		}
+		name := strings.TrimPrefix(strings.TrimSpace(fields[0]), pattern)
+		if name == "" {
 			continue
 		}
 		info := BranchInfo{
-			Name: strings.TrimSpace(fields[0]), Upstream: strings.TrimSpace(fields[1]),
+			Name: name, Upstream: strings.TrimSpace(fields[1]),
 			Subject: strings.TrimSpace(fields[4]),
 		}
 		info.Ahead, info.Behind, info.Gone = parseUpstreamTrack(fields[2])
@@ -365,6 +372,10 @@ func branchInfos(dir, pattern string) ([]BranchInfo, error) {
 // branches checked out in a worktree, its dirty state. It is kept separate
 // from Branches so callers can run it off the UI thread.
 func FillBranchDetails(dir string, branches []BranchInfo) {
+	FillBranchDetailsContext(context.Background(), dir, branches)
+}
+
+func FillBranchDetailsContext(ctx context.Context, dir string, branches []BranchInfo) {
 	var names []string
 	var uniqueIdx []int
 	for i, branch := range branches {
@@ -373,16 +384,18 @@ func FillBranchDetails(dir string, branches []BranchInfo) {
 		}
 		names = append(names, branch.Name)
 		if branch.WorktreePath != "" {
-			branches[i].WorktreeDirty = isWorktreeDirty(branch.WorktreePath)
-			branches[i].SizeBytes = dirSize(branch.WorktreePath)
+			dirty, readable := worktreeStatus(ctx, branch.WorktreePath)
+			branches[i].WorktreeDirty = dirty
+			branches[i].WorktreeUnknown = !readable
+			branches[i].SizeBytes = dirSizeContext(ctx, branch.WorktreePath)
 		} else {
 			uniqueIdx = append(uniqueIdx, i)
 		}
 	}
-	if len(uniqueIdx) == 0 {
-		return
-	}
 	for _, i := range uniqueIdx {
+		if ctx.Err() != nil {
+			return
+		}
 		args := []string{"-C", dir, "rev-list", "--objects", branches[i].Name}
 		if len(names) > 1 {
 			args = append(args, "--not")
@@ -392,7 +405,7 @@ func FillBranchDetails(dir string, branches []BranchInfo) {
 				}
 			}
 		}
-		out, err := exec.Command("git", args...).Output()
+		out, err := gitCommandContext(ctx, args...).Output()
 		if err != nil {
 			continue
 		}
@@ -405,7 +418,7 @@ func FillBranchDetails(dir string, branches []BranchInfo) {
 		if len(ids) == 0 {
 			continue
 		}
-		cmd := exec.Command("git", "-C", dir, "cat-file", "--batch-check=%(objectname) %(objectsize)")
+		cmd := gitCommandContext(ctx, "-C", dir, "cat-file", "--batch-check=%(objectname) %(objectsize)")
 		cmd.Stdin = strings.NewReader(strings.Join(ids, "\n"))
 		sizes, err := cmd.Output()
 		if err != nil {
@@ -426,13 +439,24 @@ func FillBranchDetails(dir string, branches []BranchInfo) {
 }
 
 func worktreeBranchPaths(dir string) map[string]string {
-	out, err := exec.Command("git", "-C", dir, "worktree", "list", "--porcelain").Output()
+	out, err := exec.Command("git", "-C", dir, "worktree", "list", "--porcelain", "-z").Output()
 	if err != nil {
-		return nil
+		out, err = exec.Command("git", "-C", dir, "worktree", "list", "--porcelain").Output()
+		if err != nil {
+			return nil
+		}
 	}
+	return parseWorktreePorcelain(string(out))
+}
+
+func parseWorktreePorcelain(out string) map[string]string {
 	paths := make(map[string]string)
 	var worktree string
-	for _, line := range strings.Split(string(out), "\n") {
+	separator := "\n"
+	if strings.Contains(out, "\x00") {
+		separator = "\x00"
+	}
+	for _, line := range strings.Split(out, separator) {
 		if path, found := strings.CutPrefix(line, "worktree "); found {
 			worktree = path
 		} else if ref, found := strings.CutPrefix(line, "branch "); found {
@@ -444,14 +468,22 @@ func worktreeBranchPaths(dir string) map[string]string {
 	return paths
 }
 
-func isWorktreeDirty(path string) bool {
-	out, err := exec.Command("git", "-C", path, "status", "--porcelain").Output()
-	return err == nil && strings.TrimSpace(string(out)) != ""
+// worktreeStatus reports (dirty, readable). A failed status read is not a
+// clean worktree.
+func worktreeStatus(ctx context.Context, path string) (bool, bool) {
+	out, err := gitCommandContext(ctx, "-C", path, "status", "--porcelain").Output()
+	if err != nil {
+		return false, false
+	}
+	return strings.TrimSpace(string(out)) != "", true
 }
 
-func dirSize(root string) int64 {
+func dirSizeContext(ctx context.Context, root string) int64 {
 	var total int64
 	_ = filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if err != nil {
 			return nil
 		}
@@ -496,11 +528,17 @@ func parseUpstreamTrack(track string) (ahead, behind int, gone bool) {
 }
 
 func CheckoutBranch(dir, name string) error {
-	args := []string{"-C", dir, "switch", name}
 	if base, ok := remoteOnlyBranchBase(dir, name); ok {
-		args = []string{"-C", dir, "switch", "-c", base, name}
+		if err := runSwitch(dir, "-c", base, "--track", name); err == nil {
+			return nil
+		}
+		return runSwitch(dir, "-c", base, name)
 	}
-	cmd := exec.Command("git", args...)
+	return runSwitch(dir, name)
+}
+
+func runSwitch(dir string, args ...string) error {
+	cmd := exec.Command("git", append([]string{"-C", dir, "switch"}, args...)...)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("%s: %s", err, strings.TrimSpace(string(out)))
 	}

@@ -619,6 +619,7 @@
   "git.typeAll": "all",
   "git.worktreeClean": "clean",
   "git.worktreeDirty": "dirty",
+  "git.worktreeUnknown": "unknown",
   "git.upstreamGone": "upstream gone",
   "help.activateSelectedResult": "Activate selected result",
   "help.changesShortcuts": "Changes Shortcuts",
