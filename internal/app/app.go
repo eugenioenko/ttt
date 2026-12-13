@@ -175,8 +175,9 @@ type App struct {
 	// Publishing clients for diagnostic cleanup. UI goroutine only.
 	lspDiagPublishers map[lspDiagKey]lspDiagPublisher
 
-	lspDocs    lspDocumentState
-	navigation *navigationRequest
+	lspDocs         lspDocumentState
+	navigation      *navigationRequest
+	referenceSearch referenceSearch
 
 	Running            *bool
 	quitPending        bool

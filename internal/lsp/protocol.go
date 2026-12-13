@@ -132,6 +132,8 @@ type InitializeResult struct {
 }
 
 type ServerCapabilities struct {
+	ReferencesProvider              BoolOrObject             `json:"referencesProvider,omitempty"`
+	DocumentSymbolProvider          BoolOrObject             `json:"documentSymbolProvider,omitempty"`
 	DefinitionProvider              BoolOrObject             `json:"definitionProvider,omitempty"`
 	ImplementationProvider          BoolOrObject             `json:"implementationProvider,omitempty"`
 	TypeDefinitionProvider          BoolOrObject             `json:"typeDefinitionProvider,omitempty"`
