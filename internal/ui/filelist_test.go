@@ -56,6 +56,56 @@ func TestFuzzyFilterFilesWithQuery(t *testing.T) {
 	}
 }
 
+func TestFuzzyFilterFilesPrefersBasenameMatch(t *testing.T) {
+	files := []PaletteFile{
+		{Rel: "benchmarks/nextorm.benchmark/Program.cs", Abs: "/w/benchmarks/nextorm.benchmark/Program.cs"},
+		{Rel: "specs/performance/benchmark-report.md", Abs: "/w/specs/performance/benchmark-report.md"},
+		{Rel: "benchmarks/nextorm.benchmark/InMemoryBenchmarkSetOperations.cs", Abs: "/w/benchmarks/nextorm.benchmark/InMemoryBenchmarkSetOperations.cs"},
+	}
+
+	items := fuzzyFilterFiles(files, "benchmark", 10)
+
+	want := []string{
+		"/w/specs/performance/benchmark-report.md",
+		"/w/benchmarks/nextorm.benchmark/InMemoryBenchmarkSetOperations.cs",
+		"/w/benchmarks/nextorm.benchmark/Program.cs",
+	}
+	if len(items) != len(want) {
+		t.Fatalf("expected %d items, got %v", len(want), items)
+	}
+	for i, id := range want {
+		if items[i].ID != id {
+			t.Fatalf("items[%d] = %q, want %q (all: %v)", i, items[i].ID, id, items)
+		}
+	}
+}
+
+func TestFuzzyFilterFilesStillMatchesByPath(t *testing.T) {
+	files := []PaletteFile{
+		{Rel: "specs/performance/benchmark-report.md", Abs: "/w/specs/performance/benchmark-report.md"},
+		{Rel: "specs/performance/notes.md", Abs: "/w/specs/performance/notes.md"},
+	}
+
+	items := fuzzyFilterFiles(files, "performance/bench", 10)
+
+	if len(items) != 1 || items[0].ID != "/w/specs/performance/benchmark-report.md" {
+		t.Fatalf("expected path query to find benchmark-report.md, got %v", items)
+	}
+}
+
+func TestFuzzyFilterFilesTiesPreferShorterPath(t *testing.T) {
+	files := []PaletteFile{
+		{Rel: "a/b/c/benchmark-report.md", Abs: "/w/a/b/c/benchmark-report.md"},
+		{Rel: "a/benchmark-report.md", Abs: "/w/a/benchmark-report.md"},
+	}
+
+	items := fuzzyFilterFiles(files, "benchmark", 10)
+
+	if len(items) != 2 || items[0].ID != "/w/a/benchmark-report.md" {
+		t.Fatalf("expected shorter path first on a tie, got %v", items)
+	}
+}
+
 func TestFuzzyFilterFilesIgnoresQueryWhitespace(t *testing.T) {
 	for _, rel := range []string{"src/user_profile.go", "src/user-profile.go"} {
 		abs := "/w/" + rel
