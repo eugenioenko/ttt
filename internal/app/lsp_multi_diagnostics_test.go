@@ -98,6 +98,7 @@ func TestMultiLSPDiagnosticSources(t *testing.T) {
 	push(lint, "")
 	check(4)
 	push(lint, "lint warning")
+	a.LspManager.Stop("lint")
 	a.handleLSPRootStopped(&LSPRootStopped{Server: "lint", Root: lint.root})
 	check(3)
 	if got := a.EditorGroup.DiagnosticsForSource(lspDiagnosticsSource("go"), path); len(got) != 1 || got[0].Message != "compile error" {
@@ -152,10 +153,24 @@ func TestDelayedWorkspaceDiagnosticsAfterProviderStop(t *testing.T) {
 	}
 	a.LspManager.Stop("lint")
 	a.handleLSPRootStopped(&LSPRootStopped{Server: "lint", Root: root})
-	_, err := a.LspManager.ClientForLanguage("lint", root)
+	replacement, err := a.LspManager.ClientForLanguage("lint", root)
 	requireNoError(t, err)
 	a.applyLSPDiagnostics(report)
 	if got := a.EditorGroup.DiagnosticsForSource(source, path); len(got) != 0 {
 		t.Fatalf("delayed diagnostics from replaced client applied: %v", got)
+	}
+
+	report.client = replacement
+	a.applyLSPDiagnostics(report)
+	target := a.lspDocs.target(active, "lint")
+	if !a.pulls.set("lint", target.pullKey(), pulledDiagnostics{
+		client: replacement, root: root, replace: true, diags: report.Diagnostics,
+	}) {
+		t.Fatal("missing pull from replacement")
+	}
+	a.handleLSPRootStopped(&LSPRootStopped{Server: "lint", Root: root})
+	if len(a.EditorGroup.DiagnosticsForSource(source, path)) != 1 ||
+		len(a.EditorGroup.DiagnosticsForSource(lspPullDiagnosticsSource("lint"), active)) != 1 {
+		t.Fatal("delayed cleanup cleared replacement diagnostics")
 	}
 }

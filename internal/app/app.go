@@ -172,8 +172,8 @@ type App struct {
 	Problems               *ui.ProblemsWidget
 	pulls                  diagnosticPulls
 	inlayHints             *inlayHintOwner
-	// Publishing roots for idle diagnostic cleanup. UI goroutine only.
-	lspDiagRoots map[lspDiagKey]string
+	// Publishing clients for diagnostic cleanup. UI goroutine only.
+	lspDiagPublishers map[lspDiagKey]lspDiagPublisher
 
 	lspDocs lspDocumentState
 

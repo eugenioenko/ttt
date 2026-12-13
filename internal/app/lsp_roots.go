@@ -118,8 +118,9 @@ func (a *App) scheduleLSPIdleStop(server, root string) {
 // handleLSPRootStopped clears what the stopped server published, which no
 // server would otherwise replace.
 func (a *App) handleLSPRootStopped(ev *LSPRootStopped) {
-	for key, root := range a.lspDiagRoots {
-		if key.server == ev.Server && root == ev.Root {
+	for key, publisher := range a.lspDiagPublishers {
+		if key.server == ev.Server && publisher.root == ev.Root &&
+			!a.LspManager.IsCurrentClient(ev.Server, ev.Root, publisher.client) {
 			a.clearLSPDiagnostics(key)
 		}
 	}
@@ -127,7 +128,7 @@ func (a *App) handleLSPRootStopped(ev *LSPRootStopped) {
 
 func (a *App) clearDocumentDiagnostics(path string) {
 	a.pulls.closeDocument(path)
-	for key := range a.lspDiagRoots {
+	for key := range a.lspDiagPublishers {
 		if key.path == path {
 			a.clearLSPDiagnostics(key)
 		}
@@ -135,7 +136,7 @@ func (a *App) clearDocumentDiagnostics(path string) {
 }
 
 func (a *App) clearLSPDiagnostics(key lspDiagKey) {
-	delete(a.lspDiagRoots, key)
+	delete(a.lspDiagPublishers, key)
 	for _, group := range a.editorGroups() {
 		group.SetDiagnosticsSource(key.source, key.path, nil)
 	}
@@ -145,14 +146,18 @@ type lspDiagKey struct {
 	server, source, path string
 }
 
-func (a *App) recordLSPDiagRoot(server, source, path, root string, has bool) {
-	key := lspDiagKey{server: server, source: source, path: path}
+type lspDiagPublisher struct {
+	root   string
+	client *lsp.Client
+}
+
+func (a *App) recordLSPDiagPublisher(key lspDiagKey, root string, client *lsp.Client, has bool) {
 	if !has {
-		delete(a.lspDiagRoots, key)
+		delete(a.lspDiagPublishers, key)
 		return
 	}
-	if a.lspDiagRoots == nil {
-		a.lspDiagRoots = make(map[lspDiagKey]string)
+	if a.lspDiagPublishers == nil {
+		a.lspDiagPublishers = make(map[lspDiagKey]lspDiagPublisher)
 	}
-	a.lspDiagRoots[key] = root
+	a.lspDiagPublishers[key] = lspDiagPublisher{root, client}
 }

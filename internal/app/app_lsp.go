@@ -77,7 +77,7 @@ func (a *App) applyLSPDiagnostics(v *DiagnosticsResult) {
 		return
 	}
 	source := lspDiagnosticsSource(v.Server)
-	a.recordLSPDiagRoot(v.Server, source, v.Path, v.Root, len(v.Diagnostics) > 0)
+	a.recordLSPDiagPublisher(lspDiagKey{v.Server, source, v.Path}, v.Root, v.client, len(v.Diagnostics) > 0)
 	var lines []string
 	if len(v.Diagnostics) > 0 {
 		lines = a.lspLines(v.Path)

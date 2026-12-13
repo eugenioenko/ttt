@@ -82,9 +82,9 @@ func (a *App) handleLSPServerStopped(ev *LSPServerStopped) {
 		group.ClearDiagnosticsSource(lspDiagnosticsSource(ev.Server))
 		group.ClearDiagnosticsSource(lspPullDiagnosticsSource(ev.Server))
 	}
-	for key := range a.lspDiagRoots {
+	for key := range a.lspDiagPublishers {
 		if key.server == ev.Server {
-			delete(a.lspDiagRoots, key)
+			delete(a.lspDiagPublishers, key)
 		}
 	}
 	var docs []lspDocumentTarget

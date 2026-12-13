@@ -296,7 +296,7 @@ func (dp *diagnosticPulls) set(server string, key pullKey, res pulledDiagnostics
 	}
 	dp.last[lspDocumentKey{key.path, server}] = key
 	source := lspPullDiagnosticsSource(server)
-	a.recordLSPDiagRoot(server, source, key.path, res.root, len(res.diags) > 0)
+	a.recordLSPDiagPublisher(lspDiagKey{server, source, key.path}, res.root, res.client, len(res.diags) > 0)
 	for _, group := range a.editorGroups() {
 		group.SetDiagnosticsSource(source, key.path, LspToUIDiagnostics(res.diags, a.lspLines(key.path)))
 	}
