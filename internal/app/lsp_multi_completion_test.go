@@ -32,6 +32,8 @@ func runFakeCompletionServer(server string) {
 			if server != "unsupported" {
 				caps["referencesProvider"] = map[string]any{}
 				caps["documentSymbolProvider"] = true
+				caps["hoverProvider"] = true
+				caps["codeActionProvider"] = map[string]bool{"resolveProvider": true}
 			}
 			result = map[string]any{"capabilities": caps}
 		case "textDocument/didOpen":
@@ -40,6 +42,34 @@ func runFakeCompletionServer(server string) {
 			var change lsp.DidChangeTextDocumentParams
 			changed = opened && json.Unmarshal(msg.Params, &change) == nil &&
 				len(change.ContentChanges) == 1 && change.ContentChanges[0].Text == "s"
+		case "textDocument/hover":
+			if !changed {
+				return
+			}
+			result = map[string]string{"contents": "  " + server + "  "}
+		case "textDocument/codeAction":
+			var req lsp.CodeActionParams
+			if !changed || json.Unmarshal(msg.Params, &req) != nil || len(req.Context.Diagnostics) != 1 || req.Context.Diagnostics[0].Message != server {
+				return
+			}
+			edit := &lsp.WorkspaceEdit{Changes: map[string][]lsp.TextEdit{req.TextDocument.URI: {utf16Edit(0, 0, 1, server)}}}
+			data, _ := json.Marshal(edit)
+			result = []lsp.CodeAction{{Title: "Direct", Edit: edit}, {Title: "Fix", Data: json.RawMessage("1")}, {Title: "Deferred", Data: data}}
+		case "codeAction/resolve":
+			var action lsp.CodeAction
+			if json.Unmarshal(msg.Params, &action) != nil {
+				return
+			}
+			if action.Title == "Deferred" && json.Unmarshal(action.Data, &action.Edit) != nil {
+				return
+			}
+			action.Command = &lsp.Command{Command: server}
+			result = action
+		case "workspace/executeCommand":
+			var cmd lsp.ExecuteCommandParams
+			if json.Unmarshal(msg.Params, &cmd) != nil || server != "extra" || cmd.Command != server {
+				return
+			}
 		case "textDocument/references":
 			var params lsp.ReferenceParams
 			if !changed || json.Unmarshal(msg.Params, &params) != nil || !params.Context.IncludeDeclaration || params.Position.Character != 1 {

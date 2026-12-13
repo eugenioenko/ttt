@@ -337,7 +337,7 @@ Keep your primary server configured in Language Tools. To add Tailwind CSS sugge
 }
 ```
 
-Every server whose `languages` lists a file's extension attaches to that file, and each opens the document under its own project root. Servers are ranked by `order` (default `0`, lower first), then by server key. The first server is the primary. All matching servers contribute completions, diagnostics, navigation targets, references and document symbols. Without `"order": 1` above, `tailwind` would sort before `typescript` and become the primary for TSX files.
+Every server whose `languages` lists a file's extension attaches to that file, and each opens the document under its own project root. Servers are ranked by `order` (default `0`, lower first), then by server key. The first server is the primary. All matching servers contribute completions, diagnostics, navigation targets, references, document symbols, hover information and interactive code actions. Without `"order": 1` above, `tailwind` would sort before `typescript` and become the primary for TSX files.
 
 Try **Ctrl+U** inside a TSX `className` string. Results appear as servers respond. For identical labels and insertions, the higher-ranked server wins.
 
@@ -348,6 +348,10 @@ The originating server resolves the selected item. If you keep typing or resolut
 TTT combines the answers received so far in server order and removes duplicate destinations. A single destination opens directly. For multiple destinations, use Up and Down in the dropdown and press Enter, or click a row. Escape cancels the jump. Late replies never change the list or move the cursor again.
 
 **Find All References** and **Outline** ask every matching server that supports the command. They wait for all replies or a shared 10-second deadline, keeping successful results if another server fails or times out. References appear in server order with each destination listed once. Outline combines symbols with the same name, kind and selection position, keeps their children and sorts siblings in source order.
+
+**Show Hover** displays debugger values and diagnostics first, then adds distinct answers as servers respond. The popup keeps the servers in priority order even when a lower-ranked server answers first. Mouse hover uses the same popup after the usual `lsp.hoverDelay`.
+
+**Code Actions** sends each server only its own diagnostics for the selected range. When several servers match, the picker prefixes actions with the server name. The selected server resolves the action and runs its command. TTT checks edit ownership before listing actions and again after resolution. For files with configured providers, only the primary for each edited file can change it. Organize Imports, Fix All and actions on save still use the primary.
 
 ### Inlay hints
 

@@ -80,7 +80,7 @@ func (a *App) RequestDocumentSymbols(path, lang string) {
 	}
 	uri, lines := FileURI(path), a.lspLines(path)
 	a.scheduleSymbols(path, func(ctx context.Context) (symbolsReply, error) {
-		replies, err := readProviders(ctx, a, source, func(ctx context.Context, c *lsp.Client) ([]lsp.DocumentSymbol, error) {
+		replies, err := readProviders(ctx, a, source, nil, func(ctx context.Context, _ lspDocumentTarget, c *lsp.Client) ([]lsp.DocumentSymbol, error) {
 			if !c.SupportsDocumentSymbols() {
 				return nil, errProviderUnavailable
 			}

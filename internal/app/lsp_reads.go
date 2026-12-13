@@ -46,25 +46,26 @@ func providerStatus(err error) string {
 	return lspStatusMessage(err)
 }
 
-func readProviders[T any](ctx context.Context, a *App, source documentRead, read func(context.Context, *lsp.Client) ([]T, error)) ([][]T, error) {
-	return collectProviderReads(ctx, source.targets, func(ctx context.Context, d lspDocumentTarget) ([]T, error) {
+func readProviders[T any](ctx context.Context, a *App, source documentRead, progress func([]T), read func(context.Context, lspDocumentTarget, *lsp.Client) (T, error)) ([]T, error) {
+	return collectProviderReads(ctx, source.targets, progress, func(ctx context.Context, d lspDocumentTarget) (T, error) {
+		var zero T
 		c, err := a.lspDocumentClient(ctx, source.manager, d)
 		if err != nil {
-			return nil, err
+			return zero, err
 		}
 		if c == nil {
-			return nil, errProviderUnavailable
+			return zero, errProviderUnavailable
 		}
-		return read(ctx, c)
+		return read(ctx, d, c)
 	})
 }
 
-func collectProviderReads[T any](ctx context.Context, targets []lspDocumentTarget, read func(context.Context, lspDocumentTarget) ([]T, error)) ([][]T, error) {
+func collectProviderReads[T any](ctx context.Context, targets []lspDocumentTarget, progress func([]T), read func(context.Context, lspDocumentTarget) (T, error)) ([]T, error) {
 	group, cancel := lsp.WithRequestTimeout(ctx)
 	defer cancel()
 	type reply struct {
 		rank  int
-		items []T
+		items T
 		err   error
 	}
 	replies := make(chan reply, len(targets))
@@ -76,11 +77,11 @@ func collectProviderReads[T any](ctx context.Context, targets []lspDocumentTarge
 			}
 		}()
 	}
-	byRank := make([][]T, len(targets))
+	byRank := make([]T, len(targets))
 	firstFailure := len(targets)
 	failure := errProviderUnavailable
 	succeeded := false
-	for range targets {
+	for i := range targets {
 		var r reply
 		select {
 		case r = <-replies:
@@ -98,6 +99,9 @@ func collectProviderReads[T any](ctx context.Context, targets []lspDocumentTarge
 		if r.err == nil {
 			succeeded = true
 			byRank[r.rank] = r.items
+			if progress != nil && i+1 < len(targets) {
+				progress(byRank)
+			}
 		} else if r.err != errProviderUnavailable {
 			slog.Debug("lsp read failed", "server", targets[r.rank].Server, "err", r.err)
 			if r.rank < firstFailure {

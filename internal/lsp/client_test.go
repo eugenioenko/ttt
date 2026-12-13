@@ -478,7 +478,7 @@ func TestCodeActionSendsDiagnostics(t *testing.T) {
 		Message:  "undefined: missing",
 	}}
 	go func() {
-		_, _ = c.CodeActionWithDiagnostics("file:///a.go", Range{}, nil, want)
+		_, _ = c.CodeActionWithDiagnostics(t.Context(), "file:///a.go", Range{}, nil, want)
 	}()
 
 	req := receiveWithin(t, server)

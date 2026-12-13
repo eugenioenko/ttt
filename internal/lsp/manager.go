@@ -257,7 +257,7 @@ func (m *Manager) startClient(ctx context.Context, server, key, lang, workDir st
 		}
 	}
 	client.OnApplyEdit = func(edit WorkspaceEdit) ApplyWorkspaceEditResult {
-		if m.OnApplyEdit != nil && m.ownsEdit(server, edit) {
+		if m.OnApplyEdit != nil && m.OwnsEdit(server, edit) {
 			return m.OnApplyEdit(server, edit)
 		}
 		return ApplyWorkspaceEditResult{FailureReason: "workspace edits are not supported"}
@@ -432,9 +432,9 @@ func (m *Manager) ownsDocument(server, path string) bool {
 	return len(providers) == 0 || providers[0].Server == server
 }
 
-// ownsEdit follows WorkspaceEdit.TextEdits: Changes is ignored when
+// OwnsEdit follows WorkspaceEdit.TextEdits: Changes is ignored when
 // DocumentChanges is present, so it must not decide ownership either.
-func (m *Manager) ownsEdit(server string, edit WorkspaceEdit) bool {
+func (m *Manager) OwnsEdit(server string, edit WorkspaceEdit) bool {
 	if edit.DocumentChanges == nil {
 		for uri := range edit.Changes {
 			if !m.ownsDocument(server, URIToPath(uri)) {

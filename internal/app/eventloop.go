@@ -412,8 +412,6 @@ func RunEventLoop(
 				app.ApplyWorkspaceEdit(v.Edit)
 			case *CodeActionResult:
 				app.applyCodeActionEdit(v.Path, v.Edit)
-			case *CodeActionsResult:
-				app.HandleCodeActionsResult(v)
 			case *CodeActionCommandResult:
 				if v.Err != nil {
 					app.StatusWarn(v.Err.Error())

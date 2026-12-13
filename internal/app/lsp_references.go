@@ -42,7 +42,7 @@ func (a *App) RequestReferences(path, lang string, line, col int) {
 	}
 	s.current = current
 	s.task.Schedule(func(ctx context.Context) ([]lsp.Location, error) {
-		replies, err := readProviders(ctx, a, source, func(ctx context.Context, c *lsp.Client) ([]lsp.Location, error) {
+		replies, err := readProviders(ctx, a, source, nil, func(ctx context.Context, _ lspDocumentTarget, c *lsp.Client) ([]lsp.Location, error) {
 			if !c.SupportsReferences() {
 				return nil, errProviderUnavailable
 			}
