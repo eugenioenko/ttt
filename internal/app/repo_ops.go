@@ -11,6 +11,31 @@ import (
 	"github.com/gdamore/tcell/v3"
 )
 
+// repoTaskRunner owns the single running repository task: its progress
+// label and cancellation. Start, completion, and shutdown all go through
+// it so the guard and the context can never drift apart.
+type repoTaskRunner struct {
+	progress string
+	cancel   context.CancelFunc
+}
+
+func (r *repoTaskRunner) running() string { return r.progress }
+
+func (r *repoTaskRunner) start(progress string) context.Context {
+	ctx, cancel := context.WithCancel(context.Background())
+	r.progress = progress
+	r.cancel = cancel
+	return ctx
+}
+
+func (r *repoTaskRunner) stop() {
+	if r.cancel != nil {
+		r.cancel()
+	}
+	r.progress = ""
+	r.cancel = nil
+}
+
 // RepoOp is one source-control operation applied to a repository directory.
 // Operations are values rather than hard-wired calls so another backend can
 // supply its own without touching the runner.
@@ -97,8 +122,8 @@ type RepoOpResult struct {
 // refuses concurrent writes to a repo with an index.lock error, which would
 // surface as a spurious failure rather than the queueing a user expects.
 func (a *App) RunRepoTask(task RepoTask) {
-	if a.runningRepoOp != "" {
-		a.StatusWarn(i18n.Format("status.isAlreadyRunning", i18n.Args{"runningRepoOp": a.runningRepoOp}))
+	if running := a.repoTask.running(); running != "" {
+		a.StatusWarn(i18n.Format("status.isAlreadyRunning", i18n.Args{"runningRepoOp": running}))
 		return
 	}
 	if len(task.Dirs) == 0 || len(task.Ops) == 0 {
@@ -109,14 +134,11 @@ func (a *App) RunRepoTask(task RepoTask) {
 		return
 	}
 
-	a.runningRepoOp = task.Progress
+	ctx := a.repoTask.start(task.Progress)
 	a.setRepoOpSegment(task.Progress + "…")
 
-	ctx, cancel := context.WithCancel(context.Background())
-	a.runningRepoCancel = cancel
 	screen := a.Screen
 	go func() {
-		defer cancel()
 		var failed error
 		for _, dir := range task.Dirs {
 			for _, op := range task.Ops {
@@ -139,11 +161,7 @@ func (a *App) RunRepoTask(task RepoTask) {
 
 // HandleRepoOpResult finishes a background task on the main thread.
 func (a *App) HandleRepoOpResult(r *RepoOpResult) {
-	a.runningRepoOp = ""
-	if a.runningRepoCancel != nil {
-		a.runningRepoCancel()
-		a.runningRepoCancel = nil
-	}
+	a.repoTask.stop()
 	a.setRepoOpSegment("")
 	a.invalidateAllRepositories(repositoryResourcesForTask(r.Task))
 

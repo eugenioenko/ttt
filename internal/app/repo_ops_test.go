@@ -2,6 +2,35 @@ package app
 
 import "testing"
 
+func TestRepoTaskRunnerLifecycle(t *testing.T) {
+	var runner repoTaskRunner
+	if runner.running() != "" {
+		t.Fatalf("running() = %q, want empty", runner.running())
+	}
+
+	ctx := runner.start("Checking out")
+	if runner.running() != "Checking out" {
+		t.Fatalf("running() = %q, want Checking out", runner.running())
+	}
+	if ctx.Err() != nil {
+		t.Fatal("task context cancelled at start")
+	}
+
+	runner.stop()
+	if ctx.Err() == nil {
+		t.Fatal("task context not cancelled by stop")
+	}
+	if runner.running() != "" {
+		t.Fatalf("running() = %q after stop, want empty", runner.running())
+	}
+
+	ctx = runner.start("Pushing")
+	runner.stop()
+	if ctx.Err() == nil {
+		t.Fatal("restarted task context not cancelled by stop")
+	}
+}
+
 func TestRepositoryResourcesForRepoTask(t *testing.T) {
 	tests := []struct {
 		name string

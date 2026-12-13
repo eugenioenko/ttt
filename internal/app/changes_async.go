@@ -630,10 +630,7 @@ func (a *App) cancelCommitDetailRequest(tabID string, incarnation uint64) {
 }
 
 func (a *App) ShutdownGitReads() {
-	if a.runningRepoCancel != nil {
-		a.runningRepoCancel()
-		a.runningRepoCancel = nil
-	}
+	a.repoTask.stop()
 	if a.branchPicker != nil {
 		if a.branchPicker.cancel != nil {
 			a.branchPicker.cancel()
