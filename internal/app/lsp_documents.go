@@ -17,6 +17,7 @@ func (a *App) EnsureLSPOpen(path string) {
 	_, opened := a.DocVersions[path]
 	a.DocVersionsMu.Unlock()
 	if opened {
+		a.completion.syncDocuments(a, path, a.EditorGroup.ActiveLanguage(), a.EditorGroup.Editor.Buf.Lines, "didOpen")
 		return
 	}
 	lang := a.EditorGroup.ActiveLanguage()
@@ -24,12 +25,16 @@ func (a *App) EnsureLSPOpen(path string) {
 }
 
 func (a *App) NotifyLSPOpen(path, lang string, lines []string) {
+	a.completion.syncDocuments(a, path, lang, lines, "didOpen")
 	serverKey, langID, ok := a.lspResolve(path, lang)
 	if !ok {
 		a.suggestLanguageTools(path, lang)
 		return
 	}
 
+	if _, stopping := a.completion.restarting[serverKey]; stopping {
+		return // The stopped handler reopens the latest buffer.
+	}
 	serverCfg := a.LspManager.ServerConfig(serverKey)
 	if !a.lspBinaryAvailable(serverKey, serverCfg.Command) {
 		return
@@ -37,16 +42,20 @@ func (a *App) NotifyLSPOpen(path, lang string, lines []string) {
 
 	text := strings.Join(lines, "\n")
 	workDir := a.lspWorkDirFor(path, lang)
-	a.pinLSPRoot(path, serverKey, workDir)
+	doc := a.pinLSPRoot(path, serverKey, workDir)
 	sent := make(chan struct{})
 	a.DocVersionsMu.Lock()
 	epoch := a.lspEpochs[serverKey]
+	previous := a.lspSent[path]
 	a.DocVersions[path] = 1
 	a.lspSent[path] = sent
 	a.DocVersionsMu.Unlock()
 	slog.Debug("lsp didOpen", "path", path, "language", langID)
 	go func() {
 		defer close(sent)
+		if previous != nil {
+			<-previous
+		}
 		// A restart repins the document and reopens it on the root it resolves
 		// to now, so this open must not create a client for a root the document
 		// has since left.
@@ -62,6 +71,8 @@ func (a *App) NotifyLSPOpen(path, lang string, lines []string) {
 		}
 		if err := client.DidOpen(FileURI(path), langID, text); err != nil {
 			a.LogOutputAsync("error", "lsp:"+serverKey, fmt.Sprintf("didOpen %s: %v", path, err))
+		} else {
+			doc.client = client
 		}
 	}()
 }
@@ -86,13 +97,28 @@ func (a *App) lspOpenStillCurrent(server, path, workDir string, epoch int) bool 
 	return pinned && root == workDir
 }
 
+// An additional provider can already be running while the primary executable
+// is missing. Its first edit after installation must still follow didOpen.
+func (a *App) prepareLSPUpdate(server, path, lang string, lines []string, method string) bool {
+	a.completion.syncDocuments(a, path, lang, lines, method)
+	if _, stopping := a.completion.restarting[server]; stopping {
+		return false // The replacement gets the latest text in didOpen.
+	}
+	if _, pinned := a.pinnedLSPRoot(path); !pinned && len(a.lspProviders(path, lang)) > 1 {
+		a.NotifyLSPOpen(path, lang, lines)
+		_, opened := a.pinnedLSPRoot(path)
+		return opened
+	}
+	return true
+}
+
 // The returned channel closes once the didChange send attempt finishes,
 // so callers that must not race ahead of it (e.g. a signature-help request
 // for the same keystroke) can wait on it.
 func (a *App) NotifyLSPChange(path, lang string, lines []string) <-chan struct{} {
 	done := make(chan struct{})
 	serverKey, _, ok := a.lspResolve(path, lang)
-	if !ok {
+	if !ok || !a.prepareLSPUpdate(serverKey, path, lang, lines, "didChange") {
 		close(done)
 		return done
 	}
@@ -112,15 +138,8 @@ func (a *App) NotifyLSPChange(path, lang string, lines []string) <-chan struct{}
 		if previous != nil {
 			<-previous
 		}
-		// A restart reopens the document with its current text; a change from
-		// before it would reach a server that has not opened the document yet.
-		a.DocVersionsMu.Lock()
-		restarted := a.lspEpochs[serverKey] != epoch
-		a.DocVersionsMu.Unlock()
-		if restarted {
-			return
-		}
-		client, err := a.LspManager.ClientForLanguage(serverKey, workDir)
+		current := func() bool { return a.lspEpochIsCurrent(serverKey, epoch) }
+		client, err := a.LspManager.ClientForLanguageCurrent(serverKey, workDir, current)
 		if err != nil {
 			return
 		}
@@ -133,13 +152,14 @@ func (a *App) NotifyLSPChange(path, lang string, lines []string) <-chan struct{}
 
 func (a *App) NotifyLSPSave(path, lang string, lines []string) {
 	serverKey, _, ok := a.lspResolve(path, lang)
-	if !ok {
+	if !ok || !a.prepareLSPUpdate(serverKey, path, lang, lines, "didSave") {
 		return
 	}
 	text := strings.Join(lines, "\n")
 	workDir := a.lspWorkDirFor(path, lang)
 	sent := make(chan struct{})
 	a.DocVersionsMu.Lock()
+	epoch := a.lspEpochs[serverKey]
 	previous := a.lspSent[path]
 	a.lspSent[path] = sent
 	a.DocVersionsMu.Unlock()
@@ -148,7 +168,8 @@ func (a *App) NotifyLSPSave(path, lang string, lines []string) {
 		if previous != nil {
 			<-previous
 		}
-		client, err := a.LspManager.ClientForLanguage(serverKey, workDir)
+		current := func() bool { return a.lspEpochIsCurrent(serverKey, epoch) }
+		client, err := a.LspManager.ClientForLanguageCurrent(serverKey, workDir, current)
 		if err != nil {
 			return
 		}
@@ -158,33 +179,39 @@ func (a *App) NotifyLSPSave(path, lang string, lines []string) {
 	}()
 }
 
-func (a *App) NotifyLSPClose(path, lang string) {
-	serverKey, _, ok := a.lspResolve(path, lang)
-	if !ok {
-		// A stale pin would send the next open to a root resolved before the
-		// document was closed.
-		a.unpinLSPRoot(path)
+func (a *App) NotifyLSPClose(path, _ string) {
+	a.completion.closeDocuments(a, path)
+	// The owning server can still be running after LSP has been disabled.
+	doc := a.unpinLSPRoot(path)
+	if doc == nil {
 		return
 	}
-	workDir := a.lspWorkDirFor(path, lang)
-	a.unpinLSPRoot(path)
+	serverKey, workDir := doc.server, doc.root
 	a.scheduleLSPIdleStop(serverKey, workDir)
+	sent := make(chan struct{})
 	a.DocVersionsMu.Lock()
 	delete(a.DocVersions, path)
-	delete(a.lspSent, path)
+	previous := a.lspSent[path]
+	if a.lspSent != nil {
+		a.lspSent[path] = sent
+	}
 	a.DocVersionsMu.Unlock()
 	// Reopening starts the version over at 1, which would match this entry.
 	delete(a.lastPulled, path)
-	// A server that is not running has nothing to close; starting one here
-	// would also revive a root whose idle server was stopped. An open still
-	// waiting for startup sees the pin gone and skips its didOpen.
-	client := a.LspManager.ReadyClient(serverKey, workDir)
-	if client == nil {
-		return
-	}
 	go func() {
-		if err := client.DidClose(FileURI(path)); err != nil {
-			a.LogOutputAsync("error", "lsp:"+serverKey, fmt.Sprintf("didClose %s: %v", path, err))
+		if previous != nil {
+			<-previous
 		}
+		if client := doc.client; client != nil && client == a.LspManager.ReadyClient(serverKey, workDir) {
+			if err := client.DidClose(FileURI(path)); err != nil {
+				a.LogOutputAsync("error", "lsp:"+serverKey, fmt.Sprintf("didClose %s: %v", path, err))
+			}
+		}
+		a.DocVersionsMu.Lock()
+		if a.lspSent[path] == sent {
+			delete(a.lspSent, path)
+		}
+		close(sent)
+		a.DocVersionsMu.Unlock()
 	}()
 }

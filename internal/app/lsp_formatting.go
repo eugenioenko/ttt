@@ -124,7 +124,10 @@ func (a *App) applyFormattingResult(v *FormattingResult) {
 		a.StatusWarn(i18n.Text("status.formatFileReopened"))
 		return
 	}
-	if editor.Buf.Version() != v.Version {
+	if editor.Buf.Version() == v.Version {
+		a.completion.flushAccepted()
+	}
+	if a.editorBuffer() != v.Buffer || v.Buffer.Version() != v.Version {
 		a.StatusWarn(i18n.Text("status.formatFileChanged"))
 		return
 	}

@@ -160,7 +160,7 @@ type App struct {
 	Symbols            *SymbolsPanel
 	symbolsTask        *asynctask.Task[symbolsReply]
 	CompletionItems    []ui.CompletionItem
-	LspCompletionItems []lsp.CompletionItem
+	LspCompletionItems []CompletionSource
 	completion         completionState
 	hover              hoverState
 
@@ -188,7 +188,7 @@ type App struct {
 	lspDocRootsMu sync.Mutex // Protects document pins and idle generations.
 	// Pins open documents to their LSP roots across marker changes.
 	// Released on document close or explicit server restart.
-	lspDocRoots map[string]lspPin
+	lspDocRoots map[string]*primaryDocument
 	// Bumped on pin or idle scheduling. Only the current generation can stop the server.
 	lspIdleGens map[lspPin]uint64
 

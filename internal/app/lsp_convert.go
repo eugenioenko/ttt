@@ -96,8 +96,10 @@ func LspToUICompletions(items []lsp.CompletionItem, lines []string) []ui.Complet
 			SortText:         item.SortText,
 			Kind:             lspKindToUI(item.Kind),
 		}
-		if uiItem.InsertText == "" && item.TextEdit != nil {
+		if item.TextEdit != nil {
 			uiItem.InsertText = item.TextEdit.NewText
+		} else if uiItem.InsertText == "" {
+			uiItem.InsertText = item.Label
 		}
 		for _, edit := range item.AdditionalTextEdits {
 			edit.Range = lsp.RangeToRunes(lines, edit.Range)

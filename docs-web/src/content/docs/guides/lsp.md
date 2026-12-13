@@ -12,7 +12,7 @@ Open **View > Language Tools** or **Options > Code Assist > Language Tools**, or
 - Check a tool to add it to `lsp.servers`, `debug.adapters`, or `formatters`. TTT then looks for its executable and shows **Installed** or **Not found**. A missing tool stays configured and starts once you install it. Below the count of missing tools, the tab links each one's official install page; click a link to open it in your browser.
 - Type in the search field above the table to filter by language, tool name, or type (for example, `python formatter`). Clear it to show all tools. Auto-detect still scans the whole catalog.
 - Formatter choices include gofmt, Black, Ruff, clang-format, shfmt, StyLua, and Prettier. Checking one configures its listed language’s extensions; unchecking it removes only commands for that formatter. Settings changes take effect on **Apply**.
-- A language uses one server, so checking an alternative such as `ruff` replaces `pyright`.
+- Language Tools selects one primary server per language. Use [additional completion providers](#additional-completion-providers) for extra suggestions.
 - **Auto-detect** looks up every tool and configures available tools only where their settings are unconfigured. If multiple formatters claim an extension, the first available catalog choice wins. It never replaces a server, debug adapter, or formatter command you already configured.
 - TTT only looks tools up while this list is open, starting with the tools you already checked. A progress bar shows while lookups run. Tools found by an earlier lookup but not checked show as **Available**.
 - If a server failed to start because its executable was missing, opening the list after you install it restarts the server.
@@ -305,7 +305,7 @@ To add file extensions to an existing server, override the full entry with the a
 
 ### The `languages` field
 
-The optional `languages` field is for servers that handle multiple file types requiring different `languageId` values. It maps file extensions to language IDs. Without the `languages` field, the server key is used as the language ID and files are matched by their syntax highlighter name.
+The optional `languages` field is for servers that handle multiple file types requiring different `languageId` values. It maps file extensions to language IDs. Without either language mapping, the server key is used as the language ID and files are matched by their syntax highlighter name.
 
 Matching by highlighter name depends on which grammar highlights the file, and that can change: `.el` files show as `Common Lisp` unless the `lang-emacs-lisp` grammar plugin is installed. List the server's file extensions in `languages` so it starts regardless of the grammar:
 
@@ -321,6 +321,24 @@ Matching by highlighter name depends on which grammar highlights the file, and t
   }
 }
 ```
+
+### Additional completion providers
+
+Keep your primary server configured in Language Tools. To add Tailwind CSS suggestions alongside TypeScript, install both servers and add this entry under `lsp.servers` in `settings.json`.
+
+```json
+{
+  "tailwind": {
+    "command": ["tailwindcss-language-server", "--stdio"],
+    "additionalLanguages": { ".tsx": "typescriptreact", ".jsx": "javascriptreact" },
+    "rootMarkers": ["tailwind.config.js", "package.json"]
+  }
+}
+```
+
+Use `additionalLanguages` on a separate entry without `languages`. Each matching provider opens the document under its own project root. Try **Ctrl+U** inside a TSX `className` string. Results appear as servers respond. For identical labels and insertions, the primary wins, then providers in server key order.
+
+The originating server resolves the selected item. If you keep typing or resolution takes over 500 ms, TTT uses the original item, which may lack extra edits such as an import. Diagnostics, navigation, formatting and other features stay with the primary. **LSP: Show Server Log** lists each server's status.
 
 ### Inlay hints
 

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/eugenioenko/ttt/internal/core/buffer"
 	"github.com/eugenioenko/ttt/internal/git"
 	"github.com/eugenioenko/ttt/internal/lsp"
 	"github.com/eugenioenko/ttt/internal/plugin"
@@ -119,6 +120,7 @@ func RunEventLoop(
 		tabKey := app.EditorGroup.ActiveTabEventKey()
 		if tabKey != lastTabKey {
 			lastTabKey = tabKey
+			app.CloseAutocomplete()
 			app.DismissSignatureHelp()
 			if app.PluginManager != nil && tabKey.Value != "" {
 				app.PluginManager.DispatchEvent("tab.change", tabKey.Value)
@@ -209,6 +211,7 @@ func RunEventLoop(
 	app.ShowPendingPluginApprovals()
 
 	handleKey := func(tev *tcell.EventKey) {
+		app.completion.flushAccepted()
 		if app.hover.button != nil || app.hover.mergeHint.W != 0 {
 			app.DismissHover()
 		}
@@ -232,6 +235,7 @@ func RunEventLoop(
 		mouseX, mouseY = mx, my
 		btn := tev.Buttons()
 		if btn != 0 {
+			app.completion.flushAccepted()
 			app.stopHoverTask()
 			app.DismissSignatureHelp()
 		}
@@ -257,6 +261,7 @@ func RunEventLoop(
 		switch tev := ev.(type) {
 		case *tcell.EventPaste:
 			if tev.Start() {
+				app.completion.flushAccepted()
 				var pasteKeys []*tcell.EventKey
 				for {
 					pev := screen.PollEvent()
@@ -401,6 +406,27 @@ func RunEventLoop(
 				if len(v.Locations) > 0 {
 					loc := v.Locations[0]
 					path := URIToPath(loc.URI)
+					// A queued plugin can switch tabs while acceptance finishes.
+					buf := app.editorBufferForPath(path)
+					var version uint64
+					if buf != nil {
+						version = buf.Version()
+					}
+					app.completion.flushAccepted()
+					if buf != nil && buf == app.editorBufferForPath(path) && buf.Version() != version {
+						// Follow edits above the destination. An edit to the destination
+						// itself invalidates the server's UTF-16 column.
+						pos := &loc.Range.Start
+						if !buf.ChangesSince(version, func(c buffer.Change) {
+							if pos.Line >= c.Start+c.Removed {
+								pos.Line += c.Added - c.Removed
+							} else if pos.Line >= c.Start {
+								pos.Line = -1
+							}
+						}) || pos.Line < 0 {
+							break
+						}
+					}
 					if err := app.EditorGroup.OpenFile(path); err != nil {
 						app.StatusWarn(err.Error())
 						break
@@ -498,6 +524,12 @@ func RunEventLoop(
 				app.applyDiffContent(v)
 			case *plugin.PluginAsyncResult:
 				if v.Callback != nil {
+					// A timer can read a line and write it back. Run both against
+					// the accepted text, without interrupting resolve for a read.
+					if app.completion.fallback != nil {
+						app.completion.callbacks = append(app.completion.callbacks, v.Callback)
+						continue
+					}
 					v.Callback()
 				}
 			case *pluginInstallResult:
@@ -534,6 +566,10 @@ func RunEventLoop(
 			if execRequest != nil {
 				execRequest.complete(execErr)
 			}
+		}
+		if app.completion.fallback == nil && len(app.completion.callbacks) > 0 {
+			app.completion.runDeferredPlugins()
+			redraw()
 		}
 	}
 }

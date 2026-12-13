@@ -95,6 +95,7 @@ func (a *App) focusedWidgetInput() *widgets.InputWidget {
 }
 
 func (a *App) PasteText(text string) {
+	a.completion.flushAccepted()
 	if holder, ok := a.Root.TopOverlayWidget().(ui.InputHolder); ok {
 		if inp := holder.FocusedInput(); inp != nil {
 			inp.PasteText(text)

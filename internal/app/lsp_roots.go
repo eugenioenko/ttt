@@ -41,6 +41,10 @@ func (a *App) lspWorkDirForServer(path, serverKey string) string {
 	if root, pinned := a.pinnedLSPRoot(path); pinned {
 		return root
 	}
+	return a.resolveLSPRoot(path, serverKey, workDir)
+}
+
+func (a *App) resolveLSPRoot(path, serverKey, workDir string) string {
 	if root := lsp.FindRoot(filepath.Dir(path), a.LspManager.ServerConfig(serverKey).RootMarkers); root != "" {
 		return root
 	}
@@ -51,29 +55,46 @@ type lspPin struct {
 	server, root string
 }
 
-func (a *App) pinLSPRoot(path, server, root string) {
-	pin := lspPin{server: server, root: root}
+type primaryDocument struct {
+	lspPin
+	client *lsp.Client // Set after didOpen, read only after the send queue drains.
+}
+
+func (a *App) pinLSPRoot(path, server, root string) *primaryDocument {
+	doc := &primaryDocument{lspPin: lspPin{server, root}}
 	a.lspDocRootsMu.Lock()
 	if a.lspDocRoots == nil {
-		a.lspDocRoots = make(map[string]lspPin)
+		a.lspDocRoots = make(map[string]*primaryDocument)
+	}
+	a.lspDocRoots[path] = doc
+	a.advanceLSPIdleGeneration(doc.lspPin)
+	a.lspDocRootsMu.Unlock()
+	return doc
+}
+
+func (a *App) advanceLSPIdleGeneration(pin lspPin) {
+	if a.lspIdleGens == nil {
 		a.lspIdleGens = make(map[lspPin]uint64)
 	}
-	a.lspDocRoots[path] = pin
 	a.lspIdleGens[pin]++
-	a.lspDocRootsMu.Unlock()
 }
 
 func (a *App) pinnedLSPRoot(path string) (string, bool) {
 	a.lspDocRootsMu.Lock()
 	pin, ok := a.lspDocRoots[path]
 	a.lspDocRootsMu.Unlock()
-	return pin.root, ok
+	if !ok {
+		return "", false
+	}
+	return pin.root, true
 }
 
-func (a *App) unpinLSPRoot(path string) {
+func (a *App) unpinLSPRoot(path string) *primaryDocument {
 	a.lspDocRootsMu.Lock()
+	pin := a.lspDocRoots[path]
 	delete(a.lspDocRoots, path)
 	a.lspDocRootsMu.Unlock()
+	return pin
 }
 
 // lspIdleTimeout is how long a root's server outlives its last open document,
@@ -96,14 +117,14 @@ func (a *App) scheduleLSPIdleStop(server, root string) {
 	a.lspDocRootsMu.Lock()
 	defer a.lspDocRootsMu.Unlock()
 	for _, p := range a.lspDocRoots {
-		if p == pin {
+		if p.lspPin == pin {
 			return
 		}
 	}
-	if a.lspIdleGens == nil {
-		a.lspIdleGens = make(map[lspPin]uint64)
+	if a.completion.usesRootLocked(pin) {
+		return
 	}
-	a.lspIdleGens[pin]++
+	a.advanceLSPIdleGeneration(pin)
 	gen := a.lspIdleGens[pin]
 	lspAfterFunc(lspIdleTimeout, func() {
 		idle := func() bool {
