@@ -265,7 +265,7 @@ func TestNavigationHistoryUntitledReturn(t *testing.T) {
 // actual diff source immediately before the destination.
 func TestNavigationHistoryDiffSearchApplicability(t *testing.T) {
 	a, _, _ := navigationTestApp(t)
-	a.EditorGroup.OpenDiff("file.txt", diff.FileDiff{}, []string{"old x", "old y"}, []string{"new x", "new y"}, false)
+	a.EditorGroup.OpenDiff("file.txt", diff.FileDiff{}, []string{"old x", "old y"}, []string{"new x", "new y"}, true)
 	if a.EditorGroup.ActiveDiffWidget() == nil {
 		t.Fatal("diff tab did not activate")
 	}

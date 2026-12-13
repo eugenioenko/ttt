@@ -36,7 +36,7 @@ func TestNavigationHistoryDiffSearchSelectionFromEditor(t *testing.T) {
 		oldLines[i] = fmt.Sprintf("old-%02d", i+1)
 		newLines[i] = fmt.Sprintf("new-%02d needle", i+1)
 	}
-	a.EditorGroup.OpenDiff("file.txt", diff.FileDiff{}, oldLines, newLines, false)
+	a.EditorGroup.OpenDiff("file.txt", diff.FileDiff{}, oldLines, newLines, true)
 	if a.EditorGroup.ActiveDiffWidget() == nil {
 		t.Fatal("diff tab did not activate on OpenDiff")
 	}

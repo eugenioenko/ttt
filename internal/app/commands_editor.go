@@ -275,7 +275,9 @@ func (a *App) saveFileAs(path string, onSaved func()) {
 		// Keep the open document's URI when the requested path is an alias.
 		path, _ = a.EditorGroup.TabInfo(targets[0])
 	}
+	previousPath := a.EditorGroup.ActiveFilePath()
 	if a.EditorGroup.SaveAs(path) {
+		a.renameNavHistoryPath(previousPath, path)
 		path, lang := a.editorPathLang()
 		server, _, ok := a.lspResolve(path, lang)
 		if len(targets) > 0 || (ok && a.lspDocs.target(path, server).doc != nil) {

@@ -7,13 +7,16 @@ import (
 
 // navPosition is one position in the Back/Forward navigation history. An
 // editor position is a file plus a 0-based buffer line and rune column. A
-// diff position (Diff set) names the diff tab ("<file> (diff)") and the
-// diff row of the search result inside it.
+// diff position (Diff set) names the diff tab ("<file> (diff)"), the diff
+// row inside it, and the projection side the cursor was on (Right set for
+// the added side), because a changed row alone does not identify which
+// side's line the cursor occupied.
 type navPosition struct {
-	Path string
-	Line int
-	Col  int
-	Diff bool
+	Path  string
+	Line  int
+	Col   int
+	Diff  bool
+	Right bool
 }
 
 const maxNavHistory = 512
@@ -30,7 +33,8 @@ func (a *App) currentNavPosition() (navPosition, bool) {
 		if path == "" {
 			return navPosition{}, false
 		}
-		return navPosition{Path: path, Line: dv.CursorRow(), Col: diffCursorCol(dv), Diff: true}, true
+		row, right := dv.CursorRowSide()
+		return navPosition{Path: path, Line: row, Col: diffCursorCol(dv), Diff: true, Right: right}, true
 	}
 	if !a.EditorGroup.IsEditorActive() {
 		return navPosition{}, false
@@ -87,11 +91,25 @@ func (a *App) recordNavigationJump(before navPosition, beforeOK bool) {
 // search-result selection) from the restorable position before, which may
 // be an editor position or the actual diff position occupied immediately
 // before the jump.
-func (a *App) recordDiffNavigationJump(before navPosition, beforeOK bool, tabName string, line, col int) {
-	if !beforeOK {
+func (a *App) recordDiffNavigationJump(before navPosition, beforeOK bool, tabName string, line int, right bool, col int) {
+	a.recordNavTransition(before, beforeOK, navPosition{Path: tabName, Line: line, Col: col, Diff: true, Right: right})
+}
+
+// renameNavHistoryPath rewrites recorded editor positions from one path to
+// another. Save As changes a tab's path without changing the document, so
+// history entries recorded under the old path (for example an untitled
+// placeholder) must follow it; otherwise Back would reopen the stale path
+// as a new empty buffer. Diff positions name their tab, not the document,
+// and are left alone.
+func (a *App) renameNavHistoryPath(oldPath, newPath string) {
+	if oldPath == "" || newPath == "" || oldPath == newPath {
 		return
 	}
-	a.recordNavTransition(before, true, navPosition{Path: tabName, Line: line, Col: col, Diff: true})
+	for i := range a.navHistory {
+		if !a.navHistory[i].Diff && a.navHistory[i].Path == oldPath {
+			a.navHistory[i].Path = newPath
+		}
+	}
 }
 
 func (a *App) recordNavTransition(before navPosition, beforeOK bool, after navPosition) {
@@ -125,32 +143,49 @@ func (a *App) navStep(dir int) {
 	if a.EditorGroup == nil {
 		return
 	}
-	a.normalizeNavIndex()
-	targetIdx := a.navIndex + dir
-	if targetIdx < 0 || targetIdx >= len(a.navHistory) {
-		return
-	}
-	target := a.navHistory[targetIdx]
-	if target.Diff {
-		if !a.switchToDiffTab(target.Path) {
-			a.StatusWarn(i18n.Text("editor.navDiffTabClosed"))
+	skippedClosedDiff := false
+	for {
+		a.normalizeNavIndex()
+		targetIdx := a.navIndex + dir
+		if targetIdx < 0 || targetIdx >= len(a.navHistory) {
 			return
 		}
-		if dv := a.EditorGroup.ActiveDiffWidget(); dv != nil {
-			dv.ScrollToLine(target.Line)
-			placeDiffCursorCol(dv, target.Col)
+		target := a.navHistory[targetIdx]
+		if target.Diff {
+			if !a.switchToDiffTab(target.Path) {
+				// A closed diff tab is unreachable, and leaving the index
+				// on it would retry it on every later step. Drop the
+				// entry and keep travelling in the same direction.
+				a.navHistory = append(a.navHistory[:targetIdx], a.navHistory[targetIdx+1:]...)
+				if targetIdx < a.navIndex {
+					a.navIndex--
+				}
+				skippedClosedDiff = true
+				continue
+			}
+			if dv := a.EditorGroup.ActiveDiffWidget(); dv != nil {
+				dv.ScrollToLineOnSide(target.Line, target.Right)
+				placeDiffCursorCol(dv, target.Col)
+			}
+			a.navIndex = targetIdx
+			a.Root.SetFocus(a.EditorGroup)
+			if skippedClosedDiff {
+				a.StatusWarn(i18n.Text("editor.navDiffTabClosed"))
+			}
+			return
 		}
+		if err := a.EditorGroup.OpenFile(target.Path); err != nil {
+			a.StatusWarn(err.Error())
+			return
+		}
+		a.EditorGroup.GoToLineCol(target.Line+1, target.Col+1)
 		a.navIndex = targetIdx
 		a.Root.SetFocus(a.EditorGroup)
+		if skippedClosedDiff {
+			a.StatusWarn(i18n.Text("editor.navDiffTabClosed"))
+		}
 		return
 	}
-	if err := a.EditorGroup.OpenFile(target.Path); err != nil {
-		a.StatusWarn(err.Error())
-		return
-	}
-	a.EditorGroup.GoToLineCol(target.Line+1, target.Col+1)
-	a.navIndex = targetIdx
-	a.Root.SetFocus(a.EditorGroup)
 }
 
 // goToLine jumps to a 1-based line in the current file, recorded in the

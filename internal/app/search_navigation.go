@@ -34,10 +34,26 @@ func (a *App) DiffSearchSources() []ui.DiffSearchSource {
 	return sources
 }
 
+// diffSearchPaneTarget translates a search match column in a combined diff
+// line (left text, one separator space, right text) into the projection
+// side and pane-relative rune column the cursor must land on. Unchanged
+// rows have identical sides and keep the direct column.
+func diffSearchPaneTarget(left, right string, col int) (sideRight bool, paneCol int, changed bool) {
+	if left == right {
+		return false, max(col, 0), false
+	}
+	if leftRunes := len([]rune(left)); col <= leftRunes {
+		return false, max(col, 0), true
+	} else {
+		return true, max(col-leftRunes-1, 0), true
+	}
+}
+
 func (a *App) NavigateToSearchMatch(path string, line, col int) {
 	if strings.HasSuffix(path, " (diff)") {
 		before, beforeOK := a.currentNavPosition()
-		if !a.switchToDiffTab(path) {
+		activated := a.switchToDiffTab(path)
+		if !activated {
 			filePath := strings.TrimSuffix(path, " (diff)")
 			for _, g := range a.Changes.Groups() {
 				if !g.IsPR {
@@ -45,15 +61,29 @@ func (a *App) NavigateToSearchMatch(path string, line, col int) {
 				}
 				if diffText, ok := g.PRDiffs[filePath]; ok {
 					a.EditorGroup.OpenDiff(filePath, diff.Parse(diffText), nil, nil, false)
+					activated = a.EditorGroup.ActiveDiffWidget() != nil
 					break
 				}
 			}
 		}
+		if !activated {
+			return
+		}
 		if dv := a.EditorGroup.ActiveDiffWidget(); dv != nil {
-			dv.ScrollToLine(line - 1)
-			placeDiffCursorCol(dv, col)
+			row := line - 1
+			sideRight, paneCol, changed := false, col, false
+			if lefts, rights := dv.LeftLines(), dv.RightLines(); row >= 0 && row < len(lefts) && row < len(rights) {
+				sideRight, paneCol, changed = diffSearchPaneTarget(lefts[row], rights[row], col)
+			}
+			if changed {
+				dv.ScrollToLineOnSide(row, sideRight)
+			} else {
+				dv.ScrollToLine(row)
+			}
+			placeDiffCursorCol(dv, paneCol)
 			dv.ApplySearchHighlight(a.Search.Input.Text(), a.Search.Options)
-			a.recordDiffNavigationJump(before, beforeOK, path, line-1, col)
+			landedRow, landedRight := dv.CursorRowSide()
+			a.recordDiffNavigationJump(before, beforeOK, path, landedRow, landedRight, diffCursorCol(dv))
 		}
 		a.Root.SetFocus(a.EditorGroup)
 		return
