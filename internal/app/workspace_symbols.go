@@ -121,6 +121,9 @@ func (a *App) applyWorkspaceSymbolsResult(v *WorkspaceSymbolsResult) {
 		a.StatusNotify(i18n.Text("status.noWorkspaceSymbolsFound"))
 		return
 	}
+	if a.Root != nil && a.Root.HasModalOverlay() {
+		return
+	}
 	a.ShowWorkspaceSymbols(v.Symbols)
 }
 

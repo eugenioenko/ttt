@@ -417,3 +417,21 @@ func TestWorkspaceSymbolStaleResultRejected(t *testing.T) {
 		t.Fatal("invalidating requests did not cancel the pending context")
 	}
 }
+
+func TestWorkspaceSymbolResultDoesNotOpenPickerOverModal(t *testing.T) {
+	a := prepareListenTestApp(t)
+	gen, _ := a.beginWorkspaceSymbolRequest()
+	a.ShowConfirmDialog("busy", []string{"Ok"}, []func(){func() {}})
+	topBefore := a.Root.TopOverlayWidget()
+	if topBefore == nil {
+		t.Fatal("setup: confirm dialog is not the top overlay")
+	}
+	zero := lsp.Position{Line: 0, Character: 0}
+	a.applyWorkspaceSymbolsResult(&WorkspaceSymbolsResult{
+		Generation: gen,
+		Symbols:    []lsp.WorkspaceSymbol{workspaceSymbol("Widget", testFileURI("a.go"), zero, zero)},
+	})
+	if got := a.Root.TopOverlayWidget(); got != topBefore {
+		t.Fatalf("picker opened over the modal: top overlay changed to %T", got)
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"unicode"
 
 	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/core/buffer"
@@ -132,8 +133,34 @@ func saveErrorText(err error) string {
 // long path cannot push the failure reason (or a recovery notice inside
 // it) past the cap and out of the emitted message. format renders the
 // localized summary from the bounded path and reason.
+// boundLongTokens truncates each whitespace-separated token longer than
+// limit runes. A path inside an *os.PathError reason is one such token;
+// bounding it keeps the trailing reason words (for example
+// "permission denied") inside the budget formatSaveFailure reserves.
+func boundLongTokens(s string, limit int) string {
+	runes := []rune(s)
+	var b strings.Builder
+	start := 0
+	flush := func(end int) {
+		tok := runes[start:end]
+		if len(tok) > limit {
+			tok = append(tok[:limit-1], '…')
+		}
+		b.WriteString(string(tok))
+	}
+	for i, r := range runes {
+		if unicode.IsSpace(r) {
+			flush(i)
+			b.WriteRune(r)
+			start = i + 1
+		}
+	}
+	flush(len(runes))
+	return b.String()
+}
+
 func formatSaveFailure(path string, err error, format func(path, reason string) string) string {
-	reason := saveErrorText(err)
+	reason := boundLongTokens(saveErrorText(err), 128)
 	overhead := len([]rune(format("", "")))
 	budget := max(maxEditorErrorRunes-overhead, 0)
 	truncate := func(s string, limit int) string {

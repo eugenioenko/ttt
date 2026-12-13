@@ -77,3 +77,38 @@ func TestFormatSaveFailureReservesReasonWithinCap(t *testing.T) {
 		t.Fatalf("plain failure reason lost behind the long path: %q", msg)
 	}
 }
+
+func TestFormatSaveFailureLongPathInsideReason(t *testing.T) {
+	t.Cleanup(func() { i18n.SetCatalog(nil) })
+	catalog, err := i18n.ParseCatalog([]byte(`{
+		"editorGroup.failedToSave": "Failed to save {filePath}: {error}",
+		"editorGroup.saveRecoveryKept": "{error} (the previous contents are saved in {path})",
+		"editorGroup.saveTargetReplaced": "{path} was replaced while saving"
+	}`), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i18n.SetCatalog(catalog)
+	format := func(path, reason string) string {
+		return i18n.Format("editorGroup.failedToSave", i18n.Args{"filePath": path, "error": reason})
+	}
+
+	longPath := "/" + strings.Repeat("a", 600) + ".txt"
+	pathErr := &os.PathError{Op: "open", Path: longPath, Err: os.ErrPermission}
+	msg := formatSaveFailure(longPath, pathErr, format)
+	if n := len([]rune(msg)); n > maxEditorErrorRunes {
+		t.Fatalf("formatted failure = %d runes, want cap %d: %q", n, maxEditorErrorRunes, msg)
+	}
+	if !strings.Contains(msg, "permission denied") {
+		t.Fatalf("PathError reason lost behind its long path: %q", msg)
+	}
+
+	recovery := &buffer.RecoveryError{Path: "/rec/" + strings.Repeat("r", 600), Err: pathErr}
+	msg = formatSaveFailure(longPath, recovery, format)
+	if !strings.Contains(msg, "permission denied") {
+		t.Fatalf("recovery PathError reason lost: %q", msg)
+	}
+	if !strings.Contains(msg, "previous contents are saved in") {
+		t.Fatalf("recovery notice lost: %q", msg)
+	}
+}
