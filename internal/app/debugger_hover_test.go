@@ -68,7 +68,7 @@ func TestRuntimeHoverUsesFrameAndCombinesLiteralValueWithDiagnostic(t *testing.T
 	_, peer, codec, _ := inspectionTestPeer(t)
 	key := hoverKey{Path: "/tmp/main.c", Line: 3, Diagnostic: "diagnostic", Debug: debugHover{session: peer.session, frame: 0, column: 7, expression: "point.x"}}
 	done := make(chan string, 1)
-	go func() { text, _ := readHover(context.Background(), key); done <- text }()
+	go func() { text, _ := (&App{}).readHover(context.Background(), key, documentRead{}, nil); done <- text }()
 	var req struct {
 		Seq       int
 		Command   string

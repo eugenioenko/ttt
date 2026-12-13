@@ -166,7 +166,7 @@ type App struct {
 
 	LspManager             *lsp.Manager
 	LspNotified            map[string]bool
-	lookupCodeActionClient func(string, string) (codeActionCommandClient, error)
+	interactiveCodeActions *asynctask.Task[[]*CodeActionsResult]
 	roslynResolve          *asynctask.Task[*lsp.CodeAction]
 	References             *ui.ReferencesWidget
 	Problems               *ui.ProblemsWidget

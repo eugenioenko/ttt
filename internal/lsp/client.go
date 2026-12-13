@@ -32,6 +32,8 @@ type Client struct {
 
 	initializationTimeout time.Duration
 
+	hover               bool
+	codeActions         CodeActionOptions
 	locationProviders   map[string]BoolOrObject
 	references          bool
 	documentSymbols     bool
@@ -385,6 +387,8 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 		"textDocument/implementation": caps.ImplementationProvider,
 		"textDocument/typeDefinition": caps.TypeDefinitionProvider,
 	}
+	c.hover = bool(caps.HoverProvider)
+	c.codeActions = caps.CodeActionProvider
 	c.references = bool(caps.ReferencesProvider)
 	c.documentSymbols = bool(caps.DocumentSymbolProvider)
 	c.completionProvider = caps.CompletionProvider
@@ -472,6 +476,10 @@ func (c *Client) InterFileDependencies() bool {
 func (c *Client) SupportsInlayHints() bool {
 	return c.inlayHints
 }
+
+func (c *Client) SupportsHover() bool             { return c.hover }
+func (c *Client) SupportsCodeActions() bool       { return c.codeActions.Enabled }
+func (c *Client) SupportsCodeActionResolve() bool { return c.codeActions.ResolveProvider }
 
 func (c *Client) SupportsReferences() bool      { return c.references }
 func (c *Client) SupportsDocumentSymbols() bool { return c.documentSymbols }
@@ -642,14 +650,14 @@ func (c *Client) Locations(ctx context.Context, method, uri string, line, col in
 }
 
 func (c *Client) CodeAction(uri string, r Range, kinds []string) ([]CodeAction, error) {
-	return c.CodeActionWithDiagnostics(uri, r, kinds, nil)
+	return c.CodeActionWithDiagnostics(context.Background(), uri, r, kinds, nil)
 }
 
-func (c *Client) CodeActionWithDiagnostics(uri string, r Range, kinds []string, diagnostics []Diagnostic) ([]CodeAction, error) {
+func (c *Client) CodeActionWithDiagnostics(ctx context.Context, uri string, r Range, kinds []string, diagnostics []Diagnostic) ([]CodeAction, error) {
 	if diagnostics == nil {
 		diagnostics = []Diagnostic{}
 	}
-	result, err := c.call("textDocument/codeAction", CodeActionParams{
+	result, err := c.callContext(ctx, "textDocument/codeAction", CodeActionParams{
 		TextDocument: TextDocumentIdentifier{URI: uri},
 		Range:        r,
 		Context: CodeActionContext{

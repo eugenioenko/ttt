@@ -132,6 +132,8 @@ type InitializeResult struct {
 }
 
 type ServerCapabilities struct {
+	HoverProvider                   BoolOrObject             `json:"hoverProvider,omitempty"`
+	CodeActionProvider              CodeActionOptions        `json:"codeActionProvider,omitempty"`
 	ReferencesProvider              BoolOrObject             `json:"referencesProvider,omitempty"`
 	DocumentSymbolProvider          BoolOrObject             `json:"documentSymbolProvider,omitempty"`
 	DefinitionProvider              BoolOrObject             `json:"definitionProvider,omitempty"`
@@ -160,6 +162,21 @@ type SignatureHelpOptions struct {
 type CompletionOptions struct {
 	TriggerCharacters []string `json:"triggerCharacters,omitempty"`
 	ResolveProvider   *bool    `json:"resolveProvider,omitempty"`
+}
+
+type CodeActionOptions struct {
+	Enabled         bool `json:"-"`
+	ResolveProvider bool `json:"resolveProvider,omitempty"`
+}
+
+func (o *CodeActionOptions) UnmarshalJSON(data []byte) error {
+	*o = CodeActionOptions{}
+	if json.Unmarshal(data, &o.Enabled) == nil {
+		return nil
+	}
+	type options CodeActionOptions
+	o.Enabled = true
+	return json.Unmarshal(data, (*options)(o))
 }
 
 type BoolOrObject bool
@@ -324,6 +341,9 @@ type CodeActionParams struct {
 }
 
 type CodeAction struct {
+	Disabled *struct {
+		Reason string `json:"reason"`
+	} `json:"disabled,omitempty"`
 	Title       string          `json:"title"`
 	Kind        string          `json:"kind,omitempty"`
 	Edit        *WorkspaceEdit  `json:"edit,omitempty"`

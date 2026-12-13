@@ -678,6 +678,8 @@
   "keytester.pressAnyKeyCombination": "Press any key combination...",
   "keytester.pressNextKeyForChordOrNewCombo": "Press next key for chord, or new combo",
   "largeFiles.discardUnsavedChangesTo": "Discard unsaved changes to {filename}?",
+  "lsp.actionEditRejected": "Cannot apply this action because {server} is not the primary server for every file it changes.",
+  "lsp.actionFromServer": "[{server}] {title}",
   "lsp.donTShowAgain": "Don't show again",
   "lsp.failed": "failed",
   "lsp.installServerHint": "The configured {server} language server could not be found: {command}. Open Language Tools to check its installation.",

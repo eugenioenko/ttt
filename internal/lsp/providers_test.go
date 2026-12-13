@@ -63,8 +63,8 @@ func TestOwnership(t *testing.T) {
 		{"tailwind", WorkspaceEdit{DocumentChanges: []DocumentChange{doc(css), doc(tsx)}}, false},
 		{"typescript", WorkspaceEdit{DocumentChanges: []DocumentChange{doc(tsx)}, Changes: map[string][]TextEdit{css: nil}}, true},
 	} {
-		if got := m.ownsEdit(tc.server, tc.edit); got != tc.want {
-			t.Errorf("ownsEdit(%s, %v) = %v, want %v", tc.server, tc.edit, got, tc.want)
+		if got := m.OwnsEdit(tc.server, tc.edit); got != tc.want {
+			t.Errorf("OwnsEdit(%s, %v) = %v, want %v", tc.server, tc.edit, got, tc.want)
 		}
 	}
 	if m.ownsDocument("tailwind", "/w/app.tsx") || !m.ownsDocument("typescript", "/w/app.tsx") {

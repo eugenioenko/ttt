@@ -57,12 +57,13 @@ type CodeActionResult struct {
 
 type CodeActionsResult struct {
 	Path        string
-	Server      string
 	Version     uint64
 	Buffer      *buffer.Buffer
 	OpenBuffers map[string]codeActionBufferSnapshot
 	Actions     []lsp.CodeAction
-	Err         error
+	target      lspDocumentTarget
+	manager     *lsp.Manager
+	client      codeActionCommandClient
 }
 
 type codeActionBufferSnapshot struct {

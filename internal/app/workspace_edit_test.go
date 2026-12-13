@@ -248,7 +248,7 @@ func TestApplicableCodeActionsFiltersUnsupportedActions(t *testing.T) {
 		{Title: "Replace", Edit: edit},
 		{Title: "Gopls refactor", Command: &lsp.Command{Command: "gopls.apply_fix"}},
 		{Title: "Command with empty edit", Edit: &lsp.WorkspaceEdit{}, Command: &lsp.Command{Command: "gopls.apply_fix"}},
-	})
+	}, false)
 	if len(actions) != 3 || actions[0].Title != "Replace" ||
 		actions[1].Title != "Gopls refactor" || actions[2].Title != "Command with empty edit" {
 		t.Fatalf("applicable actions = %+v, want direct-edit and command actions", actions)
@@ -630,11 +630,6 @@ func TestCodeActionsResultRunsCommandWithEmptyEdit(t *testing.T) {
 	t.Cleanup(sim.Fini)
 	a.Screen = term.NewTcellScreenFrom(sim)
 	client := &recordingCodeActionClient{}
-	var gotServer, gotWorkDir string
-	a.lookupCodeActionClient = func(server, workDir string) (codeActionCommandClient, error) {
-		gotServer, gotWorkDir = server, workDir
-		return client, nil
-	}
 
 	mainPath := filepath.Join(dir, "main.go")
 	requireNoError(t, a.EditorGroup.OpenFile(mainPath))
@@ -645,10 +640,9 @@ func TestCodeActionsResultRunsCommandWithEmptyEdit(t *testing.T) {
 		Command:   "custom.action",
 		Arguments: []json.RawMessage{json.RawMessage(`{"uri":"file:///main.go","line":3}`), json.RawMessage(`"selected"`)},
 	}
-	wantWorkDir := a.lspWorkDir(mainPath)
 	result := &CodeActionsResult{
 		Path: mainPath, Buffer: mainBuffer, Version: mainBuffer.Version(), OpenBuffers: snapshots,
-		Server: "test-server",
+		client: client,
 		Actions: []lsp.CodeAction{
 			{Title: "Other command", Command: &lsp.Command{Command: "other.action"}},
 			{Title: "Empty edit with command", Edit: &lsp.WorkspaceEdit{}, Command: &wantCommand},
@@ -689,9 +683,6 @@ func TestCodeActionsResultRunsCommandWithEmptyEdit(t *testing.T) {
 		default:
 			t.Fatal("command execution did not post a result")
 		}
-		if gotServer != "test-server" || gotWorkDir != wantWorkDir {
-			t.Fatalf("client lookup = (%q, %q), want (%q, %q)", gotServer, gotWorkDir, "test-server", wantWorkDir)
-		}
 		if !reflect.DeepEqual(client.commands, []lsp.Command{wantCommand}) {
 			t.Fatalf("executed commands = %+v, want %+v", client.commands, wantCommand)
 		}
@@ -709,11 +700,6 @@ func TestCodeActionsResultPreventsCommandOnUnsupportedEdit(t *testing.T) {
 	t.Cleanup(sim.Fini)
 	a.Screen = term.NewTcellScreenFrom(sim)
 	client := &recordingCodeActionClient{}
-	lookups := 0
-	a.lookupCodeActionClient = func(string, string) (codeActionCommandClient, error) {
-		lookups++
-		return client, nil
-	}
 
 	mainPath := filepath.Join(dir, "main.go")
 	requireNoError(t, a.EditorGroup.OpenFile(mainPath))
@@ -724,7 +710,7 @@ func TestCodeActionsResultPreventsCommandOnUnsupportedEdit(t *testing.T) {
 
 	result := &CodeActionsResult{
 		Path: mainPath, Buffer: mainBuffer, Version: mainBuffer.Version(), OpenBuffers: snapshots,
-		Server: "test-server",
+		client: client,
 		Actions: []lsp.CodeAction{{
 			Title:   "Unsupported edit with command",
 			Edit:    unsupportedEdit,
@@ -755,8 +741,8 @@ func TestCodeActionsResultPreventsCommandOnUnsupportedEdit(t *testing.T) {
 			t.Fatalf("unexpected event from command execution: %+v", ev)
 		default:
 		}
-		if lookups != 0 || len(client.commands) != 0 {
-			t.Fatalf("unsupported edit dispatched a command: lookups=%d, commands=%+v", lookups, client.commands)
+		if len(client.commands) != 0 {
+			t.Fatalf("unsupported edit dispatched a command: commands=%+v", client.commands)
 		}
 	})
 }

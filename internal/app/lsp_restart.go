@@ -60,6 +60,7 @@ func (a *App) restartLSPServer(serverKey, workDir string, quiet bool) {
 		return
 	}
 	a.CloseAutocomplete()
+	a.DismissHover()
 	epoch := a.lspDocs.epoch(serverKey)
 	go func() {
 		a.LspManager.Stop(serverKey)
