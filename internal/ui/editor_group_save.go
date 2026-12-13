@@ -113,26 +113,41 @@ func (g *EditorGroupWidget) applySaveSettings(buf *buffer.Buffer, path string) c
 	return ec
 }
 
+func truncateRunes(s string, limit int) string {
+	r := []rune(s)
+	if len(r) <= limit {
+		return s
+	}
+	if limit <= 0 {
+		return ""
+	}
+	if limit == 1 {
+		return "…"
+	}
+	return string(r[:limit-1]) + "…"
+}
+
 // saveErrorText is the user-facing text of a save error, with the buffer's
-// recovery and replacement errors translated.
+// recovery and replacement errors translated. Paths embedded in the error
+// itself are bounded here, before any caller-side summary cap, so a long
+// path (including one containing spaces, which token-wise bounding cannot
+// shrink) cannot crowd the trailing reason out of the emitted message.
 func saveErrorText(err error) string {
 	var recovery *buffer.RecoveryError
 	if errors.As(err, &recovery) {
-		return i18n.Format("editorGroup.saveRecoveryKept", i18n.Args{"error": saveErrorText(recovery.Err), "path": recovery.Path})
+		return i18n.Format("editorGroup.saveRecoveryKept", i18n.Args{"error": saveErrorText(recovery.Err), "path": truncateRunes(recovery.Path, 128)})
 	}
 	var replaced *buffer.ReplacedError
 	if errors.As(err, &replaced) {
-		return i18n.Format("editorGroup.saveTargetReplaced", i18n.Args{"path": replaced.Path})
+		return i18n.Format("editorGroup.saveTargetReplaced", i18n.Args{"path": truncateRunes(replaced.Path, 128)})
+	}
+	var pathErr *os.PathError
+	if errors.As(err, &pathErr) {
+		return pathErr.Op + " " + truncateRunes(pathErr.Path, 128) + ": " + pathErr.Err.Error()
 	}
 	return err.Error()
 }
 
-// formatSaveFailure builds a save-failure summary that fits the
-// maxEditorErrorRunes cap reportError applies at emission. The path gets
-// at most half the remaining budget and the reason the rest, so a very
-// long path cannot push the failure reason (or a recovery notice inside
-// it) past the cap and out of the emitted message. format renders the
-// localized summary from the bounded path and reason.
 // boundLongTokens truncates each whitespace-separated token longer than
 // limit runes. A path inside an *os.PathError reason is one such token;
 // bounding it keeps the trailing reason words (for example
@@ -159,25 +174,18 @@ func boundLongTokens(s string, limit int) string {
 	return b.String()
 }
 
+// formatSaveFailure builds a save-failure summary that fits the
+// maxEditorErrorRunes cap reportError applies at emission. The path gets
+// at most half the remaining budget and the reason the rest, so a very
+// long path cannot push the failure reason (or a recovery notice inside
+// it) past the cap and out of the emitted message. format renders the
+// localized summary from the bounded path and reason.
 func formatSaveFailure(path string, err error, format func(path, reason string) string) string {
 	reason := boundLongTokens(saveErrorText(err), 128)
 	overhead := len([]rune(format("", "")))
 	budget := max(maxEditorErrorRunes-overhead, 0)
-	truncate := func(s string, limit int) string {
-		r := []rune(s)
-		if len(r) <= limit {
-			return s
-		}
-		if limit <= 0 {
-			return ""
-		}
-		if limit == 1 {
-			return "…"
-		}
-		return string(r[:limit-1]) + "…"
-	}
-	path = truncate(path, budget/2)
-	reason = truncate(reason, budget-len([]rune(path)))
+	path = truncateRunes(path, budget/2)
+	reason = truncateRunes(reason, budget-len([]rune(path)))
 	return format(path, reason)
 }
 

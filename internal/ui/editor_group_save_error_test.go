@@ -111,4 +111,17 @@ func TestFormatSaveFailureLongPathInsideReason(t *testing.T) {
 	if !strings.Contains(msg, "previous contents are saved in") {
 		t.Fatalf("recovery notice lost: %q", msg)
 	}
+
+	// A path made of many short tokens (spaces) defeats token-wise
+	// bounding; the path field itself must be bounded before formatting.
+	spacedPath := "/" + strings.Repeat("word ", 160) + "file.txt"
+	spacedErr := &os.PathError{Op: "open", Path: spacedPath, Err: os.ErrPermission}
+	msg = formatSaveFailure(spacedPath, spacedErr, format)
+	if !strings.Contains(msg, "permission denied") {
+		t.Fatalf("spaced-path reason lost: %q", msg)
+	}
+	msg = formatSaveFailure(spacedPath, &buffer.RecoveryError{Path: spacedPath, Err: spacedErr}, format)
+	if !strings.Contains(msg, "permission denied") || !strings.Contains(msg, "previous contents are saved in") {
+		t.Fatalf("spaced-path recovery details lost: %q", msg)
+	}
 }
