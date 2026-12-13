@@ -2,10 +2,13 @@ package app
 
 import (
 	"fmt"
+	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/eugenioenko/ttt/internal/core/diff"
+	"github.com/eugenioenko/ttt/internal/ui"
 )
 
 func TestDiffSearchPaneTarget(t *testing.T) {
@@ -36,10 +39,10 @@ func TestRecordDiffNavigationJumpWithoutSource(t *testing.T) {
 		{Path: "a.txt", Line: 0, Col: 0},
 		{Path: "b.txt", Line: 1, Col: 1},
 	}, navIndex: 0}
-	a.recordDiffNavigationJump(navPosition{}, false, "x.txt (diff)", 3, true, 2)
+	a.recordDiffNavigationJump(navPosition{}, false, "x.txt (diff)", 3, true, 4, 2)
 	want := []navPosition{
 		{Path: "a.txt", Line: 0, Col: 0},
-		{Path: "x.txt (diff)", Line: 3, Col: 2, Diff: true, Right: true},
+		{Path: "x.txt (diff)", Line: 3, Col: 2, Diff: true, Right: true, SrcLine: 4},
 	}
 	if !slices.Equal(a.navHistory, want) || a.navIndex != 1 {
 		t.Fatalf("history = %+v idx %d, want %+v idx 1 (forward truncated, destination recorded)", a.navHistory, a.navIndex, want)
@@ -192,5 +195,80 @@ func TestNavigationHistorySaveAsFollowsDocument(t *testing.T) {
 	}
 	if lines := a.EditorGroup.ActiveBuffer().Lines; !slices.Equal(lines, []string{"u-one", "u-two"}) {
 		t.Fatalf("lines after back = %q, want the saved document content", lines)
+	}
+}
+
+func TestNavigationHistoryDiffRestoresBySourceLine(t *testing.T) {
+	a, _, bPath := navDispatchApp(t)
+	a.FocusEditor()
+	oldLines := make([]string, 100)
+	newLines := make([]string, 100)
+	for i := range oldLines {
+		oldLines[i] = fmt.Sprintf("line-%03d", i+1)
+		newLines[i] = oldLines[i]
+	}
+	newLines[79] = "changed eighty"
+	var sb strings.Builder
+	sb.WriteString("--- a/file.txt\n+++ b/file.txt\n@@ -77,7 +77,7 @@\n")
+	for i := 76; i < 79; i++ {
+		sb.WriteString(" " + oldLines[i] + "\n")
+	}
+	sb.WriteString("-" + oldLines[79] + "\n+" + newLines[79] + "\n")
+	for i := 80; i < 83; i++ {
+		sb.WriteString(" " + oldLines[i] + "\n")
+	}
+	fd := diff.Parse(sb.String())
+	a.EditorGroup.OpenDiff("file.txt", fd, oldLines, newLines, true)
+	dv := a.EditorGroup.ActiveDiffWidget()
+	if dv == nil {
+		t.Fatal("diff tab did not activate")
+	}
+	dv.ScrollToLineOnSide(79, true)
+	placeDiffCursorCol(dv, 0)
+	if pos, ok := a.currentNavPosition(); !ok || !pos.Diff || pos.Line != 79 || pos.SrcLine != 80 || !pos.Right {
+		t.Fatalf("recorded position = %+v ok=%v, want full-context row 79 at source line 80", pos, ok)
+	}
+
+	a.navigateToLocation(bPath, 1, 1)
+	dv.SetContextMode(ui.DiffContextChangesOnly)
+	a.NavigateBack()
+	pos, ok := a.currentNavPosition()
+	if !ok || !pos.Diff || pos.SrcLine != 80 || !pos.Right {
+		t.Fatalf("restored position = %+v ok=%v, want source line 80 on the right side", pos, ok)
+	}
+	if pos.Line >= 79 {
+		t.Fatalf("restored row = %d, want the compact-projection row for source line 80", pos.Line)
+	}
+}
+
+func TestNavigationHistorySkipsUnopenableFileEntry(t *testing.T) {
+	a, start, bPath := navDispatchApp(t)
+	a.FocusEditor()
+	bPos := navPosition{Path: bPath, Line: 2, Col: 3}
+	xPath := writeNavTarget(t, "x.txt", "x1\nx2\n")
+	a.navigateToLocation(xPath, 1, 1)
+	a.navigateToLocation(bPath, 2, 3)
+	if got := navTestPosition(a); got != bPos {
+		t.Fatalf("setup position = %+v, want %+v", got, bPos)
+	}
+	if err := os.Remove(xPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(xPath, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	a.NavigateBack()
+	if got := navTestPosition(a); got != bPos {
+		t.Fatalf("back over unopenable entry = %+v, want %+v", got, bPos)
+	}
+	for _, e := range a.navHistory {
+		if e.Path == xPath {
+			t.Fatalf("unopenable entry still in history %+v", a.navHistory)
+		}
+	}
+	a.NavigateBack()
+	if got, want := navTestPosition(a), (navPosition{Path: start, Line: 1, Col: 1}); got != want {
+		t.Fatalf("second back = %+v, want %+v", got, want)
 	}
 }

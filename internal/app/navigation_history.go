@@ -10,13 +10,16 @@ import (
 // diff position (Diff set) names the diff tab ("<file> (diff)"), the diff
 // row inside it, and the projection side the cursor was on (Right set for
 // the added side), because a changed row alone does not identify which
-// side's line the cursor occupied.
+// side's line the cursor occupied. SrcLine is the 1-based file line on
+// that side; the diff row changes meaning when the context mode rebuilds
+// the projection, so restoration resolves SrcLine when it is known.
 type navPosition struct {
-	Path  string
-	Line  int
-	Col   int
-	Diff  bool
-	Right bool
+	Path    string
+	Line    int
+	Col     int
+	Diff    bool
+	Right   bool
+	SrcLine int
 }
 
 const maxNavHistory = 512
@@ -34,7 +37,8 @@ func (a *App) currentNavPosition() (navPosition, bool) {
 			return navPosition{}, false
 		}
 		row, right := dv.CursorRowSide()
-		return navPosition{Path: path, Line: row, Col: diffCursorCol(dv), Diff: true, Right: right}, true
+		srcLine, _ := dv.CursorSourceLine()
+		return navPosition{Path: path, Line: row, Col: diffCursorCol(dv), Diff: true, Right: right, SrcLine: srcLine}, true
 	}
 	if !a.EditorGroup.IsEditorActive() {
 		return navPosition{}, false
@@ -91,8 +95,8 @@ func (a *App) recordNavigationJump(before navPosition, beforeOK bool) {
 // search-result selection) from the restorable position before, which may
 // be an editor position or the actual diff position occupied immediately
 // before the jump.
-func (a *App) recordDiffNavigationJump(before navPosition, beforeOK bool, tabName string, line int, right bool, col int) {
-	a.recordNavTransition(before, beforeOK, navPosition{Path: tabName, Line: line, Col: col, Diff: true, Right: right})
+func (a *App) recordDiffNavigationJump(before navPosition, beforeOK bool, tabName string, line int, right bool, srcLine int, col int) {
+	a.recordNavTransition(before, beforeOK, navPosition{Path: tabName, Line: line, Col: col, Diff: true, Right: right, SrcLine: srcLine})
 }
 
 // renameNavHistoryPath rewrites recorded editor positions from one path to
@@ -143,11 +147,20 @@ func (a *App) navStep(dir int) {
 	if a.EditorGroup == nil {
 		return
 	}
-	skippedClosedDiff := false
+	skippedWarning := ""
+	drop := func(idx int) {
+		a.navHistory = append(a.navHistory[:idx], a.navHistory[idx+1:]...)
+		if idx < a.navIndex {
+			a.navIndex--
+		}
+	}
 	for {
 		a.normalizeNavIndex()
 		targetIdx := a.navIndex + dir
 		if targetIdx < 0 || targetIdx >= len(a.navHistory) {
+			if skippedWarning != "" {
+				a.StatusWarn(skippedWarning)
+			}
 			return
 		}
 		target := a.navHistory[targetIdx]
@@ -156,33 +169,37 @@ func (a *App) navStep(dir int) {
 				// A closed diff tab is unreachable, and leaving the index
 				// on it would retry it on every later step. Drop the
 				// entry and keep travelling in the same direction.
-				a.navHistory = append(a.navHistory[:targetIdx], a.navHistory[targetIdx+1:]...)
-				if targetIdx < a.navIndex {
-					a.navIndex--
-				}
-				skippedClosedDiff = true
+				drop(targetIdx)
+				skippedWarning = i18n.Text("editor.navDiffTabClosed")
 				continue
 			}
 			if dv := a.EditorGroup.ActiveDiffWidget(); dv != nil {
-				dv.ScrollToLineOnSide(target.Line, target.Right)
+				restored := false
+				if target.SrcLine > 0 {
+					_, restored = dv.ScrollToSourceLine(target.SrcLine, target.Right)
+				}
+				if !restored {
+					dv.ScrollToLineOnSide(target.Line, target.Right)
+				}
 				placeDiffCursorCol(dv, target.Col)
 			}
 			a.navIndex = targetIdx
 			a.Root.SetFocus(a.EditorGroup)
-			if skippedClosedDiff {
-				a.StatusWarn(i18n.Text("editor.navDiffTabClosed"))
+			if skippedWarning != "" {
+				a.StatusWarn(skippedWarning)
 			}
 			return
 		}
 		if err := a.EditorGroup.OpenFile(target.Path); err != nil {
-			a.StatusWarn(err.Error())
-			return
+			drop(targetIdx)
+			skippedWarning = err.Error()
+			continue
 		}
 		a.EditorGroup.GoToLineCol(target.Line+1, target.Col+1)
 		a.navIndex = targetIdx
 		a.Root.SetFocus(a.EditorGroup)
-		if skippedClosedDiff {
-			a.StatusWarn(i18n.Text("editor.navDiffTabClosed"))
+		if skippedWarning != "" {
+			a.StatusWarn(skippedWarning)
 		}
 		return
 	}

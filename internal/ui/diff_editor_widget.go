@@ -1522,6 +1522,64 @@ func (d *DiffEditorWidget) CursorRowSide() (int, bool) {
 	return row, right
 }
 
+// CursorSourceLine reports the 1-based file line number and projection
+// side under the cursor. Unlike the diff row, a source line keeps its
+// identity when the diff context mode rebuilds the row projection.
+func (d *DiffEditorWidget) CursorSourceLine() (int, bool) {
+	if d.Loading {
+		return 0, false
+	}
+	if d.editable {
+		if d.headFocused() {
+			rows := d.searchRows()
+			row, _ := d.diffRowForBufLine(d.left, d.left.Cursor.Line)
+			if row >= 0 && row < len(rows) {
+				return rows[row].Left.Num, false
+			}
+			return 0, false
+		}
+		if d.live == nil {
+			return 0, true
+		}
+		return d.live.Cursor.Line + 1, true
+	}
+	p := d.lead()
+	row, right := d.diffRowForBufLine(p, p.Cursor.Line)
+	rows := d.searchRows()
+	if row < 0 || row >= len(rows) {
+		return 0, right
+	}
+	if right {
+		return rows[row].Right.Num, true
+	}
+	return rows[row].Left.Num, false
+}
+
+// ScrollToSourceLine reveals the diff row holding file line num on the
+// given side in the current projection, returning that row. It reports
+// false when no row at or after num exists on that side.
+func (d *DiffEditorWidget) ScrollToSourceLine(num int, right bool) (int, bool) {
+	if num <= 0 || d.Loading {
+		return 0, false
+	}
+	found := -1
+	for i, dl := range d.searchRows() {
+		n := dl.Left.Num
+		if right {
+			n = dl.Right.Num
+		}
+		if n >= num {
+			found = i
+			break
+		}
+	}
+	if found < 0 {
+		return 0, false
+	}
+	d.ScrollToLineOnSide(found, right)
+	return found, true
+}
+
 // DiffCombinedLines is CombinedLines for a changes-only diff that has no tab.
 func DiffCombinedLines(fd diff.FileDiff) []string {
 	d := &DiffEditorWidget{}

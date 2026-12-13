@@ -83,7 +83,8 @@ func (a *App) NavigateToSearchMatch(path string, line, col int) {
 			placeDiffCursorCol(dv, paneCol)
 			dv.ApplySearchHighlight(a.Search.Input.Text(), a.Search.Options)
 			landedRow, landedRight := dv.CursorRowSide()
-			a.recordDiffNavigationJump(before, beforeOK, path, landedRow, landedRight, diffCursorCol(dv))
+			landedSrcLine, _ := dv.CursorSourceLine()
+			a.recordDiffNavigationJump(before, beforeOK, path, landedRow, landedRight, landedSrcLine, diffCursorCol(dv))
 		}
 		a.Root.SetFocus(a.EditorGroup)
 		return
