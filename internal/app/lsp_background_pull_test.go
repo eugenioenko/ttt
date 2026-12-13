@@ -308,7 +308,7 @@ func TestRefreshSurvivesActivePullApplyingDuringIt(t *testing.T) {
 
 	a.handleDiagnosticRefresh("go")
 	d := a.lspDocs.target(active, "go")
-	key := pullKey{path: active, version: d.version, epoch: d.epoch, root: d.root}
+	key := d.pullKey()
 	a.applyPulledDiagnostics("go", key, pulledDiagnostics{replace: true, root: d.root}, nil)
 	drain()
 

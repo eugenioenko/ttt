@@ -170,11 +170,11 @@ type App struct {
 	roslynResolve          *asynctask.Task[*lsp.CodeAction]
 	References             *ui.ReferencesWidget
 	Problems               *ui.ProblemsWidget
-	diagPull               *asynctask.Task[pulledDiagnostics]
+	diagPull               map[string]*asynctask.Task[pulledDiagnostics]
 	diagBackground         map[string]*asynctask.Task[[]backgroundPull] // One task per server.
 	inlayHints             *inlayHintOwner
-	// State of the last applied pull per path. UI goroutine only.
-	lastPulled map[string]pullKey
+	// State of the last applied pull per file and server. UI goroutine only.
+	lastPulled map[lspDocumentKey]pullKey
 	// Publishing roots for idle diagnostic cleanup. UI goroutine only.
 	lspDiagRoots map[lspDiagKey]string
 
@@ -404,6 +404,10 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 		_ = screen.PostEvent(tcell.NewEventInterrupt(&LSPStateChanged{}))
 	}
 
+	lspManager.OnRootFailed = func(server, root string) {
+		_ = screen.PostEvent(tcell.NewEventInterrupt(&LSPRootStopped{Server: server, Root: root}))
+	}
+
 	lspManager.OnDiagnosticRefresh = func(server string) {
 		_ = screen.PostEvent(tcell.NewEventInterrupt(&LSPDiagnosticRefresh{Server: server}))
 	}
@@ -419,6 +423,8 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 			Server:      server,
 			Path:        path,
 			Root:        root,
+			Version:     params.Version,
+			doc:         a.lspDocs.target(path, server).doc,
 			Diagnostics: diags,
 		}))
 	}

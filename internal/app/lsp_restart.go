@@ -80,6 +80,15 @@ func (a *App) handleLSPServerStopped(ev *LSPServerStopped) {
 		a.restartLSPServer(ev.Server, ev.WorkDir, ev.Quiet && !pending.notify)
 		return
 	}
+	a.forgetServerPulls(ev.Server)
+	if task := a.diagPull[ev.Server]; task != nil {
+		a.releaseTask(task)
+		delete(a.diagPull, ev.Server)
+	}
+	if task := a.diagBackground[ev.Server]; task != nil {
+		a.releaseTask(task)
+		delete(a.diagBackground, ev.Server)
+	}
 	for _, group := range a.editorGroups() {
 		group.ClearDiagnosticsSource(lspDiagnosticsSource(ev.Server))
 		group.ClearDiagnosticsSource(lspPullDiagnosticsSource(ev.Server))

@@ -106,8 +106,9 @@ func TestDiagnosticsFromAnotherRootAreRejected(t *testing.T) {
 			if tc.pinned != "" {
 				setTestLSPDocument(a, path, "go", &lspDocument{root: tc.pinned})
 			}
-			if got := a.lspDiagnosticsStillCurrent(path, "go", tc.root); got != tc.want {
-				t.Errorf("lspDiagnosticsStillCurrent = %v, want %v", got, tc.want)
+			a.applyLSPDiagnostics(&DiagnosticsResult{Path: path, Server: "go", Root: tc.root, doc: a.lspDocs.target(path, "go").doc, Diagnostics: []lsp.Diagnostic{{Message: "test"}}})
+			if got := len(a.EditorGroup.Editor.Diagnostics) > 0; got != tc.want {
+				t.Errorf("diagnostics applied = %v, want %v", got, tc.want)
 			}
 		})
 	}
@@ -116,7 +117,7 @@ func TestDiagnosticsFromAnotherRootAreRejected(t *testing.T) {
 func TestPulledDiagnosticsFromAnotherRootAreRejected(t *testing.T) {
 	a, path := missingGoServerApp(t)
 	setTestLSPDocument(a, path, "go", &lspDocument{version: 1, root: "/new"})
-	key := pullKey{path: path, version: 1}
+	key := a.lspDocs.target(path, "go").pullKey()
 	diags := []lsp.Diagnostic{{Message: "stale"}}
 
 	if a.setPulledDiagnostics("go", key, pulledDiagnostics{diags: diags, replace: true, root: "/old"}) {

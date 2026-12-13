@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"maps"
 	"time"
 
 	"github.com/eugenioenko/ttt/internal/asynctask"
@@ -12,19 +13,20 @@ import (
 
 const pullDiagnosticsDelay = 500 * time.Millisecond
 
-// pullKey identifies the document state a pull answers for. epoch is needed
-// because a server restart resets document versions to 1, and root because a
-// document reopened on another root starts over at version 1 on a server that
-// was never asked.
+// Reopening on the same root can reuse both the epoch and version.
 type pullKey struct {
 	path    string
 	version int
-	epoch   int
-	root    string
+	doc     *lspDocument
+}
+
+func (d lspDocumentTarget) pullKey() pullKey {
+	return pullKey{path: d.path, version: d.version, doc: d.doc}
 }
 
 type pulledDiagnostics struct {
-	diags []lsp.Diagnostic
+	client *lsp.Client
+	diags  []lsp.Diagnostic
 	// replace is false when the existing diagnostics stand: an "unchanged"
 	// report, or a server that only pushes.
 	replace bool
@@ -33,30 +35,36 @@ type pulledDiagnostics struct {
 
 func (a *App) ScheduleDiagnosticPull(immediate bool) {
 	path, lang := a.editorPathLang()
-	serverKey, _, ok := a.lspResolve(path, lang)
-	if path == "" || !ok || a.diagPull == nil {
+	if path == "" || a.diagPull == nil {
 		return
 	}
-	d := a.lspDocs.target(path, serverKey)
-	if d.doc == nil {
-		return
+	for _, d := range a.lspDocumentTargets(path, lang) {
+		if d.doc != nil {
+			a.scheduleProviderPull(d, immediate)
+		}
 	}
-	key := pullKey{path: path, version: d.version, epoch: d.epoch, root: d.root}
-	a.diagPull.ScheduleKey(key, func(ctx context.Context) (pulledDiagnostics, error) {
-		client, err := a.lspDocumentClient(ctx, a.LspManager, d)
-		if err != nil || client == nil {
+}
+
+func (a *App) scheduleProviderPull(d lspDocumentTarget, immediate bool) {
+	task := a.diagPull[d.Server]
+	if task == nil {
+		task = NewTask[pulledDiagnostics](a, asynctask.TaskOptions{Delay: pullDiagnosticsDelay})
+		a.diagPull[d.Server] = task
+	}
+	key := d.pullKey()
+	manager := a.LspManager
+	task.ScheduleKey(key, func(ctx context.Context) (pulledDiagnostics, error) {
+		client, err := a.lspDocumentClient(ctx, manager, d)
+		if err != nil || client == nil || !client.SupportsPullDiagnostics() {
 			return pulledDiagnostics{}, err
 		}
-		if !client.SupportsPullDiagnostics() {
-			return pulledDiagnostics{}, nil
-		}
-		diags, replace, err := client.Diagnostic(ctx, FileURI(path))
-		return pulledDiagnostics{diags: diags, replace: replace, root: d.root}, err
+		diags, replace, err := client.Diagnostic(ctx, FileURI(d.path))
+		return pulledDiagnostics{client: client, diags: diags, replace: replace, root: d.root}, err
 	}, func(res pulledDiagnostics, err error) {
-		a.applyPulledDiagnostics(serverKey, key, res, err)
+		a.applyPulledDiagnostics(d.Server, key, res, err)
 	})
 	if immediate {
-		a.diagPull.Flush()
+		task.Flush()
 	}
 }
 
@@ -89,29 +97,24 @@ func (a *App) backgroundPullTask(server string) *asynctask.Task[[]backgroundPull
 	return task
 }
 
-// cancelBackgroundPull stops the background pull of the edited document's
-// server. Its documents count as pulled only once a result is applied, so the
-// pull after the next active one covers them.
 func (a *App) cancelBackgroundPull(path, lang string) {
-	if server, _, ok := a.lspResolve(path, lang); ok {
-		if task := a.diagBackground[server]; task != nil {
+	for _, p := range a.lspProviders(path, lang) {
+		if task := a.diagBackground[p.Server]; task != nil {
 			task.Stop()
 		}
 	}
 }
 
+func (a *App) forgetServerPulls(server string) {
+	maps.DeleteFunc(a.lastPulled, func(k lspDocumentKey, _ pullKey) bool { return k.server == server })
+}
+
 func (a *App) handleDiagnosticRefresh(server string) {
-	for _, d := range a.openEditorFiles() {
-		if key, _, ok := a.lspResolve(d.Path, d.Language); ok && key == server {
-			delete(a.lastPulled, d.Path)
-		}
-	}
-	// An active pull from before the refresh would otherwise apply its result
-	// and replace this run with one that skips the active document.
-	if path, lang := a.editorPathLang(); path != "" {
-		if key, _, ok := a.lspResolve(path, lang); ok && key == server {
-			a.diagPull.Stop()
-		}
+	a.forgetServerPulls(server)
+	// An older active reply must not replace the refresh with a background
+	// pull that skips the active document.
+	if task := a.diagPull[server]; task != nil {
+		task.Stop()
 	}
 	a.pullOpenDocuments(server, "", true)
 }
@@ -130,19 +133,15 @@ func (a *App) pullOpenDocuments(server, exclude string, immediate bool) {
 		if d.Path == exclude {
 			continue
 		}
-		key, _, ok := a.lspResolve(d.Path, d.Language)
-		if !ok || key != server {
-			continue
-		}
 		target := a.lspDocs.target(d.Path, server)
 		if target.doc == nil {
 			continue
 		}
-		k := pullKey{path: d.Path, version: target.version, epoch: epoch, root: target.root}
+		k := target.pullKey()
 		candidates = append(candidates, pullCandidate{
 			key:       k,
 			sent:      target.sent,
-			unchanged: a.lastPulled[d.Path] == k,
+			unchanged: a.lastPulled[lspDocumentKey{d.Path, server}] == k,
 			workDir:   target.root,
 		})
 	}
@@ -213,7 +212,7 @@ func (a *App) pullOpenDocuments(server, exclude string, immediate bool) {
 			if ctx.Err() != nil {
 				return pulls, ctx.Err()
 			}
-			pulls = append(pulls, backgroundPull{key: c.key, res: pulledDiagnostics{diags: diags, replace: replace, root: c.workDir}, err: err})
+			pulls = append(pulls, backgroundPull{key: c.key, res: pulledDiagnostics{client: client, diags: diags, replace: replace, root: c.workDir}, err: err})
 		}
 		return pulls, nil
 	}, func(pulls []backgroundPull, err error) {
@@ -243,9 +242,13 @@ func (a *App) applyPulledDiagnostics(server string, key pullKey, res pulledDiagn
 		slog.Debug("lsp diagnostic pull failed", "server", server, "path", key.path, "err", err)
 		// The task keeps a failed key, which would dedupe every retry of the
 		// same document version.
-		a.diagPull.Invalidate()
+		if task := a.diagPull[server]; task != nil {
+			task.Invalidate()
+		}
 		if errors.Is(err, lsp.ErrRetriggerDiagnostic) {
-			a.ScheduleDiagnosticPull(false)
+			if d := a.lspDocs.target(key.path, server); d.doc != nil && d.pullKey() == key {
+				a.scheduleProviderPull(d, false)
+			}
 		}
 		return
 	}
@@ -259,10 +262,11 @@ func (a *App) setPulledDiagnostics(server string, key pullKey, res pulledDiagnos
 		return false
 	}
 	d := a.lspDocs.target(key.path, server)
-	if d.doc == nil || d.version != key.version || d.epoch != key.epoch || d.root != res.root {
+	if d.doc == nil || d.pullKey() != key || d.root != res.root ||
+		(res.client != nil && a.LspManager.ReadyClient(server, res.root) != res.client) {
 		return false
 	}
-	a.lastPulled[key.path] = key
+	a.lastPulled[lspDocumentKey{key.path, server}] = key
 	source := lspPullDiagnosticsSource(server)
 	a.recordLSPDiagRoot(server, source, key.path, res.root, len(res.diags) > 0)
 	for _, group := range a.editorGroups() {

@@ -70,7 +70,9 @@ func (a *App) lspProviders(path, lang string) []lsp.Provider {
 }
 
 func (a *App) applyLSPDiagnostics(v *DiagnosticsResult) {
-	if !a.lspDiagnosticsStillCurrent(v.Path, v.Server, v.Root) {
+	d := a.lspDocs.target(v.Path, v.Server)
+	if !a.Settings.LSP.IsEnabled() || a.lspDocs.isRestarting(v.Server) || d.doc != v.doc ||
+		(d.doc != nil && (d.root != v.Root || (v.Version != nil && *v.Version != d.version))) {
 		return
 	}
 	source := lspDiagnosticsSource(v.Server)

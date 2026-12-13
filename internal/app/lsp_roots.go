@@ -1,6 +1,7 @@
 package app
 
 import (
+	"maps"
 	"path/filepath"
 	"time"
 
@@ -119,13 +120,25 @@ func (a *App) scheduleLSPIdleStop(server, root string) {
 // server would otherwise replace.
 func (a *App) handleLSPRootStopped(ev *LSPRootStopped) {
 	for key, root := range a.lspDiagRoots {
-		if key.server != ev.Server || root != ev.Root {
-			continue
+		if key.server == ev.Server && root == ev.Root {
+			a.clearLSPDiagnostics(key)
 		}
-		delete(a.lspDiagRoots, key)
-		for _, group := range a.editorGroups() {
-			group.SetDiagnosticsSource(key.source, key.path, nil)
+	}
+}
+
+func (a *App) clearDocumentDiagnostics(path string) {
+	maps.DeleteFunc(a.lastPulled, func(k lspDocumentKey, _ pullKey) bool { return k.path == path })
+	for key := range a.lspDiagRoots {
+		if key.path == path {
+			a.clearLSPDiagnostics(key)
 		}
+	}
+}
+
+func (a *App) clearLSPDiagnostics(key lspDiagKey) {
+	delete(a.lspDiagRoots, key)
+	for _, group := range a.editorGroups() {
+		group.SetDiagnosticsSource(key.source, key.path, nil)
 	}
 }
 
@@ -143,14 +156,4 @@ func (a *App) recordLSPDiagRoot(server, source, path, root string, has bool) {
 		a.lspDiagRoots = make(map[lspDiagKey]string)
 	}
 	a.lspDiagRoots[key] = root
-}
-
-// lspDiagnosticsStillCurrent reports whether diagnostics published by a client
-// rooted at root may be applied to path. A document that moved roots has its
-// diagnostics owned by the server now rooted at its pin, so the old root's
-// list must not replace that one. Documents without a pin (never opened here,
-// or closed) keep whatever their server publishes.
-func (a *App) lspDiagnosticsStillCurrent(path, server, root string) bool {
-	d := a.lspDocs.target(path, server)
-	return d.doc == nil || d.root == root
 }
