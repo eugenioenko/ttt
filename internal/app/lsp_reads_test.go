@@ -178,3 +178,27 @@ func TestMultiLSPCodeActions(t *testing.T) {
 		t.Fatal("primary edit did not apply")
 	}
 }
+
+func TestMultiLSPCodeActionsKeepPrimaryAfterSecondaryRestart(t *testing.T) {
+	a, path, _ := multiCompletionApp(t, "go")
+	sim := term.NewSimScreen()
+	requireNoError(t, sim.Init())
+	t.Cleanup(sim.Fini)
+	a.initTaskDelivery(term.NewTcellScreenFrom(sim))
+	moveCursor(a, 0, 0)
+	for _, server := range []string{"go", "extra"} {
+		a.EditorGroup.SetDiagnosticsSource(lspDiagnosticsSource(server), path, []ui.Diagnostic{{EndCol: 1, Message: server}})
+	}
+	a.RequestInteractiveCodeActions()
+	deliver := syncFailureEvent(t, sim).(*taskDelivery).run
+	a.lspDocs.beginRestart("extra", true)
+	deliver()
+	picker := roslynSelectWidget(t, a)
+	if len(picker.Config.Items) != 3 {
+		t.Fatalf("expected only primary actions, got %+v", picker.Config.Items)
+	}
+	picker.Config.OnSelect(picker.Config.Items[0].ID)
+	if a.editorBuffer().Lines[0] != "go" {
+		t.Fatal("primary action lost during secondary restart")
+	}
+}

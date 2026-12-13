@@ -194,7 +194,7 @@ func (a *App) RequestInteractiveCodeActions() {
 				target: d, manager: source.manager, client: c, Actions: applicableCodeActions(actions, c.SupportsCodeActionResolve())}, nil
 		})
 	}, func(groups []*CodeActionsResult, err error) {
-		if !source.current(a) || a.currentCodeActionRange(path) != r || a.Root.HasModalOverlay() {
+		if !source.bufferCurrent(a) || a.currentCodeActionRange(path) != r || a.Root.HasModalOverlay() {
 			return
 		}
 		if err != nil {

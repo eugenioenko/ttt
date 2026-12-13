@@ -31,10 +31,14 @@ func (a *App) documentRead(path, lang string) documentRead {
 	return documentRead{a.LspManager, a.lspDocumentTargets(path, lang), a.editorBuffer(), a.editorBufferVersion()}
 }
 
-func (r documentRead) current(a *App) bool {
+func (r documentRead) bufferCurrent(a *App) bool {
 	return len(r.targets) > 0 && a.LspManager == r.manager && a.Settings.LSP.IsEnabled() && a.EditorGroup.IsEditorActive() &&
 		a.EditorGroup.ActiveFilePath() == r.targets[0].path && a.editorBuffer() == r.buf &&
-		a.editorBufferVersion() == r.version && a.lspDocs.targetsCurrent(r.targets)
+		a.editorBufferVersion() == r.version
+}
+
+func (r documentRead) current(a *App) bool {
+	return r.bufferCurrent(a) && a.lspDocs.targetsCurrent(r.targets)
 }
 
 var errProviderUnavailable = errors.New("provider unavailable")
