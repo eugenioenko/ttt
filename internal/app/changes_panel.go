@@ -60,6 +60,15 @@ type ChangesPanel struct {
 	logFiles           map[string]commitFileRef
 	// logGen lets a finished read tell whether a newer one has superseded it.
 	logGen int
+	// commitMessages holds each repository's loaded history subjects, newest
+	// first, for Up/Down recall in the commit box. See changes_commit_history.go.
+	commitMessages         map[string][]string
+	commitHistoryMessages  []string
+	commitHistoryDir       string
+	commitHistoryDraft     string
+	commitHistoryIndex     int
+	commitHistoryActive    bool
+	replacingCommitHistory bool
 	// pendingLogSelection is a selection that could not be restored yet because
 	// the node it names is a commit's child and those children are still being
 	// read.
@@ -208,6 +217,7 @@ func NewChangesPanelWithProvider(provider scm.Provider, dirs ...string) *Changes
 		fileView:           config.GitFileViewList,
 
 		commitFilesPending: make(map[string]commitFilesRequest),
+		commitMessages:     make(map[string][]string),
 	}
 
 	cp.Input = widgets.NewInputWidget(widgets.InputConfig{
@@ -215,6 +225,16 @@ func NewChangesPanelWithProvider(provider scm.Provider, dirs ...string) *Changes
 		Bordered:    false,
 		OnSubmit: func(text string) {
 			cp.commitFocusedGroup()
+		},
+		OnChange: func(string) {
+			// Editing ends recall navigation; the recall itself is exempt so
+			// the next Up/Down keeps walking the history.
+			if !cp.replacingCommitHistory {
+				cp.resetCommitHistoryNavigation()
+			}
+		},
+		OnKey: func(ev *tcell.EventKey) bool {
+			return cp.handleCommitHistoryKey(ev)
 		},
 	})
 
@@ -910,15 +930,7 @@ func (cp *ChangesPanel) commitFocusedGroup() {
 	if msg == "" {
 		return
 	}
-	dir := cp.selectedGroupDir()
-	if dir == "" {
-		for _, g := range cp.groups {
-			if len(g.Changes) > 0 {
-				dir = g.Dir
-				break
-			}
-		}
-	}
+	dir := cp.commitHistoryTargetDir()
 	if dir != "" && cp.OnCommit != nil {
 		cp.OnCommit(dir, msg)
 		cp.Input.Clear()

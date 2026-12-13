@@ -186,6 +186,7 @@ func (cp *ChangesPanel) ApplyCommitLog(r *CommitLogResult) {
 		return
 	}
 	if r.Unavailable {
+		delete(cp.commitMessages, r.Dir)
 		cp.logDir = ""
 		cp.resetHistoryPaging()
 		cp.logCommits = make(map[string]commitFileRef)
@@ -223,6 +224,7 @@ func (cp *ChangesPanel) ApplyCommitLog(r *CommitLogResult) {
 	cp.saveCommitLogState()
 	cp.logDir = r.Dir
 	cp.logAnchor = r.Anchor
+	cp.storeCommitMessages(r.Dir, r.Entries)
 	cp.logOffset = len(r.Entries)
 	cp.logHasMore = r.HasMore && len(r.Entries) > 0
 	cp.logPagePending = false
@@ -340,6 +342,7 @@ func (cp *ChangesPanel) applyCommitLogPage(r *CommitLogResult) {
 		}
 		nodes = append(nodes, cp.commitLogNode(r.Dir, entry))
 	}
+	cp.appendCommitMessages(r.Dir, r.Entries)
 	cp.logOffset = r.Offset + len(r.Entries)
 	cp.logHasMore = r.HasMore && len(r.Entries) > 0
 	if cp.logHasMore {

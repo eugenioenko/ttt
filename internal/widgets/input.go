@@ -35,6 +35,9 @@ type InputConfig struct {
 
 	OnChange func(text string)
 	OnSubmit func(text string)
+	// OnKey gets first chance at a key event, like TreeConfig.OnKey. Returning
+	// true consumes the event and skips the input's own handling.
+	OnKey func(ev *tcell.EventKey) bool
 }
 
 type inputSnapshot struct {
@@ -225,6 +228,19 @@ func (inp *InputWidget) insertRunes(text []rune) {
 	runes = append(runes[:inp.cursorPos], append(text, runes[inp.cursorPos:]...)...)
 	inp.text = string(runes)
 	inp.cursorPos += len(text)
+	inp.notify()
+}
+
+// ReplaceText swaps the whole text as a single undo step, cursor at the end.
+func (inp *InputWidget) ReplaceText(t string) {
+	inp.CancelPointerCapture()
+	inp.recordEdit()
+	inp.text = t
+	inp.cursorPos = len([]rune(t))
+	inp.scrollOffset = 0
+	inp.rowOffset = 0
+	inp.goalCol = -1
+	inp.clearSel()
 	inp.notify()
 }
 
@@ -494,6 +510,9 @@ func (inp *InputWidget) handleKey(ev *tcell.EventKey) EventResult {
 	inp.CancelPointerCapture()
 	if !inp.focused {
 		return EventIgnored
+	}
+	if inp.Config.OnKey != nil && inp.Config.OnKey(ev) {
+		return EventConsumed
 	}
 	shift := ev.Modifiers()&tcell.ModShift != 0
 	ctrl := ev.Modifiers()&tcell.ModCtrl != 0

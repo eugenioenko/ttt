@@ -208,6 +208,7 @@ Working-tree files and files under expanded commits can be shown as a compact di
 **Committing:**
 - Inline commit message input below the file list (Tab from the tree to focus it)
 - Type a message and press Enter to commit all staged files
+- **Up**/**Down** in the commit box cycle through that repository's earlier commit messages
 - Commit History starts with the 10 most recent commits; activate **Load older commits…** to append bounded pages from the same HEAD snapshot
 
 **Remote operations:**
