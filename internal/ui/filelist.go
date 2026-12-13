@@ -31,20 +31,18 @@ func fuzzyFilterFiles(files []PaletteFile, query string, maxResults int) []Palet
 		return items
 	}
 
-	// Above fuzzyMatch's substring ceiling (1100): a basename match always
-	// outranks a directory-only match, however early in the path it starts.
-	const fileNameMatchBonus = 2000
-
 	type scored struct {
-		item  PaletteItem
-		score int
-		rel   string
+		item     PaletteItem
+		score    int
+		rel      string
+		basename bool
 	}
 	var matches []scored
 	for _, f := range files {
 		ok, score := fuzzyMatch(query, f.Rel)
+		basename := false
 		if baseOk, baseScore := fuzzyMatch(query, filepath.Base(f.Rel)); baseOk {
-			ok, score = true, baseScore+fileNameMatchBonus
+			ok, score, basename = true, baseScore, true
 		}
 		if ok {
 			matches = append(matches, scored{
@@ -53,12 +51,16 @@ func fuzzyFilterFiles(files []PaletteFile, query string, maxResults int) []Palet
 					Detail: fileDetail(f.Rel),
 					ID:     f.Abs,
 				},
-				score: score,
-				rel:   f.Rel,
+				score:    score,
+				rel:      f.Rel,
+				basename: basename,
 			})
 		}
 	}
 	sort.SliceStable(matches, func(i, j int) bool {
+		if matches[i].basename != matches[j].basename {
+			return matches[i].basename
+		}
 		if matches[i].score != matches[j].score {
 			return matches[i].score > matches[j].score
 		}

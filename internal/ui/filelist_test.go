@@ -93,6 +93,22 @@ func TestFuzzyFilterFilesStillMatchesByPath(t *testing.T) {
 	}
 }
 
+func TestFuzzyFilterFilesBasenameTierBeatsLongPathMatch(t *testing.T) {
+	// The directory-only candidate scores higher than the basename candidate
+	// on raw fuzzy score alone (long consecutive run in the path), so only a
+	// separate basename tier keeps the filename match first.
+	files := []PaletteFile{
+		{Rel: "benchmarkperformancecompariso/n/notes.txt", Abs: "/w/benchmarkperformancecompariso/n/notes.txt"},
+		{Rel: "benchmark-performance-comparison.md", Abs: "/w/benchmark-performance-comparison.md"},
+	}
+
+	items := fuzzyFilterFiles(files, "benchmarkperformancecomparison", 10)
+
+	if len(items) != 2 || items[0].ID != "/w/benchmark-performance-comparison.md" {
+		t.Fatalf("expected basename match first regardless of path score, got %v", items)
+	}
+}
+
 func TestFuzzyFilterFilesTiesPreferShorterPath(t *testing.T) {
 	files := []PaletteFile{
 		{Rel: "a/b/c/benchmark-report.md", Abs: "/w/a/b/c/benchmark-report.md"},
