@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"log/slog"
 	"strings"
 	"time"
 	"unicode"
@@ -389,7 +390,7 @@ func (a *App) readHover(ctx context.Context, key hoverKey, source documentRead, 
 			preview(text)
 		}
 	}
-	replies, _ := readProviders(ctx, a, source, progress, func(ctx context.Context, _ lspDocumentTarget, c *lsp.Client) (string, error) {
+	replies, _ := readProviders(ctx, a, source, progress, func(ctx context.Context, d lspDocumentTarget, c *lsp.Client) (string, error) {
 		if !c.SupportsHover() {
 			return "", errProviderUnavailable
 		}
@@ -397,6 +398,7 @@ func (a *App) readHover(ctx context.Context, key hoverKey, source documentRead, 
 		if err != nil || h == nil {
 			return "", err
 		}
+		slog.Debug("lsp hover response", "server", d.Server, "length", len(h.Contents.Value))
 		return h.Contents.Value, nil
 	})
 	return merge(replies), ctx.Err()
