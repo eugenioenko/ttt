@@ -39,13 +39,15 @@ func lspPullDiagnosticsSource(server string) string {
 
 func (a *App) RestartLSPServer() {
 	path, lang := a.editorPathLang()
-	serverKey, _, ok := a.lspResolve(path, lang)
-	if path == "" || !ok {
+	targets := a.lspDocumentTargets(path, lang)
+	if path == "" || len(targets) == 0 {
 		a.StatusWarn(i18n.Text("status.noLanguageServerForTheActiveFile"))
 		return
 	}
-	a.StatusNotify(i18n.Format("status.restarting", i18n.Args{"serverKey": serverKey}))
-	a.restartLSPServer(serverKey, a.lspWorkDirFor(path, lang), false)
+	a.StatusNotify(i18n.Format("status.restarting", i18n.Args{"serverKey": targets[0].Server}))
+	for i, p := range targets {
+		a.restartLSPServer(p.Server, p.root, i != 0)
+	}
 }
 
 // reloadLSPServer applies a changed lsp.servers entry: the old process stops
@@ -58,6 +60,10 @@ func (a *App) reloadLSPServer(serverKey string) {
 }
 
 func (a *App) restartLSPServer(serverKey, workDir string, quiet bool) {
+	if !a.lspDocs.beginRestart(serverKey, quiet) {
+		return
+	}
+	a.CloseAutocomplete()
 	// Raised before the old server stops, since a change made while it stops
 	// would otherwise start the new server and reach it before the reopen.
 	a.DocVersionsMu.Lock()
@@ -79,6 +85,10 @@ func (a *App) handleLSPServerStopped(ev *LSPServerStopped) {
 	if !a.lspEpochIsCurrent(ev.Server, ev.Epoch) {
 		return
 	}
+	if pending := a.lspDocs.finishRestart(ev.Server); pending.again {
+		a.restartLSPServer(ev.Server, ev.WorkDir, ev.Quiet && !pending.notify)
+		return
+	}
 	for _, group := range a.editorGroups() {
 		group.ClearDiagnosticsSource(lspDiagnosticsSource(ev.Server))
 		group.ClearDiagnosticsSource(lspPullDiagnosticsSource(ev.Server))
@@ -97,19 +107,25 @@ func (a *App) handleLSPServerStopped(ev *LSPServerStopped) {
 	type openDoc struct {
 		path, uri, langID, text, workDir string
 		inFlight                         <-chan struct{}
+		doc                              *primaryDocument
 	}
 	var docs []openDoc
 	// Restarting re-resolves every root, so a marker created or removed since
 	// the documents were opened takes effect here.
 	for _, d := range a.openEditorDocuments() {
 		key, langID, ok := a.lspResolve(d.Path, d.Language)
-		if !ok || key != ev.Server {
+		if !ok {
+			a.lspDocs.closeAdditional(a, d.Path)
 			continue
 		}
-		a.unpinLSPRoot(d.Path)
+		a.lspDocs.syncAdditional(a, d.Path, d.Language, []string{d.Text}, "didOpen")
+		if key != ev.Server {
+			continue
+		}
+		a.lspDocs.unpinPrimary(d.Path)
 		workDir := a.lspWorkDirFor(d.Path, d.Language)
-		a.pinLSPRoot(d.Path, key, workDir)
 		docs = append(docs, openDoc{
+			doc:     a.lspDocs.pinPrimary(d.Path, key, workDir),
 			path:    d.Path,
 			uri:     FileURI(d.Path),
 			langID:  langID,
@@ -177,6 +193,8 @@ func (a *App) handleLSPServerStopped(ev *LSPServerStopped) {
 				if firstErr == nil {
 					firstErr = err
 				}
+			} else {
+				d.doc.client = client
 			}
 		}
 		close(sent)

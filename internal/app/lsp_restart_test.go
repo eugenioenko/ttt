@@ -62,7 +62,7 @@ func TestOpenFromBeforeRestartIsNotSent(t *testing.T) {
 	a, path := missingGoServerApp(t)
 	oldRoot := filepath.Join(t.TempDir(), "old")
 	newRoot := filepath.Join(t.TempDir(), "new")
-	a.pinLSPRoot(path, "go", oldRoot)
+	a.lspDocs.pinPrimary(path, "go", oldRoot)
 	a.DocVersionsMu.Lock()
 	epoch := a.lspEpochs["go"]
 	a.DocVersionsMu.Unlock()
@@ -84,9 +84,9 @@ func TestOpenFromBeforeRestartIsNotSent(t *testing.T) {
 			a.DocVersionsMu.Lock()
 			a.lspEpochs["go"] = tc.epoch
 			a.DocVersionsMu.Unlock()
-			a.unpinLSPRoot(path)
+			a.lspDocs.unpinPrimary(path)
 			if tc.pinned != "" {
-				a.pinLSPRoot(path, "go", tc.pinned)
+				a.lspDocs.pinPrimary(path, "go", tc.pinned)
 			}
 
 			if got := a.lspOpenStillCurrent("go", path, tc.root, epoch); got != tc.want {
@@ -113,9 +113,9 @@ func TestDiagnosticsFromAnotherRootAreRejected(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			a.unpinLSPRoot(path)
+			a.lspDocs.unpinPrimary(path)
 			if tc.pinned != "" {
-				a.pinLSPRoot(path, "go", tc.pinned)
+				a.lspDocs.pinPrimary(path, "go", tc.pinned)
 			}
 			if got := a.lspDiagnosticsStillCurrent(path, tc.root); got != tc.want {
 				t.Errorf("lspDiagnosticsStillCurrent = %v, want %v", got, tc.want)
@@ -127,7 +127,7 @@ func TestDiagnosticsFromAnotherRootAreRejected(t *testing.T) {
 func TestPulledDiagnosticsFromAnotherRootAreRejected(t *testing.T) {
 	a, path := missingGoServerApp(t)
 	a.DocVersions[path] = 1
-	a.pinLSPRoot(path, "go", "/new")
+	a.lspDocs.pinPrimary(path, "go", "/new")
 	key := pullKey{path: path, version: 1}
 	diags := []lsp.Diagnostic{{Message: "stale"}}
 
@@ -290,8 +290,12 @@ func TestChangeFromBeforeRestartIsNotSent(t *testing.T) {
 
 			done := a.NotifyLSPChange(path, "go", []string{"package a", "var x"})
 			if restarted {
-				// The change is still queued while the old server stops.
+				// Old queued updates and edits during Stop must both wait for
+				// the replacement's didOpen to deliver the current buffer.
+				a.NotifyLSPSave(path, "go", []string{"package a", "var x"})
 				a.RestartLSPServer()
+				a.NotifyLSPChange(path, "go", []string{"package a", "var y"})
+				a.NotifyLSPSave(path, "go", []string{"package a", "var y"})
 			}
 			close(previous)
 			select {
@@ -299,6 +303,7 @@ func TestChangeFromBeforeRestartIsNotSent(t *testing.T) {
 			case <-time.After(5 * time.Second):
 				t.Fatal("change never finished")
 			}
+			waitDocumentSent(t, a, path)
 
 			// Sending asks the manager for a client, which fails for the
 			// missing binary; a dropped change never gets that far.

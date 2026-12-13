@@ -65,7 +65,7 @@ func manualAutoSuggest(t *testing.T, a *App) (fire func()) {
 	var runs []func()
 	a.completion.debounce = asynctask.New[struct{}](asynctask.TaskOptions{Run: func(fn func()) { runs = append(runs, fn) }}, post)
 	a.completion.delay = time.Duration(a.Settings.Autocomplete.Debounce) * time.Millisecond
-	a.completion.read = asynctask.New[completionReply](asynctask.TaskOptions{Run: func(func()) {}}, post)
+	a.completion.reads = []*asynctask.Task[completionReply]{asynctask.New[completionReply](asynctask.TaskOptions{Run: func(func()) {}}, post)}
 	return func() {
 		if len(runs) == 0 {
 			t.Fatal("auto-suggest was not scheduled")
@@ -103,7 +103,7 @@ func TestAutoSuggestNeedsCursorInTypedWord(t *testing.T) {
 
 			tt.leave(a)
 			fire()
-			if got := a.completion.read.Pending(); got != tt.want {
+			if got := a.completion.reads[0].Pending(); got != tt.want {
 				t.Fatalf("completion requested = %v, want %v", got, tt.want)
 			}
 		})

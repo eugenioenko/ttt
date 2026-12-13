@@ -2,6 +2,7 @@ package app
 
 import (
 	"github.com/eugenioenko/ttt/internal/core/buffer"
+	"github.com/eugenioenko/ttt/internal/lsp"
 )
 
 // editorBufferVersion is the change counter of the buffer being edited, so a
@@ -59,6 +60,13 @@ func (a *App) lspResolve(path, lang string) (serverKey, languageID string, ok bo
 		return "", "", false
 	}
 	return a.LspManager.ResolveLanguage(path, lang)
+}
+
+func (a *App) lspProviders(path, lang string) []lsp.Provider {
+	if a.LspManager == nil || !a.Settings.LSP.IsEnabled() {
+		return nil
+	}
+	return a.LspManager.Providers(path, lang)
 }
 
 func (a *App) applyLSPDiagnostics(v *DiagnosticsResult) {

@@ -160,11 +160,11 @@ func TestNotifyLSPCloseReleasesPinWhileLSPDisabled(t *testing.T) {
 	a, workspaceDir, file := lspWorkDirApp(t, []string{"*.csproj"})
 	disabled := false
 	a.Settings.LSP.Enabled = &disabled
-	a.pinLSPRoot(file, "csharp", filepath.Join(workspaceDir, "project"))
+	a.lspDocs.pinPrimary(file, "csharp", filepath.Join(workspaceDir, "project"))
 
 	a.NotifyLSPClose(file, "csharp")
 
-	if root, pinned := a.pinnedLSPRoot(file); pinned {
+	if root, pinned := a.lspDocs.primaryRoot(file); pinned {
 		t.Errorf("pin = %q after close with LSP disabled, want released", root)
 	}
 }

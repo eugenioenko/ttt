@@ -38,9 +38,13 @@ func (a *App) lspWorkDirForServer(path, serverKey string) string {
 	// A client only knows the documents opened on it, so a document stays on
 	// the root it was opened on: re-resolving mid-lifecycle would send its
 	// changes and requests to a client that never received its didOpen.
-	if root, pinned := a.pinnedLSPRoot(path); pinned {
+	if root, pinned := a.lspDocs.primaryRoot(path); pinned {
 		return root
 	}
+	return a.resolveLSPRoot(path, serverKey, workDir)
+}
+
+func (a *App) resolveLSPRoot(path, serverKey, workDir string) string {
 	if root := lsp.FindRoot(filepath.Dir(path), a.LspManager.ServerConfig(serverKey).RootMarkers); root != "" {
 		return root
 	}
@@ -51,29 +55,46 @@ type lspPin struct {
 	server, root string
 }
 
-func (a *App) pinLSPRoot(path, server, root string) {
-	pin := lspPin{server: server, root: root}
-	a.lspDocRootsMu.Lock()
-	if a.lspDocRoots == nil {
-		a.lspDocRoots = make(map[string]lspPin)
-		a.lspIdleGens = make(map[lspPin]uint64)
+type primaryDocument struct {
+	lspPin
+	client *lsp.Client // Set after didOpen, read only after the send queue drains.
+}
+
+func (s *lspDocumentState) pinPrimary(path, server, root string) *primaryDocument {
+	doc := &primaryDocument{lspPin: lspPin{server, root}}
+	s.mu.Lock()
+	if s.primary == nil {
+		s.primary = make(map[string]*primaryDocument)
 	}
-	a.lspDocRoots[path] = pin
-	a.lspIdleGens[pin]++
-	a.lspDocRootsMu.Unlock()
+	s.primary[path] = doc
+	s.advanceIdleGeneration(doc.lspPin)
+	s.mu.Unlock()
+	return doc
 }
 
-func (a *App) pinnedLSPRoot(path string) (string, bool) {
-	a.lspDocRootsMu.Lock()
-	pin, ok := a.lspDocRoots[path]
-	a.lspDocRootsMu.Unlock()
-	return pin.root, ok
+func (s *lspDocumentState) advanceIdleGeneration(pin lspPin) {
+	if s.idleGens == nil {
+		s.idleGens = make(map[lspPin]uint64)
+	}
+	s.idleGens[pin]++
 }
 
-func (a *App) unpinLSPRoot(path string) {
-	a.lspDocRootsMu.Lock()
-	delete(a.lspDocRoots, path)
-	a.lspDocRootsMu.Unlock()
+func (s *lspDocumentState) primaryRoot(path string) (string, bool) {
+	s.mu.Lock()
+	pin, ok := s.primary[path]
+	s.mu.Unlock()
+	if !ok {
+		return "", false
+	}
+	return pin.root, true
+}
+
+func (s *lspDocumentState) unpinPrimary(path string) *primaryDocument {
+	s.mu.Lock()
+	pin := s.primary[path]
+	delete(s.primary, path)
+	s.mu.Unlock()
+	return pin
 }
 
 // lspIdleTimeout is how long a root's server outlives its last open document,
@@ -107,25 +128,21 @@ type LSPRootStopped struct {
 // already firing, cannot stop the server.
 func (a *App) scheduleLSPIdleStop(server, root string) {
 	timeout := a.lspIdleTimeoutFor(server)
+	s := &a.lspDocs
 	pin := lspPin{server: server, root: root}
 	manager := a.LspManager
-	a.lspDocRootsMu.Lock()
-	defer a.lspDocRootsMu.Unlock()
-	for _, p := range a.lspDocRoots {
-		if p == pin {
-			return
-		}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.usesRootLocked(pin) {
+		return
 	}
-	if a.lspIdleGens == nil {
-		a.lspIdleGens = make(map[lspPin]uint64)
-	}
-	a.lspIdleGens[pin]++
-	gen := a.lspIdleGens[pin]
+	s.advanceIdleGeneration(pin)
+	gen := s.idleGens[pin]
 	lspAfterFunc(timeout, func() {
 		idle := func() bool {
-			a.lspDocRootsMu.Lock()
-			defer a.lspDocRootsMu.Unlock()
-			return a.lspIdleGens[pin] == gen
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			return s.idleGens[pin] == gen
 		}
 		if manager.StopIdle(server, root, idle) {
 			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&LSPRootStopped{Server: server, Root: root}))
@@ -169,6 +186,6 @@ func (a *App) recordLSPDiagRoot(server, source, path, root string, has bool) {
 // list must not replace that one. Documents without a pin (never opened here,
 // or closed) keep whatever their server publishes.
 func (a *App) lspDiagnosticsStillCurrent(path, root string) bool {
-	pinned, ok := a.pinnedLSPRoot(path)
+	pinned, ok := a.lspDocs.primaryRoot(path)
 	return !ok || pinned == root
 }

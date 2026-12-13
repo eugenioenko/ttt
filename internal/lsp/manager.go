@@ -242,12 +242,12 @@ func (m *Manager) startClient(ctx context.Context, server, key, lang, workDir st
 		client.initializationTimeout = time.Duration(ms) * time.Millisecond
 	}
 	client.OnDiagnostics = func(params PublishDiagnosticsParams) {
-		if m.OnDiagnostics != nil {
+		if m.OnDiagnostics != nil && m.ownsDocument(server, URIToPath(params.URI)) {
 			m.OnDiagnostics(server, workDir, params)
 		}
 	}
 	client.OnApplyEdit = func(edit WorkspaceEdit) ApplyWorkspaceEditResult {
-		if m.OnApplyEdit != nil {
+		if m.OnApplyEdit != nil && m.ownsEdit(server, edit) {
 			return m.OnApplyEdit(server, edit)
 		}
 		return ApplyWorkspaceEditResult{FailureReason: "workspace edits are not supported"}
@@ -344,17 +344,77 @@ func (m *Manager) SignatureHelpTriggerCharacters(serverKey string) []string {
 }
 
 func (m *Manager) ResolveLanguage(filePath, languageName string) (serverKey, languageID string, ok bool) {
-	ext := strings.ToLower(filepath.Ext(filePath))
-	for name, cfg := range m.config.Servers {
-		if langID, found := cfg.Languages[ext]; found {
-			return name, langID, true
-		}
+	if providers := m.extensionProviders(filePath); len(providers) > 0 {
+		return providers[0].Server, providers[0].LanguageID, true
 	}
 	key := strings.ToLower(languageName)
 	if _, found := m.config.Servers[key]; found {
 		return key, key, true
 	}
 	return "", "", false
+}
+
+type Provider struct {
+	Server, LanguageID string
+}
+
+// Providers lists the servers attached to a file, owner first. The owner
+// answers every feature; the others only contribute completions.
+func (m *Manager) Providers(filePath, languageName string) []Provider {
+	if providers := m.extensionProviders(filePath); len(providers) > 0 {
+		return providers
+	}
+	if server, id, ok := m.ResolveLanguage(filePath, languageName); ok {
+		return []Provider{{server, id}}
+	}
+	return nil
+}
+
+// Map iteration must not decide which server owns a file, so servers that
+// list the extension are sorted by order, then by key.
+func (m *Manager) extensionProviders(filePath string) []Provider {
+	ext := strings.ToLower(filepath.Ext(filePath))
+	if ext == "" {
+		return nil
+	}
+	var providers []Provider
+	for name, cfg := range m.config.Servers {
+		if langID, found := cfg.Languages[ext]; found {
+			providers = append(providers, Provider{name, langID})
+		}
+	}
+	sort.Slice(providers, func(i, j int) bool {
+		oi, oj := m.config.Servers[providers[i].Server].Order, m.config.Servers[providers[j].Server].Order
+		if oi != oj {
+			return oi < oj
+		}
+		return providers[i].Server < providers[j].Server
+	})
+	return providers
+}
+
+func (m *Manager) ownsDocument(server, path string) bool {
+	providers := m.extensionProviders(path)
+	return len(providers) == 0 || providers[0].Server == server
+}
+
+// ownsEdit follows WorkspaceEdit.TextEdits: Changes is ignored when
+// DocumentChanges is present, so it must not decide ownership either.
+func (m *Manager) ownsEdit(server string, edit WorkspaceEdit) bool {
+	if edit.DocumentChanges == nil {
+		for uri := range edit.Changes {
+			if !m.ownsDocument(server, URIToPath(uri)) {
+				return false
+			}
+		}
+		return true
+	}
+	for _, change := range edit.DocumentChanges {
+		if change.Kind == "" && !m.ownsDocument(server, URIToPath(change.TextDocument.URI)) {
+			return false
+		}
+	}
+	return true
 }
 
 var shutdownTimeout = 3 * time.Second

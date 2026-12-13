@@ -165,6 +165,7 @@ func (e *PluginEditorAPI) ScrollBy(delta int) {
 }
 
 func (e *PluginEditorAPI) SetLine(line int, text string) {
+	e.app.completion.flushAccepted()
 	ed := e.group().Editor
 	if ed == nil || ed.Buf == nil || ed.Undo == nil {
 		return
@@ -177,6 +178,7 @@ func (e *PluginEditorAPI) SetLine(line int, text string) {
 }
 
 func (e *PluginEditorAPI) Insert(line, col int, text string) {
+	e.app.completion.flushAccepted()
 	ed := e.group().Editor
 	if ed == nil || ed.Buf == nil || ed.Undo == nil {
 		return
@@ -202,6 +204,7 @@ func (e *PluginEditorAPI) Insert(line, col int, text string) {
 }
 
 func (e *PluginEditorAPI) Replace(startLine, startCol, endLine, endCol int, text string) {
+	e.app.completion.flushAccepted()
 	ed := e.group().Editor
 	if ed == nil || ed.Buf == nil || ed.Undo == nil {
 		return
@@ -244,6 +247,7 @@ func (e *PluginEditorAPI) Replace(startLine, startCol, endLine, endCol int, text
 }
 
 func (e *PluginEditorAPI) SetCursor(line, col int) {
+	e.app.completion.flushAccepted()
 	ed := e.group().Editor
 	if ed == nil || ed.Cursor == nil {
 		return
@@ -255,6 +259,7 @@ func (e *PluginEditorAPI) SetCursor(line, col int) {
 }
 
 func (e *PluginEditorAPI) SetSelection(startLine, startCol, endLine, endCol int) {
+	e.app.completion.flushAccepted()
 	ed := e.group().Editor
 	if ed == nil || ed.Selection == nil || ed.Cursor == nil {
 		return

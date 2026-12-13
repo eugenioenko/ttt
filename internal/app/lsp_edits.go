@@ -24,12 +24,36 @@ func (a *App) ApplyWorkspaceEdit(edit *lsp.WorkspaceEdit) {
 	if !ok || len(batches) == 0 {
 		return
 	}
-	filesCount, _ := a.applyWorkspaceEditBatches(batches, true)
-	a.StatusNotify(i18n.Format("status.renamedAcrossFileS", i18n.Args{"filesCount": filesCount}))
+	if filesCount, applied := a.applyWorkspaceEditBatches(batches, true); applied || filesCount > 0 {
+		a.StatusNotify(i18n.Format("status.renamedAcrossFileS", i18n.Args{"filesCount": filesCount}))
+	}
 }
 
 func (a *App) applyWorkspaceEditBatches(batches []lsp.FileEdits, saveOnRename bool) (int, bool) {
 	currentPath := a.EditorGroup.ActiveFilePath()
+
+	if buf := a.editorBuffer(); a.completion.fallback != nil && buf != nil {
+		before := slices.Clone(buf.Lines)
+		a.completion.flushAccepted()
+		if a.editorBuffer() != buf {
+			a.StatusWarn(i18n.Text("status.workspaceEditNotApplied"))
+			return 0, false
+		}
+		after := buf.Lines
+		// The workspace edit still addresses the text before acceptance.
+		for _, batch := range batches {
+			if URIToPath(batch.URI) != currentPath {
+				continue
+			}
+			for _, edit := range batch.Edits {
+				start, end := edit.Range.Start.Line, edit.Range.End.Line
+				if len(before) != len(after) || start < 0 || end < start || end >= len(before) || !slices.Equal(before[start:end+1], after[start:end+1]) {
+					a.StatusWarn(i18n.Text("status.workspaceEditNotApplied"))
+					return 0, false
+				}
+			}
+		}
+	}
 
 	files := make(map[string]bool)
 	allApplied := true

@@ -1,0 +1,161 @@
+package app
+
+import (
+	"encoding/json"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/eugenioenko/ttt/internal/config"
+	"github.com/eugenioenko/ttt/internal/jsonrpc"
+	"github.com/eugenioenko/ttt/internal/lsp"
+	"github.com/eugenioenko/ttt/internal/term"
+)
+
+func runFakeCompletionServer(server string) {
+	codec := jsonrpc.NewCodec(os.Stdin, os.Stdout)
+	items := []lsp.CompletionItem{
+		{Label: "shared", Detail: server},
+		{Label: "same", InsertText: server, Data: json.RawMessage("42")},
+	}
+	var pending json.RawMessage
+	opened, changed, ready := false, false, server != "go"
+	for {
+		msg, err := codec.Receive()
+		if err != nil || server == "broken" || msg.Method == "exit" {
+			return
+		}
+		var result any
+		switch msg.Method {
+		case "initialize":
+			result = map[string]any{"capabilities": map[string]any{"completionProvider": map[string]bool{"resolveProvider": true}}}
+		case "textDocument/didOpen":
+			opened = true
+		case "textDocument/didChange":
+			var change lsp.DidChangeTextDocumentParams
+			changed = opened && json.Unmarshal(msg.Params, &change) == nil &&
+				len(change.ContentChanges) == 1 && change.ContentChanges[0].Text == "s"
+		case "textDocument/completion":
+			if !changed {
+				return
+			}
+			if !ready {
+				pending = msg.ID
+				_, _ = os.Stderr.WriteString("completion pending\n")
+				continue
+			}
+			result = items
+		case "textDocument/didSave":
+			ready = ready || pending != nil
+			msg.ID, pending = pending, nil
+			result = items
+		case "completionItem/resolve":
+			var item lsp.CompletionItem
+			if json.Unmarshal(msg.Params, &item) != nil || item.Label == "shared" {
+				return
+			}
+			item.TextEdit = &lsp.CompletionTextEdit{NewText: server + ":" + item.InsertText + ":" + string(item.Data)}
+			result = item
+		}
+		if msg.HasID() && codec.Send(map[string]any{"jsonrpc": "2.0", "id": msg.ID, "result": result}) != nil {
+			return
+		}
+	}
+}
+
+func multiCompletionApp(t *testing.T, primary string) (*App, string, <-chan struct{}) {
+	t.Helper()
+	exe, err := os.Executable()
+	requireNoError(t, err)
+	a := completionTestApp(t, "a.go", "s")
+	path := a.EditorGroup.ActiveFilePath()
+	langs := map[string]string{".go": "go"}
+	a.LspManager = lsp.NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{
+		"go":    {Command: []string{exe, "fake-completion:" + primary}, Languages: langs},
+		"extra": {Command: []string{exe, "fake-completion:extra"}, Languages: langs, Order: 1},
+	}})
+	pending := make(chan struct{})
+	a.LspManager.OnLog = func(server, _, message string) {
+		if server == "go" && message == "completion pending" {
+			close(pending)
+		}
+	}
+	t.Cleanup(a.LspManager.Shutdown)
+	moveCursor(a, 0, 1)
+	a.NotifyLSPOpen(path, "go", []string{""})
+	a.NotifyLSPChange(path, "go", []string{"s"})
+	return a, path, pending
+}
+
+func TestMultiLSPFilterUsesEditRange(t *testing.T) {
+	lines := []string{"😀bg-r"}
+	edit := &lsp.CompletionTextEdit{Range: lsp.Range{Start: lsp.Position{Character: 2}, End: lsp.Position{Character: 6}}}
+	items := []lsp.CompletionItem{{Label: "bg-red-500", TextEdit: edit}, {Label: "required:", TextEdit: edit}}
+	reply := completionReply{
+		lines: lines, items: LspToUICompletions(items, lines),
+		lspItems: []CompletionSource{{item: &items[0]}, {item: &items[1]}},
+	}
+	reply.setFilterPrefixes(completionTarget{start: 4}, 6)
+	for _, prefix := range []string{"r", "re"} {
+		got := completionMatches(reply.items, reply.lspItems, prefix)
+		if len(got) != 1 || got[0].Label != "bg-red-500" {
+			t.Fatalf("matches for bg-%s: %v", prefix, got)
+		}
+	}
+}
+
+func TestMultiLSPCompletionPrimaryFailure(t *testing.T) {
+	a, path, _ := multiCompletionApp(t, "broken")
+	drain := queueTaskDelivery(t, a)
+	a.RequestCompletions(path, "go", 0, 1, "")
+	drain()
+	popup := a.EditorGroup.Autocomplete
+	if popup == nil || len(popup.Items) != 2 {
+		t.Fatal("failed primary prevented specialist completions")
+	}
+	popup.OnSelect(popup.Items[1])
+	drain()
+	if got := a.EditorGroup.Editor.Buf.Lines[0]; got != "shared" {
+		t.Fatalf("failed resolve lost the original insertion: %q", got)
+	}
+}
+
+func TestMultiLSPCompletion(t *testing.T) {
+	a, path, pending := multiCompletionApp(t, "go")
+	sim := term.NewSimScreen()
+	requireNoError(t, sim.Init())
+	t.Cleanup(sim.Fini)
+	a.initTaskDelivery(term.NewTcellScreenFrom(sim))
+	next := func() func() { return syncFailureEvent(t, sim).(*taskDelivery).run }
+
+	a.RequestCompletions(path, "go", 0, 1, "")
+	select {
+	case <-pending:
+	case <-time.After(5 * time.Second):
+		t.Fatal("primary did not receive the completion request")
+	}
+	next()()
+	if !a.IsAutocompleteActive() || len(a.CompletionItems) != 2 {
+		t.Fatal("specialist did not display before the primary")
+	}
+	a.NotifyLSPSave(path, "go", []string{"s"})
+	next()()
+	popup := a.EditorGroup.Autocomplete
+	if popup == nil || len(popup.Items) != 3 || popup.Items[2].Label != "shared" || popup.Items[2].Detail != "go" {
+		t.Fatal("expected distinct insertions and one primary-owned duplicate")
+	}
+	popup.OnSelect(popup.Items[popup.Selected])
+	next()()
+	if got := a.EditorGroup.Editor.Buf.Lines[0]; got != "extra:extra:42" {
+		t.Fatalf("wrong selection, resolve provider or item: %q", got)
+	}
+	moveCursor(a, 0, 0)
+	a.RequestCompletions(path, "go", 0, 0, "")
+	first, second := next(), next()
+	a.CloseAutocomplete()
+	first()
+	second()
+	if a.IsAutocompleteActive() {
+		t.Fatal("queued replies reopened the dismissed popup")
+	}
+}

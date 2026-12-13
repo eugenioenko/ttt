@@ -160,7 +160,7 @@ type App struct {
 	Symbols            *SymbolsPanel
 	symbolsTask        *asynctask.Task[symbolsReply]
 	CompletionItems    []ui.CompletionItem
-	LspCompletionItems []lsp.CompletionItem
+	LspCompletionItems []CompletionSource
 	completion         completionState
 	hover              hoverState
 
@@ -185,12 +185,7 @@ type App struct {
 	// Per-server restart counts. UI goroutine writes only.
 	lspEpochs map[string]int
 
-	lspDocRootsMu sync.Mutex // Protects document pins and idle generations.
-	// Pins open documents to their LSP roots across marker changes.
-	// Released on document close or explicit server restart.
-	lspDocRoots map[string]lspPin
-	// Bumped on pin or idle scheduling. Only the current generation can stop the server.
-	lspIdleGens map[lspPin]uint64
+	lspDocs lspDocumentState
 
 	Running            *bool
 	quitPending        bool
