@@ -330,13 +330,16 @@ Keep your primary server configured in Language Tools. To add Tailwind CSS sugge
 {
   "tailwind": {
     "command": ["tailwindcss-language-server", "--stdio"],
-    "additionalLanguages": { ".tsx": "typescriptreact", ".jsx": "javascriptreact" },
+    "languages": { ".tsx": "typescriptreact", ".jsx": "javascriptreact" },
+    "order": 1,
     "rootMarkers": ["tailwind.config.js", "package.json"]
   }
 }
 ```
 
-Use `additionalLanguages` on a separate entry without `languages`. Each matching provider opens the document under its own project root. Try **Ctrl+U** inside a TSX `className` string. Results appear as servers respond. For identical labels and insertions, the primary wins, then providers in server key order.
+Every server whose `languages` lists a file's extension attaches to that file, and each opens the document under its own project root. Servers are ranked by `order` (default `0`, lower first), then by server key. The first one is the primary; the rest add completions. Without `"order": 1` above, `tailwind` would sort before `typescript` and become the primary for TSX files.
+
+Try **Ctrl+U** inside a TSX `className` string. Results appear as servers respond. For identical labels and insertions, the higher-ranked server wins.
 
 The originating server resolves the selected item. If you keep typing or resolution takes over 500 ms, TTT uses the original item, which may lack extra edits such as an import. Diagnostics, navigation, formatting and other features stay with the primary. **LSP: Show Server Log** lists each server's status.
 

@@ -72,7 +72,7 @@ func multiCompletionApp(t *testing.T, primary string) (*App, string, <-chan stru
 	langs := map[string]string{".go": "go"}
 	a.LspManager = lsp.NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{
 		"go":    {Command: []string{exe, "fake-completion:" + primary}, Languages: langs},
-		"extra": {Command: []string{exe, "fake-completion:extra"}, AdditionalLanguages: langs},
+		"extra": {Command: []string{exe, "fake-completion:extra"}, Languages: langs, Order: 1},
 	}})
 	pending := make(chan struct{})
 	a.LspManager.OnLog = func(server, _, message string) {
