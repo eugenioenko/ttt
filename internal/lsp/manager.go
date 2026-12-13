@@ -241,8 +241,6 @@ func (m *Manager) startClient(ctx context.Context, server, key, lang, workDir st
 	if ms := int64(serverCfg.InitializationTimeout); ms > 0 && ms <= int64((1<<63-1)/time.Millisecond) {
 		client.initializationTimeout = time.Duration(ms) * time.Millisecond
 	}
-	// Diagnostics are stored per path, so one from a server that does not own
-	// the document would replace the owner's.
 	client.OnDiagnostics = func(params PublishDiagnosticsParams) {
 		if m.OnDiagnostics != nil && m.ownsDocument(server, URIToPath(params.URI)) {
 			m.OnDiagnostics(server, workDir, params)
