@@ -551,6 +551,23 @@ func TestBranchNameHeadsPrefixAndDetached(t *testing.T) {
 	}
 }
 
+func TestCheckoutBranchLocalOriginPrefixedName(t *testing.T) {
+	dir := setupTestRepo(t)
+	writeFile(t, dir, "initial.txt", "initial\n")
+	gitRun(t, dir, "add", "initial.txt")
+	gitRun(t, dir, "commit", "-m", "initial")
+
+	gitRun(t, dir, "branch", "origin/topic")
+	gitRun(t, dir, "update-ref", "refs/remotes/origin/topic", "HEAD")
+
+	if err := CheckoutBranch(dir, "origin/topic"); err != nil {
+		t.Fatal(err)
+	}
+	if got := BranchName(dir); got != "origin/topic" {
+		t.Fatalf("current branch = %q, want the local origin/topic branch", got)
+	}
+}
+
 func TestCheckoutBranchPreservesHookError(t *testing.T) {
 	dir := setupTestRepo(t)
 	writeFile(t, dir, "initial.txt", "initial\n")

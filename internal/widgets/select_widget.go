@@ -52,7 +52,16 @@ type SelectWidget struct {
 	open                      bool
 	suppress                  bool
 	currentID                 string
+	revealSelected            bool
 	pointerCaptureInvalidated func()
+}
+
+func (s *SelectWidget) SetRect(r Rect) {
+	s.BaseWidget.SetRect(r)
+	if s.revealSelected && s.visibleListH() > 0 {
+		s.ensureVisible(s.visibleListH())
+		s.revealSelected = false
+	}
 }
 
 func NewSelectWidget(config SelectConfig) *SelectWidget {
@@ -77,7 +86,9 @@ func NewSelectWidget(config SelectConfig) *SelectWidget {
 				s.Config.OnFilterTextChanged()
 			}
 			if s.Config.OnChange != nil && len(s.filtered) > 0 {
-				s.Config.OnChange(s.Config.Items[s.filtered[0]].ID)
+				if id := s.selectedID(); id != "" {
+					s.Config.OnChange(id)
+				}
 			}
 		},
 	})
@@ -139,6 +150,9 @@ func (s *SelectWidget) syncSelectedToCurrent() {
 	}
 	if visibleH := s.visibleListH(); visibleH > 0 {
 		s.ensureVisible(visibleH)
+		s.revealSelected = false
+	} else {
+		s.revealSelected = true
 	}
 }
 
@@ -425,6 +439,10 @@ func (s *SelectWidget) Render(surface Surface) {
 		return
 	}
 
+	if s.revealSelected {
+		s.ensureVisible(listH)
+		s.revealSelected = false
+	}
 	rangeModel := newScrollRange(listH, len(s.filtered), s.scrollTop)
 	s.scrollTop = rangeModel.offset
 

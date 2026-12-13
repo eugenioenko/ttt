@@ -638,6 +638,9 @@ func remoteOnlyBranchBase(dir, name string) (string, bool) {
 	if !found || remote == "" || local == "" {
 		return "", false
 	}
+	if err := exec.Command("git", "-C", dir, "show-ref", "--verify", "--quiet", "refs/heads/"+name).Run(); err == nil {
+		return "", false
+	}
 	if err := exec.Command("git", "-C", dir, "show-ref", "--verify", "--quiet", "refs/heads/"+local).Run(); err == nil {
 		return "", false
 	}

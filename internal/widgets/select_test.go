@@ -61,6 +61,42 @@ func TestSelectWheelScrollSurvivesRender(t *testing.T) {
 	}
 }
 
+func TestSelectSetSelectedIDBeforeLayoutRevealsOnRect(t *testing.T) {
+	labels := make([]string, 50)
+	for i := range labels {
+		labels[i] = "item" + string(rune('0'+i/10)) + string(rune('0'+i%10))
+	}
+	sw := NewSelectWidget(SelectConfig{Items: makeSelectItems(labels...), ShowDivider: true})
+
+	sw.SetSelectedID("item40")
+	sw.SetRect(Rect{X: 0, Y: 0, W: 40, H: 12})
+
+	visibleH := sw.visibleListH()
+	if sw.scrollTop > 40 || 40 >= sw.scrollTop+visibleH {
+		t.Fatalf("selected 40 not revealed after layout: scrollTop=%d visibleH=%d", sw.scrollTop, visibleH)
+	}
+}
+
+func TestSelectOnChangeReportsActualSelectionAfterFilterCallback(t *testing.T) {
+	var sw *SelectWidget
+	var got string
+	sw = NewSelectWidget(SelectConfig{
+		Items: makeSelectItems("alpha", "beta", "gamma"),
+		OnChange: func(id string) {
+			got = id
+		},
+		OnFilterTextChanged: func() {
+			sw.SetSelectedID("beta")
+		},
+	})
+	sw.SetFocused(true)
+
+	sendRune(sw, 'a')
+	if got != "beta" {
+		t.Fatalf("OnChange id = %q, want beta (the actual selection after the filter callback)", got)
+	}
+}
+
 func TestSelectFilteringShowsAll(t *testing.T) {
 	sw := NewSelectWidget(SelectConfig{
 		Items: makeSelectItems("Apple", "Banana", "Cherry"),
