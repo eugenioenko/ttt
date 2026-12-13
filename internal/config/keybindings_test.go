@@ -2,6 +2,8 @@ package config
 
 import (
 	"encoding/json"
+	"os"
+	"reflect"
 	"testing"
 )
 
@@ -107,6 +109,20 @@ func TestParseErrors(t *testing.T) {
 		if err == nil {
 			t.Fatalf("ParseKeyString(%q): expected error", input)
 		}
+	}
+}
+
+func TestDefaultKeybindingsMirror(t *testing.T) {
+	data, err := os.ReadFile("../../config/keybindings.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var bindings []KeyBinding
+	if err := json.Unmarshal(data, &bindings); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(bindings, DefaultKeybindings()) {
+		t.Fatal("update config/keybindings.json to match DefaultKeybindings and run make shortcuts")
 	}
 }
 

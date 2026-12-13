@@ -1,6 +1,6 @@
 # Makefile for ttt - terminal text editor
 
-.PHONY: all test build run contributors clean fmt fmt-check lint chaos chaos-docker chaos-docker-build profiler bench-editor bench-diff bench-log bench-code
+.PHONY: all test build run contributors shortcuts clean fmt fmt-check lint chaos chaos-docker chaos-docker-build profiler bench-editor bench-diff bench-log bench-code
 
 all: build
 
@@ -21,6 +21,11 @@ run: build
 # Regenerate the About dialog's contributor and issue reporter lists from GitHub (needs gh and jq).
 contributors:
 	scripts/update-contributors.sh
+
+# Regenerate the printable reference. uv installs the script dependencies in isolation.
+shortcuts:
+	go test ./internal/config -run '^TestDefaultKeybindingsMirror$$'
+	uv run --script scripts/shortcuts.py
 
 # Editor benchmarks through the full app. BENCH_LANG picks one language
 # (go, ts, cpp, python). To compare against another checkout the way CI does

@@ -13,6 +13,8 @@ TTT can accept Cmd in place of Ctrl, or accept either modifier. Your terminal mu
 
 ## Default Keybindings
 
+[Download the one-page keyboard shortcuts reference (PDF)](/keyboard-shortcuts.pdf)
+
 ### General
 
 | Shortcut | Action |
