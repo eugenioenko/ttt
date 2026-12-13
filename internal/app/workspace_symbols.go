@@ -18,8 +18,9 @@ import (
 )
 
 type WorkspaceSymbolsResult struct {
-	Symbols []lsp.WorkspaceSymbol
-	Err     error
+	Symbols    []lsp.WorkspaceSymbol
+	Err        error
+	Generation uint64
 }
 
 // maxWorkspaceSymbolPickerEntries bounds the dialog entries built for one
@@ -48,9 +49,33 @@ func (a *App) ShowWorkspaceSymbolSearch() {
 	if path == "" || lang == "" {
 		return
 	}
+	// Opening a new prompt supersedes any still-pending earlier search:
+	// its reply must not open a picker over this input.
+	a.invalidateWorkspaceSymbolRequests()
 	a.ShowInputDialogEx(i18n.Text("command.goToWorkspaceSymbol"), i18n.Text("lsp.symbolName"), "", i18n.Text("general.search"), func(query string) {
 		a.RequestWorkspaceSymbols(path, lang, query)
 	})
+}
+
+// beginWorkspaceSymbolRequest starts a new request generation, cancelling
+// the previous pending request. Results carry the generation so a late
+// reply from a superseded search is rejected on the main thread.
+func (a *App) beginWorkspaceSymbolRequest() (uint64, context.Context) {
+	a.workspaceSymbolGen++
+	if a.workspaceSymbolCancel != nil {
+		a.workspaceSymbolCancel()
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	a.workspaceSymbolCancel = cancel
+	return a.workspaceSymbolGen, ctx
+}
+
+func (a *App) invalidateWorkspaceSymbolRequests() {
+	a.workspaceSymbolGen++
+	if a.workspaceSymbolCancel != nil {
+		a.workspaceSymbolCancel()
+		a.workspaceSymbolCancel = nil
+	}
 }
 
 func (a *App) RequestWorkspaceSymbols(path, lang, query string) {
@@ -62,26 +87,32 @@ func (a *App) RequestWorkspaceSymbols(path, lang, query string) {
 		return
 	}
 	workDir := a.lspWorkDirFor(path, lang)
+	gen, ctx := a.beginWorkspaceSymbolRequest()
 	go func() {
 		client, err := a.LspManager.ClientForLanguage(serverKey, workDir)
 		if err != nil {
-			slog.Error("lsp client", "err", lsp.SanitizeLSPText(err.Error(), maxWorkspaceSymbolErrorRunes))
-			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&WorkspaceSymbolsResult{Err: err}))
+			if ctx.Err() == nil {
+				slog.Error("lsp client", "err", lsp.SanitizeLSPText(err.Error(), maxWorkspaceSymbolErrorRunes))
+			}
+			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&WorkspaceSymbolsResult{Err: err, Generation: gen}))
 			return
 		}
 		if !client.SupportsWorkspaceSymbols() {
-			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&WorkspaceSymbolsResult{Err: errors.New(i18n.Text("status.workspaceSymbolsNotSupported"))}))
+			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&WorkspaceSymbolsResult{Err: errors.New(i18n.Text("status.workspaceSymbolsNotSupported")), Generation: gen}))
 			return
 		}
-		symbols, err := client.WorkspaceSymbols(context.Background(), query)
-		if err != nil {
+		symbols, err := client.WorkspaceSymbols(ctx, query)
+		if err != nil && ctx.Err() == nil {
 			slog.Error("lsp workspace/symbol", "err", lsp.SanitizeLSPText(err.Error(), maxWorkspaceSymbolErrorRunes))
 		}
-		_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&WorkspaceSymbolsResult{Symbols: symbols, Err: err}))
+		_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&WorkspaceSymbolsResult{Symbols: symbols, Err: err, Generation: gen}))
 	}()
 }
 
 func (a *App) applyWorkspaceSymbolsResult(v *WorkspaceSymbolsResult) {
+	if v.Generation != a.workspaceSymbolGen {
+		return
+	}
 	if v.Err != nil {
 		a.StatusWarn(lsp.SanitizeLSPText(v.Err.Error(), maxWorkspaceSymbolErrorRunes))
 		return

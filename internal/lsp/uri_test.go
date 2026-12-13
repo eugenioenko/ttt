@@ -83,7 +83,7 @@ func TestFilePathFromURI(t *testing.T) {
 		"file:///home/u/100%25.go":            "/home/u/100%.go",
 	}
 	for uri, want := range valid {
-		if got, ok := FilePathFromURI(uri); !ok || got != want {
+		if got, ok := filePathFromURI(uri, false); !ok || got != want {
 			t.Errorf("FilePathFromURI(%q) = %q, %v, want %q, true", uri, got, ok, want)
 		}
 	}
@@ -106,8 +106,8 @@ func TestFilePathFromURI(t *testing.T) {
 		"file://localhost",
 	}
 	for _, uri := range invalid {
-		if got, ok := FilePathFromURI(uri); ok {
-			t.Errorf("FilePathFromURI(%q) = %q, true, want rejection", uri, got)
+		if got, ok := filePathFromURI(uri, false); ok {
+			t.Errorf("filePathFromURI(%q, posix) = %q, true, want rejection", uri, got)
 		}
 	}
 }

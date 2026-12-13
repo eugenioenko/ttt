@@ -47,8 +47,12 @@ function startCase(name, serverArgs = [], extraFiles = []) {
     "utf8",
   );
 
-  const extraPaths = extraFiles.map(([fileName, text]) => createTempFile(dir, fileName, text));
-  tui.start("--config", config, dir, ...extraPaths, file);
+  // Extra files exist on disk but stay unopened: workspace-symbol
+  // selection must open its destination itself.
+  for (const [fileName, text] of extraFiles) {
+    createTempFile(dir, fileName, text);
+  }
+  tui.start("--config", config, dir, file);
   tui.waitFor("// fake protocol");
   tui.panel("problems");
   tui.waitFor("FAKE_LSP_READY");

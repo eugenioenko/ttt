@@ -85,7 +85,9 @@ func (g *EditorGroupWidget) Save() bool {
 
 func (g *EditorGroupWidget) finishSave(t *editorTab, err error) bool {
 	if err != nil {
-		g.reportError(i18n.Format("editorGroup.failedToSave", i18n.Args{"filePath": t.FilePath, "error": saveErrorText(err)}))
+		g.reportError(formatSaveFailure(t.FilePath, err, func(path, reason string) string {
+			return i18n.Format("editorGroup.failedToSave", i18n.Args{"filePath": path, "error": reason})
+		}))
 		return false
 	}
 	if t.Undo != nil {
@@ -124,6 +126,34 @@ func saveErrorText(err error) string {
 	return err.Error()
 }
 
+// formatSaveFailure builds a save-failure summary that fits the
+// maxEditorErrorRunes cap reportError applies at emission. The path gets
+// at most half the remaining budget and the reason the rest, so a very
+// long path cannot push the failure reason (or a recovery notice inside
+// it) past the cap and out of the emitted message. format renders the
+// localized summary from the bounded path and reason.
+func formatSaveFailure(path string, err error, format func(path, reason string) string) string {
+	reason := saveErrorText(err)
+	overhead := len([]rune(format("", "")))
+	budget := max(maxEditorErrorRunes-overhead, 0)
+	truncate := func(s string, limit int) string {
+		r := []rune(s)
+		if len(r) <= limit {
+			return s
+		}
+		if limit <= 0 {
+			return ""
+		}
+		if limit == 1 {
+			return "…"
+		}
+		return string(r[:limit-1]) + "…"
+	}
+	path = truncate(path, budget/2)
+	reason = truncate(reason, budget-len([]rune(path)))
+	return format(path, reason)
+}
+
 func (g *EditorGroupWidget) SaveAs(path string) bool {
 	t := g.activeTab()
 	if t == nil || t.Content != nil {
@@ -140,7 +170,9 @@ func (g *EditorGroupWidget) SaveAs(path string) bool {
 	g.applySaveSettings(t.Buf, path)
 	g.applySaveCleanups(t)
 	if err := t.Buf.SaveLines(path, t.Buf.Lines); err != nil {
-		g.reportError(i18n.Format("editorGroup.savePathFailed", i18n.Args{"path": path, "error": saveErrorText(err)}))
+		g.reportError(formatSaveFailure(path, err, func(path, reason string) string {
+			return i18n.Format("editorGroup.savePathFailed", i18n.Args{"path": path, "error": reason})
+		}))
 		return false
 	}
 	if t.Undo != nil {
