@@ -62,13 +62,22 @@ type ChangesPanel struct {
 	logGen int
 	// commitMessages holds each repository's loaded history subjects, newest
 	// first, for Up/Down recall in the commit box. See changes_commit_history.go.
-	commitMessages         map[string][]string
-	commitHistoryMessages  []string
-	commitHistoryDir       string
-	commitHistoryDraft     string
-	commitHistoryIndex     int
-	commitHistoryActive    bool
-	replacingCommitHistory bool
+	commitMessages           map[string][]string
+	commitPaging             map[string]commitHistoryPageState
+	commitHistoryMessages    []string
+	commitHistoryDir         string
+	commitHistoryDraft       string
+	commitHistoryIndex       int
+	commitHistoryActive      bool
+	commitHistoryAnchor      string
+	commitHistoryOffset      int
+	commitHistoryHasMore     bool
+	commitHistoryPagePending bool
+	commitHistoryRequest     uint64
+	commitHistoryNext        uint64
+	commitHistoryCancel      context.CancelFunc
+	commitHistoryRefs        map[string]struct{}
+	replacingCommitHistory   bool
 	// pendingLogSelection is a selection that could not be restored yet because
 	// the node it names is a commit's child and those children are still being
 	// read.
@@ -476,8 +485,18 @@ func (cp *ChangesPanel) RefreshHistory() {
 
 func (cp *ChangesPanel) CancelHistoryRead() {
 	cp.cancelHistoryReads()
+	cp.cancelRecallHistoryRead()
 	cp.logGen++
 	cp.logPagePending = false
+}
+
+func (cp *ChangesPanel) cancelRecallHistoryRead() {
+	if cp.commitHistoryCancel != nil {
+		cp.commitHistoryCancel()
+		cp.commitHistoryCancel = nil
+	}
+	cp.commitHistoryRequest = 0
+	cp.commitHistoryPagePending = false
 }
 
 func (cp *ChangesPanel) Shutdown() {
@@ -490,21 +509,47 @@ func (cp *ChangesPanel) loadOlderHistory() {
 	}
 	cp.logPagePending = true
 	cp.replaceHistoryLoadNode(true, false)
-	dir, anchor, offset, gen := cp.logDir, cp.logAnchor, cp.logOffset, cp.logGen
+	cp.startCommitLogPageRead(cp.logDir, cp.logAnchor, cp.logOffset, false)
+}
+
+func (cp *ChangesPanel) loadOlderRecallHistory() {
+	if cp.commitHistoryPagePending || cp.commitHistoryCancel != nil || cp.commitHistoryRequest != 0 || !cp.commitHistoryActive || !cp.commitHistoryHasMore || cp.commitHistoryDir == "" || cp.commitHistoryAnchor == "" {
+		return
+	}
+	cp.commitHistoryPagePending = true
+	cp.startCommitLogPageRead(cp.commitHistoryDir, cp.commitHistoryAnchor, cp.commitHistoryOffset, true)
+}
+
+func (cp *ChangesPanel) startCommitLogPageRead(dir, anchor string, offset int, recall bool) {
+	gen := cp.logGen
+	var recallRequest uint64
+	if recall {
+		gen = 0
+		cp.commitHistoryNext++
+		recallRequest = cp.commitHistoryNext
+		cp.commitHistoryRequest = recallRequest
+	}
 	source := repositorySource{root: dir, repository: cp.repository(dir), provider: cp.provider}
 	ctx, cancel := context.WithTimeout(context.Background(), commitHistoryTimeout)
-	cp.logCancel = cancel
-	if cp.Screen == nil {
+	if recall {
+		cp.commitHistoryCancel = cancel
+	} else {
+		cp.logCancel = cancel
+	}
+	run := func() *CommitLogResult {
 		result := readCommitLogPage(ctx, source, anchor, offset, gen)
+		result.Recall = recall
+		result.RecallRequest = recallRequest
 		cancel()
-		cp.ApplyCommitLog(result)
+		return result
+	}
+	if cp.Screen == nil {
+		cp.ApplyCommitLog(run())
 		return
 	}
 	screen := cp.Screen
 	go func() {
-		result := readCommitLogPage(ctx, source, anchor, offset, gen)
-		cancel()
-		_ = screen.PostEvent(tcell.NewEventInterrupt(result))
+		_ = screen.PostEvent(tcell.NewEventInterrupt(run()))
 	}()
 }
 
