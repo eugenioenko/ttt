@@ -1556,24 +1556,51 @@ func (d *DiffEditorWidget) CursorSourceLine() (int, bool) {
 }
 
 // ScrollToSourceLine reveals the diff row holding file line num on the
-// given side in the current projection, returning that row. It reports
-// false when no row at or after num exists on that side.
+// given side in the current projection, returning that row. A line inside
+// a collapsed gap is revealed by expanding that gap first. It reports
+// false when the line cannot be located in the current projection.
 func (d *DiffEditorWidget) ScrollToSourceLine(num int, right bool) (int, bool) {
 	if num <= 0 || d.Loading {
 		return 0, false
 	}
-	found := -1
-	for i, dl := range d.searchRows() {
-		n := dl.Left.Num
+	numOf := func(dl diff.DiffLine) int {
 		if right {
-			n = dl.Right.Num
+			return dl.Right.Num
 		}
-		if n >= num {
-			found = i
+		return dl.Left.Num
+	}
+	exact := func() (int, bool) {
+		for i, dl := range d.searchRows() {
+			if numOf(dl) == num {
+				return i, true
+			}
+		}
+		return 0, false
+	}
+	if found, ok := exact(); ok {
+		d.ScrollToLineOnSide(found, right)
+		return found, true
+	}
+	// The line may be hidden inside a collapsed gap: expand the gap that
+	// precedes the first numbered row beyond it, then look again.
+	gap := -1
+	for i, dl := range d.searchRows() {
+		if g, ok := d.gapByLine[i]; ok {
+			gap = g
+		}
+		if n := numOf(dl); n > num {
 			break
 		}
 	}
-	if found < 0 {
+	if gap < 0 {
+		return 0, false
+	}
+	d.expandContextGap(gap)
+	if d.Loading {
+		return 0, false
+	}
+	found, ok := exact()
+	if !ok {
 		return 0, false
 	}
 	d.ScrollToLineOnSide(found, right)

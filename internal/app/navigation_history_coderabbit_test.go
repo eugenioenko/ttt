@@ -272,3 +272,44 @@ func TestNavigationHistorySkipsUnopenableFileEntry(t *testing.T) {
 		t.Fatalf("second back = %+v, want %+v", got, want)
 	}
 }
+
+func TestNavigationHistoryDiffRestoresHiddenSourceLine(t *testing.T) {
+	a, _, bPath := navDispatchApp(t)
+	a.FocusEditor()
+	oldLines := make([]string, 100)
+	newLines := make([]string, 100)
+	for i := range oldLines {
+		oldLines[i] = fmt.Sprintf("line-%03d", i+1)
+		newLines[i] = oldLines[i]
+	}
+	newLines[79] = "changed eighty"
+	var sb strings.Builder
+	sb.WriteString("--- a/file.txt\n+++ b/file.txt\n@@ -77,7 +77,7 @@\n")
+	for i := 76; i < 79; i++ {
+		sb.WriteString(" " + oldLines[i] + "\n")
+	}
+	sb.WriteString("-" + oldLines[79] + "\n+" + newLines[79] + "\n")
+	for i := 80; i < 83; i++ {
+		sb.WriteString(" " + oldLines[i] + "\n")
+	}
+	a.EditorGroup.OpenDiff("file.txt", diff.Parse(sb.String()), oldLines, newLines, true)
+	dv := a.EditorGroup.ActiveDiffWidget()
+	if dv == nil {
+		t.Fatal("diff tab did not activate")
+	}
+	// Source line 40 is an unchanged line far above the hunk: visible in
+	// full context, hidden inside the collapsed prefix in changes-only.
+	dv.ScrollToLineOnSide(39, true)
+	placeDiffCursorCol(dv, 0)
+	if pos, ok := a.currentNavPosition(); !ok || pos.SrcLine != 40 {
+		t.Fatalf("recorded position = %+v ok=%v, want source line 40", pos, ok)
+	}
+
+	a.navigateToLocation(bPath, 1, 1)
+	dv.SetContextMode(ui.DiffContextChangesOnly)
+	a.NavigateBack()
+	pos, ok := a.currentNavPosition()
+	if !ok || !pos.Diff || pos.SrcLine != 40 || !pos.Right {
+		t.Fatalf("restored position = %+v ok=%v, want hidden source line 40 revealed on the right side", pos, ok)
+	}
+}
