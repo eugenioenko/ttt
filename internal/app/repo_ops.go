@@ -17,6 +17,9 @@ import (
 type RepoOp struct {
 	Name string
 	Run  func(dir string) error
+	// RunCtx, when set, replaces Run and receives the task context,
+	// cancelled on shutdown so a hung subprocess cannot block forever.
+	RunCtx func(ctx context.Context, dir string) error
 	// GitOnly ops run the git CLI directly. They skip jj workspaces, where a
 	// colocated .git would otherwise let them mutate the repository behind jj.
 	GitOnly bool
@@ -36,7 +39,12 @@ func OpCreateBranch(name string) RepoOp {
 }
 
 func OpCheckoutBranch(name string) RepoOp {
-	return RepoOp{Name: "checkout", Run: func(dir string) error { return git.CheckoutBranch(dir, name) }, GitOnly: true}
+	return RepoOp{
+		Name:    "checkout",
+		Run:     func(dir string) error { return git.CheckoutBranch(dir, name) },
+		RunCtx:  func(ctx context.Context, dir string) error { return git.CheckoutBranchContext(ctx, dir, name) },
+		GitOnly: true,
+	}
 }
 
 // isJJDir discovers afresh rather than trusting the panel's cached repository,
@@ -104,12 +112,19 @@ func (a *App) RunRepoTask(task RepoTask) {
 	a.runningRepoOp = task.Progress
 	a.setRepoOpSegment(task.Progress + "…")
 
+	ctx, cancel := context.WithCancel(context.Background())
+	a.runningRepoCancel = cancel
 	screen := a.Screen
 	go func() {
+		defer cancel()
 		var failed error
 		for _, dir := range task.Dirs {
 			for _, op := range task.Ops {
-				if err := op.Run(dir); err != nil {
+				run := op.Run
+				if op.RunCtx != nil {
+					run = func(dir string) error { return op.RunCtx(ctx, dir) }
+				}
+				if err := run(dir); err != nil {
 					failed = fmt.Errorf("%s: %w", op.Name, err)
 					break
 				}
@@ -125,6 +140,10 @@ func (a *App) RunRepoTask(task RepoTask) {
 // HandleRepoOpResult finishes a background task on the main thread.
 func (a *App) HandleRepoOpResult(r *RepoOpResult) {
 	a.runningRepoOp = ""
+	if a.runningRepoCancel != nil {
+		a.runningRepoCancel()
+		a.runningRepoCancel = nil
+	}
 	a.setRepoOpSegment("")
 	a.invalidateAllRepositories(repositoryResourcesForTask(r.Task))
 

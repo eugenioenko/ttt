@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -328,14 +329,47 @@ func Branches(dir string) ([]BranchInfo, error) {
 		seen[locals[i].Name] = true
 	}
 	branches := append([]BranchInfo{}, locals...)
+	remotesConfigured := configuredRemotes(dir)
 	for _, remote := range remotes {
-		_, local, found := strings.Cut(remote.Name, "/")
+		_, local, found := splitRemoteBranch(remote.Name, remotesConfigured)
 		if !found || local == "HEAD" || seen[local] {
 			continue
 		}
 		branches = append(branches, remote)
 	}
 	return branches, nil
+}
+
+// splitRemoteBranch splits a remote-tracking name ("team/origin/topic")
+// into remote and branch parts. Remote names may contain slashes, so the
+// longest configured remote matching a prefix wins; without a match the
+// first segment is treated as the remote.
+func splitRemoteBranch(name string, remotes []string) (string, string, bool) {
+	bestRemote, bestLocal := "", ""
+	for _, remote := range remotes {
+		if local, found := strings.CutPrefix(name, remote+"/"); found && len(remote) > len(bestRemote) {
+			bestRemote, bestLocal = remote, local
+		}
+	}
+	if bestLocal != "" {
+		return bestRemote, bestLocal, true
+	}
+	remote, local, found := strings.Cut(name, "/")
+	return remote, local, found && remote != "" && local != ""
+}
+
+func configuredRemotes(dir string) []string {
+	out, err := exec.Command("git", "-C", dir, "remote").Output()
+	if err != nil {
+		return nil
+	}
+	var remotes []string
+	for _, line := range strings.Split(string(out), "\n") {
+		if name := strings.TrimSpace(line); name != "" {
+			remotes = append(remotes, name)
+		}
+	}
+	return remotes
 }
 
 func branchInfos(dir, pattern string) ([]BranchInfo, error) {
@@ -633,8 +667,12 @@ func parseUpstreamTrack(track string) (ahead, behind int, gone bool) {
 }
 
 func CheckoutBranch(dir, name string) error {
+	return CheckoutBranchContext(context.Background(), dir, name)
+}
+
+func CheckoutBranchContext(ctx context.Context, dir, name string) error {
 	if base, ok := remoteOnlyBranchBase(dir, name); ok {
-		trackedErr := runSwitch(dir, "-c", base, "--track", name)
+		trackedErr := runSwitchContext(ctx, dir, "-c", base, "--track", name)
 		if trackedErr == nil {
 			return nil
 		}
@@ -648,34 +686,25 @@ func CheckoutBranch(dir, name string) error {
 		if branchExists(dir, base) {
 			return trackedErr
 		}
-		remote, _, _ := strings.Cut(name, "/")
+		remote, _, _ := splitRemoteBranch(name, configuredRemotes(dir))
 		if remoteConfigured(dir, remote) {
 			return trackedErr
 		}
-		return runSwitch(dir, "-c", base, name)
+		return runSwitchContext(ctx, dir, "-c", base, name)
 	}
-	return runSwitch(dir, name)
+	return runSwitchContext(ctx, dir, name)
 }
 
 func remoteConfigured(dir, remote string) bool {
-	out, err := exec.Command("git", "-C", dir, "remote").Output()
-	if err != nil {
-		return false
-	}
-	for _, line := range strings.Split(string(out), "\n") {
-		if strings.TrimSpace(line) == remote {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(configuredRemotes(dir), remote)
 }
 
 func branchExists(dir, base string) bool {
 	return exec.Command("git", "-C", dir, "show-ref", "--verify", "--quiet", "refs/heads/"+base).Run() == nil
 }
 
-func runSwitch(dir string, args ...string) error {
-	cmd := exec.Command("git", append([]string{"-C", dir, "switch"}, args...)...)
+func runSwitchContext(ctx context.Context, dir string, args ...string) error {
+	cmd := gitMutationCommandContext(ctx, append([]string{"-C", dir, "switch"}, args...)...)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("%s: %s", err, strings.TrimSpace(string(out)))
 	}
@@ -685,8 +714,8 @@ func runSwitch(dir string, args ...string) error {
 // remoteOnlyBranchBase returns the local branch name for a remote-tracking
 // branch ("origin/topic") that has no local counterpart yet.
 func remoteOnlyBranchBase(dir, name string) (string, bool) {
-	remote, local, found := strings.Cut(name, "/")
-	if !found || remote == "" || local == "" {
+	_, local, found := splitRemoteBranch(name, configuredRemotes(dir))
+	if !found || local == "" {
 		return "", false
 	}
 	if err := exec.Command("git", "-C", dir, "show-ref", "--verify", "--quiet", "refs/heads/"+name).Run(); err == nil {

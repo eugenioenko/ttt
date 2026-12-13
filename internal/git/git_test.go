@@ -629,6 +629,28 @@ func TestBranchNameHeadsPrefixAndDetached(t *testing.T) {
 	}
 }
 
+func TestSplitRemoteBranch(t *testing.T) {
+	tests := []struct {
+		name    string
+		remotes []string
+		remote  string
+		local   string
+		ok      bool
+	}{
+		{name: "team/origin/topic", remotes: []string{"origin", "team/origin"}, remote: "team/origin", local: "topic", ok: true},
+		{name: "origin/topic", remotes: []string{"origin", "team/origin"}, remote: "origin", local: "topic", ok: true},
+		{name: "origin/feature/x", remotes: nil, remote: "origin", local: "feature/x", ok: true},
+		{name: "topic", remotes: []string{"origin"}, remote: "topic", local: "", ok: false},
+	}
+	for _, test := range tests {
+		remote, local, ok := splitRemoteBranch(test.name, test.remotes)
+		if remote != test.remote || local != test.local || ok != test.ok {
+			t.Errorf("splitRemoteBranch(%q, %v) = (%q, %q, %v), want (%q, %q, %v)",
+				test.name, test.remotes, remote, local, ok, test.remote, test.local, test.ok)
+		}
+	}
+}
+
 func TestCheckoutBranchLocalOriginPrefixedName(t *testing.T) {
 	dir := setupTestRepo(t)
 	writeFile(t, dir, "initial.txt", "initial\n")

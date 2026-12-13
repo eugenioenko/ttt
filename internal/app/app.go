@@ -1,6 +1,8 @@
 package app
 
 import (
+	"context"
+
 	"github.com/eugenioenko/ttt/internal/highlight"
 	"log/slog"
 	"net/url"
@@ -102,6 +104,7 @@ type App struct {
 	Changes                   *ChangesPanel
 	Repository                *RepositoryState
 	runningRepoOp             string // Progress label, empty when idle.
+	runningRepoCancel         context.CancelFunc
 	branchPicker              *branchPickerWidget
 	pendingCurrentChangesOpen bool
 	mergeCompletion           *asynctask.Task[mergeStageTarget]
