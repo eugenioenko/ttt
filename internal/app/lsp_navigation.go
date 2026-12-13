@@ -122,7 +122,10 @@ func (a *App) jumpToLocation(loc lsp.Location) {
 		version = buf.Version()
 	}
 	a.completion.flushAccepted()
-	if buf != nil && buf == a.editorBufferForPath(path) && buf.Version() != version {
+	if buf != a.editorBufferForPath(path) || (buf != nil && !buf.Dirty && buf.DiskChanged(path)) {
+		return
+	}
+	if buf != nil && buf.Version() != version {
 		// Follow edits above the destination. An edit to the destination
 		// itself invalidates the server's UTF-16 column.
 		pos := &loc.Range.Start
@@ -136,7 +139,7 @@ func (a *App) jumpToLocation(loc lsp.Location) {
 			return
 		}
 	}
-	if err := a.EditorGroup.OpenFile(path); err != nil {
+	if err := a.EditorGroup.OpenFileForNavigation(path); err != nil {
 		a.StatusWarn(err.Error())
 		return
 	}

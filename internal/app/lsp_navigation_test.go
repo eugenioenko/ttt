@@ -151,15 +151,29 @@ func TestNavigationRejectsReloadedDestination(t *testing.T) {
 	source := filepath.Join(filepath.Dir(dest), "source.go")
 	requireNoError(t, os.WriteFile(source, []byte("source"), 0o600))
 	requireNoError(t, a.EditorGroup.OpenFile(source))
-	buf := a.editorBuffer()
-	a.navigation = &navigationRequest{cancel: func() {}, group: a.EditorGroup, buf: buf, version: buf.Version(), targets: []lspDocumentTarget{{path: source}}}
-	a.handleLocations(&LocationResult{request: a.navigation, Locations: []lsp.Location{{URI: FileURI(dest)}, {URI: FileURI(source)}}})
+	open := func() *ui.LocationMenu {
+		buf := a.editorBuffer()
+		a.navigation = &navigationRequest{cancel: func() {}, group: a.EditorGroup, buf: buf, version: buf.Version(), targets: []lspDocumentTarget{{path: source}}}
+		a.handleLocations(&LocationResult{request: a.navigation, Locations: []lsp.Location{{URI: FileURI(dest)}, {URI: FileURI(source)}}})
+		return a.Root.TopOverlayWidget().(*ui.LocationMenu)
+	}
+	menu := open()
 	requireNoError(t, os.WriteFile(dest, []byte("new\ntarget"), 0o600))
+	menu.OnSelect(0)
+	if a.EditorGroup.ActiveFilePath() != source || a.Root.HasOverlay() {
+		t.Fatal("opened a destination with a pending disk change")
+	}
+	menu = open()
 	if !a.EditorGroup.ReloadFile(dest) {
 		t.Fatal("reload failed")
 	}
-	a.Root.TopOverlayWidget().(*ui.LocationMenu).OnSelect(0)
+	menu.OnSelect(0)
 	if a.EditorGroup.ActiveFilePath() != source || a.Root.HasOverlay() {
 		t.Fatal("opened a reloaded destination")
+	}
+	version := a.editorBufferForPath(dest).Version()
+	open().OnSelect(0)
+	if a.EditorGroup.ActiveFilePath() != dest || a.editorBuffer().Version() != version {
+		t.Fatal("unchanged destination was skipped or reloaded")
 	}
 }
