@@ -32,24 +32,42 @@ func fuzzyFilterFiles(files []PaletteFile, query string, maxResults int) []Palet
 	}
 
 	type scored struct {
-		item  PaletteItem
-		score int
+		item     PaletteItem
+		score    int
+		rel      string
+		basename bool
 	}
 	var matches []scored
 	for _, f := range files {
-		if ok, score := fuzzyMatch(query, f.Rel); ok {
+		ok, score := fuzzyMatch(query, f.Rel)
+		basename := false
+		if baseOk, baseScore := fuzzyMatch(query, filepath.Base(f.Rel)); baseOk {
+			ok, score, basename = true, baseScore, true
+		}
+		if ok {
 			matches = append(matches, scored{
 				item: PaletteItem{
 					Label:  filepath.Base(f.Rel),
 					Detail: fileDetail(f.Rel),
 					ID:     f.Abs,
 				},
-				score: score,
+				score:    score,
+				rel:      f.Rel,
+				basename: basename,
 			})
 		}
 	}
-	sort.Slice(matches, func(i, j int) bool {
-		return matches[i].score > matches[j].score
+	sort.SliceStable(matches, func(i, j int) bool {
+		if matches[i].basename != matches[j].basename {
+			return matches[i].basename
+		}
+		if matches[i].score != matches[j].score {
+			return matches[i].score > matches[j].score
+		}
+		if len(matches[i].rel) != len(matches[j].rel) {
+			return len(matches[i].rel) < len(matches[j].rel)
+		}
+		return matches[i].rel < matches[j].rel
 	})
 	items := make([]PaletteItem, 0, min(len(matches), maxResults))
 	for _, m := range matches {
