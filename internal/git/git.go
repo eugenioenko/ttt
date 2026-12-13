@@ -653,6 +653,16 @@ func BranchName(dir string) string {
 }
 
 func BranchNameContext(ctx context.Context, dir string) (string, error) {
+	// The full symbolic ref is unambiguous: rev-parse --abbrev-ref answers
+	// "heads/<name>" when a tag shares the branch's name, and also for a
+	// branch literally named "heads/<name>".
+	if out, err := gitCommandContext(ctx, "-C", dir, "symbolic-ref", "-q", "HEAD").Output(); err == nil {
+		if name, found := strings.CutPrefix(strings.TrimSpace(string(out)), "refs/heads/"); found && name != "" {
+			return name, nil
+		}
+	} else if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
 	cmd := gitCommandContext(ctx, "-C", dir, "rev-parse", "--abbrev-ref", "HEAD")
 	out, err := cmd.Output()
 	if err != nil {
@@ -671,9 +681,7 @@ func BranchNameContext(ctx context.Context, dir string) (string, error) {
 			return "", err
 		}
 	}
-	// rev-parse disambiguates a branch sharing a tag's name as
-	// "heads/<name>"; callers compare against branch names.
-	return strings.TrimPrefix(strings.TrimSpace(string(out)), "heads/"), nil
+	return strings.TrimSpace(string(out)), nil
 }
 
 type LogEntry struct {

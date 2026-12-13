@@ -533,6 +533,24 @@ func TestBranchNameWithSameNamedTag(t *testing.T) {
 	}
 }
 
+func TestBranchNameHeadsPrefixAndDetached(t *testing.T) {
+	dir := setupTestRepo(t)
+	writeFile(t, dir, "initial.txt", "initial\n")
+	gitRun(t, dir, "add", "initial.txt")
+	gitRun(t, dir, "commit", "-m", "initial")
+
+	gitRun(t, dir, "branch", "topic")
+	gitRun(t, dir, "checkout", "-qb", "heads/topic")
+	if got := BranchName(dir); got != "heads/topic" {
+		t.Fatalf("BranchName() = %q, want heads/topic", got)
+	}
+
+	gitRun(t, dir, "checkout", "-q", "--detach")
+	if got := BranchName(dir); got != "HEAD" {
+		t.Fatalf("detached BranchName() = %q, want HEAD", got)
+	}
+}
+
 func TestCheckoutBranchPreservesHookError(t *testing.T) {
 	dir := setupTestRepo(t)
 	writeFile(t, dir, "initial.txt", "initial\n")
