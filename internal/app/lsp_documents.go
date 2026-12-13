@@ -17,7 +17,7 @@ func (a *App) EnsureLSPOpen(path string) {
 	_, opened := a.DocVersions[path]
 	a.DocVersionsMu.Unlock()
 	if opened {
-		a.completion.syncDocuments(a, path, a.EditorGroup.ActiveLanguage(), a.EditorGroup.Editor.Buf.Lines, "didOpen")
+		a.lspDocs.syncAdditional(a, path, a.EditorGroup.ActiveLanguage(), a.EditorGroup.Editor.Buf.Lines, "didOpen")
 		return
 	}
 	lang := a.EditorGroup.ActiveLanguage()
@@ -25,14 +25,14 @@ func (a *App) EnsureLSPOpen(path string) {
 }
 
 func (a *App) NotifyLSPOpen(path, lang string, lines []string) {
-	a.completion.syncDocuments(a, path, lang, lines, "didOpen")
+	a.lspDocs.syncAdditional(a, path, lang, lines, "didOpen")
 	serverKey, langID, ok := a.lspResolve(path, lang)
 	if !ok {
 		a.suggestLanguageTools(path, lang)
 		return
 	}
 
-	if _, stopping := a.completion.restarting[serverKey]; stopping {
+	if a.lspDocs.isRestarting(serverKey) {
 		return // The stopped handler reopens the latest buffer.
 	}
 	serverCfg := a.LspManager.ServerConfig(serverKey)
@@ -42,7 +42,7 @@ func (a *App) NotifyLSPOpen(path, lang string, lines []string) {
 
 	text := strings.Join(lines, "\n")
 	workDir := a.lspWorkDirFor(path, lang)
-	doc := a.pinLSPRoot(path, serverKey, workDir)
+	doc := a.lspDocs.pinPrimary(path, serverKey, workDir)
 	sent := make(chan struct{})
 	a.DocVersionsMu.Lock()
 	epoch := a.lspEpochs[serverKey]
@@ -93,20 +93,20 @@ func (a *App) lspOpenStillCurrent(server, path, workDir string, epoch int) bool 
 	if !a.lspEpochIsCurrent(server, epoch) {
 		return false
 	}
-	root, pinned := a.pinnedLSPRoot(path)
+	root, pinned := a.lspDocs.primaryRoot(path)
 	return pinned && root == workDir
 }
 
 // An additional provider can already be running while the primary executable
 // is missing. Its first edit after installation must still follow didOpen.
 func (a *App) prepareLSPUpdate(server, path, lang string, lines []string, method string) bool {
-	a.completion.syncDocuments(a, path, lang, lines, method)
-	if _, stopping := a.completion.restarting[server]; stopping {
+	a.lspDocs.syncAdditional(a, path, lang, lines, method)
+	if a.lspDocs.isRestarting(server) {
 		return false // The replacement gets the latest text in didOpen.
 	}
-	if _, pinned := a.pinnedLSPRoot(path); !pinned && len(a.lspProviders(path, lang)) > 1 {
+	if _, pinned := a.lspDocs.primaryRoot(path); !pinned && len(a.lspProviders(path, lang)) > 1 {
 		a.NotifyLSPOpen(path, lang, lines)
-		_, opened := a.pinnedLSPRoot(path)
+		_, opened := a.lspDocs.primaryRoot(path)
 		return opened
 	}
 	return true
@@ -180,9 +180,9 @@ func (a *App) NotifyLSPSave(path, lang string, lines []string) {
 }
 
 func (a *App) NotifyLSPClose(path, _ string) {
-	a.completion.closeDocuments(a, path)
+	a.lspDocs.closeAdditional(a, path)
 	// The owning server can still be running after LSP has been disabled.
-	doc := a.unpinLSPRoot(path)
+	doc := a.lspDocs.unpinPrimary(path)
 	if doc == nil {
 		return
 	}

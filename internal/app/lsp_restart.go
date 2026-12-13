@@ -39,15 +39,14 @@ func lspPullDiagnosticsSource(server string) string {
 
 func (a *App) RestartLSPServer() {
 	path, lang := a.editorPathLang()
-	serverKey, _, ok := a.lspResolve(path, lang)
-	if path == "" || !ok {
+	targets := a.lspDocumentTargets(path, lang)
+	if path == "" || len(targets) == 0 {
 		a.StatusWarn(i18n.Text("status.noLanguageServerForTheActiveFile"))
 		return
 	}
-	a.StatusNotify(i18n.Format("status.restarting", i18n.Args{"serverKey": serverKey}))
-	for _, p := range a.lspProviders(path, lang) {
-		root, _, _ := a.completion.document(a, path, p.Server, p.Server == serverKey)
-		a.restartLSPServer(p.Server, root, p.Server != serverKey)
+	a.StatusNotify(i18n.Format("status.restarting", i18n.Args{"serverKey": targets[0].Server}))
+	for i, p := range targets {
+		a.restartLSPServer(p.Server, p.root, i != 0)
 	}
 }
 
@@ -61,7 +60,7 @@ func (a *App) reloadLSPServer(serverKey string) {
 }
 
 func (a *App) restartLSPServer(serverKey, workDir string, quiet bool) {
-	if !a.completion.beginRestart(a, serverKey, quiet) {
+	if !a.lspDocs.beginRestart(serverKey, quiet) {
 		return
 	}
 	a.CloseAutocomplete()
@@ -86,7 +85,7 @@ func (a *App) handleLSPServerStopped(ev *LSPServerStopped) {
 	if !a.lspEpochIsCurrent(ev.Server, ev.Epoch) {
 		return
 	}
-	if pending := a.completion.finishRestart(ev.Server); pending.again {
+	if pending := a.lspDocs.finishRestart(ev.Server); pending.again {
 		a.restartLSPServer(ev.Server, ev.WorkDir, ev.Quiet && !pending.notify)
 		return
 	}
@@ -116,17 +115,17 @@ func (a *App) handleLSPServerStopped(ev *LSPServerStopped) {
 	for _, d := range a.openEditorDocuments() {
 		key, langID, ok := a.lspResolve(d.Path, d.Language)
 		if !ok {
-			a.completion.closeDocuments(a, d.Path)
+			a.lspDocs.closeAdditional(a, d.Path)
 			continue
 		}
-		a.completion.syncDocuments(a, d.Path, d.Language, []string{d.Text}, "didOpen")
+		a.lspDocs.syncAdditional(a, d.Path, d.Language, []string{d.Text}, "didOpen")
 		if key != ev.Server {
 			continue
 		}
-		a.unpinLSPRoot(d.Path)
+		a.lspDocs.unpinPrimary(d.Path)
 		workDir := a.lspWorkDirFor(d.Path, d.Language)
 		docs = append(docs, openDoc{
-			doc:     a.pinLSPRoot(d.Path, key, workDir),
+			doc:     a.lspDocs.pinPrimary(d.Path, key, workDir),
 			path:    d.Path,
 			uri:     FileURI(d.Path),
 			langID:  langID,

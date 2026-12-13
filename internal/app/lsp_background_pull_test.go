@@ -399,7 +399,7 @@ func TestDocumentReopenedOnAnotherRootIsPulledAgain(t *testing.T) {
 	a.NotifyLSPOpen(active, "", []string{"package a", ""})
 	// A marker that appeared while the document was closed resolves it to
 	// another root, at the same version and epoch as before.
-	a.pinLSPRoot(active, "go", t.TempDir())
+	a.lspDocs.pinPrimary(active, "go", t.TempDir())
 	a.ScheduleDiagnosticPull(true)
 
 	if got := pulledMessage(a, active); got != "a.go#1" {

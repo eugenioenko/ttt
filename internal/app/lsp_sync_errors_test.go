@@ -124,7 +124,7 @@ func TestLSPSyncErrorsReachServerOutput(t *testing.T) {
 				a.NotifyLSPSave(path, "go", []string{"package a"})
 			case "didClose":
 				// Model an open document on the server whose stdin has closed.
-				a.pinLSPRoot(path, "go", filepath.Dir(path)).client = a.LspManager.ReadyClient("go")
+				a.lspDocs.pinPrimary(path, "go", filepath.Dir(path)).client = a.LspManager.ReadyClient("go")
 				a.NotifyLSPClose(path, "go")
 			}
 			event := syncFailureEvent(t, sim)

@@ -13,8 +13,6 @@ import (
 )
 
 type completionState struct {
-	docs           map[completionDocumentKey]*completionDocument
-	restarting     map[string]pendingRestart
 	pendingVersion *uint64
 
 	pathRead  *asynctask.Task[[]ui.CompletionItem]
@@ -135,7 +133,7 @@ type CompletionSource struct {
 func (a *App) RequestCompletions(path, lang string, line, col int, triggerChar string) {
 	a.completion.stopReads()
 	pathTarget := a.currentPathCompletionTarget()
-	providers := a.lspProviders(path, lang)
+	providers := a.lspDocumentTargets(path, lang)
 	if len(providers) == 0 || a.EditorGroup.ActiveBuffer() == nil {
 		a.requestPathCompletions(pathTarget)
 		return
@@ -195,29 +193,14 @@ func (a *App) RequestCompletions(path, lang string, line, col int, triggerChar s
 	}
 	items := make([][]ui.CompletionItem, remaining)
 	sources := make([][]CompletionSource, remaining)
-	roots := make([]string, remaining)
 	for i, p := range providers {
 		if i == len(a.completion.reads) {
 			a.completion.reads = append(a.completion.reads, NewTask[completionReply](a, asynctask.TaskOptions{}))
 		}
-		root, sent, doc := a.completion.document(a, path, p.Server, i == 0)
-		roots[i] = root
-		epoch := a.lspEpochs[p.Server]
 		a.completion.reads[i].Schedule(func(ctx context.Context) (completionReply, error) {
-			if sent == nil {
-				return completionReply{}, nil
-			}
-			select {
-			case <-sent:
-			case <-ctx.Done():
-				return completionReply{}, ctx.Err()
-			}
-			if !a.lspEpochIsCurrent(p.Server, epoch) {
-				return completionReply{}, context.Canceled
-			}
-			client := manager.ReadyClient(p.Server, root)
-			if client == nil || (doc != nil && doc.client != client) || !client.SupportsCompletion() {
-				return completionReply{}, nil
+			client, err := a.lspDocumentClient(ctx, manager, p)
+			if err != nil || client == nil || !client.SupportsCompletion() {
+				return completionReply{}, err
 			}
 			reply, err := request(ctx, client)
 			if i > 0 && len(reply.items) > 0 {
@@ -231,11 +214,11 @@ func (a *App) RequestCompletions(path, lang string, line, col int, triggerChar s
 				return
 			}
 			remaining--
-			if err == nil && len(reply.items) > 0 && a.lspEpochIsCurrent(p.Server, epoch) &&
-				manager.ReadyClient(p.Server, root) == reply.lspItems[0].client {
+			if err == nil && len(reply.items) > 0 && a.lspEpochIsCurrent(p.Server, p.epoch) &&
+				manager.ReadyClient(p.Server, p.root) == reply.lspItems[0].client {
 				if len(providers) > 1 {
 					for j, batch := range sources {
-						if len(batch) > 0 && manager.ReadyClient(providers[j].Server, roots[j]) != batch[0].client {
+						if len(batch) > 0 && manager.ReadyClient(providers[j].Server, providers[j].root) != batch[0].client {
 							items[j], sources[j] = nil, nil
 						}
 					}
@@ -292,13 +275,9 @@ func (s *completionState) stopReads() {
 	}
 }
 
-func (s *completionState) shutdown(a *App) {
+func (s *completionState) shutdown() {
 	s.stopReads()
 	s.callbacks = nil
-	clear(s.restarting)
-	a.lspDocRootsMu.Lock()
-	clear(s.docs)
-	a.lspDocRootsMu.Unlock()
 }
 
 // CloseAutocomplete dismisses the popup on the user's behalf and cancels the
