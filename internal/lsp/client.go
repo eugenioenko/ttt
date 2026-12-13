@@ -32,6 +32,7 @@ type Client struct {
 
 	initializationTimeout time.Duration
 
+	locationProviders   map[string]BoolOrObject
 	completionProvider  *CompletionOptions
 	signatureTriggers   []string
 	signatureRetriggers []string
@@ -326,6 +327,9 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 		InitializationOptions: c.initializationOptions,
 		Capabilities: ClientCapabilities{
 			TextDocument: &TextDocumentClientCapabilities{
+				Definition:     LocationClientCapabilities{LinkSupport: true},
+				Implementation: LocationClientCapabilities{LinkSupport: true},
+				TypeDefinition: LocationClientCapabilities{LinkSupport: true},
 				Completion: &CompletionClientCapabilities{
 					CompletionItem: &CompletionItemClientCapabilities{
 						SnippetSupport: false,
@@ -370,6 +374,11 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 	slog.Debug("lsp initialized", "capabilities", initResult.Capabilities)
 
 	caps := initResult.Capabilities
+	c.locationProviders = map[string]BoolOrObject{
+		"textDocument/definition":     caps.DefinitionProvider,
+		"textDocument/implementation": caps.ImplementationProvider,
+		"textDocument/typeDefinition": caps.TypeDefinitionProvider,
+	}
 	c.completionProvider = caps.CompletionProvider
 	if caps.SignatureHelpProvider != nil {
 		c.signatureTriggers = caps.SignatureHelpProvider.TriggerCharacters
@@ -607,35 +616,18 @@ func (c *Client) HoverContext(ctx context.Context, uri string, line, col int) (*
 	return &hover, nil
 }
 
-func (c *Client) Definition(uri string, line, col int) ([]Location, error) {
-	return c.locationRequest("textDocument/definition", uri, line, col)
-}
-
-func (c *Client) Implementation(uri string, line, col int) ([]Location, error) {
-	return c.locationRequest("textDocument/implementation", uri, line, col)
-}
-
-func (c *Client) TypeDefinition(uri string, line, col int) ([]Location, error) {
-	return c.locationRequest("textDocument/typeDefinition", uri, line, col)
-}
-
-func (c *Client) locationRequest(method, uri string, line, col int) ([]Location, error) {
-	result, err := c.call(method, TextDocumentPositionParams{
+func (c *Client) Locations(ctx context.Context, method, uri string, line, col int) ([]Location, error) {
+	if !c.locationProviders[method] {
+		return nil, nil
+	}
+	result, err := c.callContext(ctx, method, TextDocumentPositionParams{
 		TextDocument: TextDocumentIdentifier{URI: uri},
 		Position:     Position{Line: line, Character: col},
 	})
-	if err != nil {
+	if err != nil || isNullResult(result) {
 		return nil, err
 	}
-	var locs []Location
-	if err := json.Unmarshal(result, &locs); err != nil {
-		var single Location
-		if err2 := json.Unmarshal(result, &single); err2 != nil {
-			return nil, fmt.Errorf("parse %s result: %w", method, err)
-		}
-		return []Location{single}, nil
-	}
-	return locs, nil
+	return decodeLocations(result)
 }
 
 func (c *Client) CodeAction(uri string, r Range, kinds []string) ([]CodeAction, error) {

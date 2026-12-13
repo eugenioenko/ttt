@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/core/buffer"
 	"github.com/eugenioenko/ttt/internal/git"
 	"github.com/eugenioenko/ttt/internal/lsp"
 	"github.com/eugenioenko/ttt/internal/plugin"
@@ -159,6 +158,9 @@ func RunEventLoop(
 
 	redraw := func() {
 		// Every event path ends here, including scripted commands.
+		if r := app.navigation; r != nil && !r.current(app) {
+			app.cancelNavigation()
+		}
 		app.SyncFileHandlerTabs()
 		app.syncActiveTerminal()
 		app.SyncEmptyState()
@@ -403,39 +405,8 @@ func RunEventLoop(
 					execRequest = v.Lifecycle
 				}
 			case *LocationResult:
-				if len(v.Locations) > 0 {
-					loc := v.Locations[0]
-					path := URIToPath(loc.URI)
-					// A queued plugin can switch tabs while acceptance finishes.
-					buf := app.editorBufferForPath(path)
-					var version uint64
-					if buf != nil {
-						version = buf.Version()
-					}
-					app.completion.flushAccepted()
-					if buf != nil && buf == app.editorBufferForPath(path) && buf.Version() != version {
-						// Follow edits above the destination. An edit to the destination
-						// itself invalidates the server's UTF-16 column.
-						pos := &loc.Range.Start
-						if !buf.ChangesSince(version, func(c buffer.Change) {
-							if pos.Line >= c.Start+c.Removed {
-								pos.Line += c.Added - c.Removed
-							} else if pos.Line >= c.Start {
-								pos.Line = -1
-							}
-						}) || pos.Line < 0 {
-							break
-						}
-					}
-					if err := app.EditorGroup.OpenFile(path); err != nil {
-						app.StatusWarn(err.Error())
-						break
-					}
-					pos := lsp.PositionToRunes(app.lspLines(path), loc.Range.Start)
-					app.EditorGroup.GoToLineCol(pos.Line+1, pos.Character+1)
-					app.Root.SetFocus(app.EditorGroup)
-					syncStatus()
-				}
+				app.handleLocations(v)
+				syncStatus()
 			case *RenameResult:
 				app.ApplyWorkspaceEdit(v.Edit)
 			case *CodeActionResult:

@@ -69,7 +69,14 @@ type InlayHintWorkspaceClientCapabilities struct {
 	RefreshSupport bool `json:"refreshSupport"`
 }
 
+type LocationClientCapabilities struct {
+	LinkSupport bool `json:"linkSupport"`
+}
+
 type TextDocumentClientCapabilities struct {
+	Definition         LocationClientCapabilities            `json:"definition"`
+	Implementation     LocationClientCapabilities            `json:"implementation"`
+	TypeDefinition     LocationClientCapabilities            `json:"typeDefinition"`
 	Completion         *CompletionClientCapabilities         `json:"completion,omitempty"`
 	PublishDiagnostics *PublishDiagnosticsClientCapabilities `json:"publishDiagnostics,omitempty"`
 	DocumentSymbol     *DocumentSymbolClientCapabilities     `json:"documentSymbol,omitempty"`
@@ -125,6 +132,9 @@ type InitializeResult struct {
 }
 
 type ServerCapabilities struct {
+	DefinitionProvider              BoolOrObject             `json:"definitionProvider,omitempty"`
+	ImplementationProvider          BoolOrObject             `json:"implementationProvider,omitempty"`
+	TypeDefinitionProvider          BoolOrObject             `json:"typeDefinitionProvider,omitempty"`
 	CompletionProvider              *CompletionOptions       `json:"completionProvider,omitempty"`
 	SignatureHelpProvider           *SignatureHelpOptions    `json:"signatureHelpProvider,omitempty"`
 	TextDocumentSync                *TextDocumentSyncOptions `json:"textDocumentSync,omitempty"`
