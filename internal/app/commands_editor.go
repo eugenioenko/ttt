@@ -277,10 +277,8 @@ func (a *App) saveFileAs(path string, onSaved func()) {
 	}
 	if a.EditorGroup.SaveAs(path) {
 		path, lang := a.editorPathLang()
-		a.DocVersionsMu.Lock()
-		_, opened := a.DocVersions[path]
-		a.DocVersionsMu.Unlock()
-		if len(targets) > 0 || opened {
+		server, _, ok := a.lspResolve(path, lang)
+		if len(targets) > 0 || (ok && a.lspDocs.target(path, server).doc != nil) {
 			a.NotifyLSPChange(path, lang, a.EditorGroup.ActiveBuffer().Lines)
 		}
 		a.afterFileSave(path, lang)

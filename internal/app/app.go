@@ -178,13 +178,6 @@ type App struct {
 	// Publishing roots for idle diagnostic cleanup. UI goroutine only.
 	lspDiagRoots map[lspDiagKey]string
 
-	DocVersionsMu sync.Mutex // Protects DocVersions, lspSent, and lspEpochs.
-	DocVersions   map[string]int
-	// Per-document channel closes after the latest queued send attempt.
-	lspSent map[string]<-chan struct{}
-	// Per-server restart counts. UI goroutine writes only.
-	lspEpochs map[string]int
-
 	lspDocs lspDocumentState
 
 	Running            *bool

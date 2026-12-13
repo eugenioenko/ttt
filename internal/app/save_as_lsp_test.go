@@ -46,9 +46,7 @@ func TestSaveAsSynchronizesOpenDestinationBeforeSaving(t *testing.T) {
 				t.Fatal(err)
 			}
 			a.saveFileAs(savePath, nil)
-			a.DocVersionsMu.Lock()
-			sent := a.lspSent[document]
-			a.DocVersionsMu.Unlock()
+			sent := a.lspDocs.target(document, "go").sent
 			select {
 			case <-sent:
 			case <-time.After(5 * time.Second):

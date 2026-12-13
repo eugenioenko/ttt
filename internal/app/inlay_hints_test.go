@@ -124,9 +124,7 @@ func TestInlayHintSharedServerLanguageIsolation(t *testing.T) {
 	t.Setenv(fakeInlayLogEnv, logPath)
 	a, paths := fakePullServersApp(t, false, "a.js", "b.ts")
 	for _, path := range paths {
-		a.DocVersionsMu.Lock()
-		sent := a.lspSent[path]
-		a.DocVersionsMu.Unlock()
+		sent := a.lspDocumentTargets(path, "")[0].sent
 		select {
 		case <-sent:
 		case <-time.After(10 * time.Second):
@@ -170,7 +168,8 @@ func TestInlayHintDisableDropsQueuedRepliesAndClearsAllFiles(t *testing.T) {
 	a.ApplySettings(s)
 	reply := inlayHintsReply{hints: []lsp.InlayHint{{Label: lsp.InlayHintLabel{Value: "HINT"}}}}
 	for _, path := range paths {
-		key := inlayKey{path: path, version: a.DocVersions[path], epoch: a.lspEpochs["go"], root: a.lspWorkDirFor(path, "go"), languageID: "go"}
+		d := a.lspDocs.target(path, "go")
+		key := inlayKey{path: path, version: d.version, epoch: d.epoch, root: d.root, languageID: "go"}
 		a.applyInlayHints(key, "go", reply, nil)
 	}
 	if a.EditorGroup.Editor.DiffOverlay == nil {
@@ -191,7 +190,8 @@ func TestInlayHintDisableDropsQueuedRepliesAndClearsAllFiles(t *testing.T) {
 	}
 	deliver()
 	for _, path := range paths {
-		key := inlayKey{path: path, version: a.DocVersions[path], epoch: a.lspEpochs["go"], root: a.lspWorkDirFor(path, "go"), languageID: "go"}
+		d := a.lspDocs.target(path, "go")
+		key := inlayKey{path: path, version: d.version, epoch: d.epoch, root: d.root, languageID: "go"}
 		a.applyInlayHints(key, "go", reply, nil)
 		requireNoError(t, a.EditorGroup.OpenFile(path))
 		if a.EditorGroup.Editor.DiffOverlay != nil {

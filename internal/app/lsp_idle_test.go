@@ -153,7 +153,7 @@ func TestStoppedRootClearsItsDiagnostics(t *testing.T) {
 	diag := []lsp.Diagnostic{{Message: "unused"}}
 	a.applyLSPDiagnostics(&DiagnosticsResult{Server: "go", Path: cleared, Root: "/old", Diagnostics: diag})
 	a.applyLSPDiagnostics(&DiagnosticsResult{Server: "go", Path: kept, Root: "/other", Diagnostics: diag})
-	a.DocVersions[pulled] = 1
+	setTestLSPDocument(a, pulled, "go", &lspDocument{version: 1, root: "/old"})
 	key := pullKey{path: pulled, version: 1}
 	if !a.setPulledDiagnostics("go", key, pulledDiagnostics{diags: diag, replace: true, root: "/old"}) {
 		t.Fatal("pulled diagnostics were not applied")

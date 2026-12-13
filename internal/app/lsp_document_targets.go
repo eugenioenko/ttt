@@ -7,34 +7,32 @@ import (
 )
 
 type lspDocumentTarget struct {
-	lsp.Provider
-	root       string
-	sent       <-chan struct{}
-	epoch      int
-	additional *additionalDocument
+	Server         string
+	path, root     string
+	sent           <-chan struct{}
+	epoch, version int
+	doc            *lspDocument
+}
+
+func (s *lspDocumentState) target(path, server string) lspDocumentTarget {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.targetLocked(path, server)
+}
+
+func (s *lspDocumentState) targetLocked(path, server string) lspDocumentTarget {
+	t := lspDocumentTarget{path: path, Server: server, epoch: s.epochs[server]}
+	if d := s.docs[lspDocumentKey{path, server}]; d != nil && !d.closing && d.epoch == t.epoch {
+		t.doc, t.root, t.sent, t.version = d, d.root, d.tail, d.version
+	}
+	return t
 }
 
 func (a *App) lspDocumentTargets(path, lang string) []lspDocumentTarget {
 	providers := a.lspProviders(path, lang)
-	if len(providers) == 0 {
-		return nil
-	}
 	targets := make([]lspDocumentTarget, len(providers))
-	a.DocVersionsMu.Lock()
-	targets[0].sent = a.lspSent[path]
 	for i, p := range providers {
-		targets[i].Provider = p
-		targets[i].epoch = a.lspEpochs[p.Server]
-	}
-	a.DocVersionsMu.Unlock()
-
-	targets[0].root = a.lspWorkDirForServer(path, targets[0].Server)
-	for i := 1; i < len(targets); i++ {
-		d := &targets[i]
-		d.additional, d.sent = a.lspDocs.lookupAdditional(lspDocumentKey{path, d.Server})
-		if d.additional != nil {
-			d.root = d.additional.root
-		}
+		targets[i] = a.lspDocs.target(path, p.Server)
 	}
 	return targets
 }
@@ -48,11 +46,11 @@ func (a *App) lspDocumentClient(ctx context.Context, manager *lsp.Manager, d lsp
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
-	if !a.lspEpochIsCurrent(d.Server, d.epoch) {
+	if a.lspDocs.target(d.path, d.Server).doc != d.doc {
 		return nil, context.Canceled
 	}
 	client := manager.ReadyClient(d.Server, d.root)
-	if d.additional != nil && d.additional.client != client {
+	if d.doc.client != client {
 		return nil, nil
 	}
 	return client, nil

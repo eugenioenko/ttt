@@ -7,6 +7,7 @@ import (
 
 	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/lsp"
+	"github.com/eugenioenko/ttt/internal/term"
 )
 
 func TestMultiLSPDocumentRoots(t *testing.T) {
@@ -28,6 +29,10 @@ func TestMultiLSPDocumentRoots(t *testing.T) {
 		"go":    {Command: []string{exe, "fake-completion:primary"}, Languages: langs, RootMarkers: []string{"go.mod"}},
 		"index": {Command: []string{exe, "fake-completion:index"}, Languages: langs, RootMarkers: []string{".index"}, Order: 1},
 	}})
+	sim := term.NewSimScreen()
+	requireNoError(t, sim.Init())
+	a.Screen = term.NewTcellScreenFrom(sim)
+	t.Cleanup(sim.Fini)
 	t.Cleanup(a.LspManager.Shutdown)
 	t.Cleanup(a.CloseTasks)
 	drain := queueTaskDelivery(t, a)
@@ -59,4 +64,26 @@ func TestMultiLSPDocumentRoots(t *testing.T) {
 	}
 	a.NotifyLSPOpen(path, "go", []string{""})
 	check(src, project)
+
+	primary := a.LspManager.ReadyClient("go", src)
+	requireNoError(t, os.Rename(filepath.Join(project, ".index"), filepath.Join(src, ".index")))
+	a.reloadLSPServer("index")
+	a.handleLSPServerStopped(syncFailureEvent(t, sim).(*LSPServerStopped))
+	if result := syncFailureEvent(t, sim).(*LSPServerRestarted); result.Err != nil {
+		t.Fatal(result.Err)
+	}
+	check(src, src)
+	if a.LspManager.ReadyClient("go", src) != primary {
+		t.Fatal("restarting the index replaced the primary client")
+	}
+}
+
+func setTestLSPDocument(a *App, path, server string, d *lspDocument) {
+	s := &a.lspDocs
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.docs == nil {
+		s.docs = make(map[lspDocumentKey]*lspDocument)
+	}
+	s.docs[lspDocumentKey{path, server}] = d
 }

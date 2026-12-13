@@ -3,8 +3,8 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
-	"strings"
 	"sync"
 
 	"github.com/eugenioenko/ttt/internal/lsp"
@@ -12,36 +12,36 @@ import (
 
 type lspDocumentState struct {
 	mu         sync.Mutex
-	primary    map[string]*primaryDocument
-	additional map[lspDocumentKey]*additionalDocument
+	docs       map[lspDocumentKey]*lspDocument
+	epochs     map[string]int
 	idleGens   map[lspPin]uint64
 	restarting map[string]pendingRestart // UI goroutine only.
 }
 
 type lspDocumentKey struct{ path, server string }
 
-type additionalDocument struct {
-	root    string
+type lspDocument struct {
+	root  string
+	epoch int
+	// Read client and openErr only after the didOpen barrier has closed.
 	client  *lsp.Client
+	openErr error
 	tail    <-chan struct{}
 	version int
 	closing bool
 	pending chan func(*lsp.Client) error
 }
 
-func (s *lspDocumentState) lookupAdditional(key lspDocumentKey) (*additionalDocument, <-chan struct{}) {
+func (s *lspDocumentState) epoch(server string) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if d := s.additional[key]; d != nil && !d.closing {
-		return d, d.tail
-	}
-	return nil, nil
+	return s.epochs[server]
 }
 
 func (s *lspDocumentState) shutdown() {
 	clear(s.restarting)
 	s.mu.Lock()
-	clear(s.additional)
+	clear(s.docs)
 	s.mu.Unlock()
 }
 
@@ -51,12 +51,7 @@ func (s *lspDocumentState) isRestarting(server string) bool {
 }
 
 func (s *lspDocumentState) usesRootLocked(pin lspPin) bool {
-	for _, d := range s.primary {
-		if d.lspPin == pin {
-			return true
-		}
-	}
-	for key, d := range s.additional {
+	for key, d := range s.docs {
 		if !d.closing && key.server == pin.server && d.root == pin.root {
 			return true
 		}
@@ -67,7 +62,7 @@ func (s *lspDocumentState) usesRootLocked(pin lspPin) bool {
 type pendingRestart struct{ again, notify bool }
 
 func (s *lspDocumentState) beginRestart(server string, quiet bool) bool {
-	// A primary can start with old settings while Stop waits for its predecessor.
+	// Settings may change again while Stop waits for the previous client.
 	if pending, stopping := s.restarting[server]; stopping {
 		s.restarting[server] = pendingRestart{again: true, notify: pending.notify || !quiet}
 		return false
@@ -78,7 +73,10 @@ func (s *lspDocumentState) beginRestart(server string, quiet bool) bool {
 	s.restarting[server] = pendingRestart{}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	maps.DeleteFunc(s.additional, func(k lspDocumentKey, _ *additionalDocument) bool { return k.server == server })
+	if s.epochs == nil {
+		s.epochs = make(map[string]int)
+	}
+	s.epochs[server]++
 	return true
 }
 
@@ -88,10 +86,18 @@ func (s *lspDocumentState) finishRestart(server string) pendingRestart {
 	return pending
 }
 
-func (s *lspDocumentState) closeAdditional(a *App, path string) {
+func (s *lspDocumentState) discardStale(server string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	maps.DeleteFunc(s.docs, func(k lspDocumentKey, d *lspDocument) bool {
+		return k.server == server && d.epoch != s.epochs[server]
+	})
+}
+
+func (s *lspDocumentState) closeDocuments(a *App, path string) {
 	s.mu.Lock()
 	var idle []lspPin
-	for key, d := range s.additional {
+	for key, d := range s.docs {
 		if key.path == path && !d.closing {
 			d.closing = true
 			s.queueSync(a, key, d, "didClose", func(c *lsp.Client) error { return c.DidClose(FileURI(path)) })
@@ -104,55 +110,41 @@ func (s *lspDocumentState) closeAdditional(a *App, path string) {
 	}
 }
 
-func (s *lspDocumentState) syncAdditional(a *App, path, lang string, lines []string, method string) {
-	text := sync.OnceValue(func() string { return strings.Join(lines, "\n") })
-	for i, p := range a.lspProviders(path, lang) {
-		if i == 0 || s.isRestarting(p.Server) {
-			continue
-		}
-		key := lspDocumentKey{path, p.Server}
-		d, _ := s.lookupAdditional(key)
-		if d != nil && method == "didOpen" {
-			continue
-		}
-		if d == nil && !a.lspBinaryAvailable(p.Server, a.LspManager.ServerConfig(p.Server).Command) {
-			continue
-		}
-		snapshot := text()
-		if d == nil {
-			root := a.resolveLSPRoot(path, p.Server, a.lspWorkDir(path))
-			s.mu.Lock()
-			if s.additional == nil {
-				s.additional = make(map[lspDocumentKey]*additionalDocument)
-			}
-			var previous <-chan struct{}
-			if old := s.additional[key]; old != nil {
-				previous = old.tail
-			}
-			d = &additionalDocument{root: root, tail: previous, version: 1}
-			s.additional[key] = d
-			s.advanceIdleGeneration(lspPin{p.Server, root})
-			s.queueSync(a, key, d, "didOpen", func(c *lsp.Client) error { return c.DidOpen(FileURI(path), p.LanguageID, snapshot) })
-			s.mu.Unlock()
-			if method != "didSave" {
-				continue
-			}
-		}
-		s.mu.Lock()
-		if method == "didChange" {
-			d.version++
-			version := d.version
-			s.queueSync(a, key, d, method, func(c *lsp.Client) error { return c.DidChange(FileURI(path), snapshot, version) })
-		} else {
-			s.queueSync(a, key, d, method, func(c *lsp.Client) error { return c.DidSave(FileURI(path), snapshot) })
-		}
-		s.mu.Unlock()
+func (s *lspDocumentState) open(a *App, key lspDocumentKey, languageID, text string) lspDocumentTarget {
+	root := a.resolveLSPRoot(key.path, key.server, a.lspWorkDir(key.path))
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.docs == nil {
+		s.docs = make(map[lspDocumentKey]*lspDocument)
 	}
+	d := &lspDocument{root: root, version: 1, epoch: s.epochs[key.server]}
+	if old := s.docs[key]; old != nil {
+		d.tail = old.tail
+	}
+	s.docs[key] = d
+	s.advanceIdleGeneration(lspPin{key.server, root})
+	s.queueSync(a, key, d, "didOpen", func(c *lsp.Client) error { return c.DidOpen(FileURI(key.path), languageID, text) })
+	return s.targetLocked(key.path, key.server)
+}
+
+func (s *lspDocumentState) change(a *App, key lspDocumentKey, d *lspDocument, text string) <-chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d.version++
+	version := d.version
+	s.queueSync(a, key, d, "didChange", func(c *lsp.Client) error { return c.DidChange(FileURI(key.path), text, version) })
+	return d.tail
+}
+
+func (s *lspDocumentState) save(a *App, key lspDocumentKey, d *lspDocument, text string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.queueSync(a, key, d, "didSave", func(c *lsp.Client) error { return c.DidSave(FileURI(key.path), text) })
 }
 
 // Called with s.mu held. Unsent full-text changes may share one
 // waiter until a save or close seals that batch.
-func (s *lspDocumentState) queueSync(a *App, key lspDocumentKey, d *additionalDocument, method string, send func(*lsp.Client) error) {
+func (s *lspDocumentState) queueSync(a *App, key lspDocumentKey, d *lspDocument, method string, send func(*lsp.Client) error) {
 	if method == "didChange" {
 		select {
 		case <-d.pending:
@@ -179,8 +171,8 @@ func (s *lspDocumentState) queueSync(a *App, key lspDocumentKey, d *additionalDo
 		if method == "didClose" {
 			defer func() {
 				s.mu.Lock()
-				if s.additional[key] == d {
-					delete(s.additional, key)
+				if s.docs[key] == d {
+					delete(s.docs, key)
 				}
 				s.mu.Unlock()
 			}()
@@ -188,9 +180,7 @@ func (s *lspDocumentState) queueSync(a *App, key lspDocumentKey, d *additionalDo
 		client := d.client
 		if method == "didOpen" {
 			current := func() bool {
-				s.mu.Lock()
-				defer s.mu.Unlock()
-				return s.additional[key] == d && !d.closing
+				return s.target(key.path, key.server).doc == d
 			}
 			var err error
 			client, err = a.LspManager.ClientForLanguageCurrent(key.server, d.root, current)
@@ -198,13 +188,17 @@ func (s *lspDocumentState) queueSync(a *App, key lspDocumentKey, d *additionalDo
 				return
 			}
 			if err != nil {
+				d.openErr = err
 				a.LogOutputAsync("error", "lsp:"+key.server, err.Error())
 				return
 			}
-		} else if client == nil || a.LspManager.ReadyClient(key.server, d.root) != client {
+		} else if client == nil || s.epoch(key.server) != d.epoch || a.LspManager.ReadyClient(key.server, d.root) != client {
 			return
 		}
 		if err := send(client); err != nil {
+			if method == "didOpen" {
+				d.openErr = fmt.Errorf("didOpen %s: %w", FileURI(key.path), err)
+			}
 			a.LogOutputAsync("error", "lsp:"+key.server, method+" "+key.path+": "+err.Error())
 		} else if method == "didOpen" {
 			d.client = client
