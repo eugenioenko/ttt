@@ -30,6 +30,7 @@ TTT refreshes repository status after editor and source-control mutations. It al
 
 - Inline commit message input at the top of each group
 - Type a message and press Enter to commit all staged files
+- With the commit box focused, **Up** and **Down** cycle through that repository's earlier commit messages, newest first, like shell history. Down past the newest message restores what was in the box before the first **Up** (usually empty, since a commit clears it). Reaching the oldest loaded message loads the next history page, so cycling continues into older commits. Editing a recalled message ends the cycle; the box keeps the edited text.
 
 ## Remote Operations
 
