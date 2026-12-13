@@ -279,7 +279,7 @@ Docs: https://tttedit.dev
 		config.OverrideConfigDir = dir
 	}
 
-	netdns.ConfigureTermux()
+	netdns.Configure()
 
 	flags := parseFlags()
 	cfg := config.Load(flags.configFile)

@@ -1,23 +1,52 @@
 package netdns
 
 import (
+	"bufio"
 	"context"
+	"io"
 	"net"
+	"net/netip"
 	"os"
+	"strings"
 	"sync"
 )
 
-var termuxServers = []string{"1.1.1.1:53", "8.8.8.8:53"}
+var fallbackServers = []string{"1.1.1.1:53", "8.8.8.8:53"}
 
-// ConfigureTermux points Go's resolver at public DNS servers in Termux builds
-// without cgo. Go's own resolver reads /etc/resolv.conf, which Android lacks,
-// and falls back to a loopback server that is not there (golang/go#8877).
-// Builds with cgo use Android's resolver and are left alone.
-func ConfigureTermux() {
-	if cgoEnabled || os.Getenv("TERMUX_VERSION") == "" {
-		return
+// Configure replaces Go's resolver on Android builds without cgo, where Go
+// reads the missing /etc/resolv.conf and falls back to a loopback server that
+// is not there (golang/go#8877). Other builds are left alone.
+func Configure() {
+	configure()
+}
+
+func serversFromFile(path string) []string {
+	f, err := os.Open(path)
+	if err != nil {
+		return fallbackServers
 	}
-	net.DefaultResolver = newResolver(termuxServers)
+	defer func() { _ = f.Close() }()
+	if servers := parseNameservers(f); len(servers) > 0 {
+		return servers
+	}
+	return fallbackServers
+}
+
+func parseNameservers(r io.Reader) []string {
+	var servers []string
+	scanner := bufio.NewScanner(r)
+	for scanner.Scan() {
+		fields := strings.Fields(scanner.Text())
+		if len(fields) < 2 || fields[0] != "nameserver" {
+			continue
+		}
+		addr, err := netip.ParseAddr(fields[1])
+		if err != nil {
+			continue
+		}
+		servers = append(servers, netip.AddrPortFrom(addr, 53).String())
+	}
+	return servers
 }
 
 // newResolver maps each server Go's resolver asks for to one of servers, in

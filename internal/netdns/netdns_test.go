@@ -3,6 +3,10 @@ package netdns
 import (
 	"context"
 	"net"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -39,22 +43,43 @@ func TestResolverMapsEachRequestedServer(t *testing.T) {
 	}
 }
 
-func TestConfigureTermuxOutsideTermux(t *testing.T) {
-	t.Setenv("TERMUX_VERSION", "")
-	before := net.DefaultResolver
-	ConfigureTermux()
-	if net.DefaultResolver != before {
-		t.Fatal("resolver replaced outside Termux")
+func TestParseNameservers(t *testing.T) {
+	conf := `# Termux resolv.conf
+nameserver 9.9.9.9
+search lan
+nameserver   2620:fe::fe
+nameserver not-an-ip
+options ndots:1
+`
+	got := parseNameservers(strings.NewReader(conf))
+	want := []string{"9.9.9.9:53", "[2620:fe::fe]:53"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
 	}
 }
 
-func TestConfigureTermuxInTermux(t *testing.T) {
-	t.Setenv("TERMUX_VERSION", "0.118.3")
-	before := net.DefaultResolver
-	t.Cleanup(func() { net.DefaultResolver = before })
-	ConfigureTermux()
-	replaced := net.DefaultResolver != before
-	if replaced == cgoEnabled {
-		t.Fatalf("cgo=%v: resolver replaced=%v", cgoEnabled, replaced)
+func TestServersFromFile(t *testing.T) {
+	dir := t.TempDir()
+	withServers := filepath.Join(dir, "resolv.conf")
+	if err := os.WriteFile(withServers, []byte("nameserver 9.9.9.9\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	empty := filepath.Join(dir, "empty.conf")
+	if err := os.WriteFile(empty, []byte("# no servers\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, path string
+		want       []string
+	}{
+		{"listed servers", withServers, []string{"9.9.9.9:53"}},
+		{"no servers", empty, fallbackServers},
+		{"missing file", filepath.Join(dir, "missing.conf"), fallbackServers},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := serversFromFile(tc.path); !slices.Equal(got, tc.want) {
+				t.Fatalf("got %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
