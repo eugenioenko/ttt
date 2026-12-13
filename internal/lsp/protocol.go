@@ -544,6 +544,7 @@ type MarkupContent struct {
 }
 
 type PublishDiagnosticsParams struct {
+	Version     *int         `json:"version,omitempty"`
 	URI         string       `json:"uri"`
 	Diagnostics []Diagnostic `json:"diagnostics"`
 }

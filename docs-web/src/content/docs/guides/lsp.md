@@ -12,7 +12,7 @@ Open **View > Language Tools** or **Options > Code Assist > Language Tools**, or
 - Check a tool to add it to `lsp.servers`, `debug.adapters`, or `formatters`. TTT then looks for its executable and shows **Installed** or **Not found**. A missing tool stays configured and starts once you install it. Below the count of missing tools, the tab links each one's official install page; click a link to open it in your browser.
 - Type in the search field above the table to filter by language, tool name, or type (for example, `python formatter`). Clear it to show all tools. Auto-detect still scans the whole catalog.
 - Formatter choices include gofmt, Black, Ruff, clang-format, shfmt, StyLua, and Prettier. Checking one configures its listed language’s extensions; unchecking it removes only commands for that formatter. Settings changes take effect on **Apply**.
-- Language Tools selects one primary server per language. Use [additional completion providers](#additional-completion-providers) for extra suggestions.
+- Language Tools selects one primary server per language. Use [additional completion providers](#additional-completion-providers) for extra suggestions and diagnostics.
 - **Auto-detect** looks up every tool and configures available tools only where their settings are unconfigured. If multiple formatters claim an extension, the first available catalog choice wins. It never replaces a server, debug adapter, or formatter command you already configured.
 - TTT only looks tools up while this list is open, starting with the tools you already checked. A progress bar shows while lookups run. Tools found by an earlier lookup but not checked show as **Available**.
 - If a server failed to start because its executable was missing, opening the list after you install it restarts the server.
@@ -337,11 +337,11 @@ Keep your primary server configured in Language Tools. To add Tailwind CSS sugge
 }
 ```
 
-Every server whose `languages` lists a file's extension attaches to that file, and each opens the document under its own project root. Servers are ranked by `order` (default `0`, lower first), then by server key. The first one is the primary; the rest add completions. Without `"order": 1` above, `tailwind` would sort before `typescript` and become the primary for TSX files.
+Every server whose `languages` lists a file's extension attaches to that file, and each opens the document under its own project root. Servers are ranked by `order` (default `0`, lower first), then by server key. The first server is the primary. All matching servers contribute completions and diagnostics. Without `"order": 1` above, `tailwind` would sort before `typescript` and become the primary for TSX files.
 
 Try **Ctrl+U** inside a TSX `className` string. Results appear as servers respond. For identical labels and insertions, the higher-ranked server wins.
 
-The originating server resolves the selected item. If you keep typing or resolution takes over 500 ms, TTT uses the original item, which may lack extra edits such as an import. Diagnostics, navigation, formatting and other features stay with the primary. **LSP: Show Server Log** lists each server's status.
+The originating server resolves the selected item. If you keep typing or resolution takes over 500 ms, TTT uses the original item, which may lack extra edits such as an import. The primary handles navigation, formatting and workspace edits. **LSP: Show Server Log** lists each server's status.
 
 ### Inlay hints
 
@@ -542,6 +542,8 @@ Diagnostics (errors, warnings, hints) show up as:
 - **Diagnostics panel** in the bottom panel listing all diagnostics grouped by file
 - **Hover popup** over a squiggle to see the diagnostic message
 - **Status bar** error/warning counts
+
+When several servers match a file, the editor and Diagnostics panel show their reports together. Each server updates its own results independently. Restarting one server or losing its connection clears only its reports. Closing a file clears its current reports. Servers can still publish workspace diagnostics for unopened files.
 
 Some servers, such as TypeScript 7, send diagnostics only when asked. TTT asks for the current file when you open or switch to it, when you stop typing, and when you save, and then asks for the other open files that server handles. When a server says diagnostics are out of date, TTT asks again for every open file.
 

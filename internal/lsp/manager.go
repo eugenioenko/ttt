@@ -49,7 +49,7 @@ type Manager struct {
 
 	// OnDiagnostics receives the root of the client that published, so a
 	// result can be rejected once the document has moved to another root.
-	OnDiagnostics func(server, root string, params PublishDiagnosticsParams)
+	OnDiagnostics func(server, root string, client *Client, params PublishDiagnosticsParams)
 	OnApplyEdit   func(server string, edit WorkspaceEdit) ApplyWorkspaceEditResult
 	// OnDiagnosticRefresh is called off the UI goroutine.
 	OnDiagnosticRefresh func(server string)
@@ -62,6 +62,7 @@ type Manager struct {
 	// OnStateChange fires when a server's state changes, so the UI can refresh
 	// without polling. Called from client goroutines; must be goroutine-safe.
 	OnStateChange func()
+	OnRootFailed  func(server, root string)
 }
 
 func NewManager(cfg *config.LSPSettings) *Manager {
@@ -210,10 +211,12 @@ func (m *Manager) clientForLanguage(lang, workDir string, current func() bool) (
 	start.starting.Store(nil)
 	start.client, start.err = client, err
 	changed = false
-	if m.servers[key] == start {
+	failed := false
+	if m.servers[key] == start && !m.closed {
 		state := ServerReady
 		if err != nil {
 			state = ServerFailed
+			failed = true
 		}
 		changed = m.setStateLocked(key, state)
 	}
@@ -221,6 +224,9 @@ func (m *Manager) clientForLanguage(lang, workDir string, current func() bool) (
 	m.mu.Unlock()
 	cancel()
 	m.notifyStateChange(changed)
+	if failed && m.OnRootFailed != nil {
+		m.OnRootFailed(server, workDir)
+	}
 	return client, err
 }
 
@@ -229,8 +235,12 @@ func (m *Manager) startClient(ctx context.Context, server, key, lang, workDir st
 	m.log(server, "info", "starting "+strings.Join(serverCfg.Command, " "))
 
 	client, err := NewClient(serverCfg.Command, workDir, ClientHooks{
-		OnLog:  func(level, message string) { m.log(server, level, message) },
-		OnExit: func() { m.forget(key, start) },
+		OnLog: func(level, message string) { m.log(server, level, message) },
+		OnExit: func() {
+			if m.forget(key, start) && m.OnRootFailed != nil {
+				m.OnRootFailed(server, workDir)
+			}
+		},
 	})
 	if err != nil {
 		m.log(server, "error", err.Error())
@@ -242,8 +252,8 @@ func (m *Manager) startClient(ctx context.Context, server, key, lang, workDir st
 		client.initializationTimeout = time.Duration(ms) * time.Millisecond
 	}
 	client.OnDiagnostics = func(params PublishDiagnosticsParams) {
-		if m.OnDiagnostics != nil && m.ownsDocument(server, URIToPath(params.URI)) {
-			m.OnDiagnostics(server, workDir, params)
+		if m.OnDiagnostics != nil && m.acceptsDiagnostics(server, URIToPath(params.URI)) {
+			m.OnDiagnostics(server, workDir, client, params)
 		}
 	}
 	client.OnApplyEdit = func(edit WorkspaceEdit) ApplyWorkspaceEditResult {
@@ -281,12 +291,14 @@ func (m *Manager) startClient(ctx context.Context, server, key, lang, workDir st
 	return client, nil
 }
 
-func (m *Manager) forget(key string, start *serverStart) {
+func (m *Manager) forget(key string, start *serverStart) bool {
+	failed := false
 	m.mu.Lock()
 	changed := false
 	if m.servers[key] == start {
 		start.exited = true
 		if start.client != nil {
+			failed = true
 			start.client = nil
 			start.err = fmt.Errorf("LSP server %s exited; restart it to retry", key)
 			changed = m.setStateLocked(key, ServerFailed)
@@ -294,6 +306,17 @@ func (m *Manager) forget(key string, start *serverStart) {
 	}
 	m.mu.Unlock()
 	m.notifyStateChange(changed)
+	return failed
+}
+
+// A server can publish workspace diagnostics before initialization finishes.
+func (m *Manager) IsCurrentClient(server, root string, client *Client) bool {
+	key := clientKey(server, root)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	start := m.servers[key]
+	return client != nil && !m.closed && start != nil && !start.exited &&
+		(start.client == client || start.starting.Load() == client)
 }
 
 // ReadyClient never starts a server or waits for initialization. With a
@@ -359,7 +382,7 @@ type Provider struct {
 }
 
 // Providers lists the servers attached to a file, owner first. The owner
-// answers every feature; the others only contribute completions.
+// answers every feature; the others contribute completions and diagnostics.
 func (m *Manager) Providers(filePath, languageName string) []Provider {
 	if providers := m.extensionProviders(filePath); len(providers) > 0 {
 		return providers
@@ -391,6 +414,17 @@ func (m *Manager) extensionProviders(filePath string) []Provider {
 		return providers[i].Server < providers[j].Server
 	})
 	return providers
+}
+
+func (m *Manager) acceptsDiagnostics(server, path string) bool {
+	providers := m.extensionProviders(path)
+	for _, p := range providers {
+		if p.Server == server {
+			return true
+		}
+	}
+	// Workspace diagnostics can include files with no configured extension.
+	return len(providers) == 0
 }
 
 func (m *Manager) ownsDocument(server, path string) bool {

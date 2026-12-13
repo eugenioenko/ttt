@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eugenioenko/ttt/internal/asynctask"
 	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/lsp"
 	"github.com/eugenioenko/ttt/internal/ui"
@@ -37,12 +38,12 @@ func TestApplyPulledDiagnosticsDropsSupersededResults(t *testing.T) {
 			setTestLSPDocument(a, path, "typescript", &lspDocument{version: 3})
 			source := lspPullDiagnosticsSource("typescript")
 			a.EditorGroup.SetDiagnosticsSource(source, path, existing)
-			key := pullKey{path: path, version: 3}
+			key := a.lspDocs.target(path, "typescript").pullKey()
 			if tt.setup != nil {
 				tt.setup(a)
 			}
 
-			a.applyPulledDiagnostics("typescript", key, tt.res, tt.err)
+			a.pulls.apply("typescript", key, tt.res, tt.err)
 
 			got := a.EditorGroup.DiagnosticsByPath()[path]
 			var msg string
@@ -59,13 +60,15 @@ func TestApplyPulledDiagnosticsDropsSupersededResults(t *testing.T) {
 func TestFailedDiagnosticPullCanBeRetried(t *testing.T) {
 	a := buildTestApp(t, config.DefaultSettings())
 	key := pullKey{path: "/tmp/a.ts", version: 1}
+	task := NewTask[pulledDiagnostics](a, asynctask.TaskOptions{})
+	a.pulls.active["typescript"] = task
 	runs := 0
 	schedule := func(err error) {
-		a.diagPull.ScheduleKey(key, func(context.Context) (pulledDiagnostics, error) {
+		task.ScheduleKey(key, func(context.Context) (pulledDiagnostics, error) {
 			runs++
 			return pulledDiagnostics{}, err
 		}, func(res pulledDiagnostics, err error) {
-			a.applyPulledDiagnostics("typescript", key, res, err)
+			a.pulls.apply("typescript", key, res, err)
 		})
 	}
 
@@ -74,7 +77,7 @@ func TestFailedDiagnosticPullCanBeRetried(t *testing.T) {
 	if runs != 1 {
 		t.Fatalf("same key after success ran %d times, want 1", runs)
 	}
-	a.diagPull.Invalidate()
+	task.Invalidate()
 	schedule(errors.New("timed out"))
 	schedule(nil)
 	if runs != 3 {

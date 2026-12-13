@@ -3,6 +3,7 @@ package lsp
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/eugenioenko/ttt/internal/config"
 )
@@ -68,5 +69,83 @@ func TestOwnership(t *testing.T) {
 	}
 	if m.ownsDocument("tailwind", "/w/app.tsx") || !m.ownsDocument("typescript", "/w/app.tsx") {
 		t.Error("only the first server by order should own app.tsx")
+	}
+}
+
+func TestAdditionalServerCanPublishDiagnostics(t *testing.T) {
+	m := fakeServerManager(t, "ok")
+	t.Cleanup(m.Shutdown)
+	cfg := m.config.Servers["fake"]
+	cfg.Languages = map[string]string{".tsx": "typescriptreact"}
+	cfg.Order = 1
+	m.config.Servers["fake"] = cfg
+	m.config.Servers["typescript"] = config.LSPServerConfig{Languages: map[string]string{".tsx": "typescriptreact", ".ts": "typescript"}}
+	var paths []string
+	m.OnDiagnostics = func(server, root string, client *Client, params PublishDiagnosticsParams) {
+		paths = append(paths, params.URI)
+	}
+	c, err := m.ClientForLanguage("fake", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/w/app.tsx", "/w/app.ts", "/w/config.txt"} {
+		c.OnDiagnostics(PublishDiagnosticsParams{URI: FileURI(path)})
+	}
+	if !slices.Equal(paths, []string{FileURI("/w/app.tsx"), FileURI("/w/config.txt")}) {
+		t.Fatalf("accepted diagnostics for %v", paths)
+	}
+}
+
+func TestFailureReportsOnlyTheExitedRoot(t *testing.T) {
+	m := fakeServerManager(t, "ok")
+	t.Cleanup(m.Shutdown)
+	failed := make(chan string, 2)
+	m.OnRootFailed = func(server, root string) { failed <- root }
+	dir := t.TempDir()
+	c, err := m.ClientForLanguage("fake", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.ClientForLanguage("fake", t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.notify("exit", nil); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-failed:
+		if got != dir || m.State("fake") != ServerReady {
+			t.Fatalf("failed root = %s, state = %v", got, m.State("fake"))
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("missing root failure notification while another client was ready")
+	}
+}
+
+func TestRootFailureAfterStartupDiagnostics(t *testing.T) {
+	m := fakeServerManager(t, "publish-and-exit")
+	t.Cleanup(m.Shutdown)
+	dir := t.TempDir()
+	published := make(chan *Client, 1)
+	m.OnDiagnostics = func(server, root string, client *Client, _ PublishDiagnosticsParams) {
+		if m.IsCurrentClient(server, root, client) {
+			published <- client
+		}
+	}
+	var failed []string
+	m.OnRootFailed = func(server, root string) { failed = append(failed, root) }
+	if _, err := m.ClientForLanguage("fake", dir); err == nil {
+		t.Fatal("initialization unexpectedly succeeded")
+	}
+	if !slices.Equal(failed, []string{dir}) {
+		t.Fatalf("failed roots = %v, want only %s", failed, dir)
+	}
+	select {
+	case client := <-published:
+		if m.IsCurrentClient("fake", dir, client) {
+			t.Fatal("failed client still accepts diagnostics")
+		}
+	default:
+		t.Fatal("missing diagnostics during initialization")
 	}
 }

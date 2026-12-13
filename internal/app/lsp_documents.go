@@ -33,7 +33,7 @@ func (a *App) NotifyLSPSave(path, lang string, lines []string) {
 
 func (a *App) NotifyLSPClose(path, _ string) {
 	a.lspDocs.closeDocuments(a, path)
-	delete(a.lastPulled, path)
+	a.clearDocumentDiagnostics(path)
 }
 
 func (a *App) syncLSPDocuments(path, lang string, lines []string, method string) <-chan struct{} {

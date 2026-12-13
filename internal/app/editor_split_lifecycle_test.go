@@ -53,8 +53,8 @@ func TestSplitRetainsInactiveDocumentSnapshotsAndDiagnostics(t *testing.T) {
 		t.Fatal("new split lost existing diagnostics")
 	}
 	setTestLSPDocument(a, path, "test", &lspDocument{version: 3})
-	key := pullKey{path: path, version: 3}
-	if !a.setPulledDiagnostics("test", key, pulledDiagnostics{replace: true, diags: []lsp.Diagnostic{{Message: "pulled"}}}) {
+	key := a.lspDocs.target(path, "test").pullKey()
+	if !a.pulls.set("test", key, pulledDiagnostics{replace: true, diags: []lsp.Diagnostic{{Message: "pulled"}}}) {
 		t.Fatal("diagnostics not applied")
 	}
 	for _, group := range a.editorGroups() {

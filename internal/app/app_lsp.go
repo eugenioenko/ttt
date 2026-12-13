@@ -70,11 +70,14 @@ func (a *App) lspProviders(path, lang string) []lsp.Provider {
 }
 
 func (a *App) applyLSPDiagnostics(v *DiagnosticsResult) {
-	if !a.lspDiagnosticsStillCurrent(v.Path, v.Server, v.Root) {
+	d := a.lspDocs.target(v.Path, v.Server)
+	if !a.Settings.LSP.IsEnabled() || a.lspDocs.isRestarting(v.Server) || d.doc != v.doc ||
+		(v.client != nil && !a.LspManager.IsCurrentClient(v.Server, v.Root, v.client)) ||
+		(d.doc != nil && (d.root != v.Root || (v.Version != nil && *v.Version != d.version))) {
 		return
 	}
 	source := lspDiagnosticsSource(v.Server)
-	a.recordLSPDiagRoot(v.Server, source, v.Path, v.Root, len(v.Diagnostics) > 0)
+	a.recordLSPDiagPublisher(lspDiagKey{v.Server, source, v.Path}, v.Root, v.client, len(v.Diagnostics) > 0)
 	var lines []string
 	if len(v.Diagnostics) > 0 {
 		lines = a.lspLines(v.Path)

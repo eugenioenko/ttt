@@ -118,14 +118,27 @@ func (a *App) scheduleLSPIdleStop(server, root string) {
 // handleLSPRootStopped clears what the stopped server published, which no
 // server would otherwise replace.
 func (a *App) handleLSPRootStopped(ev *LSPRootStopped) {
-	for key, root := range a.lspDiagRoots {
-		if key.server != ev.Server || root != ev.Root {
-			continue
+	for key, publisher := range a.lspDiagPublishers {
+		if key.server == ev.Server && publisher.root == ev.Root &&
+			!a.LspManager.IsCurrentClient(ev.Server, ev.Root, publisher.client) {
+			a.clearLSPDiagnostics(key)
 		}
-		delete(a.lspDiagRoots, key)
-		for _, group := range a.editorGroups() {
-			group.SetDiagnosticsSource(key.source, key.path, nil)
+	}
+}
+
+func (a *App) clearDocumentDiagnostics(path string) {
+	a.pulls.closeDocument(path)
+	for key := range a.lspDiagPublishers {
+		if key.path == path {
+			a.clearLSPDiagnostics(key)
 		}
+	}
+}
+
+func (a *App) clearLSPDiagnostics(key lspDiagKey) {
+	delete(a.lspDiagPublishers, key)
+	for _, group := range a.editorGroups() {
+		group.SetDiagnosticsSource(key.source, key.path, nil)
 	}
 }
 
@@ -133,24 +146,18 @@ type lspDiagKey struct {
 	server, source, path string
 }
 
-func (a *App) recordLSPDiagRoot(server, source, path, root string, has bool) {
-	key := lspDiagKey{server: server, source: source, path: path}
-	if !has {
-		delete(a.lspDiagRoots, key)
-		return
-	}
-	if a.lspDiagRoots == nil {
-		a.lspDiagRoots = make(map[lspDiagKey]string)
-	}
-	a.lspDiagRoots[key] = root
+type lspDiagPublisher struct {
+	root   string
+	client *lsp.Client
 }
 
-// lspDiagnosticsStillCurrent reports whether diagnostics published by a client
-// rooted at root may be applied to path. A document that moved roots has its
-// diagnostics owned by the server now rooted at its pin, so the old root's
-// list must not replace that one. Documents without a pin (never opened here,
-// or closed) keep whatever their server publishes.
-func (a *App) lspDiagnosticsStillCurrent(path, server, root string) bool {
-	d := a.lspDocs.target(path, server)
-	return d.doc == nil || d.root == root
+func (a *App) recordLSPDiagPublisher(key lspDiagKey, root string, client *lsp.Client, has bool) {
+	if !has {
+		delete(a.lspDiagPublishers, key)
+		return
+	}
+	if a.lspDiagPublishers == nil {
+		a.lspDiagPublishers = make(map[lspDiagKey]lspDiagPublisher)
+	}
+	a.lspDiagPublishers[key] = lspDiagPublisher{root, client}
 }

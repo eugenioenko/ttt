@@ -170,13 +170,10 @@ type App struct {
 	roslynResolve          *asynctask.Task[*lsp.CodeAction]
 	References             *ui.ReferencesWidget
 	Problems               *ui.ProblemsWidget
-	diagPull               *asynctask.Task[pulledDiagnostics]
-	diagBackground         map[string]*asynctask.Task[[]backgroundPull] // One task per server.
+	pulls                  diagnosticPulls
 	inlayHints             *inlayHintOwner
-	// State of the last applied pull per path. UI goroutine only.
-	lastPulled map[string]pullKey
-	// Publishing roots for idle diagnostic cleanup. UI goroutine only.
-	lspDiagRoots map[lspDiagKey]string
+	// Publishing clients for diagnostic cleanup. UI goroutine only.
+	lspDiagPublishers map[lspDiagKey]lspDiagPublisher
 
 	lspDocs lspDocumentState
 
@@ -358,7 +355,7 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 		}
 		a.updateDebugSource(path, a.EditorGroup.ActiveBuffer())
 		changeDone := a.NotifyLSPChange(path, lang, a.EditorGroup.Editor.Buf.Lines)
-		a.cancelBackgroundPull(path, lang)
+		a.pulls.cancelBackground(path, lang)
 		a.ScheduleDiagnosticPull(false)
 		a.ScheduleAutocomplete()
 		a.CheckSignatureHelpTrigger(changeDone)
@@ -404,6 +401,10 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 		_ = screen.PostEvent(tcell.NewEventInterrupt(&LSPStateChanged{}))
 	}
 
+	lspManager.OnRootFailed = func(server, root string) {
+		_ = screen.PostEvent(tcell.NewEventInterrupt(&LSPRootStopped{Server: server, Root: root}))
+	}
+
 	lspManager.OnDiagnosticRefresh = func(server string) {
 		_ = screen.PostEvent(tcell.NewEventInterrupt(&LSPDiagnosticRefresh{Server: server}))
 	}
@@ -411,7 +412,7 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 		_ = screen.PostEvent(tcell.NewEventInterrupt(&LSPInlayHintRefresh{Server: server}))
 	}
 
-	lspManager.OnDiagnostics = func(server, root string, params lsp.PublishDiagnosticsParams) {
+	lspManager.OnDiagnostics = func(server, root string, client *lsp.Client, params lsp.PublishDiagnosticsParams) {
 		path := URIToPath(params.URI)
 		diags := params.Diagnostics
 		slog.Debug("lsp diagnostics", "path", path, "count", len(diags))
@@ -419,6 +420,9 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 			Server:      server,
 			Path:        path,
 			Root:        root,
+			Version:     params.Version,
+			client:      client,
+			doc:         a.lspDocs.target(path, server).doc,
 			Diagnostics: diags,
 		}))
 	}
