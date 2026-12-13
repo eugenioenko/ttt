@@ -476,6 +476,62 @@ func TestParseWorktreePorcelainPlainFallback(t *testing.T) {
 	}
 }
 
+func TestParseWorktreePlainRejectsFakeHeadInPath(t *testing.T) {
+	out := "worktree /tmp/wt\nHEAD " + strings.Repeat("a", 40) + "\nrest\nHEAD " + strings.Repeat("b", 40) + "\nbranch refs/heads/topic\n"
+	paths := parseWorktreePorcelain(out)
+	if _, found := paths["topic"]; found {
+		t.Errorf("paths = %v, want the ambiguous record dropped instead of mapping a truncated path", paths)
+	}
+}
+
+func TestCheckoutBranchRemoteOnlyRefspecMismatch(t *testing.T) {
+	root := t.TempDir()
+	bare := filepath.Join(root, "origin.git")
+	gitRun(t, root, "init", "--bare", "-q", bare)
+	work := filepath.Join(root, "work")
+	gitRun(t, root, "clone", "-q", bare, work)
+	gitRun(t, work, "config", "user.email", "test@test.com")
+	gitRun(t, work, "config", "user.name", "Test User")
+	writeFile(t, work, "initial.txt", "initial\n")
+	gitRun(t, work, "add", "initial.txt")
+	gitRun(t, work, "commit", "-m", "initial")
+	initial := BranchName(work)
+	gitRun(t, work, "push", "-q", "origin", "HEAD:"+initial)
+
+	gitRun(t, work, "checkout", "-qb", "topic")
+	writeFile(t, work, "topic.txt", "topic\n")
+	gitRun(t, work, "add", "topic.txt")
+	gitRun(t, work, "commit", "-m", "topic")
+	gitRun(t, work, "push", "-q", "-u", "origin", "topic")
+	gitRun(t, work, "checkout", "-q", initial)
+	gitRun(t, work, "branch", "-D", "topic")
+	gitRun(t, work, "config", "remote.origin.fetch", "refs/heads/"+initial+":refs/remotes/origin/"+initial)
+	gitRun(t, work, "fetch", "-q", "origin", "topic:refs/remotes/origin/topic")
+
+	err := CheckoutBranch(work, "origin/topic")
+	branches, branchesErr := Branches(work)
+	if branchesErr != nil {
+		t.Fatal(branchesErr)
+	}
+	for _, branch := range branches {
+		if branch.Name == "topic" && branch.Local {
+			if err != nil {
+				t.Fatalf("local topic created despite tracked checkout error: %v", err)
+			}
+			if branch.Upstream != "origin/topic" {
+				t.Fatalf("local topic upstream = %q, want origin/topic (never created untracked)", branch.Upstream)
+			}
+			return
+		}
+	}
+	if err == nil {
+		t.Fatal("CheckoutBranch succeeded but no local topic exists")
+	}
+	if got := BranchName(work); got != initial {
+		t.Fatalf("current branch = %q, want %q after failed checkout", got, initial)
+	}
+}
+
 func TestCheckoutBranchRemoteOnlySetsUpstream(t *testing.T) {
 	root := t.TempDir()
 	bare := filepath.Join(root, "origin.git")

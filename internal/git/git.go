@@ -483,11 +483,13 @@ func parseWorktreePlain(out string) map[string]string {
 	collecting := false
 	valid := true
 	sawHead := false
+	sawBranch := false
 	reset := func() {
 		pathLines = nil
 		collecting = false
 		valid = true
 		sawHead = false
+		sawBranch = false
 	}
 	for _, line := range strings.Split(out, "\n") {
 		if path, found := strings.CutPrefix(line, "worktree "); found {
@@ -508,8 +510,15 @@ func parseWorktreePlain(out string) map[string]string {
 		}
 		switch {
 		case isWorktreeHeadLine(line):
+			if sawHead || sawBranch {
+				valid = false
+			}
 			sawHead = true
 		case strings.HasPrefix(line, "branch "):
+			if sawBranch {
+				valid = false
+			}
+			sawBranch = true
 			if ref, found := strings.CutPrefix(line, "branch "); found && valid && sawHead {
 				if name, found := strings.CutPrefix(ref, "refs/heads/"); found && len(pathLines) > 0 {
 					paths[name] = strings.Join(pathLines, "\n")
@@ -609,14 +618,33 @@ func CheckoutBranch(dir, name string) error {
 		// The tracked attempt may already have created the branch before
 		// failing (for example a post-checkout hook); preserve its
 		// diagnostic instead of masking it with an "already exists"
-		// retry error. The plain fallback is only for failures before
-		// creation, such as an unconfigured remote.
+		// retry error. The plain fallback is only for the supported
+		// no-remote case: with a configured remote whose refspec does
+		// not cover this ref, creating an untracked local branch would
+		// silently diverge from the requested tracking checkout.
 		if branchExists(dir, base) {
+			return trackedErr
+		}
+		remote, _, _ := strings.Cut(name, "/")
+		if remoteConfigured(dir, remote) {
 			return trackedErr
 		}
 		return runSwitch(dir, "-c", base, name)
 	}
 	return runSwitch(dir, name)
+}
+
+func remoteConfigured(dir, remote string) bool {
+	out, err := exec.Command("git", "-C", dir, "remote").Output()
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		if strings.TrimSpace(line) == remote {
+			return true
+		}
+	}
+	return false
 }
 
 func branchExists(dir, base string) bool {
