@@ -62,7 +62,7 @@ func TestOpenFromBeforeRestartIsNotSent(t *testing.T) {
 	a, path := missingGoServerApp(t)
 	oldRoot := filepath.Join(t.TempDir(), "old")
 	newRoot := filepath.Join(t.TempDir(), "new")
-	a.pinLSPRoot(path, "go", oldRoot)
+	a.lspDocs.pinPrimary(path, "go", oldRoot)
 	a.DocVersionsMu.Lock()
 	epoch := a.lspEpochs["go"]
 	a.DocVersionsMu.Unlock()
@@ -84,9 +84,9 @@ func TestOpenFromBeforeRestartIsNotSent(t *testing.T) {
 			a.DocVersionsMu.Lock()
 			a.lspEpochs["go"] = tc.epoch
 			a.DocVersionsMu.Unlock()
-			a.unpinLSPRoot(path)
+			a.lspDocs.unpinPrimary(path)
 			if tc.pinned != "" {
-				a.pinLSPRoot(path, "go", tc.pinned)
+				a.lspDocs.pinPrimary(path, "go", tc.pinned)
 			}
 
 			if got := a.lspOpenStillCurrent("go", path, tc.root, epoch); got != tc.want {
@@ -113,9 +113,9 @@ func TestDiagnosticsFromAnotherRootAreRejected(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			a.unpinLSPRoot(path)
+			a.lspDocs.unpinPrimary(path)
 			if tc.pinned != "" {
-				a.pinLSPRoot(path, "go", tc.pinned)
+				a.lspDocs.pinPrimary(path, "go", tc.pinned)
 			}
 			if got := a.lspDiagnosticsStillCurrent(path, tc.root); got != tc.want {
 				t.Errorf("lspDiagnosticsStillCurrent = %v, want %v", got, tc.want)
@@ -127,7 +127,7 @@ func TestDiagnosticsFromAnotherRootAreRejected(t *testing.T) {
 func TestPulledDiagnosticsFromAnotherRootAreRejected(t *testing.T) {
 	a, path := missingGoServerApp(t)
 	a.DocVersions[path] = 1
-	a.pinLSPRoot(path, "go", "/new")
+	a.lspDocs.pinPrimary(path, "go", "/new")
 	key := pullKey{path: path, version: 1}
 	diags := []lsp.Diagnostic{{Message: "stale"}}
 

@@ -10,9 +10,17 @@ import (
 	"github.com/eugenioenko/ttt/internal/lsp"
 )
 
-type completionDocumentKey struct{ path, server string }
+type lspDocumentState struct {
+	mu         sync.Mutex
+	primary    map[string]*primaryDocument
+	additional map[lspDocumentKey]*additionalDocument
+	idleGens   map[lspPin]uint64
+	restarting map[string]pendingRestart // UI goroutine only.
+}
 
-type completionDocument struct {
+type lspDocumentKey struct{ path, server string }
+
+type additionalDocument struct {
 	root    string
 	client  *lsp.Client
 	tail    <-chan struct{}
@@ -21,23 +29,34 @@ type completionDocument struct {
 	pending chan func(*lsp.Client) error
 }
 
-func (s *completionState) document(a *App, path, server string, primary bool) (string, <-chan struct{}, *completionDocument) {
-	if primary {
-		a.DocVersionsMu.Lock()
-		sent := a.lspSent[path]
-		a.DocVersionsMu.Unlock()
-		return a.lspWorkDirForServer(path, server), sent, nil
+func (s *lspDocumentState) lookupAdditional(key lspDocumentKey) (*additionalDocument, <-chan struct{}) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if d := s.additional[key]; d != nil && !d.closing {
+		return d, d.tail
 	}
-	a.lspDocRootsMu.Lock()
-	defer a.lspDocRootsMu.Unlock()
-	if d := s.docs[completionDocumentKey{path, server}]; d != nil && !d.closing {
-		return d.root, d.tail, d
-	}
-	return "", nil, nil
+	return nil, nil
 }
 
-func (s *completionState) usesRootLocked(pin lspPin) bool {
-	for key, d := range s.docs {
+func (s *lspDocumentState) shutdown() {
+	clear(s.restarting)
+	s.mu.Lock()
+	clear(s.additional)
+	s.mu.Unlock()
+}
+
+func (s *lspDocumentState) isRestarting(server string) bool {
+	_, stopping := s.restarting[server]
+	return stopping
+}
+
+func (s *lspDocumentState) usesRootLocked(pin lspPin) bool {
+	for _, d := range s.primary {
+		if d.lspPin == pin {
+			return true
+		}
+	}
+	for key, d := range s.additional {
 		if !d.closing && key.server == pin.server && d.root == pin.root {
 			return true
 		}
@@ -47,7 +66,7 @@ func (s *completionState) usesRootLocked(pin lspPin) bool {
 
 type pendingRestart struct{ again, notify bool }
 
-func (s *completionState) beginRestart(a *App, server string, quiet bool) bool {
+func (s *lspDocumentState) beginRestart(server string, quiet bool) bool {
 	// A primary can start with old settings while Stop waits for its predecessor.
 	if pending, stopping := s.restarting[server]; stopping {
 		s.restarting[server] = pendingRestart{again: true, notify: pending.notify || !quiet}
@@ -57,42 +76,42 @@ func (s *completionState) beginRestart(a *App, server string, quiet bool) bool {
 		s.restarting = make(map[string]pendingRestart)
 	}
 	s.restarting[server] = pendingRestart{}
-	a.lspDocRootsMu.Lock()
-	defer a.lspDocRootsMu.Unlock()
-	maps.DeleteFunc(s.docs, func(k completionDocumentKey, _ *completionDocument) bool { return k.server == server })
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	maps.DeleteFunc(s.additional, func(k lspDocumentKey, _ *additionalDocument) bool { return k.server == server })
 	return true
 }
 
-func (s *completionState) finishRestart(server string) pendingRestart {
+func (s *lspDocumentState) finishRestart(server string) pendingRestart {
 	pending := s.restarting[server]
 	delete(s.restarting, server)
 	return pending
 }
 
-func (s *completionState) closeDocuments(a *App, path string) {
-	a.lspDocRootsMu.Lock()
+func (s *lspDocumentState) closeAdditional(a *App, path string) {
+	s.mu.Lock()
 	var idle []lspPin
-	for key, d := range s.docs {
+	for key, d := range s.additional {
 		if key.path == path && !d.closing {
 			d.closing = true
 			s.queueSync(a, key, d, "didClose", func(c *lsp.Client) error { return c.DidClose(FileURI(path)) })
 			idle = append(idle, lspPin{key.server, d.root})
 		}
 	}
-	a.lspDocRootsMu.Unlock()
+	s.mu.Unlock()
 	for _, pin := range idle {
 		a.scheduleLSPIdleStop(pin.server, pin.root)
 	}
 }
 
-func (s *completionState) syncDocuments(a *App, path, lang string, lines []string, method string) {
+func (s *lspDocumentState) syncAdditional(a *App, path, lang string, lines []string, method string) {
 	text := sync.OnceValue(func() string { return strings.Join(lines, "\n") })
 	for i, p := range a.lspProviders(path, lang) {
-		if _, stopping := s.restarting[p.Server]; i == 0 || stopping {
+		if i == 0 || s.isRestarting(p.Server) {
 			continue
 		}
-		key := completionDocumentKey{path, p.Server}
-		_, previous, d := s.document(a, path, p.Server, false)
+		key := lspDocumentKey{path, p.Server}
+		d, _ := s.lookupAdditional(key)
 		if d != nil && method == "didOpen" {
 			continue
 		}
@@ -102,23 +121,24 @@ func (s *completionState) syncDocuments(a *App, path, lang string, lines []strin
 		snapshot := text()
 		if d == nil {
 			root := a.resolveLSPRoot(path, p.Server, a.lspWorkDir(path))
-			a.lspDocRootsMu.Lock()
-			if s.docs == nil {
-				s.docs = make(map[completionDocumentKey]*completionDocument)
+			s.mu.Lock()
+			if s.additional == nil {
+				s.additional = make(map[lspDocumentKey]*additionalDocument)
 			}
-			if old := s.docs[key]; old != nil {
+			var previous <-chan struct{}
+			if old := s.additional[key]; old != nil {
 				previous = old.tail
 			}
-			d = &completionDocument{root: root, tail: previous, version: 1}
-			s.docs[key] = d
-			a.advanceLSPIdleGeneration(lspPin{p.Server, root})
+			d = &additionalDocument{root: root, tail: previous, version: 1}
+			s.additional[key] = d
+			s.advanceIdleGeneration(lspPin{p.Server, root})
 			s.queueSync(a, key, d, "didOpen", func(c *lsp.Client) error { return c.DidOpen(FileURI(path), p.LanguageID, snapshot) })
-			a.lspDocRootsMu.Unlock()
+			s.mu.Unlock()
 			if method != "didSave" {
 				continue
 			}
 		}
-		a.lspDocRootsMu.Lock()
+		s.mu.Lock()
 		if method == "didChange" {
 			d.version++
 			version := d.version
@@ -126,13 +146,13 @@ func (s *completionState) syncDocuments(a *App, path, lang string, lines []strin
 		} else {
 			s.queueSync(a, key, d, method, func(c *lsp.Client) error { return c.DidSave(FileURI(path), snapshot) })
 		}
-		a.lspDocRootsMu.Unlock()
+		s.mu.Unlock()
 	}
 }
 
-// Called with lspDocRootsMu held. Unsent full-text changes may share one
+// Called with s.mu held. Unsent full-text changes may share one
 // waiter until a save or close seals that batch.
-func (s *completionState) queueSync(a *App, key completionDocumentKey, d *completionDocument, method string, send func(*lsp.Client) error) {
+func (s *lspDocumentState) queueSync(a *App, key lspDocumentKey, d *additionalDocument, method string, send func(*lsp.Client) error) {
 	if method == "didChange" {
 		select {
 		case <-d.pending:
@@ -158,19 +178,19 @@ func (s *completionState) queueSync(a *App, key completionDocumentKey, d *comple
 		}
 		if method == "didClose" {
 			defer func() {
-				a.lspDocRootsMu.Lock()
-				if s.docs[key] == d {
-					delete(s.docs, key)
+				s.mu.Lock()
+				if s.additional[key] == d {
+					delete(s.additional, key)
 				}
-				a.lspDocRootsMu.Unlock()
+				s.mu.Unlock()
 			}()
 		}
 		client := d.client
 		if method == "didOpen" {
 			current := func() bool {
-				a.lspDocRootsMu.Lock()
-				defer a.lspDocRootsMu.Unlock()
-				return s.docs[key] == d && !d.closing
+				s.mu.Lock()
+				defer s.mu.Unlock()
+				return s.additional[key] == d && !d.closing
 			}
 			var err error
 			client, err = a.LspManager.ClientForLanguageCurrent(key.server, d.root, current)
