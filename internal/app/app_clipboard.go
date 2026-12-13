@@ -71,7 +71,9 @@ func (a *App) Paste() {
 		inp.PasteText(clipboard.Get())
 		return
 	}
-	a.EditorGroup.Paste()
+	if !a.Root.HasModalOverlay() {
+		a.EditorGroup.Paste()
+	}
 }
 
 // focusedWidgetInput returns the widgets.InputWidget with keyboard focus
@@ -116,5 +118,7 @@ func (a *App) PasteText(text string) {
 		inp.PasteText(text)
 		return
 	}
-	a.EditorGroup.PasteText(text)
+	if !a.Root.HasModalOverlay() {
+		a.EditorGroup.PasteText(text)
+	}
 }

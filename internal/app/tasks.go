@@ -54,6 +54,7 @@ func (a *App) initTaskDelivery(screen *term.TcellScreen) {
 }
 
 func (a *App) CloseTasks() {
+	a.cancelNavigation()
 	a.completion.shutdown()
 	a.lspDocs.shutdown()
 	a.closeToast("")

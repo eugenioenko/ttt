@@ -11,7 +11,6 @@ import (
 
 	"github.com/eugenioenko/ttt/internal/lsp"
 	"github.com/eugenioenko/ttt/internal/ui"
-	"github.com/gdamore/tcell/v3"
 )
 
 func utf16Edit(line, start, end int, text string) lsp.TextEdit {
@@ -173,9 +172,10 @@ func TestUTF16NavigationUsesUnsavedDestination(t *testing.T) {
 	a.EditorGroup.ActiveBuffer().Dirty = true
 	requireNoError(t, a.EditorGroup.OpenFile(first))
 	startListenTestEventLoop(t, a)
-	_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&LocationResult{Locations: []lsp.Location{{
-		URI: FileURI(second), Range: utf16Edit(0, 5, 11, "").Range,
-	}}}))
+	requireNoError(t, runExecMain(a, func() error {
+		a.jumpToLocation(lsp.Location{URI: FileURI(second), Range: utf16Edit(0, 5, 11, "").Range})
+		return nil
+	}))
 	if err := runExecMain(a, func() error {
 		if path := a.EditorGroup.ActiveFilePath(); path != second {
 			return fmt.Errorf("destination = %q, want %q", path, second)

@@ -10,6 +10,8 @@ import (
 )
 
 type LocationResult struct {
+	request   *navigationRequest
+	columns   map[int]int
 	Locations []lsp.Location
 }
 

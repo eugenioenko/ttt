@@ -337,11 +337,15 @@ Keep your primary server configured in Language Tools. To add Tailwind CSS sugge
 }
 ```
 
-Every server whose `languages` lists a file's extension attaches to that file, and each opens the document under its own project root. Servers are ranked by `order` (default `0`, lower first), then by server key. The first server is the primary. All matching servers contribute completions and diagnostics. Without `"order": 1` above, `tailwind` would sort before `typescript` and become the primary for TSX files.
+Every server whose `languages` lists a file's extension attaches to that file, and each opens the document under its own project root. Servers are ranked by `order` (default `0`, lower first), then by server key. The first server is the primary. All matching servers contribute completions, diagnostics and navigation targets. Without `"order": 1` above, `tailwind` would sort before `typescript` and become the primary for TSX files.
 
 Try **Ctrl+U** inside a TSX `className` string. Results appear as servers respond. For identical labels and insertions, the higher-ranked server wins.
 
-The originating server resolves the selected item. If you keep typing or resolution takes over 500 ms, TTT uses the original item, which may lack extra edits such as an import. The primary handles navigation, formatting and workspace edits. **LSP: Show Server Log** lists each server's status.
+The originating server resolves the selected item. If you keep typing or resolution takes over 500 ms, TTT uses the original item, which may lack extra edits such as an import. The primary handles formatting and workspace edits. **LSP: Show Server Log** lists each server's status.
+
+**Go to Definition**, **Go to Implementation** and **Go to Type Definition** ask all matching servers in parallel. A primary result takes effect immediately. If another server finds a target first, TTT waits up to `lsp.providerGracePeriod` milliseconds (default `100`) for the primary. This global setting applies only to these three commands. Set it to `0` to skip the wait. An empty, unavailable or failed primary ends the wait early.
+
+TTT combines the answers received so far in server order and removes duplicate destinations. A single destination opens directly. For multiple destinations, use Up and Down in the dropdown and press Enter, or click a row. Escape cancels the jump. Late replies never change the list or move the cursor again.
 
 ### Inlay hints
 
@@ -619,6 +623,7 @@ All LSP settings are nested under `lsp.*` in `settings.json`. Autocomplete setti
 |---------|------|---------|-------------|
 | `lsp.enabled` | boolean | `true` | Enable or disable LSP support entirely |
 | `lsp.hover` | boolean | `true` | Show hover information when the mouse rests over code (toggle from **Options > Code Assist > Hover Information**). Ctrl+K I works either way |
+| `lsp.providerGracePeriod` | int | `100` | Milliseconds to wait for the primary after another server finds a navigation target. Set to `0` to use the first useful reply immediately. |
 | `lsp.hoverDelay` | number | `500` | Delay in milliseconds before showing hover info |
 | `lsp.inlayHints` | boolean or null | `null` | Global override for inlay hints. `true` or `false` overrides per-server and per-language settings; omitted or `null` uses those settings, with hints off when none enable them. See [Inlay hints](#inlay-hints). |
 | `lsp.saveOnRename` | boolean | `false` | Auto-save files affected by a rename |

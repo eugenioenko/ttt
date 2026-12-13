@@ -28,13 +28,23 @@ func runFakeCompletionServer(server string) {
 		var result any
 		switch msg.Method {
 		case "initialize":
-			result = map[string]any{"capabilities": map[string]any{"completionProvider": map[string]bool{"resolveProvider": true}}}
+			result = map[string]any{"capabilities": map[string]any{"definitionProvider": true, "completionProvider": map[string]bool{"resolveProvider": true}}}
 		case "textDocument/didOpen":
 			opened = true
 		case "textDocument/didChange":
 			var change lsp.DidChangeTextDocumentParams
 			changed = opened && json.Unmarshal(msg.Params, &change) == nil &&
 				len(change.ContentChanges) == 1 && change.ContentChanges[0].Text == "s"
+		case "textDocument/definition":
+			if server == "go" {
+				continue
+			}
+			var pos lsp.TextDocumentPositionParams
+			if !changed || json.Unmarshal(msg.Params, &pos) != nil {
+				return
+			}
+			loc := lsp.Location{URI: pos.TextDocument.URI, Range: lsp.Range{Start: pos.Position}}
+			result = []lsp.Location{loc, loc, {URI: loc.URI}}
 		case "textDocument/completion":
 			if !changed {
 				return

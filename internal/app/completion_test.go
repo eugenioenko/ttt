@@ -12,7 +12,6 @@ import (
 	"github.com/eugenioenko/ttt/internal/core/undo"
 	"github.com/eugenioenko/ttt/internal/lsp"
 	"github.com/eugenioenko/ttt/internal/ui"
-	"github.com/gdamore/tcell/v3"
 )
 
 func completionTestApp(t *testing.T, name, content string) *App {
@@ -165,13 +164,10 @@ func TestLocationResultDismissesSignatureHelpAndCancelsInFlightRequest(t *testin
 		t.Fatal(err)
 	}
 
-	_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&LocationResult{
-		Locations: []lsp.Location{{
-			URI:   FileURI(second),
-			Range: lsp.Range{Start: lsp.Position{Line: 1, Character: 0}},
-		}},
+	requireNoError(t, runExecMain(a, func() error {
+		a.jumpToLocation(lsp.Location{URI: FileURI(second), Range: lsp.Range{Start: lsp.Position{Line: 1}}})
+		return nil
 	}))
-
 	if err := runExecMain(a, func() error {
 		if got := a.EditorGroup.ActiveFilePath(); got != second {
 			t.Fatalf("active file = %q, want %q", got, second)
