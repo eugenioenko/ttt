@@ -38,8 +38,8 @@ func (a *App) lspWorkDirForServer(path, serverKey string) string {
 	// A client only knows the documents opened on it, so a document stays on
 	// the root it was opened on: re-resolving mid-lifecycle would send its
 	// changes and requests to a client that never received its didOpen.
-	if root, pinned := a.lspDocs.primaryRoot(path); pinned {
-		return root
+	if d := a.lspDocs.target(path, serverKey); d.doc != nil {
+		return d.root
 	}
 	return a.resolveLSPRoot(path, serverKey, workDir)
 }
@@ -55,46 +55,11 @@ type lspPin struct {
 	server, root string
 }
 
-type primaryDocument struct {
-	lspPin
-	client *lsp.Client // Set after didOpen, read only after the send queue drains.
-}
-
-func (s *lspDocumentState) pinPrimary(path, server, root string) *primaryDocument {
-	doc := &primaryDocument{lspPin: lspPin{server, root}}
-	s.mu.Lock()
-	if s.primary == nil {
-		s.primary = make(map[string]*primaryDocument)
-	}
-	s.primary[path] = doc
-	s.advanceIdleGeneration(doc.lspPin)
-	s.mu.Unlock()
-	return doc
-}
-
 func (s *lspDocumentState) advanceIdleGeneration(pin lspPin) {
 	if s.idleGens == nil {
 		s.idleGens = make(map[lspPin]uint64)
 	}
 	s.idleGens[pin]++
-}
-
-func (s *lspDocumentState) primaryRoot(path string) (string, bool) {
-	s.mu.Lock()
-	pin, ok := s.primary[path]
-	s.mu.Unlock()
-	if !ok {
-		return "", false
-	}
-	return pin.root, true
-}
-
-func (s *lspDocumentState) unpinPrimary(path string) *primaryDocument {
-	s.mu.Lock()
-	pin := s.primary[path]
-	delete(s.primary, path)
-	s.mu.Unlock()
-	return pin
 }
 
 // lspIdleTimeout is how long a root's server outlives its last open document,
@@ -185,7 +150,7 @@ func (a *App) recordLSPDiagRoot(server, source, path, root string, has bool) {
 // diagnostics owned by the server now rooted at its pin, so the old root's
 // list must not replace that one. Documents without a pin (never opened here,
 // or closed) keep whatever their server publishes.
-func (a *App) lspDiagnosticsStillCurrent(path, root string) bool {
-	pinned, ok := a.lspDocs.primaryRoot(path)
-	return !ok || pinned == root
+func (a *App) lspDiagnosticsStillCurrent(path, server, root string) bool {
+	d := a.lspDocs.target(path, server)
+	return d.doc == nil || d.root == root
 }

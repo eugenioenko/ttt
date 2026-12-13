@@ -16,6 +16,7 @@ import (
 	"github.com/eugenioenko/ttt/internal/gittest"
 	"github.com/eugenioenko/ttt/internal/jsonrpc"
 	"github.com/eugenioenko/ttt/internal/lsp"
+	"github.com/eugenioenko/ttt/internal/workspace"
 )
 
 const (
@@ -306,8 +307,9 @@ func TestRefreshSurvivesActivePullApplyingDuringIt(t *testing.T) {
 	drain := queueTaskDelivery(t, a)
 
 	a.handleDiagnosticRefresh("go")
-	key := pullKey{path: active, version: a.DocVersions[active], epoch: a.lspEpochs["go"]}
-	a.applyPulledDiagnostics("go", key, pulledDiagnostics{replace: true}, nil)
+	d := a.lspDocs.target(active, "go")
+	key := pullKey{path: active, version: d.version, epoch: d.epoch, root: d.root}
+	a.applyPulledDiagnostics("go", key, pulledDiagnostics{replace: true, root: d.root}, nil)
 	drain()
 
 	if got := pulledMessage(a, background); got == "b.go#1" || !strings.HasPrefix(got, "b.go#") {
@@ -360,8 +362,8 @@ func TestBackgroundPullDoesNotStartARestartingServer(t *testing.T) {
 		t.Run(fmt.Sprintf("restarted=%v", restarted), func(t *testing.T) {
 			a, active, background := pullServerApp(t, false)
 			// Each open starts the server itself if it is not running.
-			<-a.lspSent[active]
-			<-a.lspSent[background]
+			<-a.lspDocs.target(active, "go").sent
+			<-a.lspDocs.target(background, "go").sent
 			drain := queueTaskDelivery(t, a)
 			var starts atomic.Int32
 			a.LspManager.OnLog = func(_, _, message string) {
@@ -373,9 +375,7 @@ func TestBackgroundPullDoesNotStartARestartingServer(t *testing.T) {
 			a.pullOpenDocuments("go", active, false)
 			// RestartLSPServer's order.
 			if restarted {
-				a.DocVersionsMu.Lock()
-				a.lspEpochs["go"]++
-				a.DocVersionsMu.Unlock()
+				a.lspDocs.beginRestart("go", false)
 			}
 			a.LspManager.Stop("go")
 			drain()
@@ -396,10 +396,8 @@ func TestDocumentReopenedOnAnotherRootIsPulledAgain(t *testing.T) {
 
 	a.NotifyLSPClose(active, "")
 	a.EditorGroup.SetDiagnosticsSource(lspPullDiagnosticsSource("go"), active, nil)
+	a.Workspace = workspace.New([]string{t.TempDir()})
 	a.NotifyLSPOpen(active, "", []string{"package a", ""})
-	// A marker that appeared while the document was closed resolves it to
-	// another root, at the same version and epoch as before.
-	a.lspDocs.pinPrimary(active, "go", t.TempDir())
 	a.ScheduleDiagnosticPull(true)
 
 	if got := pulledMessage(a, active); got != "a.go#1" {

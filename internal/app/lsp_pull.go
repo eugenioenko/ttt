@@ -37,33 +37,21 @@ func (a *App) ScheduleDiagnosticPull(immediate bool) {
 	if path == "" || !ok || a.diagPull == nil {
 		return
 	}
-	a.DocVersionsMu.Lock()
-	version, opened := a.DocVersions[path]
-	sent := a.lspSent[path]
-	a.DocVersionsMu.Unlock()
-	if !opened {
+	d := a.lspDocs.target(path, serverKey)
+	if d.doc == nil {
 		return
 	}
-	workDir := a.lspWorkDirFor(path, lang)
-	key := pullKey{path: path, version: version, epoch: a.lspEpochs[serverKey], root: workDir}
+	key := pullKey{path: path, version: d.version, epoch: d.epoch, root: d.root}
 	a.diagPull.ScheduleKey(key, func(ctx context.Context) (pulledDiagnostics, error) {
-		// The server must have this version before it is asked about it.
-		if sent != nil {
-			select {
-			case <-sent:
-			case <-ctx.Done():
-				return pulledDiagnostics{}, ctx.Err()
-			}
-		}
-		client, err := a.LspManager.ClientForLanguage(serverKey, workDir)
-		if err != nil {
+		client, err := a.lspDocumentClient(ctx, a.LspManager, d)
+		if err != nil || client == nil {
 			return pulledDiagnostics{}, err
 		}
 		if !client.SupportsPullDiagnostics() {
 			return pulledDiagnostics{}, nil
 		}
 		diags, replace, err := client.Diagnostic(ctx, FileURI(path))
-		return pulledDiagnostics{diags: diags, replace: replace, root: workDir}, err
+		return pulledDiagnostics{diags: diags, replace: replace, root: d.root}, err
 	}, func(res pulledDiagnostics, err error) {
 		a.applyPulledDiagnostics(serverKey, key, res, err)
 	})
@@ -136,22 +124,9 @@ func (a *App) pullOpenDocuments(server, exclude string, immediate bool) {
 	if task == nil {
 		return
 	}
-	files := a.openEditorFiles()
-	// FindRoot reads the filesystem; resolve each document's root before
-	// taking the versions lock the UI thread also uses.
-	workDirs := make(map[string]string, len(files))
-	for _, d := range files {
-		if d.Path == exclude {
-			continue
-		}
-		if key, _, ok := a.lspResolve(d.Path, d.Language); ok && key == server {
-			workDirs[d.Path] = a.lspWorkDirFor(d.Path, d.Language)
-		}
-	}
 	var candidates []pullCandidate
-	a.DocVersionsMu.Lock()
-	epoch := a.lspEpochs[server]
-	for _, d := range files {
+	epoch := a.lspDocs.epoch(server)
+	for _, d := range a.openEditorFiles() {
 		if d.Path == exclude {
 			continue
 		}
@@ -159,29 +134,25 @@ func (a *App) pullOpenDocuments(server, exclude string, immediate bool) {
 		if !ok || key != server {
 			continue
 		}
-		version, opened := a.DocVersions[d.Path]
-		if !opened {
+		target := a.lspDocs.target(d.Path, server)
+		if target.doc == nil {
 			continue
 		}
-		k := pullKey{path: d.Path, version: version, epoch: epoch, root: workDirs[d.Path]}
+		k := pullKey{path: d.Path, version: target.version, epoch: epoch, root: target.root}
 		candidates = append(candidates, pullCandidate{
 			key:       k,
-			sent:      a.lspSent[d.Path],
+			sent:      target.sent,
 			unchanged: a.lastPulled[d.Path] == k,
-			workDir:   workDirs[d.Path],
+			workDir:   target.root,
 		})
 	}
-	a.DocVersionsMu.Unlock()
 	if len(candidates) == 0 {
 		return
 	}
 	task.Schedule(func(ctx context.Context) ([]backgroundPull, error) {
 		// A restart raises the epoch before stopping the server, which
 		// ClientForLanguage would otherwise start again ahead of the reopen.
-		a.DocVersionsMu.Lock()
-		restarted := a.lspEpochs[server] != epoch
-		a.DocVersionsMu.Unlock()
-		if restarted {
+		if a.lspDocs.epoch(server) != epoch {
 			return nil, nil
 		}
 		// Each root has its own client; a document must be pulled through the
@@ -198,7 +169,7 @@ func (a *App) pullOpenDocuments(server, exclude string, immediate bool) {
 				continue
 			}
 			client, err := a.LspManager.ClientForLanguageCurrent(server, c.workDir, func() bool {
-				return ctx.Err() == nil && a.lspEpochIsCurrent(server, epoch)
+				return ctx.Err() == nil && a.lspDocs.epoch(server) == epoch
 			})
 			if errors.Is(err, context.Canceled) {
 				clients[c.workDir] = rootClient{}
@@ -287,10 +258,8 @@ func (a *App) setPulledDiagnostics(server string, key pullKey, res pulledDiagnos
 	if !res.replace {
 		return false
 	}
-	a.DocVersionsMu.Lock()
-	version, open := a.DocVersions[key.path]
-	a.DocVersionsMu.Unlock()
-	if !open || version != key.version || a.lspEpochs[server] != key.epoch || !a.lspDiagnosticsStillCurrent(key.path, res.root) {
+	d := a.lspDocs.target(key.path, server)
+	if d.doc == nil || d.version != key.version || d.epoch != key.epoch || d.root != res.root {
 		return false
 	}
 	a.lastPulled[key.path] = key

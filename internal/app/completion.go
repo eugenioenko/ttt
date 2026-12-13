@@ -214,7 +214,7 @@ func (a *App) RequestCompletions(path, lang string, line, col int, triggerChar s
 				return
 			}
 			remaining--
-			if err == nil && len(reply.items) > 0 && a.lspEpochIsCurrent(p.Server, p.epoch) &&
+			if err == nil && len(reply.items) > 0 && a.lspDocs.target(path, p.Server).doc == p.doc &&
 				manager.ReadyClient(p.Server, p.root) == reply.lspItems[0].client {
 				if len(providers) > 1 {
 					for j, batch := range sources {

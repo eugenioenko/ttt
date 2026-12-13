@@ -27,17 +27,17 @@ func TestApplyPulledDiagnosticsDropsSupersededResults(t *testing.T) {
 		{name: "empty full report clears", res: pulledDiagnostics{replace: true}, want: ""},
 		{name: "unchanged report keeps existing", res: pulledDiagnostics{}, want: "existing"},
 		{name: "error keeps existing", res: pulled, err: errors.New("boom"), want: "existing"},
-		{name: "edited since the request", setup: func(a *App) { a.DocVersions[path] = 4 }, res: pulled, want: "existing"},
-		{name: "closed since the request", setup: func(a *App) { delete(a.DocVersions, path) }, res: pulled, want: "existing"},
-		{name: "server restarted since the request", setup: func(a *App) { a.lspEpochs["typescript"]++ }, res: pulled, want: "existing"},
+		{name: "edited since the request", setup: func(a *App) { setTestLSPDocument(a, path, "typescript", &lspDocument{version: 4}) }, res: pulled, want: "existing"},
+		{name: "closed since the request", setup: func(a *App) { a.NotifyLSPClose(path, "typescript") }, res: pulled, want: "existing"},
+		{name: "server restarted since the request", setup: func(a *App) { a.lspDocs.beginRestart("typescript", false) }, res: pulled, want: "existing"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			a := buildTestApp(t, config.DefaultSettings())
-			a.DocVersions[path] = 3
+			setTestLSPDocument(a, path, "typescript", &lspDocument{version: 3})
 			source := lspPullDiagnosticsSource("typescript")
 			a.EditorGroup.SetDiagnosticsSource(source, path, existing)
-			key := pullKey{path: path, version: 3, epoch: a.lspEpochs["typescript"]}
+			key := pullKey{path: path, version: 3}
 			if tt.setup != nil {
 				tt.setup(a)
 			}
@@ -89,8 +89,7 @@ func TestDidChangeWaitsForThePreviousSend(t *testing.T) {
 	}})
 	const path = "/tmp/a.go"
 	previous := make(chan struct{})
-	a.DocVersions[path] = 1
-	a.lspSent[path] = previous
+	setTestLSPDocument(a, path, "go", &lspDocument{version: 1, tail: previous})
 
 	done := a.NotifyLSPChange(path, "go", []string{"x"})
 	select {
@@ -109,11 +108,9 @@ func TestDidChangeWaitsForThePreviousSend(t *testing.T) {
 func TestDidSaveWaitsForThePreviousSend(t *testing.T) {
 	a, path := missingGoServerApp(t)
 	previous := make(chan struct{})
-	a.lspSent[path] = previous
+	setTestLSPDocument(a, path, "go", &lspDocument{version: 1, tail: previous})
 	a.NotifyLSPSave(path, "go", []string{"package a"})
-	a.DocVersionsMu.Lock()
-	sent := a.lspSent[path]
-	a.DocVersionsMu.Unlock()
+	sent := a.lspDocs.target(path, "go").sent
 	if sent == previous {
 		close(previous)
 		t.Fatal("save was not added to the document's notification queue")
