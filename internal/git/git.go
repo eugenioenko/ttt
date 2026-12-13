@@ -359,7 +359,11 @@ func splitRemoteBranch(name string, remotes []string) (string, string, bool) {
 }
 
 func configuredRemotes(dir string) []string {
-	out, err := exec.Command("git", "-C", dir, "remote").Output()
+	return configuredRemotesContext(context.Background(), dir)
+}
+
+func configuredRemotesContext(ctx context.Context, dir string) []string {
+	out, err := gitCommandContext(ctx, "-C", dir, "remote").Output()
 	if err != nil {
 		return nil
 	}
@@ -671,10 +675,13 @@ func CheckoutBranch(dir, name string) error {
 }
 
 func CheckoutBranchContext(ctx context.Context, dir, name string) error {
-	if base, ok := remoteOnlyBranchBase(dir, name); ok {
+	if base, ok := remoteOnlyBranchBaseContext(ctx, dir, name); ok {
 		trackedErr := runSwitchContext(ctx, dir, "-c", base, "--track", name)
 		if trackedErr == nil {
 			return nil
+		}
+		if ctx.Err() != nil {
+			return trackedErr
 		}
 		// The tracked attempt may already have created the branch before
 		// failing (for example a post-checkout hook); preserve its
@@ -683,11 +690,11 @@ func CheckoutBranchContext(ctx context.Context, dir, name string) error {
 		// no-remote case: with a configured remote whose refspec does
 		// not cover this ref, creating an untracked local branch would
 		// silently diverge from the requested tracking checkout.
-		if branchExists(dir, base) {
+		if branchExistsContext(ctx, dir, base) {
 			return trackedErr
 		}
-		remote, _, _ := splitRemoteBranch(name, configuredRemotes(dir))
-		if remoteConfigured(dir, remote) {
+		remote, _, _ := splitRemoteBranch(name, configuredRemotesContext(ctx, dir))
+		if remoteConfiguredContext(ctx, dir, remote) {
 			return trackedErr
 		}
 		return runSwitchContext(ctx, dir, "-c", base, name)
@@ -695,12 +702,12 @@ func CheckoutBranchContext(ctx context.Context, dir, name string) error {
 	return runSwitchContext(ctx, dir, name)
 }
 
-func remoteConfigured(dir, remote string) bool {
-	return slices.Contains(configuredRemotes(dir), remote)
+func remoteConfiguredContext(ctx context.Context, dir, remote string) bool {
+	return slices.Contains(configuredRemotesContext(ctx, dir), remote)
 }
 
-func branchExists(dir, base string) bool {
-	return exec.Command("git", "-C", dir, "show-ref", "--verify", "--quiet", "refs/heads/"+base).Run() == nil
+func branchExistsContext(ctx context.Context, dir, base string) bool {
+	return gitCommandContext(ctx, "-C", dir, "show-ref", "--verify", "--quiet", "refs/heads/"+base).Run() == nil
 }
 
 func runSwitchContext(ctx context.Context, dir string, args ...string) error {
@@ -711,20 +718,20 @@ func runSwitchContext(ctx context.Context, dir string, args ...string) error {
 	return nil
 }
 
-// remoteOnlyBranchBase returns the local branch name for a remote-tracking
-// branch ("origin/topic") that has no local counterpart yet.
-func remoteOnlyBranchBase(dir, name string) (string, bool) {
-	_, local, found := splitRemoteBranch(name, configuredRemotes(dir))
+// remoteOnlyBranchBaseContext returns the local branch name for a
+// remote-tracking branch ("origin/topic") that has no local counterpart yet.
+func remoteOnlyBranchBaseContext(ctx context.Context, dir, name string) (string, bool) {
+	_, local, found := splitRemoteBranch(name, configuredRemotesContext(ctx, dir))
 	if !found || local == "" {
 		return "", false
 	}
-	if err := exec.Command("git", "-C", dir, "show-ref", "--verify", "--quiet", "refs/heads/"+name).Run(); err == nil {
+	if gitCommandContext(ctx, "-C", dir, "show-ref", "--verify", "--quiet", "refs/heads/"+name).Run() == nil {
 		return "", false
 	}
-	if err := exec.Command("git", "-C", dir, "show-ref", "--verify", "--quiet", "refs/heads/"+local).Run(); err == nil {
+	if gitCommandContext(ctx, "-C", dir, "show-ref", "--verify", "--quiet", "refs/heads/"+local).Run() == nil {
 		return "", false
 	}
-	if err := exec.Command("git", "-C", dir, "show-ref", "--verify", "--quiet", "refs/remotes/"+name).Run(); err != nil {
+	if gitCommandContext(ctx, "-C", dir, "show-ref", "--verify", "--quiet", "refs/remotes/"+name).Run() != nil {
 		return "", false
 	}
 	return local, true

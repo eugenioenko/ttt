@@ -668,6 +668,36 @@ func TestCheckoutBranchLocalOriginPrefixedName(t *testing.T) {
 	}
 }
 
+func TestCheckoutBranchContextCancelsHungHook(t *testing.T) {
+	dir := setupTestRepo(t)
+	writeFile(t, dir, "initial.txt", "initial\n")
+	gitRun(t, dir, "add", "initial.txt")
+	gitRun(t, dir, "commit", "-m", "initial")
+	initial := BranchName(dir)
+	gitRun(t, dir, "checkout", "-qb", "topic")
+	writeFile(t, dir, "topic.txt", "topic\n")
+	gitRun(t, dir, "add", "topic.txt")
+	gitRun(t, dir, "commit", "-m", "topic")
+	gitRun(t, dir, "update-ref", "refs/remotes/origin/topic", "HEAD")
+	gitRun(t, dir, "checkout", "-q", initial)
+	gitRun(t, dir, "branch", "-D", "topic")
+
+	hook := filepath.Join(dir, ".git", "hooks", "post-checkout")
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\nsleep 10\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	if err := CheckoutBranchContext(ctx, dir, "origin/topic"); err == nil {
+		t.Fatal("expected cancellation error from the hung hook")
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Fatalf("CheckoutBranchContext took %v, want cancellation to stop it promptly", elapsed)
+	}
+}
+
 func TestCheckoutBranchPreservesHookError(t *testing.T) {
 	dir := setupTestRepo(t)
 	writeFile(t, dir, "initial.txt", "initial\n")
