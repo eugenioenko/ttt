@@ -73,6 +73,8 @@ type ChangesPanel struct {
 	commitHistoryOffset      int
 	commitHistoryHasMore     bool
 	commitHistoryPagePending bool
+	commitHistoryRequest     uint64
+	commitHistoryNext        uint64
 	commitHistoryCancel      context.CancelFunc
 	commitHistoryRefs        map[string]struct{}
 	replacingCommitHistory   bool
@@ -486,7 +488,6 @@ func (cp *ChangesPanel) CancelHistoryRead() {
 	cp.cancelRecallHistoryRead()
 	cp.logGen++
 	cp.logPagePending = false
-	cp.commitHistoryPagePending = false
 }
 
 func (cp *ChangesPanel) cancelRecallHistoryRead() {
@@ -494,6 +495,8 @@ func (cp *ChangesPanel) cancelRecallHistoryRead() {
 		cp.commitHistoryCancel()
 		cp.commitHistoryCancel = nil
 	}
+	cp.commitHistoryRequest = 0
+	cp.commitHistoryPagePending = false
 }
 
 func (cp *ChangesPanel) Shutdown() {
@@ -510,7 +513,7 @@ func (cp *ChangesPanel) loadOlderHistory() {
 }
 
 func (cp *ChangesPanel) loadOlderRecallHistory() {
-	if cp.commitHistoryPagePending || cp.commitHistoryCancel != nil || !cp.commitHistoryActive || !cp.commitHistoryHasMore || cp.commitHistoryDir == "" || cp.commitHistoryAnchor == "" {
+	if cp.commitHistoryPagePending || cp.commitHistoryCancel != nil || cp.commitHistoryRequest != 0 || !cp.commitHistoryActive || !cp.commitHistoryHasMore || cp.commitHistoryDir == "" || cp.commitHistoryAnchor == "" {
 		return
 	}
 	cp.commitHistoryPagePending = true
@@ -519,6 +522,13 @@ func (cp *ChangesPanel) loadOlderRecallHistory() {
 
 func (cp *ChangesPanel) startCommitLogPageRead(dir, anchor string, offset int, recall bool) {
 	gen := cp.logGen
+	var recallRequest uint64
+	if recall {
+		gen = 0
+		cp.commitHistoryNext++
+		recallRequest = cp.commitHistoryNext
+		cp.commitHistoryRequest = recallRequest
+	}
 	source := repositorySource{root: dir, repository: cp.repository(dir), provider: cp.provider}
 	ctx, cancel := context.WithTimeout(context.Background(), commitHistoryTimeout)
 	if recall {
@@ -529,6 +539,7 @@ func (cp *ChangesPanel) startCommitLogPageRead(dir, anchor string, offset int, r
 	run := func() *CommitLogResult {
 		result := readCommitLogPage(ctx, source, anchor, offset, gen)
 		result.Recall = recall
+		result.RecallRequest = recallRequest
 		cancel()
 		return result
 	}

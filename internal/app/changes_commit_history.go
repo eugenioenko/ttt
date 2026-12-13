@@ -120,11 +120,6 @@ func (cp *ChangesPanel) storeCommitPage(dir, anchor string, entries []scm.Histor
 	}
 }
 
-func (cp *ChangesPanel) appendCommitMessages(dir string, entries []scm.HistoryEntry) {
-	state := cp.commitPaging[dir]
-	cp.appendCommitPage(dir, state.anchor, state.offset, entries, state.hasMore)
-}
-
 func (cp *ChangesPanel) appendCommitPage(dir, anchor string, offset int, entries []scm.HistoryEntry, hasMore bool) {
 	if cp.commitMessages == nil {
 		cp.commitMessages = make(map[string][]string)
@@ -153,6 +148,7 @@ func (cp *ChangesPanel) appendCommitPage(dir, anchor string, offset int, entries
 			cp.snapshotCommitHistory(dir)
 		}
 		if len(cp.commitHistoryMessages) > 0 && cp.commitHistoryAnchor == anchor && cp.commitHistoryOffset == offset {
+			cp.cancelRecallHistoryRead()
 			filtered := cp.filterNewRecallEntries(entries)
 			cp.commitHistoryMessages = commitMessagesFrom(cp.commitHistoryMessages, filtered)
 			cp.commitHistoryOffset = offset + len(entries)
@@ -192,7 +188,6 @@ func (cp *ChangesPanel) resetCommitHistoryNavigation() {
 	cp.commitHistoryAnchor = ""
 	cp.commitHistoryOffset = 0
 	cp.commitHistoryHasMore = false
-	cp.commitHistoryPagePending = false
 	cp.commitHistoryRefs = nil
 }
 

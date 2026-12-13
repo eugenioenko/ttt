@@ -53,18 +53,19 @@ type commitDetailRequest struct {
 
 // CommitLogResult carries a finished read of one repository's recent commits.
 type CommitLogResult struct {
-	Gen         int
-	Dir         string
-	Branch      string
-	Anchor      string
-	Offset      int
-	Append      bool
-	Recall      bool
-	HasMore     bool
-	Entries     []scm.HistoryEntry
-	Err         error
-	Unavailable bool
-	Canceled    bool
+	Gen           int
+	RecallRequest uint64
+	Dir           string
+	Branch        string
+	Anchor        string
+	Offset        int
+	Append        bool
+	Recall        bool
+	HasMore       bool
+	Entries       []scm.HistoryEntry
+	Err           error
+	Unavailable   bool
+	Canceled      bool
 }
 
 // CommitFilesResult carries the file list of a single commit back to the node
@@ -366,11 +367,10 @@ func (cp *ChangesPanel) applyCommitLogPage(r *CommitLogResult) {
 }
 
 func (cp *ChangesPanel) applyRecallHistoryPage(r *CommitLogResult) {
-	if !cp.commitHistoryActive || !cp.commitHistoryPagePending || r.Dir != cp.commitHistoryDir || r.Anchor != cp.commitHistoryAnchor || r.Offset != cp.commitHistoryOffset {
+	if !cp.commitHistoryActive || !cp.commitHistoryPagePending || r.RecallRequest == 0 || r.RecallRequest != cp.commitHistoryRequest || r.Dir != cp.commitHistoryDir || r.Anchor != cp.commitHistoryAnchor || r.Offset != cp.commitHistoryOffset {
 		return
 	}
 	cp.cancelRecallHistoryRead()
-	cp.commitHistoryPagePending = false
 	if r.Canceled {
 		return
 	}
