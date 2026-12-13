@@ -430,3 +430,30 @@ func TestMarkStaleKeepsRangesUntilResolved(t *testing.T) {
 		t.Fatal("SetPending kept ranges or counted as stale")
 	}
 }
+
+func TestVisibleLinesRebuildsWhenTotalLinesChanges(t *testing.T) {
+	s := NewState()
+	s.SetRanges([]Range{{StartLine: 1, EndLine: 2}})
+	s.Collapse(1)
+
+	if got, want := s.VisibleLines(6), []int{0, 1, 3, 4, 5}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("VisibleLines(6) = %v, want %v", got, want)
+	}
+
+	if got, want := s.VisibleLines(4), []int{0, 1, 3}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("VisibleLines(4) = %v, want %v", got, want)
+	}
+	if got := s.VisibleLineCount(4); got != 3 {
+		t.Fatalf("VisibleLineCount(4) = %d, want 3", got)
+	}
+	if got := s.BufferToVisible(5); got != -1 {
+		t.Fatalf("BufferToVisible(5) after shrink = %d, want -1", got)
+	}
+
+	if got, want := s.VisibleLines(8), []int{0, 1, 3, 4, 5, 6, 7}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("VisibleLines(8) = %v, want %v", got, want)
+	}
+	if got := s.BufferToVisible(7); got != 6 {
+		t.Fatalf("BufferToVisible(7) after grow = %d, want 6", got)
+	}
+}
