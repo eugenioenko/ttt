@@ -158,6 +158,7 @@ func RunEventLoop(
 
 	redraw := func() {
 		// Every event path ends here, including scripted commands.
+		app.referenceSearch.cancelStale()
 		if r := app.navigation; r != nil && !r.current(app) {
 			app.cancelNavigation()
 		}
@@ -433,12 +434,6 @@ func RunEventLoop(
 					result.FailureReason = i18n.Text("status.workspaceEditNotApplied")
 				}
 				v.Result <- result
-			case *ReferencesResult:
-				if len(v.Locations) > 0 {
-					app.ShowReferences(v.Locations)
-				} else {
-					app.StatusNotify(i18n.Text("status.noReferencesFound"))
-				}
 			case *FormattingResult:
 				app.applyFormattingResult(v)
 			case *DiagnosticsResult:

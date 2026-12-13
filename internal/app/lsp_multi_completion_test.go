@@ -28,13 +28,33 @@ func runFakeCompletionServer(server string) {
 		var result any
 		switch msg.Method {
 		case "initialize":
-			result = map[string]any{"capabilities": map[string]any{"definitionProvider": true, "completionProvider": map[string]bool{"resolveProvider": true}}}
+			caps := map[string]any{"definitionProvider": true, "completionProvider": map[string]bool{"resolveProvider": true}}
+			if server != "unsupported" {
+				caps["referencesProvider"] = map[string]any{}
+				caps["documentSymbolProvider"] = true
+			}
+			result = map[string]any{"capabilities": caps}
 		case "textDocument/didOpen":
 			opened = true
 		case "textDocument/didChange":
 			var change lsp.DidChangeTextDocumentParams
 			changed = opened && json.Unmarshal(msg.Params, &change) == nil &&
 				len(change.ContentChanges) == 1 && change.ContentChanges[0].Text == "s"
+		case "textDocument/references":
+			var params lsp.ReferenceParams
+			if !changed || json.Unmarshal(msg.Params, &params) != nil || !params.Context.IncludeDeclaration || params.Position.Character != 1 {
+				return
+			}
+			pos := 0
+			if server == "extra" {
+				pos = 1
+			}
+			result = []lsp.Location{{URI: params.TextDocument.URI, Range: lsp.Range{Start: lsp.Position{Character: pos}}}, {URI: params.TextDocument.URI}}
+		case "textDocument/documentSymbol":
+			if !changed {
+				return
+			}
+			result = []lsp.DocumentSymbol{{Name: "parent", Kind: lsp.SKClass, Children: []lsp.DocumentSymbol{{Name: server, Kind: lsp.SKMethod}}}}
 		case "textDocument/definition":
 			if server == "go" {
 				continue

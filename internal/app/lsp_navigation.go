@@ -44,35 +44,6 @@ func (a *App) RequestRename(path, lang string, line, col int, newName string) {
 	}()
 }
 
-func (a *App) RequestReferences(path, lang string, line, col int) {
-	serverKey, _, ok := a.lspResolve(path, lang)
-	if !ok {
-		if lang != "" {
-			a.StatusWarn(i18n.Format("status.languageServerIsNotConfigured", i18n.Args{"lang": lang}))
-		}
-		return
-	}
-	col = a.lspColumn(path, line, col)
-	workDir := a.lspWorkDirFor(path, lang)
-	go func() {
-		client, err := a.LspManager.ClientForLanguage(serverKey, workDir)
-		if err != nil {
-			slog.Error("lsp client", "err", err)
-			return
-		}
-		locs, err := client.References(FileURI(path), line, col, true)
-		if err != nil {
-			slog.Error("lsp references", "err", err)
-			return
-		}
-		if len(locs) > 0 {
-			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&ReferencesResult{Locations: locs}))
-		} else {
-			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&ReferencesResult{}))
-		}
-	}()
-}
-
 func (a *App) ShowReferences(locs []lsp.Location) {
 	items := make([]ui.ReferenceItem, 0, len(locs))
 	documents := make(map[string][]string)
@@ -165,13 +136,7 @@ func (r *navigationRequest) current(a *App) bool {
 		a.EditorGroup.ActiveFilePath() != r.targets[0].path {
 		return false
 	}
-	for _, target := range r.targets {
-		d := a.lspDocs.target(target.path, target.Server)
-		if d.epoch != target.epoch || d.doc != target.doc || d.version != target.version {
-			return false
-		}
-	}
-	return true
+	return a.lspDocs.targetsCurrent(r.targets)
 }
 
 func (a *App) cancelNavigation() {

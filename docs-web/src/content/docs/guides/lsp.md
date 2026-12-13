@@ -337,7 +337,7 @@ Keep your primary server configured in Language Tools. To add Tailwind CSS sugge
 }
 ```
 
-Every server whose `languages` lists a file's extension attaches to that file, and each opens the document under its own project root. Servers are ranked by `order` (default `0`, lower first), then by server key. The first server is the primary. All matching servers contribute completions, diagnostics and navigation targets. Without `"order": 1` above, `tailwind` would sort before `typescript` and become the primary for TSX files.
+Every server whose `languages` lists a file's extension attaches to that file, and each opens the document under its own project root. Servers are ranked by `order` (default `0`, lower first), then by server key. The first server is the primary. All matching servers contribute completions, diagnostics, navigation targets, references and document symbols. Without `"order": 1` above, `tailwind` would sort before `typescript` and become the primary for TSX files.
 
 Try **Ctrl+U** inside a TSX `className` string. Results appear as servers respond. For identical labels and insertions, the higher-ranked server wins.
 
@@ -346,6 +346,8 @@ The originating server resolves the selected item. If you keep typing or resolut
 **Go to Definition**, **Go to Implementation** and **Go to Type Definition** ask all matching servers in parallel. A primary result takes effect immediately. If another server finds a target first, TTT waits up to `lsp.providerGracePeriod` milliseconds (default `100`) for the primary. This global setting applies only to these three commands. Set it to `0` to skip the wait. An empty, unavailable or failed primary ends the wait early.
 
 TTT combines the answers received so far in server order and removes duplicate destinations. A single destination opens directly. For multiple destinations, use Up and Down in the dropdown and press Enter, or click a row. Escape cancels the jump. Late replies never change the list or move the cursor again.
+
+**Find All References** and **Outline** ask every matching server that supports the command. They wait for all replies or a shared 10-second deadline, keeping successful results if another server fails or times out. References appear in server order with each destination listed once. Outline combines symbols with the same name, kind and selection position, keeps their children and sorts siblings in source order.
 
 ### Inlay hints
 

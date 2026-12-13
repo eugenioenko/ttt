@@ -51,6 +51,10 @@ collect:
 			byRank[reply.rank] = reply.locations
 		}
 	}
+	return mergeLocations(byRank)
+}
+
+func mergeLocations(byRank [][]lsp.Location) []lsp.Location {
 	type destination struct {
 		path  string
 		start lsp.Position

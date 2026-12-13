@@ -33,6 +33,8 @@ type Client struct {
 	initializationTimeout time.Duration
 
 	locationProviders   map[string]BoolOrObject
+	references          bool
+	documentSymbols     bool
 	completionProvider  *CompletionOptions
 	signatureTriggers   []string
 	signatureRetriggers []string
@@ -253,6 +255,10 @@ func (c *Client) callContext(ctx context.Context, method string, params any) (js
 
 var requestTimeout = 10 * time.Second
 
+func WithRequestTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, requestTimeout)
+}
+
 var defaultInitializationTimeout = 30 * time.Second
 
 var errRequestTimeout = errors.New("lsp request timeout")
@@ -379,6 +385,8 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 		"textDocument/implementation": caps.ImplementationProvider,
 		"textDocument/typeDefinition": caps.TypeDefinitionProvider,
 	}
+	c.references = bool(caps.ReferencesProvider)
+	c.documentSymbols = bool(caps.DocumentSymbolProvider)
 	c.completionProvider = caps.CompletionProvider
 	if caps.SignatureHelpProvider != nil {
 		c.signatureTriggers = caps.SignatureHelpProvider.TriggerCharacters
@@ -464,6 +472,9 @@ func (c *Client) InterFileDependencies() bool {
 func (c *Client) SupportsInlayHints() bool {
 	return c.inlayHints
 }
+
+func (c *Client) SupportsReferences() bool      { return c.references }
+func (c *Client) SupportsDocumentSymbols() bool { return c.documentSymbols }
 
 func (c *Client) SupportsFormatting() bool {
 	return c.formatting
@@ -724,23 +735,16 @@ func (c *Client) Rename(uri string, line, col int, newName string) (*WorkspaceEd
 	return &edit, nil
 }
 
-func (c *Client) References(uri string, line, col int, includeDeclaration bool) ([]Location, error) {
-	result, err := c.call("textDocument/references", ReferenceParams{
+func (c *Client) References(ctx context.Context, uri string, line, col int, includeDeclaration bool) ([]Location, error) {
+	result, err := c.callContext(ctx, "textDocument/references", ReferenceParams{
 		TextDocument: TextDocumentIdentifier{URI: uri},
 		Position:     Position{Line: line, Character: col},
 		Context:      ReferenceContext{IncludeDeclaration: includeDeclaration},
 	})
-	if err != nil {
+	if err != nil || isNullResult(result) {
 		return nil, err
 	}
-	if isNullResult(result) {
-		return nil, nil
-	}
-	var locs []Location
-	if err := json.Unmarshal(result, &locs); err != nil {
-		return nil, fmt.Errorf("parse references result: %w", err)
-	}
-	return locs, nil
+	return decodeLocations(result)
 }
 
 // DocumentSymbols returns the symbol tree for a document. Servers reply with

@@ -46,10 +46,6 @@ type FormattingResult struct {
 	Edits   []lsp.TextEdit
 }
 
-type ReferencesResult struct {
-	Locations []lsp.Location
-}
-
 type RenameResult struct {
 	Edit *lsp.WorkspaceEdit
 }
