@@ -60,6 +60,7 @@ func TestOwnership(t *testing.T) {
 		{"tailwind", WorkspaceEdit{Changes: map[string][]TextEdit{tsx: nil}}, false},
 		{"tailwind", WorkspaceEdit{Changes: map[string][]TextEdit{css: nil}}, true},
 		{"tailwind", WorkspaceEdit{DocumentChanges: []DocumentChange{doc(css), doc(tsx)}}, false},
+		{"typescript", WorkspaceEdit{DocumentChanges: []DocumentChange{doc(tsx)}, Changes: map[string][]TextEdit{css: nil}}, true},
 	} {
 		if got := m.ownsEdit(tc.server, tc.edit); got != tc.want {
 			t.Errorf("ownsEdit(%s, %v) = %v, want %v", tc.server, tc.edit, got, tc.want)

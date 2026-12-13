@@ -398,11 +398,16 @@ func (m *Manager) ownsDocument(server, path string) bool {
 	return len(providers) == 0 || providers[0].Server == server
 }
 
+// ownsEdit follows WorkspaceEdit.TextEdits: Changes is ignored when
+// DocumentChanges is present, so it must not decide ownership either.
 func (m *Manager) ownsEdit(server string, edit WorkspaceEdit) bool {
-	for uri := range edit.Changes {
-		if !m.ownsDocument(server, URIToPath(uri)) {
-			return false
+	if edit.DocumentChanges == nil {
+		for uri := range edit.Changes {
+			if !m.ownsDocument(server, URIToPath(uri)) {
+				return false
+			}
 		}
+		return true
 	}
 	for _, change := range edit.DocumentChanges {
 		if change.Kind == "" && !m.ownsDocument(server, URIToPath(change.TextDocument.URI)) {
