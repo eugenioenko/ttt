@@ -484,6 +484,7 @@ func parseWorktreePlain(out string) map[string]string {
 	valid := true
 	sawHead := false
 	sawBranch := false
+	ended := false
 	pendingName, pendingPath := "", ""
 	reset := func() {
 		pathLines = nil
@@ -491,6 +492,7 @@ func parseWorktreePlain(out string) map[string]string {
 		valid = true
 		sawHead = false
 		sawBranch = false
+		ended = false
 		pendingName, pendingPath = "", ""
 	}
 	flush := func() {
@@ -516,6 +518,15 @@ func parseWorktreePlain(out string) map[string]string {
 				valid = false
 			}
 		}
+		if ended {
+			// Only the next worktree line (handled above) or EOF may
+			// follow a complete record. Anything else means the blank
+			// line was inside the path, so the record is ambiguous.
+			if line != "" {
+				valid = false
+			}
+			continue
+		}
 		switch {
 		case isWorktreeHeadLine(line):
 			if sawHead || sawBranch {
@@ -536,7 +547,7 @@ func parseWorktreePlain(out string) map[string]string {
 				}
 			}
 		case line == "":
-			flush()
+			ended = true
 		}
 	}
 	flush()
