@@ -293,7 +293,7 @@ func (e *EditorPaneWidget) mouseToPos(r Rect, mx, my int) (line, col int) {
 		}
 		col = visualColToBufCol(e.Buf.Lines[line], segVisCol, tabW)
 	} else {
-		visCol := x + e.Viewport.LeftCol
+		visCol := x + e.rowLeftCol(line)
 		if visCol < 0 {
 			visCol = 0
 		}
