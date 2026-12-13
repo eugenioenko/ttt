@@ -455,7 +455,7 @@ func TestBranchesWorktreeUnknownStatus(t *testing.T) {
 }
 
 func TestParseWorktreePorcelainZ(t *testing.T) {
-	out := "worktree /tmp/wt\nline\x00HEAD abc\x00branch refs/heads/topic\x00\x00worktree /tmp/main\x00HEAD def\x00branch refs/heads/main\x00\x00"
+	out := "worktree /tmp/wt\nline\x00HEAD " + strings.Repeat("a", 40) + "\x00branch refs/heads/topic\x00\x00worktree /tmp/main\x00HEAD " + strings.Repeat("b", 40) + "\x00branch refs/heads/main\x00\x00"
 	paths := parseWorktreePorcelain(out)
 	if paths["topic"] != "/tmp/wt\nline" {
 		t.Errorf("topic path = %q, want the newline-containing path intact", paths["topic"])
@@ -466,7 +466,7 @@ func TestParseWorktreePorcelainZ(t *testing.T) {
 }
 
 func TestParseWorktreePorcelainPlainFallback(t *testing.T) {
-	out := "worktree /tmp/wt\nline\nHEAD abc\nbranch refs/heads/topic\n\nworktree /tmp/main\nHEAD def\nbranch refs/heads/main\n"
+	out := "worktree /tmp/wt\nline\nHEAD " + strings.Repeat("a", 40) + "\nbranch refs/heads/topic\n\nworktree /tmp/main\nHEAD " + strings.Repeat("b", 40) + "\nbranch refs/heads/main\n"
 	paths := parseWorktreePorcelain(out)
 	if paths["topic"] != "/tmp/wt\nline" {
 		t.Errorf("topic path = %q, want the newline-containing path reassembled", paths["topic"])
@@ -518,6 +518,47 @@ func TestCheckoutBranchRemoteOnlySetsUpstream(t *testing.T) {
 		}
 	}
 	t.Fatalf("Branches() = %v, missing topic", branches)
+}
+
+func TestBranchNameWithSameNamedTag(t *testing.T) {
+	dir := setupTestRepo(t)
+	writeFile(t, dir, "initial.txt", "initial\n")
+	gitRun(t, dir, "add", "initial.txt")
+	gitRun(t, dir, "commit", "-m", "initial")
+	gitRun(t, dir, "checkout", "-qb", "topic")
+	gitRun(t, dir, "tag", "topic")
+
+	if got := BranchName(dir); got != "topic" {
+		t.Fatalf("BranchName() = %q, want topic without heads/ prefix", got)
+	}
+}
+
+func TestCheckoutBranchPreservesHookError(t *testing.T) {
+	dir := setupTestRepo(t)
+	writeFile(t, dir, "initial.txt", "initial\n")
+	gitRun(t, dir, "add", "initial.txt")
+	gitRun(t, dir, "commit", "-m", "initial")
+	initial := BranchName(dir)
+	gitRun(t, dir, "checkout", "-qb", "topic")
+	writeFile(t, dir, "topic.txt", "topic\n")
+	gitRun(t, dir, "add", "topic.txt")
+	gitRun(t, dir, "commit", "-m", "topic")
+	gitRun(t, dir, "update-ref", "refs/remotes/origin/topic", "HEAD")
+	gitRun(t, dir, "checkout", "-q", initial)
+	gitRun(t, dir, "branch", "-D", "topic")
+
+	hook := filepath.Join(dir, ".git", "hooks", "post-checkout")
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\necho hook-fail-marker >&2\nexit 1\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	err := CheckoutBranch(dir, "origin/topic")
+	if err == nil || !strings.Contains(err.Error(), "hook-fail-marker") {
+		t.Fatalf("CheckoutBranch error = %v, want the original hook diagnostic preserved", err)
+	}
+	if got := BranchName(dir); got != "topic" {
+		t.Fatalf("current branch = %q, want topic created despite hook failure", got)
+	}
 }
 
 func TestParseUpstreamTrack(t *testing.T) {

@@ -29,6 +29,9 @@ type SelectConfig struct {
 	OnSelect  func(id string)
 	OnChange  func(id string)
 	OnDismiss func()
+	// OnFilterTextChanged fires on every filter text change (typing or
+	// paste), even when nothing matches.
+	OnFilterTextChanged func()
 }
 
 type SelectWidget struct {
@@ -70,6 +73,9 @@ func NewSelectWidget(config SelectConfig) *SelectWidget {
 			s.filter()
 			s.selected = 0
 			s.scrollTop = 0
+			if s.Config.OnFilterTextChanged != nil {
+				s.Config.OnFilterTextChanged()
+			}
 			if s.Config.OnChange != nil && len(s.filtered) > 0 {
 				s.Config.OnChange(s.Config.Items[s.filtered[0]].ID)
 			}
@@ -419,7 +425,6 @@ func (s *SelectWidget) Render(surface Surface) {
 		return
 	}
 
-	s.ensureVisible(listH)
 	rangeModel := newScrollRange(listH, len(s.filtered), s.scrollTop)
 	s.scrollTop = rangeModel.offset
 

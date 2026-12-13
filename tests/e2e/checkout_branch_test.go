@@ -71,6 +71,11 @@ func TestCheckoutBranchCommandSwitchesBranch(t *testing.T) {
 	}
 	h.assertContains("feature/topic")
 
+	h.app.PasteText("remote:topic")
+	h.redraw()
+	h.assertContains("descending · remote")
+	h.assertNotContains("feature/topic")
+
 	clickText("Remote")
 	h.assertContains("descending · remote")
 	clickText("D date")

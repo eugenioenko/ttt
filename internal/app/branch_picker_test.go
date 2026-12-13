@@ -134,10 +134,21 @@ func TestBranchPickerTypeFilterAndTabIgnored(t *testing.T) {
 		{Name: "alpha", Local: true, LastCommit: time.Unix(300, 0)},
 		{Name: "origin/gamma", Local: false, LastCommit: time.Unix(200, 0)},
 	}
+	var picker *branchPickerWidget
 	sel := widgets.NewSelectWidget(widgets.SelectConfig{
 		Items: branchItems(sortedBranches(branches, branchSortDate, false), true),
+		OnChange: func(id string) {
+			if picker != nil {
+				picker.highlightID = id
+			}
+		},
+		OnFilterTextChanged: func() {
+			if picker != nil {
+				picker.applyTypePrefix()
+			}
+		},
 	})
-	picker := &branchPickerWidget{sel: sel, branches: branches, mode: branchSortDate}
+	picker = &branchPickerWidget{sel: sel, branches: branches, mode: branchSortDate}
 	picker.SetFocused(true)
 
 	picker.HandleEvent(tcell.NewEventKey(tcell.KeyTab, "", tcell.ModNone))

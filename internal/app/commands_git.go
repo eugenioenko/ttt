@@ -350,6 +350,11 @@ func (a *App) CheckoutBranchDialog() {
 				picker.highlightID = id
 			}
 		},
+		OnFilterTextChanged: func() {
+			if picker != nil {
+				picker.applyTypePrefix()
+			}
+		},
 	})
 	picker = &branchPickerWidget{sel: sel, branches: branches, mode: branchSortDate, typeFilter: branchTypeAll}
 

@@ -473,23 +473,25 @@ func parseWorktreeRecords(lines []string) map[string]string {
 
 // parseWorktreePlain handles pre-2.36 porcelain output without -z, where a
 // newline inside a worktree path splits it across lines. Lines that do not
-// start a known attribute continue the path.
+// start a known attribute continue the path. A record whose first attribute
+// line is not a well-formed HEAD line is ambiguous (the path itself likely
+// contained an attribute-like line) and is dropped rather than mapped to a
+// truncated path.
 func parseWorktreePlain(out string) map[string]string {
 	paths := make(map[string]string)
 	var pathLines []string
 	collecting := false
-	flush := func() {
+	valid := true
+	sawHead := false
+	reset := func() {
+		pathLines = nil
 		collecting = false
-	}
-	recordBranch := func(line string) {
-		if ref, found := strings.CutPrefix(line, "branch "); found {
-			if name, found := strings.CutPrefix(ref, "refs/heads/"); found && len(pathLines) > 0 {
-				paths[name] = strings.Join(pathLines, "\n")
-			}
-		}
+		valid = true
+		sawHead = false
 	}
 	for _, line := range strings.Split(out, "\n") {
 		if path, found := strings.CutPrefix(line, "worktree "); found {
+			reset()
 			pathLines = []string{path}
 			collecting = true
 			continue
@@ -498,17 +500,43 @@ func parseWorktreePlain(out string) map[string]string {
 			pathLines = append(pathLines, line)
 			continue
 		}
-		flush()
-		recordBranch(line)
+		if collecting {
+			collecting = false
+			if !isWorktreeHeadLine(line) {
+				valid = false
+			}
+		}
+		switch {
+		case isWorktreeHeadLine(line):
+			sawHead = true
+		case strings.HasPrefix(line, "branch "):
+			if ref, found := strings.CutPrefix(line, "branch "); found && valid && sawHead {
+				if name, found := strings.CutPrefix(ref, "refs/heads/"); found && len(pathLines) > 0 {
+					paths[name] = strings.Join(pathLines, "\n")
+				}
+			}
+		case line == "":
+			reset()
+		}
 	}
 	return paths
 }
 
+func isWorktreeHeadLine(line string) bool {
+	oid, found := strings.CutPrefix(line, "HEAD ")
+	return found && (len(oid) == 40 || len(oid) == 64) && strings.Trim(oid, "0123456789abcdef") == ""
+}
+
 func isWorktreeAttrLine(line string) bool {
-	for _, prefix := range []string{"HEAD ", "branch ", "detached", "bare", "locked", "prunable"} {
-		if strings.HasPrefix(line, prefix) {
-			return true
-		}
+	switch {
+	case line == "bare" || line == "detached" || line == "locked" || line == "prunable":
+		return true
+	case isWorktreeHeadLine(line):
+		return true
+	case strings.HasPrefix(line, "branch refs/heads/") && len(strings.Fields(line)) == 2:
+		return true
+	case strings.HasPrefix(line, "locked ") || strings.HasPrefix(line, "prunable "):
+		return true
 	}
 	return false
 }
@@ -578,10 +606,12 @@ func CheckoutBranch(dir, name string) error {
 		if trackedErr == nil {
 			return nil
 		}
-		// The tracked attempt may already have created and checked out
-		// the branch before failing (for example a post-checkout hook);
-		// preserve its diagnostic instead of masking it with a retry.
-		if branchCheckedOut(dir, base) {
+		// The tracked attempt may already have created the branch before
+		// failing (for example a post-checkout hook); preserve its
+		// diagnostic instead of masking it with an "already exists"
+		// retry error. The plain fallback is only for failures before
+		// creation, such as an unconfigured remote.
+		if branchExists(dir, base) {
 			return trackedErr
 		}
 		return runSwitch(dir, "-c", base, name)
@@ -589,11 +619,8 @@ func CheckoutBranch(dir, name string) error {
 	return runSwitch(dir, name)
 }
 
-func branchCheckedOut(dir, base string) bool {
-	if err := exec.Command("git", "-C", dir, "show-ref", "--verify", "--quiet", "refs/heads/"+base).Run(); err != nil {
-		return false
-	}
-	return BranchName(dir) == base
+func branchExists(dir, base string) bool {
+	return exec.Command("git", "-C", dir, "show-ref", "--verify", "--quiet", "refs/heads/"+base).Run() == nil
 }
 
 func runSwitch(dir string, args ...string) error {
@@ -611,7 +638,7 @@ func remoteOnlyBranchBase(dir, name string) (string, bool) {
 	if !found || remote == "" || local == "" {
 		return "", false
 	}
-	if err := exec.Command("git", "-C", dir, "show-ref", "--verify", "--quiet", "refs/heads/"+name).Run(); err == nil {
+	if err := exec.Command("git", "-C", dir, "show-ref", "--verify", "--quiet", "refs/heads/"+local).Run(); err == nil {
 		return "", false
 	}
 	if err := exec.Command("git", "-C", dir, "show-ref", "--verify", "--quiet", "refs/remotes/"+name).Run(); err != nil {
@@ -644,7 +671,9 @@ func BranchNameContext(ctx context.Context, dir string) (string, error) {
 			return "", err
 		}
 	}
-	return strings.TrimSpace(string(out)), nil
+	// rev-parse disambiguates a branch sharing a tag's name as
+	// "heads/<name>"; callers compare against branch names.
+	return strings.TrimPrefix(strings.TrimSpace(string(out)), "heads/"), nil
 }
 
 type LogEntry struct {

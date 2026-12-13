@@ -404,11 +404,7 @@ func (p *branchPickerWidget) HandleEvent(ev tcell.Event) widgets.EventResult {
 			return widgets.EventConsumed
 		}
 	}
-	result := p.sel.HandleEvent(ev)
-	if key, ok := ev.(*tcell.EventKey); ok && key.Key() == tcell.KeyRune {
-		p.applyTypePrefix()
-	}
-	return result
+	return p.sel.HandleEvent(ev)
 }
 
 func (p *branchPickerWidget) PointerShapeAt(mx, my int) string {

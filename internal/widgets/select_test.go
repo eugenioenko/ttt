@@ -42,6 +42,25 @@ func TestSelectSetSelectedIDScrollsSelectedIntoView(t *testing.T) {
 	}
 }
 
+func TestSelectWheelScrollSurvivesRender(t *testing.T) {
+	labels := make([]string, 50)
+	for i := range labels {
+		labels[i] = "item" + string(rune('0'+i/10)) + string(rune('0'+i%10))
+	}
+	sw := NewSelectWidget(SelectConfig{Items: makeSelectItems(labels...), ShowDivider: true})
+	sw.SetRect(Rect{X: 0, Y: 0, W: 40, H: 12})
+	sw.SetFocused(true)
+
+	sw.HandleEvent(tcell.NewEventMouse(5, 5, tcell.WheelDown, tcell.ModNone))
+	if sw.scrollTop != 3 {
+		t.Fatalf("scrollTop after wheel = %d, want 3", sw.scrollTop)
+	}
+	sw.Render(newTestSurface(40, 12))
+	if sw.scrollTop != 3 {
+		t.Fatalf("scrollTop after render = %d, want explicit wheel scroll preserved", sw.scrollTop)
+	}
+}
+
 func TestSelectFilteringShowsAll(t *testing.T) {
 	sw := NewSelectWidget(SelectConfig{
 		Items: makeSelectItems("Apple", "Banana", "Cherry"),
