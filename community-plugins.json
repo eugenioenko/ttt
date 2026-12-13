@@ -89,7 +89,7 @@
     "description": "Browse, switch between, and remove Git worktrees after checking for local changes and a published commit. Requires GNU du and stat.",
     "repo": "https://github.com/AlexeyShirshov/ttt-plugins",
     "path": "git-worktrees",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "tags": ["git", "worktree", "navigation", "vcs"]
   },
   {
