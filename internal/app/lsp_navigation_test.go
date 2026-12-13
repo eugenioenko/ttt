@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -22,6 +23,19 @@ func TestNavigationGrace(t *testing.T) {
 	secondary := locationReply{1, []lsp.Location{b, b}}
 	third := locationReply{2, []lsp.Location{c}}
 	empty := locationReply{0, nil}
+	for _, grace := range []time.Duration{0, 100 * time.Millisecond} {
+		replies := make(chan locationReply, 2)
+		replies <- primary
+		replies <- third
+		got := collectLocations(t.Context(), replies, 3, grace)
+		want := []lsp.Location{a, b, c}
+		if grace == 0 {
+			want = want[:2]
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("queued replies with %v grace = %v", grace, got)
+		}
+	}
 	for _, tc := range []struct {
 		name    string
 		grace   int
@@ -84,6 +98,10 @@ func TestMultiLSPNavigation(t *testing.T) {
 	}
 	key := func(k tcell.Key) { a.Root.HandleEvent(tcell.NewEventKey(k, "", 0)) }
 	open()
+	a.PasteText("ignored")
+	if a.EditorGroup.ActiveBuffer().Lines[0] != "s" {
+		t.Fatal("pasted into the editor behind the menu")
+	}
 	key(tcell.KeyDown)
 	key(tcell.KeyEscape)
 	if _, col := a.EditorGroup.ActiveCursor(); col != 1 || a.Root.Focused != a.EditorGroup {
@@ -115,7 +133,7 @@ func TestMultiLSPNavigation(t *testing.T) {
 
 func TestLocationColumns(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "a.go")
-	requireNoError(t, os.WriteFile(path, []byte("a\n😀 x"), 0o600))
+	requireNoError(t, os.WriteFile(path, []byte(strings.Repeat("a", 65536)+"\n😀 x"), 0o600))
 	uri := FileURI(path)
 	columns := locationColumns(t.Context(), []lsp.Location{
 		{URI: uri, Range: utf16Edit(1, 3, 4, "").Range},
@@ -123,5 +141,25 @@ func TestLocationColumns(t *testing.T) {
 	})
 	if columns[0] != 2 || columns[1] != 1 {
 		t.Fatalf("columns = %v", columns)
+	}
+}
+
+func TestNavigationRejectsReloadedDestination(t *testing.T) {
+	a := completionTestApp(t, "dest.go", "target")
+	dest := a.EditorGroup.ActiveFilePath()
+	requireNoError(t, a.EditorGroup.OpenFile(dest))
+	source := filepath.Join(filepath.Dir(dest), "source.go")
+	requireNoError(t, os.WriteFile(source, []byte("source"), 0o600))
+	requireNoError(t, a.EditorGroup.OpenFile(source))
+	buf := a.editorBuffer()
+	a.navigation = &navigationRequest{cancel: func() {}, group: a.EditorGroup, buf: buf, version: buf.Version(), targets: []lspDocumentTarget{{path: source}}}
+	a.handleLocations(&LocationResult{request: a.navigation, Locations: []lsp.Location{{URI: FileURI(dest)}, {URI: FileURI(source)}}})
+	requireNoError(t, os.WriteFile(dest, []byte("new\ntarget"), 0o600))
+	if !a.EditorGroup.ReloadFile(dest) {
+		t.Fatal("reload failed")
+	}
+	a.Root.TopOverlayWidget().(*ui.LocationMenu).OnSelect(0)
+	if a.EditorGroup.ActiveFilePath() != source || a.Root.HasOverlay() {
+		t.Fatal("opened a reloaded destination")
 	}
 }

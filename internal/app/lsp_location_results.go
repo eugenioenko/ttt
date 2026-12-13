@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/eugenioenko/ttt/internal/lsp"
@@ -41,6 +42,13 @@ collect:
 					deadline = time.After(grace)
 				}
 			}
+		}
+	}
+	// Snapshot the queue once so late arrivals cannot extend the decision.
+	if grace > 0 {
+		for range len(replies) {
+			reply := <-replies
+			byRank[reply.rank] = reply.locations
 		}
 	}
 	type destination struct {
@@ -86,12 +94,18 @@ func locationColumns(ctx context.Context, locations []lsp.Location) map[int]int 
 		if err != nil {
 			continue
 		}
-		scanner := bufio.NewScanner(f)
-		for line := 0; len(lines) > 0 && ctx.Err() == nil && scanner.Scan(); line++ {
-			for _, i := range lines[line] {
-				columns[i] = lsp.UTF16ToRune(scanner.Text(), locations[i].Range.Start.Character)
+		reader := bufio.NewReader(f)
+		for line := 0; len(lines) > 0 && ctx.Err() == nil; line++ {
+			text, err := reader.ReadString('\n')
+			if text != "" {
+				for _, i := range lines[line] {
+					columns[i] = lsp.UTF16ToRune(strings.TrimRight(text, "\r\n"), locations[i].Range.Start.Character)
+				}
+				delete(lines, line)
 			}
-			delete(lines, line)
+			if err != nil {
+				break
+			}
 		}
 		_ = f.Close()
 	}

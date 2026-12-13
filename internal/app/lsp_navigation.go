@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"math"
 	"path/filepath"
 	"strings"
 	"time"
@@ -199,7 +200,8 @@ func (a *App) requestLocation(method, path, lang string, line, col int) {
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &navigationRequest{cancel: cancel, group: a.EditorGroup, buf: buf, version: buf.Version(), line: line, col: col, targets: targets}
 	a.navigation = r
-	grace := time.Duration(max(0, a.Settings.LSP.ProviderGracePeriod)) * time.Millisecond
+	ms := min(int64(max(0, a.Settings.LSP.ProviderGracePeriod)), math.MaxInt64/int64(time.Millisecond))
+	grace := time.Duration(ms) * time.Millisecond
 	manager := a.LspManager
 	uri := FileURI(path)
 	col = a.lspColumn(path, line, col)
@@ -248,6 +250,11 @@ func (a *App) handleLocations(result *LocationResult) {
 	a.CloseAutocomplete()
 	a.DismissSignatureHelp()
 	x, y, _ := a.EditorGroup.CursorPosition()
+	type destination struct {
+		buf     *buffer.Buffer
+		version uint64
+	}
+	destinations := make([]destination, len(result.Locations))
 	labels := make([]string, len(result.Locations))
 	for i, loc := range result.Locations {
 		path := URIToPath(loc.URI)
@@ -260,9 +267,13 @@ func (a *App) handleLocations(result *LocationResult) {
 		}
 		pos := loc.Range.Start
 		if buf := a.editorBufferForPath(path); buf != nil {
+			destinations[i] = destination{buf, buf.Version()}
 			pos = lsp.PositionToRunes(buf.Lines, pos)
 		} else if col, ok := result.columns[i]; ok {
 			pos.Character = col
+		} else if pos.Character != 0 {
+			labels[i] = fmt.Sprintf("%s:%d", name, pos.Line+1)
+			continue
 		}
 		labels[i] = fmt.Sprintf("%s:%d:%d", name, pos.Line+1, pos.Character+1)
 	}
@@ -270,10 +281,12 @@ func (a *App) handleLocations(result *LocationResult) {
 	r.menu = menu
 	menu.OnDismiss = a.cancelNavigation
 	menu.OnSelect = func(index int) {
-		ok := r.current(a)
+		loc, d := result.Locations[index], destinations[index]
+		buf := a.editorBufferForPath(URIToPath(loc.URI))
+		ok := r.current(a) && buf == d.buf && (buf == nil || buf.Version() == d.version)
 		a.cancelNavigation()
 		if ok {
-			a.jumpToLocation(result.Locations[index])
+			a.jumpToLocation(loc)
 		}
 	}
 	a.Root.PushOverlay(ui.Overlay{Widget: menu, Modal: true})

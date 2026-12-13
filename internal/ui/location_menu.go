@@ -11,11 +11,12 @@ import (
 
 type LocationMenu struct {
 	*widgets.TreeWidget
-	anchorX, anchorY int
-	width            int
-	borders          *term.BorderSet
-	OnDismiss        func()
-	OnSelect         func(int)
+	anchorX, anchorY          int
+	width                     int
+	detailWidth, detailHeight int
+	borders                   *term.BorderSet
+	OnDismiss                 func()
+	OnSelect                  func(int)
 }
 
 func NewLocationMenu(labels []string, x, y int, borders *term.BorderSet) *LocationMenu {
@@ -40,7 +41,15 @@ func (m *LocationMenu) Render(surface Surface) {
 		m.SetRect(Rect{})
 		return
 	}
-	h := min(sh, len(m.Config.Items)+2, 12)
+	if sw != m.detailWidth {
+		m.detailWidth, m.detailHeight = sw, 0
+		if sw >= 6 && sw <= m.width {
+			for _, item := range m.Config.Items {
+				m.detailHeight = max(m.detailHeight, widgets.NewParagraphWidget(item.Label).HeightForWidth(sw-4))
+			}
+		}
+	}
+	h := min(sh, min(len(m.Config.Items), 10)+2+m.detailHeight)
 	y := m.anchorY + 1
 	if y+h > sh && m.anchorY > sh-y {
 		h = min(h, max(3, m.anchorY))
@@ -49,8 +58,9 @@ func (m *LocationMenu) Render(surface Surface) {
 		h = min(h, max(3, sh-y))
 	}
 	y = max(0, min(y, sh-h))
+	detail := min(m.detailHeight, max(0, h-4))
 	w := m.width
-	if h-2 < len(m.Config.Items) {
+	if h-2-detail < len(m.Config.Items) {
 		w++
 	}
 	w = min(w, sw)
@@ -60,7 +70,14 @@ func (m *LocationMenu) Render(surface Surface) {
 		b = *m.borders
 	}
 	surface.DrawBorder(x, y, w, h, b, term.StyleBorder)
-	content := Rect{X: x + 1, Y: y + 1, W: w - 2, H: h - 2}
+	if detail > 0 {
+		top := y + h - 1 - detail
+		surface.ClearRect(x+1, top, w-2, detail, term.StylePaletteItem)
+		label := widgets.NewParagraphWidget(m.Selected().Label)
+		label.Style = term.StylePaletteItem
+		label.Render(surface.Sub(Rect{X: x + 2, Y: top, W: w - 4, H: detail}))
+	}
+	content := Rect{X: x + 1, Y: y + 1, W: w - 2, H: h - 2 - detail}
 	m.SetRect(content)
 	m.TreeWidget.Render(surface.Sub(content))
 }
@@ -73,7 +90,7 @@ func (m *LocationMenu) HandleEvent(ev tcell.Event) EventResult {
 			return EventConsumed
 		}
 	case *tcell.EventMouse:
-		if e.Buttons()&(tcell.Button1|tcell.Button2) != 0 && !m.GetRect().Contains(e.Position()) {
+		if !m.OwnsPointerCapture() && e.Buttons()&(tcell.Button1|tcell.Button2) != 0 && !m.GetRect().Contains(e.Position()) {
 			m.OnDismiss()
 			return EventConsumed
 		}
