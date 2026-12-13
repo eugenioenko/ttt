@@ -288,3 +288,53 @@ func TestCommitBoxRecallAndCommitUseDisplayedLogRepository(t *testing.T) {
 		t.Fatalf("committed %q to %q, want the recalled message to the displayed log repository /a", committedMessage, committedDir)
 	}
 }
+
+func TestCommitBoxPagingAfterRefreshContinuesSnapshotWithoutOverlap(t *testing.T) {
+	dir := testAppRepository(t)
+	// Create 12 commits total (on top of initial => 13 commits) so the first
+	// page holds 10 and older paging yields the remaining commits.
+	for index := 1; index <= 12; index++ {
+		msg := fmt.Sprintf("commit %02d", index)
+		if index == 2 || index == 12 {
+			// Repeated non-adjacent subject across the refresh boundary.
+			msg = "repeated subject"
+		}
+		testAppGit(t, dir, "commit", "--allow-empty", "-qm", msg)
+	}
+	cp := NewChangesPanel(dir)
+	cp.Refresh()
+	cp.Input.SetFocused(true)
+	typeIntoCommitBox(cp, "draft")
+
+	// Recall down to the oldest commit in the initial 10-commit snapshot
+	// ("commit 03", since commits are 12..1 + initial).
+	for press := 0; press < commitLogInitialLimit; press++ {
+		pressCommitHistoryKey(cp, tcell.KeyUp, tcell.ModNone)
+	}
+	wantCommitBoxText(t, cp, "commit 03")
+
+	// Two new commits land and refresh the displayed log while recall is active.
+	testAppGit(t, dir, "commit", "--allow-empty", "-qm", "external X")
+	testAppGit(t, dir, "commit", "--allow-empty", "-qm", "external Y")
+	cp.Refresh()
+	wantCommitBoxText(t, cp, "commit 03")
+
+	// Paging beyond the oldest recalled entry ("commit 03") must continue from
+	// the recall snapshot to "repeated subject" (commit 02), "commit 01", and
+	// "initial" without reintroducing entries from the refreshed page.
+	pressCommitHistoryKey(cp, tcell.KeyUp, tcell.ModNone)
+	wantCommitBoxText(t, cp, "commit 03")
+	pressCommitHistoryKey(cp, tcell.KeyUp, tcell.ModNone)
+	wantCommitBoxText(t, cp, "repeated subject")
+	pressCommitHistoryKey(cp, tcell.KeyUp, tcell.ModNone)
+	wantCommitBoxText(t, cp, "commit 01")
+	pressCommitHistoryKey(cp, tcell.KeyUp, tcell.ModNone)
+	wantCommitBoxText(t, cp, "initial")
+
+	// Navigating all the way back past the newest recalled entry ("repeated subject"
+	// from commit 12) must restore the original draft without external X/Y.
+	for step := 0; step < len(cp.commitHistoryMessages); step++ {
+		pressCommitHistoryKey(cp, tcell.KeyDown, tcell.ModNone)
+	}
+	wantCommitBoxText(t, cp, "draft")
+}
