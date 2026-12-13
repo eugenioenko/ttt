@@ -103,6 +103,19 @@ func (s *lspDocumentState) unpinPrimary(path string) *primaryDocument {
 // ordinary pauses in reading or editing without keeping every server alive.
 const lspIdleTimeout = 5 * time.Minute
 
+// lspIdleTimeoutFor resolves how long server's root servers stay up after
+// their last document closes: the server's idleTimeout setting (in
+// milliseconds, like initializationTimeout) when valid, otherwise the
+// lspIdleTimeout default.
+func (a *App) lspIdleTimeoutFor(server string) time.Duration {
+	if a.LspManager != nil {
+		if ms := int64(a.LspManager.ServerConfig(server).IdleTimeout); ms > 0 && ms <= int64((1<<63-1)/time.Millisecond) {
+			return time.Duration(ms) * time.Millisecond
+		}
+	}
+	return lspIdleTimeout
+}
+
 // lspAfterFunc schedules idle stops; tests replace it to fire them on demand.
 var lspAfterFunc = func(d time.Duration, f func()) { time.AfterFunc(d, f) }
 
@@ -114,6 +127,7 @@ type LSPRootStopped struct {
 // root bumps its generation, so a timer from an earlier period, even one
 // already firing, cannot stop the server.
 func (a *App) scheduleLSPIdleStop(server, root string) {
+	timeout := a.lspIdleTimeoutFor(server)
 	s := &a.lspDocs
 	pin := lspPin{server: server, root: root}
 	manager := a.LspManager
@@ -124,7 +138,7 @@ func (a *App) scheduleLSPIdleStop(server, root string) {
 	}
 	s.advanceIdleGeneration(pin)
 	gen := s.idleGens[pin]
-	lspAfterFunc(lspIdleTimeout, func() {
+	lspAfterFunc(timeout, func() {
 		idle := func() bool {
 			s.mu.Lock()
 			defer s.mu.Unlock()
