@@ -14,6 +14,16 @@ func fileDetail(f string) string {
 	return dir
 }
 
+// Quick Open ranking tiers, best first. A contiguous match in a directory
+// outranks a scattered match in a filename so that "core" lists
+// internal/core/* before completion_resolve.go.
+const (
+	quickOpenTierStrongName = iota
+	quickOpenTierStrongPath
+	quickOpenTierWeakName
+	quickOpenTierWeakPath
+)
+
 func fuzzyFilterFiles(files []PaletteFile, query string, maxResults int) []PaletteItem {
 	query = strings.Join(strings.Fields(query), "")
 	if query == "" {
@@ -32,18 +42,29 @@ func fuzzyFilterFiles(files []PaletteFile, query string, maxResults int) []Palet
 	}
 
 	type scored struct {
-		item     PaletteItem
-		score    int
-		rel      string
-		basename bool
+		item  PaletteItem
+		score int
+		rel   string
+		tier  int
 	}
+	lowerQuery := strings.ToLower(query)
 	var matches []scored
 	for _, f := range files {
+		base := filepath.Base(f.Rel)
 		ok, score := fuzzyMatch(query, f.Rel)
-		basename := false
-		if baseOk, baseScore := fuzzyMatch(query, filepath.Base(f.Rel)); baseOk {
-			ok, score, basename = true, baseScore, true
+		baseOk, baseScore := fuzzyMatch(query, base)
+		baseStrong := baseOk && strings.Contains(strings.ToLower(base), lowerQuery)
+		pathStrong := ok && strings.Contains(strings.ToLower(f.Rel), lowerQuery)
+		tier := quickOpenTierWeakPath
+		switch {
+		case baseStrong:
+			tier, score = quickOpenTierStrongName, baseScore
+		case pathStrong:
+			tier = quickOpenTierStrongPath
+		case baseOk:
+			tier, score = quickOpenTierWeakName, baseScore
 		}
+		ok = ok || baseOk
 		if ok {
 			matches = append(matches, scored{
 				item: PaletteItem{
@@ -51,15 +72,15 @@ func fuzzyFilterFiles(files []PaletteFile, query string, maxResults int) []Palet
 					Detail: fileDetail(f.Rel),
 					ID:     f.Abs,
 				},
-				score:    score,
-				rel:      f.Rel,
-				basename: basename,
+				score: score,
+				rel:   f.Rel,
+				tier:  tier,
 			})
 		}
 	}
 	sort.SliceStable(matches, func(i, j int) bool {
-		if matches[i].basename != matches[j].basename {
-			return matches[i].basename
+		if matches[i].tier != matches[j].tier {
+			return matches[i].tier < matches[j].tier
 		}
 		if matches[i].score != matches[j].score {
 			return matches[i].score > matches[j].score
