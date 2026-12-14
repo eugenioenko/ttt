@@ -152,6 +152,15 @@ func (h *inlayHintOwner) DismissHover() {
 	h.tooltip.Stop()
 }
 
+// dismissPopup closes the hover popup when an inlay tooltip owns it, so
+// clearing hints never leaves a tooltip for a preview that is gone.
+func (h *inlayHintOwner) dismissPopup() {
+	if h.tooltipOpen() {
+		h.app.DismissHover()
+	}
+	h.DismissHover()
+}
+
 // showPart records the preview part whose tooltip is open.
 func (h *inlayHintOwner) showPart(part inlayHoverPart) {
 	if h == nil {
@@ -229,11 +238,8 @@ func (h *inlayHintOwner) ShowTooltip(path string, anchor [2]int, hint lsp.InlayH
 			}
 			return inlayTooltipReply{anchor: anchor, start: start, hint: *resolved, resolved: true}, nil
 		}, func(reply inlayTooltipReply, err error) {
-			if err != nil || !reply.resolved {
-				return
-			}
 			hover := h.hover
-			if hover == nil || !hover.sameHint(path, reply.anchor, reply.start) {
+			if hover == nil || !hover.sameHint(path, anchor, start) {
 				return
 			}
 			current, ok := h.byFile[path]
@@ -247,6 +253,9 @@ func (h *inlayHintOwner) ShowTooltip(path string, anchor [2]int, hint lsp.InlayH
 				if h.app.EditorGroup != nil && h.app.EditorGroup.Editor != nil {
 					h.app.showInlayHintHover(hover.anchorX, hover.anchorY)
 				}
+				return
+			}
+			if err != nil || !reply.resolved {
 				return
 			}
 			offset, anchorX, anchorY := hover.offset, hover.anchorX, hover.anchorY
@@ -329,7 +338,7 @@ func (h *inlayHintOwner) Clear(path string) {
 		h.app.releaseTask(task)
 	}
 	delete(h.byFile, path)
-	h.DismissHover()
+	h.dismissPopup()
 	for _, group := range h.app.editorGroups() {
 		group.SetDecorations(inlayHintsSource, path, nil)
 	}
@@ -341,7 +350,7 @@ func (h *inlayHintOwner) ClearAll() {
 		return
 	}
 	clear(h.byFile)
-	h.DismissHover()
+	h.dismissPopup()
 	for _, group := range h.app.editorGroups() {
 		group.ClearDecorationsSource(inlayHintsSource)
 	}
@@ -354,7 +363,7 @@ func (h *inlayHintOwner) Shutdown() {
 		return
 	}
 	h.active.Stop()
-	h.DismissHover()
+	h.dismissPopup()
 	clear(h.byFile)
 	for path, task := range h.refreshes {
 		delete(h.refreshes, path)

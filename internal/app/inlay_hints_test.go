@@ -271,3 +271,22 @@ func TestInlayHintGlobalToggleWithoutServer(t *testing.T) {
 		}
 	}
 }
+
+func TestInlayHintClearAllDismissesOpenTooltip(t *testing.T) {
+	a, paths := fakePullServersApp(t, false, "a.go")
+	a.ShowHover("tooltip", 1, 1)
+	a.inlayHints.showPart(inlayHoverPart{path: paths[0], part: -1})
+	a.inlayHints.ClearAll()
+	if a.hoverEditorGroup().Hover != nil {
+		t.Fatal("inlay tooltip popup stayed open after its hints were cleared")
+	}
+}
+
+func TestInlayHintClearAllKeepsBufferHover(t *testing.T) {
+	a, _ := fakePullServersApp(t, false, "a.go")
+	a.ShowHover("buffer hover", 1, 1)
+	a.inlayHints.ClearAll()
+	if a.hoverEditorGroup().Hover == nil {
+		t.Fatal("clearing inlay hints closed an unrelated hover")
+	}
+}

@@ -237,7 +237,7 @@ func (a *App) TrackMouseHover(ev *tcell.EventMouse) {
 		if a.keepInlayHover(mx, my) {
 			return
 		}
-		if a.inlayHints.tooltipOpen() && btn == 0 && a.onInlayPreview(mx, my) {
+		if btn == 0 && a.onInlayPreview(mx, my) && (a.inlayHints.tooltipOpen() || !a.isMouseOverHover(mx, my)) {
 			a.DismissHover()
 			a.showInlayHintHover(mx, my)
 			return
