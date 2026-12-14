@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/eugenioenko/ttt/internal/core/undo"
 	"github.com/eugenioenko/ttt/internal/lsp"
@@ -110,5 +111,44 @@ func TestMultiLSPRenameChecksAllOpenTargets(t *testing.T) {
 	a.applyRenameResult(result)
 	if a.editorBufferForPath(path).Lines[0] != "s" || a.editorBufferForPath(other).Lines[0] != "new text" {
 		t.Fatal("stale rename applied across files")
+	}
+}
+
+func TestMultiLSPSaveSurvivesFormatterError(t *testing.T) {
+	a, path, failed := multiCompletionApp(t, "format-error")
+	<-a.lspDocs.target(path, "go").sent
+	a.Settings.Editor.FormatOnSave = true
+	a.EditorGroup.Editor.ExecCommand(&undo.InsertRuneCommand{Line: 0, Col: 1, Rune: 'x'})
+	a.NotifyLSPChange(path, "go", a.editorBuffer().Lines)
+	a.doSaveFile(nil)
+	select {
+	case <-failed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("formatter never received the request")
+	}
+	b, err := os.ReadFile(path)
+	requireNoError(t, err)
+	if string(b) != "sx\n" || a.editorBuffer().Dirty {
+		t.Fatalf("formatter failure left saved text %q, dirty=%v", b, a.editorBuffer().Dirty)
+	}
+}
+
+func TestMultiLSPRangeFormattingUsesUTF16(t *testing.T) {
+	a, path, _ := multiCompletionApp(t, "edit")
+	sim := term.NewSimScreen()
+	requireNoError(t, sim.Init())
+	t.Cleanup(sim.Fini)
+	a.Screen = term.NewTcellScreenFrom(sim)
+	a.EditorGroup.Editor.ExecCommand(&undo.InsertRuneCommand{Line: 0, Col: 0, Rune: '😀'})
+	a.NotifyLSPChange(path, "go", a.editorBuffer().Lines)
+	a.RequestRangeFormatting(path, "go", 0, 1, 0, 2)
+	result := syncFailureEvent(t, sim).(*FormattingResult)
+	want := lsp.Range{Start: lsp.Position{Character: 2}, End: lsp.Position{Character: 3}}
+	if len(result.Edits) != 1 || result.Edits[0].Range != want {
+		t.Fatalf("server echoed edits %+v, want UTF-16 range %+v", result.Edits, want)
+	}
+	a.applyFormattingResult(result)
+	if got := a.editorBuffer().Lines[0]; got != "😀edit(s)" {
+		t.Fatalf("formatted the wrong selection: %q", got)
 	}
 }
