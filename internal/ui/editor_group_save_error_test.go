@@ -124,4 +124,16 @@ func TestFormatSaveFailureLongPathInsideReason(t *testing.T) {
 	if !strings.Contains(msg, "permission denied") || !strings.Contains(msg, "previous contents are saved in") {
 		t.Fatalf("spaced-path recovery details lost: %q", msg)
 	}
+
+	// A long containing directory must not elide the generated recovery
+	// filename: the notice has to identify the file holding the
+	// previous contents.
+	recoveryPath := "/" + strings.Repeat("d", 120) + "/.file.txt.ttt-recovery-123456789"
+	msg = saveErrorText(&buffer.RecoveryError{Path: recoveryPath, Err: os.ErrPermission})
+	if !strings.Contains(msg, ".file.txt.ttt-recovery-123456789") {
+		t.Fatalf("recovery filename elided from notice: %q", msg)
+	}
+	if !strings.Contains(msg, "permission denied") {
+		t.Fatalf("recovery reason lost: %q", msg)
+	}
 }

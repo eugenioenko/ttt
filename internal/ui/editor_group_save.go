@@ -127,6 +127,33 @@ func truncateRunes(s string, limit int) string {
 	return string(r[:limit-1]) + "…"
 }
 
+// truncatePathHead shortens a path to at most limit runes by eliding the
+// directory portion, preserving the final element — e.g. the generated
+// .ttt-recovery-* filename — so a notice still identifies the file it
+// names even when the containing directory is very long.
+func truncatePathHead(s string, limit int) string {
+	if len([]rune(s)) <= limit {
+		return s
+	}
+	if limit <= 0 {
+		return ""
+	}
+	dir, base := filepath.Split(s)
+	baseRunes := []rune(base)
+	if len(baseRunes) >= limit {
+		return truncateRunes(s, limit)
+	}
+	dirBudget := limit - len(baseRunes) // includes the ellipsis rune
+	dirRunes := []rune(dir)
+	if len(dirRunes) <= dirBudget {
+		return string(dirRunes) + base
+	}
+	if dirBudget <= 1 {
+		return "…" + base
+	}
+	return string(dirRunes[:dirBudget-1]) + "…" + base
+}
+
 // saveErrorText is the user-facing text of a save error, with the buffer's
 // recovery and replacement errors translated. Paths embedded in the error
 // itself are bounded here, before any caller-side summary cap, so a long
@@ -135,7 +162,7 @@ func truncateRunes(s string, limit int) string {
 func saveErrorText(err error) string {
 	var recovery *buffer.RecoveryError
 	if errors.As(err, &recovery) {
-		return i18n.Format("editorGroup.saveRecoveryKept", i18n.Args{"error": saveErrorText(recovery.Err), "path": truncateRunes(recovery.Path, 128)})
+		return i18n.Format("editorGroup.saveRecoveryKept", i18n.Args{"error": saveErrorText(recovery.Err), "path": truncatePathHead(recovery.Path, 128)})
 	}
 	var replaced *buffer.ReplacedError
 	if errors.As(err, &replaced) {
