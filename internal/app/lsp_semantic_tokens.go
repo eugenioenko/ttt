@@ -162,6 +162,7 @@ func (o *semanticTokenOwner) Refresh(server string) {
 	o.active.Stop()
 	activePath, _ := o.app.editorPathLang()
 	activeEditor := o.app.EditorGroup.IsEditorActive() && !o.app.EditorGroup.IsActiveVirtual()
+	activeRescheduled := false
 	for _, d := range o.app.openEditorFiles() {
 		if key, _, ok := o.app.lspResolve(d.Path, d.Language); !ok || key != server {
 			continue
@@ -169,9 +170,15 @@ func (o *semanticTokenOwner) Refresh(server string) {
 		o.Clear(d.Path)
 		if activeEditor && d.Path == activePath {
 			o.Schedule(true)
+			activeRescheduled = true
 			continue
 		}
 		o.scheduleRefresh(d.Path, d.Language)
+	}
+	// The stop above cancelled the active request even when another server
+	// owns it, so it is requested again when the loop did not cover it.
+	if activeEditor && !activeRescheduled {
+		o.Schedule(false)
 	}
 }
 
