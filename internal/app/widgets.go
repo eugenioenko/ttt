@@ -433,6 +433,7 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	editorGroup.FoldTask = NewTask[[]fold.Range](app, asynctask.TaskOptions{})
 	editorGroup.FoldDelay = NewTask[struct{}](app, asynctask.TaskOptions{Delay: ui.FoldRecomputeDelay})
 	root.DividerHoverTask = NewTask[struct{}](app, asynctask.TaskOptions{Delay: ui.DividerHighlightDelay})
+	app.appliedTheme = cfg.Theme
 	app.appliedSettings.Terminal.ForwardShortcuts = cfg.Settings.Terminal.ForwardShortcuts
 	app.appliedSettings.LSP.Enabled = cfg.Settings.LSP.Enabled
 	app.appliedSettings.LSP.Servers = maps.Clone(cfg.Settings.LSP.Servers)
