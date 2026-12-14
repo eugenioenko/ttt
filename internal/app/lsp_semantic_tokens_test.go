@@ -61,6 +61,16 @@ func TestSemanticTokensClearRootIsScoped(t *testing.T) {
 	}
 }
 
+func TestSemanticTokensRefreshAllColorsEveryDocument(t *testing.T) {
+	a, paths := fakePullServersApp(t, false, "b.go", "a.go")
+	a.semanticTokens.RefreshAll()
+	for _, path := range paths {
+		if _, ok := a.semanticTokens.applied[path]; !ok {
+			t.Errorf("no tokens requested for %s", path)
+		}
+	}
+}
+
 func TestSemanticTokensDisabledDoNotRequest(t *testing.T) {
 	logPath := filepath.Join(t.TempDir(), "semantic.log")
 	t.Setenv(fakeSemanticLogEnv, logPath)

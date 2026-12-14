@@ -47,6 +47,10 @@ type LSPSemanticTokensRefresh struct {
 type semanticTokenOwner struct {
 	app    *App
 	active *asynctask.Task[semanticTokensReply]
+	// refreshes holds one task per document for the paths that refresh every
+	// open document. Sending them all through active would cancel all but the
+	// last, because active is debounced and replaced on each request.
+	refreshes map[string]*asynctask.Task[semanticTokensReply]
 	// applied records the server and root that colored each document, so a
 	// stopped root clears only its own tokens.
 	applied map[string]semanticTokensKey
@@ -54,9 +58,10 @@ type semanticTokenOwner struct {
 
 func newSemanticTokenOwner(a *App) *semanticTokenOwner {
 	return &semanticTokenOwner{
-		app:     a,
-		active:  NewTask[semanticTokensReply](a, asynctask.TaskOptions{Delay: semanticTokensDelay}),
-		applied: make(map[string]semanticTokensKey),
+		app:       a,
+		active:    NewTask[semanticTokensReply](a, asynctask.TaskOptions{Delay: semanticTokensDelay}),
+		refreshes: make(map[string]*asynctask.Task[semanticTokensReply]),
+		applied:   make(map[string]semanticTokensKey),
 	}
 }
 
@@ -73,6 +78,38 @@ func (o *semanticTokenOwner) Schedule(immediate bool) {
 }
 
 func (o *semanticTokenOwner) schedule(path, lang string, immediate bool) {
+	o.scheduleTask(o.active, path, lang, immediate)
+}
+
+// RefreshAll asks every open document for its tokens. A path that clears all
+// tokens must use this: Schedule only reaches the active document, which would
+// leave every other tab without colors.
+func (o *semanticTokenOwner) RefreshAll() {
+	if o == nil || o.app.EditorGroup == nil || o.app.LspManager == nil ||
+		!o.app.Settings.LSP.IsEnabled() || !o.app.Settings.LSP.IsSemanticTokensEnabled() {
+		return
+	}
+	activePath, _ := o.app.editorPathLang()
+	activeEditor := o.app.EditorGroup.IsEditorActive() && !o.app.EditorGroup.IsActiveVirtual()
+	for _, d := range o.app.openEditorFiles() {
+		if activeEditor && d.Path == activePath {
+			o.Schedule(true)
+			continue
+		}
+		o.scheduleRefresh(d.Path, d.Language)
+	}
+}
+
+func (o *semanticTokenOwner) scheduleRefresh(path, lang string) {
+	task := o.refreshes[path]
+	if task == nil {
+		task = NewTask[semanticTokensReply](o.app, asynctask.TaskOptions{})
+		o.refreshes[path] = task
+	}
+	o.scheduleTask(task, path, lang, false)
+}
+
+func (o *semanticTokenOwner) scheduleTask(task *asynctask.Task[semanticTokensReply], path, lang string, immediate bool) {
 	if path == "" {
 		return
 	}
@@ -89,7 +126,7 @@ func (o *semanticTokenOwner) schedule(path, lang string, immediate bool) {
 		path: path, version: target.version, epoch: target.epoch,
 		root: target.root, server: serverKey, languageID: languageID,
 	}
-	o.active.Schedule(func(ctx context.Context) (semanticTokensReply, error) {
+	task.Schedule(func(ctx context.Context) (semanticTokensReply, error) {
 		client, err := o.app.lspDocumentClient(ctx, o.app.LspManager, target)
 		if err != nil || client == nil {
 			return semanticTokensReply{}, err
@@ -106,7 +143,7 @@ func (o *semanticTokenOwner) schedule(path, lang string, immediate bool) {
 		o.app.applySemanticTokens(key, reply, err)
 	})
 	if immediate {
-		o.active.Flush()
+		task.Flush()
 	}
 }
 
@@ -134,6 +171,10 @@ func (o *semanticTokenOwner) Refresh(server string) {
 func (o *semanticTokenOwner) Clear(path string) {
 	if o == nil {
 		return
+	}
+	if task, ok := o.refreshes[path]; ok {
+		delete(o.refreshes, path)
+		o.app.releaseTask(task)
 	}
 	delete(o.applied, path)
 	for _, group := range o.app.editorGroups() {
@@ -176,6 +217,10 @@ func (o *semanticTokenOwner) Shutdown() {
 		return
 	}
 	o.active.Stop()
+	for path, task := range o.refreshes {
+		delete(o.refreshes, path)
+		o.app.releaseTask(task)
+	}
 	o.ClearAll()
 }
 
