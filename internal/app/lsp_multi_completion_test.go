@@ -18,6 +18,7 @@ func runFakeCompletionServer(server string) {
 		{Label: "shared", Detail: server},
 		{Label: "same", InsertText: server, Data: json.RawMessage("42")},
 	}
+	var lastText string
 	var pending json.RawMessage
 	opened, changed, ready := false, false, server != "go"
 	for {
@@ -33,6 +34,12 @@ func runFakeCompletionServer(server string) {
 				caps["referencesProvider"] = map[string]any{}
 				caps["documentSymbolProvider"] = true
 				caps["hoverProvider"] = true
+				opts := lsp.SignatureHelpOptions{}
+				if server == "extra" {
+					opts.TriggerCharacters = []string{"(", ",", ":"}
+					opts.RetriggerCharacters = []string{";"}
+				}
+				caps["signatureHelpProvider"] = opts
 				caps["codeActionProvider"] = map[string]bool{"resolveProvider": true}
 			}
 			result = map[string]any{"capabilities": caps}
@@ -42,6 +49,33 @@ func runFakeCompletionServer(server string) {
 			var change lsp.DidChangeTextDocumentParams
 			changed = opened && json.Unmarshal(msg.Params, &change) == nil &&
 				len(change.ContentChanges) == 1 && change.ContentChanges[0].Text == "s"
+			if opened && len(change.ContentChanges) == 1 {
+				lastText = change.ContentChanges[0].Text
+			}
+		case "textDocument/signatureHelp":
+			var params lsp.SignatureHelpParams
+			if json.Unmarshal(msg.Params, &params) != nil || !recordSignatureRequest(server, lastText, params.Position) {
+				return
+			}
+			switch server {
+			case "held":
+				pending = msg.ID
+				_, _ = os.Stderr.WriteString("signature pending\n")
+				continue
+			case "empty":
+				result = lsp.SignatureHelp{}
+			case "null":
+				result = nil
+			case "blank":
+				result = lsp.SignatureHelp{Signatures: []lsp.SignatureInformation{{Label: "   "}}}
+			case "error":
+				if codec.Send(map[string]any{"jsonrpc": "2.0", "id": msg.ID, "error": map[string]any{"code": -32603, "message": "unavailable"}}) != nil {
+					return
+				}
+				continue
+			default:
+				result = lsp.SignatureHelp{Signatures: []lsp.SignatureInformation{{Label: server + "(value)"}}}
+			}
 		case "textDocument/hover":
 			if !changed {
 				return
@@ -108,7 +142,9 @@ func runFakeCompletionServer(server string) {
 		case "textDocument/didSave":
 			ready = ready || pending != nil
 			msg.ID, pending = pending, nil
-			result = items
+			if server != "held" {
+				result = items
+			}
 		case "completionItem/resolve":
 			var item lsp.CompletionItem
 			if json.Unmarshal(msg.Params, &item) != nil || item.Label == "shared" {
@@ -136,7 +172,7 @@ func multiCompletionApp(t *testing.T, primary string) (*App, string, <-chan stru
 	}})
 	pending := make(chan struct{})
 	a.LspManager.OnLog = func(server, _, message string) {
-		if server == "go" && message == "completion pending" {
+		if server == "go" && (message == "completion pending" || message == "signature pending") {
 			close(pending)
 		}
 	}

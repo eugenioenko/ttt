@@ -17,7 +17,7 @@ func (a *App) NotifyLSPOpen(path, lang string, lines []string) {
 	a.syncLSPDocuments(path, lang, lines, "didOpen")
 }
 
-// Signature help for the same keystroke waits only for the primary send.
+// The returned channel tracks only the primary. Each provider has its own send queue.
 func (a *App) NotifyLSPChange(path, lang string, lines []string) <-chan struct{} {
 	if sent := a.syncLSPDocuments(path, lang, lines, "didChange"); sent != nil {
 		return sent

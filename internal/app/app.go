@@ -356,11 +356,11 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 			a.debugger.edited[path] = true
 		}
 		a.updateDebugSource(path, a.EditorGroup.ActiveBuffer())
-		changeDone := a.NotifyLSPChange(path, lang, a.EditorGroup.Editor.Buf.Lines)
+		a.NotifyLSPChange(path, lang, a.EditorGroup.Editor.Buf.Lines)
 		a.pulls.cancelBackground(path, lang)
 		a.ScheduleDiagnosticPull(false)
 		a.ScheduleAutocomplete()
-		a.CheckSignatureHelpTrigger(changeDone)
+		a.CheckSignatureHelpTrigger()
 		a.inlayHints.Schedule(false)
 		a.ScheduleGitGutter()
 		a.scheduleFindRefresh()

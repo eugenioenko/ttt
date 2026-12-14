@@ -356,16 +356,6 @@ func (m *Manager) CompletionTriggerCharacters(serverKey string) []string {
 	return nil
 }
 
-func (m *Manager) SignatureHelpTriggerCharacters(serverKey string) []string {
-	if client := m.ReadyClient(serverKey); client != nil {
-		if chars := client.SignatureHelpTriggerCharacters(); len(chars) > 0 {
-			return chars
-		}
-		return []string{"(", ","}
-	}
-	return nil
-}
-
 func (m *Manager) ResolveLanguage(filePath, languageName string) (serverKey, languageID string, ok bool) {
 	if providers := m.extensionProviders(filePath); len(providers) > 0 {
 		return providers[0].Server, providers[0].LanguageID, true

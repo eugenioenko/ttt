@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -32,18 +33,17 @@ type Client struct {
 
 	initializationTimeout time.Duration
 
-	hover               bool
-	codeActions         CodeActionOptions
-	locationProviders   map[string]BoolOrObject
-	references          bool
-	documentSymbols     bool
-	completionProvider  *CompletionOptions
-	signatureTriggers   []string
-	signatureRetriggers []string
-	diagnosticProvider  *DiagnosticOptions
-	inlayHints          bool
-	formatting          bool
-	rangeFormatting     bool
+	hover              bool
+	codeActions        CodeActionOptions
+	locationProviders  map[string]BoolOrObject
+	references         bool
+	documentSymbols    bool
+	completionProvider *CompletionOptions
+	signatureHelp      *SignatureHelpOptions
+	diagnosticProvider *DiagnosticOptions
+	inlayHints         bool
+	formatting         bool
+	rangeFormatting    bool
 
 	hooks ClientHooks
 
@@ -392,10 +392,7 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 	c.references = bool(caps.ReferencesProvider)
 	c.documentSymbols = bool(caps.DocumentSymbolProvider)
 	c.completionProvider = caps.CompletionProvider
-	if caps.SignatureHelpProvider != nil {
-		c.signatureTriggers = caps.SignatureHelpProvider.TriggerCharacters
-		c.signatureRetriggers = caps.SignatureHelpProvider.RetriggerCharacters
-	}
+	c.signatureHelp = caps.SignatureHelpProvider
 	c.diagnosticProvider = caps.DiagnosticProvider
 	c.inlayHints = bool(caps.InlayHintProvider)
 	c.formatting = bool(caps.DocumentFormattingProvider)
@@ -457,12 +454,15 @@ func (c *Client) CompletionTriggerCharacters() []string {
 	return c.completionProvider.TriggerCharacters
 }
 
-func (c *Client) SignatureHelpTriggerCharacters() []string {
-	return c.signatureTriggers
-}
-
-func (c *Client) SignatureHelpRetriggerCharacters() []string {
-	return c.signatureRetriggers
+func (c *Client) TriggersSignatureHelp(ch string, active bool) bool {
+	opts := c.signatureHelp
+	if opts == nil {
+		return false
+	}
+	if len(opts.TriggerCharacters) == 0 && (ch == "(" || ch == ",") {
+		return true
+	}
+	return slices.Contains(opts.TriggerCharacters, ch) || active && slices.Contains(opts.RetriggerCharacters, ch)
 }
 
 func (c *Client) SupportsPullDiagnostics() bool {

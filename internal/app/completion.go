@@ -292,62 +292,15 @@ func (a *App) CloseAutocomplete() {
 	a.completion.stopReads()
 }
 
-// RequestSignatureHelp asks the server for the signature at line and col once
-// changeDone, if non-nil, reports that the didChange for the same edit was
-// sent. The reply is shown only while the cursor is still on that line, at or
-// after col.
-func (a *App) RequestSignatureHelp(path, lang string, line, col int, changeDone <-chan struct{}) {
-	serverKey, _, ok := a.lspResolve(path, lang)
-	buf := a.EditorGroup.ActiveBuffer()
-	if !ok || buf == nil {
-		return
-	}
-	wireCol := a.lspColumn(path, line, col)
-	workDir := a.lspWorkDirFor(path, lang)
-	manager := a.LspManager
-	if a.completion.signature == nil {
-		a.completion.signature = NewTask[*SignatureHelpResult](a, asynctask.TaskOptions{})
-	}
-	a.completion.signature.Schedule(func(ctx context.Context) (*SignatureHelpResult, error) {
-		if changeDone != nil {
-			select {
-			case <-changeDone:
-			case <-ctx.Done():
-				return nil, ctx.Err()
-			}
-		}
-		client, err := manager.ClientForLanguage(serverKey, workDir)
-		if err != nil {
-			slog.Error("lsp client", "err", err)
-			return nil, err
-		}
-		sig, err := client.SignatureHelp(ctx, FileURI(path), line, wireCol)
-		if err != nil {
-			if ctx.Err() == nil {
-				slog.Error("lsp signatureHelp", "err", err)
-			}
-			return nil, err
-		}
-		if sig == nil || len(sig.Signatures) == 0 {
-			return nil, nil
-		}
-		result := LspToSignatureHelpResult(sig)
-		if result.Label != "" {
-			slog.Debug("lsp signature help response", "label", result.Label)
-		}
-		return result, nil
-	}, func(result *SignatureHelpResult, err error) {
-		if err == nil {
-			a.applySignatureHelp(buf, line, col, result)
-		}
-	})
-}
-
 // applySignatureHelp shows result while the cursor is still on the requested
 // line, at or after the requested column.
 func (a *App) applySignatureHelp(buf *buffer.Buffer, line, col int, result *SignatureHelpResult) {
 	curLine, curCol := a.EditorGroup.ActiveCursor()
-	if result == nil || result.Label == "" || a.EditorGroup.ActiveBuffer() != buf || curLine != line || curCol < col {
+	if a.EditorGroup.ActiveBuffer() != buf || curLine != line || curCol < col {
+		return
+	}
+	if result == nil || result.Label == "" {
+		a.EditorGroup.SignatureHelp = nil
 		return
 	}
 	a.ShowSignatureHelp(result)
