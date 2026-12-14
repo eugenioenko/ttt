@@ -134,6 +134,8 @@ func (a *App) ShowThemePicker() {
 			a.DismissDialog()
 			a.Screen.SetStyleMap(originalStyleMap)
 			highlight.SetTokenTheme(originalTokenTheme)
+			a.semanticTokens.ClearAll()
+			a.semanticTokens.Schedule(false)
 			*a.Palette = originalPalette
 			*a.Borders = originalBorders
 			a.Renderer.Clear()
