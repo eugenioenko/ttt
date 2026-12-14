@@ -79,6 +79,22 @@ func TestSemanticTokensRefreshAllColorsEveryDocument(t *testing.T) {
 	}
 }
 
+func TestSemanticTokensServerRefreshColorsEveryDocument(t *testing.T) {
+	a, paths := fakePullServersApp(t, false, "b.go", "a.go")
+	a.semanticTokens.RefreshAll()
+	key, ok := a.semanticTokens.applied[paths[0]]
+	if !ok {
+		t.Fatal("semantic tokens were not applied")
+	}
+	a.semanticTokens.ClearAll()
+	a.semanticTokens.Refresh(key.server)
+	for _, path := range paths {
+		if _, ok := a.semanticTokens.applied[path]; !ok {
+			t.Errorf("server refresh skipped %s", path)
+		}
+	}
+}
+
 func TestSemanticTokensDisabledDoNotRequest(t *testing.T) {
 	logPath := filepath.Join(t.TempDir(), "semantic.log")
 	t.Setenv(fakeSemanticLogEnv, logPath)

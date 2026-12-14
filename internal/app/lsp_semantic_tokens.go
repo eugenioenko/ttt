@@ -150,23 +150,29 @@ func (o *semanticTokenOwner) scheduleTask(task *asynctask.Task[semanticTokensRep
 	}
 }
 
-// Refresh re-requests tokens for the active document and drops the ones on
-// other documents: a configuration change affects all of them, and each is
-// requested again when its tab becomes active.
+// Refresh re-requests tokens for every document served by server, not only the
+// active one: a configuration change affects all of them.
 func (o *semanticTokenOwner) Refresh(server string) {
-	if o == nil || o.app.EditorGroup == nil || o.app.LspManager == nil {
+	if o == nil || o.app.EditorGroup == nil || o.app.LspManager == nil ||
+		!o.app.Settings.LSP.IsEnabled() || !o.app.Settings.LSP.IsSemanticTokensEnabled() {
 		return
 	}
-	// A request in flight was built for the old configuration, so its reply
-	// must not land after the clear and restore the old colors.
+	// Requests in flight were built for the old configuration, so their
+	// replies must not land after the clear and restore the old colors.
 	o.active.Stop()
+	activePath, _ := o.app.editorPathLang()
+	activeEditor := o.app.EditorGroup.IsEditorActive() && !o.app.EditorGroup.IsActiveVirtual()
 	for _, d := range o.app.openEditorFiles() {
-		if key, _, ok := o.app.lspResolve(d.Path, d.Language); ok && key == server {
-			o.Clear(d.Path)
+		if key, _, ok := o.app.lspResolve(d.Path, d.Language); !ok || key != server {
+			continue
 		}
+		o.Clear(d.Path)
+		if activeEditor && d.Path == activePath {
+			o.Schedule(true)
+			continue
+		}
+		o.scheduleRefresh(d.Path, d.Language)
 	}
-	// The active document is requested again with the new configuration.
-	o.Schedule(true)
 }
 
 // Clear drops a document's tokens, so nothing still in flight for it can apply
