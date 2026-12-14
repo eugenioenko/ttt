@@ -11,7 +11,10 @@ import (
 	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/core/undo"
 	"github.com/eugenioenko/ttt/internal/lsp"
+	"github.com/eugenioenko/ttt/internal/plugin"
 	"github.com/eugenioenko/ttt/internal/ui"
+
+	"github.com/gdamore/tcell/v3"
 )
 
 func completionTestApp(t *testing.T, name, content string) *App {
@@ -280,4 +283,63 @@ func TestCompletionEditStartingOnAnotherLineIsIgnored(t *testing.T) {
 	if line, col := a.EditorGroup.ActiveCursor(); line != 1 || col != 4 {
 		t.Fatalf("cursor = %d:%d, want 1:4", line, col)
 	}
+}
+
+func TestCompletionDefersPluginUntilAcceptedEdit(t *testing.T) {
+	a := prepareListenTestApp(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "file.go")
+	requireNoError(t, os.WriteFile(path, []byte("s"), 0600))
+	requireNoError(t, a.EditorGroup.OpenFile(path))
+	moveCursor(a, 0, 1)
+	exe, err := os.Executable()
+	requireNoError(t, err)
+	a.LspManager = lsp.NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{
+		"go": {Command: []string{exe, "fake-completion:extra"}, Languages: map[string]string{".go": "go"}},
+	}})
+	t.Cleanup(a.LspManager.Shutdown)
+	a.NotifyLSPOpen(path, "go", a.editorBuffer().Lines)
+	d := a.lspDocs.target(path, "go")
+	<-d.sent
+	if d.doc.client == nil {
+		t.Fatal("completion server did not start")
+	}
+	startListenTestEventLoop(t, a)
+	resolved := make(chan func(), 1)
+	var observed []string
+	requireNoError(t, runExecMain(a, func() error {
+		a.completion.resolve = NewTask[*lsp.CompletionItem](a, asynctask.TaskOptions{})
+		a.completion.resolve.SetPost(func(run func()) error { resolved <- run; return nil })
+		items := []lsp.CompletionItem{{Label: "sample", InsertText: "sample"}}
+		a.ShowAutocomplete(LspToUICompletions(items, a.editorBuffer().Lines), []CompletionSource{{d.doc.client, &items[0]}})
+		popup := a.EditorGroup.Autocomplete
+		if popup == nil || len(popup.Items) != 1 {
+			t.Error("missing sample completion")
+			return nil
+		}
+		popup.OnSelect(popup.Items[0])
+		return a.Screen.PostEvent(tcell.NewEventInterrupt(&plugin.PluginAsyncResult{Callback: func() {
+			observed = append(observed, a.editorBuffer().Lines[0])
+		}}))
+	}))
+	var deliver func()
+	select {
+	case deliver = <-resolved:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no completion resolve reply")
+	}
+	requireNoError(t, runExecMain(a, func() error {
+		if len(observed) != 0 {
+			t.Errorf("plugin ran before acceptance: %q", observed)
+		}
+		a.PasteText("!")
+		deliver()
+		return nil
+	}))
+	requireNoError(t, runExecMain(a, func() error {
+		if len(observed) != 1 || observed[0] != "sample" || a.editorBuffer().Lines[0] != "sample!" {
+			t.Errorf("plugin observed %q, final text %q", observed, a.editorBuffer().Lines[0])
+		}
+		return nil
+	}))
 }

@@ -97,7 +97,22 @@ func runFakeCompletionServer(server string) {
 				return
 			}
 			result = map[string]string{"contents": "  " + server + "  "}
-		case "textDocument/formatting", "textDocument/rangeFormatting":
+		case "textDocument/rangeFormatting":
+			var req lsp.DocumentRangeFormattingParams
+			if json.Unmarshal(msg.Params, &req) != nil {
+				return
+			}
+			selection := lsp.RangeToRunes([]string{lastText}, req.Range)
+			text := string([]rune(lastText)[selection.Start.Character:selection.End.Character])
+			result = []lsp.TextEdit{{Range: req.Range, NewText: server + "(" + text + ")"}}
+		case "textDocument/formatting":
+			if server == "format-error" {
+				_, _ = os.Stderr.WriteString("format failed\n")
+				if codec.Send(map[string]any{"jsonrpc": "2.0", "id": msg.ID, "error": map[string]any{"code": -32603, "message": "format failed"}}) != nil {
+					return
+				}
+				continue
+			}
 			result = []lsp.TextEdit{utf16Edit(0, 0, len(lastText), server+"("+lastText+")")}
 		case "textDocument/rename":
 			var req lsp.RenameParams
@@ -204,7 +219,7 @@ func multiCompletionApp(t *testing.T, primary string) (*App, string, <-chan stru
 	}})
 	pending := make(chan struct{})
 	a.LspManager.OnLog = func(server, _, message string) {
-		if server == "go" && (message == "completion pending" || message == "signature pending") {
+		if server == "go" && (message == "completion pending" || message == "signature pending" || message == "format failed") {
 			close(pending)
 		}
 	}

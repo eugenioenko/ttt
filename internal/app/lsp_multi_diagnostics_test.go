@@ -7,6 +7,7 @@ import (
 
 	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/lsp"
+	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/eugenioenko/ttt/internal/ui"
 )
 
@@ -172,5 +173,30 @@ func TestDelayedWorkspaceDiagnosticsAfterProviderStop(t *testing.T) {
 	if len(a.EditorGroup.DiagnosticsForSource(source, path)) != 1 ||
 		len(a.EditorGroup.DiagnosticsForSource(lspPullDiagnosticsSource("lint"), active)) != 1 {
 		t.Fatal("delayed cleanup cleared replacement diagnostics")
+	}
+}
+
+func TestMultiLSPStopCancelsOnlyItsOwnPulls(t *testing.T) {
+	a, active, background := multiDiagnosticApp(t)
+	sim := term.NewSimScreen()
+	requireNoError(t, sim.Init())
+	t.Cleanup(sim.Fini)
+	a.initTaskDelivery(term.NewTcellScreenFrom(sim))
+	next := func() func() { return syncFailureEvent(t, sim).(*taskDelivery).run }
+	a.ScheduleDiagnosticPull(true)
+	a.pulls.pullOpenDocuments("lint", active, true)
+	first, second, third := next(), next(), next()
+	a.pulls.stopServer("lint")
+	first()
+	second()
+	third()
+	next()()
+	for _, path := range []string{active, background} {
+		if got := a.EditorGroup.DiagnosticsForSource(lspPullDiagnosticsSource("lint"), path); len(got) != 0 {
+			t.Fatalf("stopped server published diagnostics for %s: %v", path, got)
+		}
+		if got := a.EditorGroup.DiagnosticsForSource(lspPullDiagnosticsSource("go"), path); len(got) != 1 || got[0].Message != filepath.Base(path)+"#1" {
+			t.Fatalf("other server lost diagnostics for %s: %v", path, got)
+		}
 	}
 }
