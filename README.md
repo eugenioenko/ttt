@@ -2,7 +2,7 @@
 
 The IDE that lives in your terminal. A TUI that feels like GUI. A real alternative to VS Code, Zed, and Sublime that happens to run in your terminal. Single Go binary, zero config.
 
-![TTT Demo](docs-web/public/demo/demo.gif)
+![TTT Demo](docs-web/public/demo/demo2.gif)
 
 Full documentation lives in [`docs-web/src/content/docs/`](docs-web/src/content/docs/) (published at [tttedit.dev](https://tttedit.dev)).
 
