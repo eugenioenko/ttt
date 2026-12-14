@@ -14,7 +14,6 @@ Basic editing works without these tools.
 
 - [Git](https://git-scm.com/): enables source control features
 - [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`): enables workspace search
-- A [debug adapter](docs-web/src/content/docs/guides/debugging.md) for your language, such as Delve for Go or debugpy for Python
 
 ### Quick Install MacOS (brew)
 ```sh
@@ -125,6 +124,7 @@ Once installed, bind it to a key (e.g. `Ctrl+b e`) to launch TTT in the active w
 - **Auto-completion** — LSP-powered completions with live filtering, debounce, and auto-import support
 - **Signature help** — parameter hints shown automatically on `(` and `,`
 - **Diagnostics** — inline curly underline squiggles, problems panel, hover popup, and status bar counts
+- [**DAP debugger**](#dap-debugger) — set breakpoints, step through code, and inspect variables and the call stack
 - **Document formatting** — format document, format selection, and format-on-save via LSP or external formatters. Ctrl+L F runs the external formatter; Ctrl+L E runs the LSP formatter.
 - **Git blame** — inline blame info for the current line shown in the status bar (author, relative time, summary)
 - **Line numbers** with current-line highlighting
