@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/url"
 	"os"
 	"os/exec"
@@ -246,6 +247,7 @@ func (m *Manager) ApproveAndLoad(p *Plugin) error {
 	var prev *RegistryEntry
 	if entry := m.registry.Find(p.Manifest.Name); entry != nil {
 		saved := *entry
+		saved.InstalledDefaults = maps.Clone(entry.InstalledDefaults)
 		prev = &saved
 	}
 	m.registry.AddOrUpdate(
@@ -272,8 +274,14 @@ func (m *Manager) ApproveAndLoad(p *Plugin) error {
 		return err
 	}
 
-	if err := p.CallOnInstall(); err != nil {
+	if err, cleanupErr := m.callInstallHook(p); err != nil {
 		p.Destroy()
+		if cleanupErr != nil {
+			if entry := m.registry.Find(p.Name); entry != nil {
+				entry.Enabled = false
+			}
+			return errors.Join(err, cleanupErr, m.registry.Save())
+		}
 		return errors.Join(fmt.Errorf("on_install: %w", err), m.revertApproval(p, prev))
 	}
 
@@ -444,6 +452,12 @@ func (m *Manager) DispatchEvent(name string, args ...interface{}) {
 				largs = append(largs, lua.LNumber(v))
 			case bool:
 				largs = append(largs, lua.LBool(v))
+			case map[string]string:
+				table := p.State.NewTable()
+				for key, value := range v {
+					table.RawSetString(key, lua.LString(value))
+				}
+				largs = append(largs, table)
 			}
 		}
 		p.DispatchEvent(name, largs...)
@@ -500,6 +514,15 @@ func (m *Manager) Install(repoURL, repoPath string) (*Plugin, error) {
 		Repo:     repoURL,
 		Manifest: manifest,
 	}, nil
+}
+
+// DiscardInstall only accepts a fresh, unapproved result from Install. Its
+// manifest name is untrusted and must not be used to change the registry.
+func (m *Manager) DiscardInstall(p *Plugin) error {
+	if p == nil || !withinDir(m.pluginsDir, p.Dir) {
+		return fmt.Errorf("installation is outside the plugin directory")
+	}
+	return os.RemoveAll(p.Dir)
 }
 
 func (m *Manager) installFromSubdir(repoURL, repoPath string) (*Plugin, error) {
@@ -584,10 +607,15 @@ func (m *Manager) RunUninstallHook(name string) error {
 		return systemManagedError()
 	}
 	p := m.FindPlugin(name)
-	if p == nil {
-		return nil
+	if p != nil {
+		if err := hookError(p.CallLuaFunc(p.UninstallFunc)); err != nil {
+			return err
+		}
 	}
-	return hookError(p.CallLuaFunc(p.UninstallFunc))
+	if entry := m.registry.Find(name); entry != nil {
+		return m.removeDefaults(entry.InstalledDefaults)
+	}
+	return nil
 }
 
 func (m *Manager) Uninstall(name string) error {

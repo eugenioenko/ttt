@@ -1,9 +1,10 @@
 package widgets
 
 import (
-	"strings"
 	"unicode"
+	"unicode/utf8"
 
+	"github.com/eugenioenko/ttt/internal/icons"
 	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/eugenioenko/ttt/internal/textwidth"
 	"github.com/gdamore/tcell/v3"
@@ -30,10 +31,13 @@ type ButtonSpan struct {
 }
 
 type ButtonConfig struct {
-	Label   string        `json:"label"`
-	Command string        `json:"command"`
-	Style   term.Style    `json:"-"`
-	Variant ButtonVariant `json:"-"`
+	HideMouseFocus bool          `json:"-"`
+	IconWithLabel  bool          `json:"-"`
+	Icon           icons.Name    `json:"-"`
+	Label          string        `json:"label"`
+	Command        string        `json:"command"`
+	Style          term.Style    `json:"-"`
+	Variant        ButtonVariant `json:"-"`
 	// Spans, when non-empty, replaces the plain label with styled runs.
 	// Label stays as the plain-text fallback and is ignored while spans
 	// are set.
@@ -53,6 +57,7 @@ type ButtonWidget struct {
 	accelIndex int
 	accelRune  rune
 	focused    bool
+	mouseFocus bool
 }
 
 func NewButtonWidget(config ButtonConfig) *ButtonWidget {
@@ -64,20 +69,25 @@ func NewButtonWidget(config ButtonConfig) *ButtonWidget {
 		b.Box.PaddingRight = 1
 	}
 	b.spans = append([]ButtonSpan(nil), config.Spans...)
-	idx := strings.IndexByte(config.Label, '&')
-	if idx >= 0 && idx < len(config.Label)-1 {
-		runes := []rune(config.Label)
-		runeIdx := len([]rune(config.Label[:idx]))
-		b.label = string(runes[:runeIdx]) + string(runes[runeIdx+1:])
-		b.accelIndex = runeIdx
-		b.accelRune = runes[runeIdx+1]
-	} else {
-		b.label = config.Label
+	b.label = config.Label
+	for i, ch := range config.Label {
+		if ch != '&' || i+1 == len(config.Label) {
+			continue
+		}
+		next, _ := utf8.DecodeRuneInString(config.Label[i+1:])
+		if unicode.IsSpace(next) {
+			continue
+		}
+		b.label = config.Label[:i] + config.Label[i+1:]
+		b.accelIndex = utf8.RuneCountInString(config.Label[:i])
+		b.accelRune = next
+		break
 	}
 	return b
 }
 
 func (b *ButtonWidget) SetLabel(label string) {
+	b.Config.Icon = ""
 	b.label = label
 	b.spans = nil
 	b.accelIndex = -1
@@ -87,6 +97,7 @@ func (b *ButtonWidget) SetLabel(label string) {
 // SetSpans replaces the styled runs and drops the plain label, keeping the
 // button focused state and callbacks untouched.
 func (b *ButtonWidget) SetSpans(spans []ButtonSpan) {
+	b.Config.Icon = ""
 	b.spans = append([]ButtonSpan(nil), spans...)
 	b.label = ""
 	b.accelIndex = -1
@@ -112,18 +123,32 @@ func (b *ButtonWidget) Width() int {
 	return textwidth.String(b.text()) + b.BoxOverheadW()
 }
 
+func (b *ButtonWidget) showsAccelerator() bool {
+	return b.accelRune != 0 && !b.HasSpans() && icons.Active(b.Config.Icon) == ""
+}
+
 func (b *ButtonWidget) text() string {
-	if b.Config.Variant == ButtonBracket {
-		return "[" + b.label + "]"
+	label := b.label
+	if b.Config.Icon != "" {
+		if glyph := icons.Active(b.Config.Icon); glyph != "" {
+			if b.Config.IconWithLabel {
+				label = glyph + " " + label
+			} else {
+				label = glyph
+			}
+		}
 	}
-	return b.label
+	if b.Config.Variant == ButtonBracket {
+		return "[" + label + "]"
+	}
+	return label
 }
 
 func (b *ButtonWidget) style() term.Style {
 	switch {
 	case b.Disabled:
 		return term.StyleMuted
-	case b.focused:
+	case b.focusVisible():
 		return term.StyleButtonFocused
 	case b.Config.Style != 0:
 		return b.Config.Style
@@ -139,19 +164,29 @@ func (b *ButtonWidget) style() term.Style {
 	return term.StyleButton
 }
 
-func (b *ButtonWidget) Focusable() bool   { return true }
-func (b *ButtonWidget) SetFocused(f bool) { b.focused = f }
-func (b *ButtonWidget) IsFocused() bool   { return b.focused }
+func (b *ButtonWidget) Focusable() bool { return true }
+func (b *ButtonWidget) SetFocused(f bool) {
+	if b.focused && !f {
+		b.mouseFocus = false
+	}
+	b.focused = f
+}
+func (b *ButtonWidget) focusVisible() bool { return b.focused && !b.mouseFocus }
+func (b *ButtonWidget) IsFocused() bool    { return b.focused }
 
 func (b *ButtonWidget) Render(surface Surface) {
 	style := b.style()
+	var bg term.Style
+	if b.Disabled && b.Config.Variant == ButtonFilled {
+		bg = term.StyleButtonFilled
+	}
 
 	padded := b.BorderedInterior(surface)
 	pw, _ := padded.Size()
 	fillH := 1 + b.Box.PaddingTop + b.Box.PaddingBottom
 	for y := 0; y < fillH; y++ {
 		for x := 0; x < pw; x++ {
-			padded.SetCell(x, y, term.Cell{Ch: ' ', Style: style})
+			padded.SetCell(x, y, term.Cell{Ch: ' ', Style: style, BgStyle: bg})
 		}
 	}
 
@@ -162,14 +197,16 @@ func (b *ButtonWidget) Render(surface Surface) {
 	}
 
 	if b.HasSpans() {
-		b.renderSpans(inner, w)
+		b.renderSpans(inner, w, bg)
 		return
 	}
 
 	x := 0
 	i := 0
 	accel := b.accelIndex
-	if accel >= 0 && b.Config.Variant == ButtonBracket {
+	if !b.showsAccelerator() {
+		accel = -1
+	} else if b.Config.Variant == ButtonBracket {
 		accel++
 	}
 	for _, ch := range b.text() {
@@ -178,10 +215,10 @@ func (b *ButtonWidget) Render(surface Surface) {
 			// A fullwidth rune that would cross the last column becomes a
 			// space: the terminal paints it across two columns regardless of
 			// clipping, so it would bleed past the button.
-			inner.SetCell(x, 0, term.Cell{Ch: ' ', Style: style})
+			inner.SetCell(x, 0, term.Cell{Ch: ' ', Style: style, BgStyle: bg})
 			break
 		}
-		cell := term.Cell{Ch: ch, Style: style}
+		cell := term.Cell{Ch: ch, Style: style, BgStyle: bg}
 		if i == accel {
 			cell.Underline = true
 		}
@@ -193,10 +230,10 @@ func (b *ButtonWidget) Render(surface Surface) {
 
 // renderSpans draws the styled runs. Focused and disabled buttons keep their
 // own background: span styles apply only to an unfocused, enabled button.
-func (b *ButtonWidget) renderSpans(inner Surface, w int) {
+func (b *ButtonWidget) renderSpans(inner Surface, w int, bg term.Style) {
 	base := b.style()
 	spanStyle := func(s term.Style) term.Style {
-		if b.Disabled || b.focused || s == 0 {
+		if b.Disabled || b.focusVisible() || s == 0 {
 			return base
 		}
 		return s
@@ -216,14 +253,14 @@ func (b *ButtonWidget) renderSpans(inner Surface, w int) {
 			rw := textwidth.Rune(ch)
 			if x+rw > w-reserve {
 				if x < w-reserve {
-					inner.SetCell(x, 0, term.Cell{Ch: ' ', Style: base})
+					inner.SetCell(x, 0, term.Cell{Ch: ' ', Style: base, BgStyle: bg})
 				}
 				if reserve == 1 && w > 0 {
 					inner.SetCell(w-1, 0, term.Cell{Ch: ']', Style: base})
 				}
 				return
 			}
-			inner.SetCell(x, 0, term.Cell{Ch: ch, Style: st})
+			inner.SetCell(x, 0, term.Cell{Ch: ch, Style: st, BgStyle: bg})
 			x += rw
 		}
 	}
@@ -238,19 +275,21 @@ func (b *ButtonWidget) HandleEvent(ev tcell.Event) EventResult {
 		if e.Buttons()&tcell.Button1 != 0 {
 			mx, my := e.Position()
 			r := b.GetRect()
-			if mx >= r.X && mx < r.X+r.W && my >= r.Y && my < r.Y+r.H {
+			if r.Contains(mx, my) {
+				b.mouseFocus = b.Config.HideMouseFocus
 				b.trigger()
 				return EventConsumed
 			}
 		}
 	case *tcell.EventKey:
 		if b.focused {
+			b.mouseFocus = false
 			if e.Key() == tcell.KeyEnter || (e.Key() == tcell.KeyRune && term.KeyRune(e) == ' ') {
 				b.trigger()
 				return EventConsumed
 			}
 		}
-		if b.accelRune != 0 && e.Key() == tcell.KeyRune {
+		if e.Key() == tcell.KeyRune && b.showsAccelerator() {
 			if unicode.ToLower(term.KeyRune(e)) == unicode.ToLower(b.accelRune) {
 				b.trigger()
 				return EventConsumed

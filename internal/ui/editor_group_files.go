@@ -32,8 +32,19 @@ func contentFileError(path string, content Widget) error {
 	return nil
 }
 
+// Location coordinates refer to the current buffer. OpenFile would reload a
+// clean tab from disk and could replace the text after the caller validated it.
+func (g *EditorGroupWidget) OpenFileForNavigation(path string) error {
+	if i := g.workingFileTabIndex(path); i >= 0 {
+		g.tabs[i].Preview = false
+		g.SwitchTab(i)
+		return nil
+	}
+	return g.OpenFile(path)
+}
+
 func (g *EditorGroupWidget) OpenFile(path string) error {
-	if g.OpenFileElsewhere != nil && g.OpenFileElsewhere(path) {
+	if g.OpenFileElsewhere != nil && g.workingFileTabIndex(path) < 0 && g.OpenFileElsewhere(path) {
 		return nil
 	}
 	if isSpecialFile(path) {
@@ -42,7 +53,7 @@ func (g *EditorGroupWidget) OpenFile(path string) error {
 		return err
 	}
 	for i := range g.tabs {
-		if g.tabs[i].FilePath == path {
+		if g.tabs[i].FilePath == path && (!g.tabs[i].ReadOnly || g.tabs[i].Content != nil) {
 			if g.tabs[i].Content != nil {
 				g.tabs[i].Preview = false
 				g.applyImagePrefs(g.tabs[i].Content)
@@ -124,11 +135,13 @@ func (g *EditorGroupWidget) OpenFile(path string) error {
 		Preview:  g.PreviewTabs,
 	}
 	g.rebuildHighlighter(&newTab)
+	g.restoreMarkdownPreview(&newTab)
 	newTab.Annotations = g.mergedDecorations(path, newBuf, tabSize)
 	if t := g.activeTab(); g.canReplaceTab(t) && (isFileViewerTab(t) || (t.Content == nil && t.Buf != nil && !t.Buf.Dirty)) {
 		g.notifyContentTabClose(*t)
 		g.tabs[g.active] = newTab
 		g.syncTabs()
+		g.focusActiveContent()
 	} else {
 		g.tabs = append(g.tabs, newTab)
 		g.SwitchTab(len(g.tabs) - 1)
@@ -353,7 +366,7 @@ func (g *EditorGroupWidget) nextUntitledName(exclude *editorTab) string {
 
 func (g *EditorGroupWidget) OpenFileReadOnly(path, title string) error {
 	for i := range g.tabs {
-		if g.tabs[i].FilePath == path && g.tabs[i].ReadOnly {
+		if g.tabs[i].FilePath == path && g.tabs[i].ReadOnly && !g.tabs[i].readOnlyBuffer {
 			g.SwitchTab(i)
 			return nil
 		}
@@ -389,6 +402,7 @@ func (g *EditorGroupWidget) OpenFileReadOnly(path, title string) error {
 		ReadOnly: true,
 	}
 	g.rebuildHighlighter(&newTab)
+	g.restoreMarkdownPreview(&newTab)
 	g.tabs = append(g.tabs, newTab)
 	g.SwitchTab(len(g.tabs) - 1)
 	return nil
@@ -396,7 +410,7 @@ func (g *EditorGroupWidget) OpenFileReadOnly(path, title string) error {
 
 func (g *EditorGroupWidget) OpenBufferReadOnly(title, filePath string, lines []string) {
 	for i := range g.tabs {
-		if g.tabs[i].Title == title && g.tabs[i].ReadOnly {
+		if g.tabs[i].Title == title && g.tabs[i].readOnlyBuffer {
 			g.tabs[i].Buf.SetLines(lines)
 			g.SwitchTab(i)
 			return
@@ -414,48 +428,54 @@ func (g *EditorGroupWidget) OpenBufferReadOnly(title, filePath string, lines []s
 	folds := fold.NewState()
 	folds.SetRanges(fold.ComputeIndentRanges(newBuf.Lines))
 	newTab := editorTab{
-		FilePath: filePath,
-		IconPath: filePath,
-		Title:    title,
-		Buf:      newBuf,
-		Cur:      &cursor.Cursor{},
-		Vp:       &view.Viewport{},
-		Undo:     g.newUndoStack(),
-		Sel:      &selection.Selection{},
-		Folds:    folds,
-		TabSize:  tabSize,
-		UseTabs:  detected.UseTabs,
-		ReadOnly: true,
+		FilePath:       filePath,
+		IconPath:       filePath,
+		Title:          title,
+		Buf:            newBuf,
+		Cur:            &cursor.Cursor{},
+		Vp:             &view.Viewport{},
+		Undo:           g.newUndoStack(),
+		Sel:            &selection.Selection{},
+		Folds:          folds,
+		TabSize:        tabSize,
+		UseTabs:        detected.UseTabs,
+		ReadOnly:       true,
+		readOnlyBuffer: true,
 	}
 	g.rebuildHighlighter(&newTab)
+	g.restoreMarkdownPreview(&newTab)
 	g.tabs = append(g.tabs, newTab)
 	g.SwitchTab(len(g.tabs) - 1)
 }
 
 func (g *EditorGroupWidget) ReloadFile(path string) bool {
-	for i := range g.tabs {
-		if g.tabs[i].FilePath == path && g.tabs[i].Buf != nil {
-			if err := g.tabs[i].Buf.LoadFile(path); err != nil {
-				g.reportError(i18n.Format("editorGroup.failedToReload", i18n.Args{"path": path, "error": err}))
-				return false
-			}
-			g.tabs[i].Buf.Dirty = false
-			g.tabs[i].Undo = g.newUndoStack()
-			if g.tabs[i].Folds != nil {
-				g.tabs[i].Folds.SetRanges(fold.ComputeIndentRanges(g.tabs[i].Buf.Lines))
-			}
-			g.clampCursor(&g.tabs[i])
-			if g.tabs[i].Highlighter != nil {
-				g.tabs[i].Highlighter.SyncBuffer(g.tabs[i].Buf)
-			}
-			g.syncDocumentViews(&g.tabs[i])
-			if i == g.active {
-				g.syncTabs()
-			}
-			return true
-		}
+	i := g.workingFileTabIndex(path)
+	if i < 0 {
+		return false
 	}
-	return false
+	t := &g.tabs[i]
+	if err := t.Buf.LoadFile(path); err != nil {
+		g.reportError(i18n.Format("editorGroup.failedToReload", i18n.Args{"path": path, "error": err}))
+		return false
+	}
+	if m := t.Merge; m != nil {
+		m.close()
+		t.Merge = nil
+	}
+	t.Buf.Dirty = false
+	t.Undo = g.newUndoStack()
+	if t.Folds != nil {
+		t.Folds.SetRanges(fold.ComputeIndentRanges(t.Buf.Lines))
+	}
+	g.clampCursor(t)
+	if t.Highlighter != nil {
+		t.Highlighter.SyncBuffer(t.Buf)
+	}
+	g.syncDocumentViews(t)
+	if i == g.active {
+		g.syncTabs()
+	}
+	return true
 }
 
 // clampCursor keeps a tab's cursor within the bounds of its buffer, which may
@@ -534,12 +554,10 @@ func (g *EditorGroupWidget) OpenFiles() []OpenDocument {
 	return docs
 }
 
-// BufferForPath returns the buffer of the tab with the given path, or nil.
+// BufferForPath returns the working buffer. Read-only snapshots can share its path.
 func (g *EditorGroupWidget) BufferForPath(path string) *buffer.Buffer {
-	for i := range g.tabs {
-		if g.tabs[i].FilePath == path {
-			return g.tabs[i].Buf
-		}
+	if i := g.workingFileTabIndex(path); i >= 0 {
+		return g.tabs[i].Buf
 	}
 	return nil
 }
@@ -555,6 +573,36 @@ func (g *EditorGroupWidget) ActiveFilePath() string {
 		return t.FilePath
 	}
 	return ""
+}
+
+type TabEventKey struct {
+	Value string
+	// Buffer identity prevents a read-only title from aliasing another tab's event value.
+	buffer *buffer.Buffer
+}
+
+func (g *EditorGroupWidget) ActiveTabEventKey() TabEventKey {
+	t := g.activeTab()
+	if t == nil {
+		return TabEventKey{}
+	}
+	key := TabEventKey{Value: t.FilePath}
+	if t.readOnlyBuffer {
+		key.buffer = t.Buf
+		if t.Title != "" {
+			key.Value = t.Title
+		}
+	}
+	return key
+}
+
+func (g *EditorGroupWidget) ActiveTabHasFilePath() bool {
+	if diff := g.ActiveDiffWidget(); diff != nil {
+		return diff.FilePath != ""
+	}
+	t := g.activeTab()
+	// Content views of an actual file keep its path as both identity and icon path.
+	return t != nil && t.FilePath != "" && !t.Virtual && (t.Content == nil || t.FilePath == t.IconPath)
 }
 
 // RecentDocumentPath is the active tab's file or, when the active tab is not a
@@ -587,6 +635,9 @@ func (g *EditorGroupWidget) IsActiveVirtual() bool {
 }
 
 func (g *EditorGroupWidget) IsActiveReadOnly() bool {
+	if m := g.visualMerge(); m != nil {
+		return m.pane(m.focus).ReadOnly
+	}
 	if t := g.activeTab(); t != nil {
 		return t.ReadOnly
 	}

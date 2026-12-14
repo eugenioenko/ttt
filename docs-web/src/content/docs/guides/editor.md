@@ -25,6 +25,16 @@ Click a group or press **Ctrl+K Left/Right/Up/Down** to focus it. The active gro
 
 Drag dividers alongside editor content to resize groups; side-by-side dividers leave the tab rows clear. **Split: Equalize Sizes** in the command palette balances their sizes again. Closing a group's last tab removes that group; **Close Split** merges its tabs into a neighboring group, keeping one view when both contain the same document.
 
+## Markdown preview
+
+For a Markdown file, click the preview icon beside the tab bar’s **⋮** menu to switch between source and rendered Markdown in the same tab. Hover over the icon for its action label. **Toggle Markdown Preview** in the command palette also works with a hidden tab bar.
+
+The preview includes unsaved edits and supports scrolling, text selection, copying, and collapsible details. Returning to source preserves your cursor, editor scroll position, selection, and undo history. Saving in preview saves the Markdown source. Rendered prose uses `markdown.wrapWidth`; source wrapping keeps its separate editor settings.
+
+**Remember View State** is on by default in **Settings > Markdown** and **Options > Markdown** (`markdown.rememberViewState`). Your last preview/source choice becomes the default for all subsequently opened Markdown files, including after restarting TTT. Already-open tabs keep their current view. Turn the option off to open files in source view without updating the saved choice.
+
+Navigation to a specific source location, such as a search result or `ttt README.md:40:3`, shows source without changing the remembered choice. Workspace edits update the underlying Markdown buffer even while preview is visible.
+
 ## Tab bar styles
 
 Choose **Tab Bar Style** under **Settings > Appearance > Window** or **Options > Appearance**. The setting applies immediately to every editor group, with or without splits:
@@ -144,6 +154,7 @@ TTT supports editing with multiple cursors simultaneously. Place cursors at mult
 - **Ctrl+D** selects the current word (or extends the current selection) and adds a cursor at the next occurrence
 - **Ctrl+K L** selects all occurrences of the current word/selection at once
 - **Alt+Click** adds a cursor at the clicked position
+- **Alt+Shift+I** (**Split Selection into Lines**) places a cursor at the end of the selected text on each line of a multiline selection
 
 ### Removing Cursors
 
@@ -152,6 +163,7 @@ TTT supports editing with multiple cursors simultaneously. Place cursors at mult
 
 ### Behavior
 
+- **Shift+Left/Right** and **Alt+Shift+Left/Right** extend or shrink the selection by one character at each cursor. Typing replaces all selected ranges.
 - Typing, backspace, delete, and enter work at all cursor positions simultaneously
 - Undo/redo groups multi-cursor edits into a single action
 - The status bar shows the cursor count (e.g., "3 cursors") when multiple cursors are active

@@ -27,11 +27,36 @@ func (g *EditorGroupWidget) applySaveCleanups(t *editorTab) {
 		return
 	}
 
-	g.Editor.ExecCommand(&undo.ReplaceLinesCommand{
-		Start:    0,
-		OldLines: append([]string(nil), t.Buf.Lines...),
-		NewLines: cleaned,
-	})
+	// A whole-buffer replacement would invalidate every merge range even
+	// when only the surrounding context changed.
+	lines := t.Buf.Lines
+	var edits []undo.EditCommand
+	common := min(len(lines), len(cleaned))
+	for i := 0; i < common; {
+		if lines[i] == cleaned[i] {
+			i++
+			continue
+		}
+		start := i
+		for i < common && lines[i] != cleaned[i] {
+			i++
+		}
+		edits = append(edits, &undo.ReplaceLinesCommand{Start: start, OldLines: slices.Clone(lines[start:i]), NewLines: cleaned[start:i]})
+	}
+	switch {
+	case len(cleaned) < len(lines):
+		var cmd undo.EditCommand = &undo.DeleteLineCommand{Idx: common}
+		if m := t.Merge; m != nil {
+			m.session.sync()
+			if m.session.syntheticTrailingRow == common {
+				cmd = m.session.deleteTrailingRow()
+			}
+		}
+		edits = append(edits, cmd)
+	case len(cleaned) > len(lines):
+		edits = append(edits, &undo.InsertLineCommand{Idx: common, Text: cleaned[common]})
+	}
+	g.Editor.ExecCommand(&undo.BatchCommand{Commands: edits})
 
 	// Trimming can shorten the line the cursor sits on.
 	g.Editor.clampCursor()
@@ -48,8 +73,18 @@ func (g *EditorGroupWidget) Save() bool {
 	if t.Virtual || t.ReadOnly {
 		return false
 	}
+	if m := g.visualMerge(); m != nil {
+		m.flushProjection()
+	}
 	g.applySaveCleanups(t)
-	if err := t.Buf.SaveFile(t.FilePath); err != nil {
+	if m := g.visualMerge(); m != nil {
+		m.project()
+	}
+	return g.finishSave(t, t.Buf.SaveLines(t.FilePath, t.Buf.Lines))
+}
+
+func (g *EditorGroupWidget) finishSave(t *editorTab, err error) bool {
+	if err != nil {
 		g.reportError(i18n.Format("editorGroup.failedToSave", i18n.Args{"filePath": t.FilePath, "error": saveErrorText(err)}))
 		return false
 	}
@@ -99,9 +134,12 @@ func (g *EditorGroupWidget) SaveAs(path string) bool {
 		g.reportError(err.Error())
 		return false
 	}
+	if m := g.visualMerge(); m != nil {
+		m.flushProjection()
+	}
 	g.applySaveSettings(t.Buf, path)
 	g.applySaveCleanups(t)
-	if err := t.Buf.SaveFile(path); err != nil {
+	if err := t.Buf.SaveLines(path, t.Buf.Lines); err != nil {
 		g.reportError(i18n.Format("editorGroup.savePathFailed", i18n.Args{"path": path, "error": saveErrorText(err)}))
 		return false
 	}
@@ -120,6 +158,9 @@ func (g *EditorGroupWidget) SaveAs(path string) bool {
 		}
 	}
 	t = g.activeTab()
+	if t.Merge != nil && t.FilePath != path {
+		g.EndMerge()
+	}
 	g.movePathState(t.FilePath, path)
 	t.FilePath = path
 	t.IconPath = path

@@ -15,7 +15,7 @@ Install it from the **Plugins** sidebar tab by searching for "vim", or run **Plu
 
 ## Language Packs
 
-Language packs translate TTT's menus, commands, settings, and dialogs. Install a pack from the Plugins panel, choose **Change Display Language**, and restart TTT. See [Languages](/guides/languages/) for available packs and update behavior.
+Language packs translate TTT's menus, commands, settings, and dialogs. Open **Settings → Languages** to download a pack, select it in the **Display language** selector above the table, then restart TTT. See [Languages](/guides/languages/) for available packs and update behavior.
 
 ## Installing Plugins
 
@@ -46,13 +46,18 @@ Restart TTT. If the plugin is new, you'll see an approval dialog.
 
 ### Plugins Panel
 
-The **Plugins** sidebar tab has three separate sections, each with its own scrollable list:
+The **Plugins** sidebar tab has a search box with a category dropdown directly below it:
 
-- **Search** — browse available plugins from the community registry, including featured plugins, or type a query to filter them. An empty query shows all available plugins.
-- **Featured** — a small selection curated by the ttt maintainers. This list stays visible while you search. Click a plugin to view its details or install it; featured plugins also show a Featured label in their details.
-- **Installed** — your installed plugins with status icons. Click to toggle enabled/disabled. Action buttons for update (↑) and uninstall (×).
+- **All Plugins**: the default; every category.
+- **Featured**: plugins curated by the ttt maintainers.
+- **Plugins**: excludes language packs, LSP plugins, and formatter plugins.
+- **Language Plugins**: language packs.
+- **LSP Plugins**: language server plugins.
+- **Formatter Plugins**: code formatter plugins.
 
-Installed plugins are omitted from Search and Featured; use the Installed section to open their details or manage them.
+The divider above the **Installed** list can be dragged to resize it; the size is remembered between sessions.
+
+Search narrows the selected category. Click a result to view its details or install it. Installed plugins are omitted from discovery results and remain in the separate **Installed** list, with their actions available from the row's **⋮** menu.
 
 The **⋮** menu in the Plugins panel header provides:
 

@@ -11,6 +11,9 @@ if (!tracePath) {
 const flags = new Set(process.argv.slice(3));
 const pullMode = flags.has("--pull");
 const pushMode = !pullMode || flags.has("--push");
+// --inlay advertises and answers textDocument/inlayHint, leaving the first
+// hint for inlayHint/resolve to fill in.
+const inlayMode = flags.has("--inlay");
 let retriggerPending = flags.has("--retrigger-first");
 
 writeFileSync(tracePath, "", "utf8");
@@ -102,12 +105,15 @@ function handle(message) {
       respond(message.id, {
         capabilities: {
           textDocumentSync: 1,
+          hoverProvider: true,
+          definitionProvider: true,
           completionProvider: { triggerCharacters: ["."] },
           signatureHelpProvider: {
             triggerCharacters: ["("],
             retriggerCharacters: [","],
           },
           documentSymbolProvider: true,
+          ...(inlayMode && { inlayHintProvider: { resolveProvider: true } }),
           ...(pullMode && {
             diagnosticProvider: {
               identifier: "fake",
@@ -139,6 +145,26 @@ function handle(message) {
       break;
     case "textDocument/didChange":
       documentText = message.params.contentChanges[0].text;
+      break;
+    case "textDocument/inlayHint":
+      respond(message.id, [
+        { position: { line: 0, character: 5 }, label: "int", kind: 1, paddingLeft: true, data: "inlay-1" },
+        { position: { line: 0, character: 10 }, label: [{ value: "(unused)" }], kind: 1, paddingLeft: true, data: "inlay-2" },
+      ]);
+      break;
+    case "inlayHint/resolve":
+      if (message.params.data === "inlay-2") {
+        // The second hint resolves its label part's tooltip, not the hint's.
+        respond(message.id, {
+          ...message.params,
+          label: [{ value: "(unused)", tooltip: { kind: "markdown", value: "FAKE_INLAY_PART_TOOLTIP" } }],
+        });
+        break;
+      }
+      respond(message.id, {
+        ...message.params,
+        tooltip: { kind: "markdown", value: "FAKE_INLAY_TOOLTIP" },
+      });
       break;
     case "textDocument/completion":
       respondMaybeLate(message, { isIncomplete: false, items: [completionItem()] });

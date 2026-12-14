@@ -74,15 +74,18 @@ type DiagnosticStyles struct {
 }
 
 type EditorStyles struct {
-	LineNumber    StyleDef         `json:"lineNumber"`
-	IndentGuide   StyleDef         `json:"indentGuide,omitempty"`
-	ActiveLine    StyleDef         `json:"activeLine"`
-	Selection     StyleDef         `json:"selection"`
-	SearchMatch   StyleDef         `json:"searchMatch"`
-	SearchActive  StyleDef         `json:"searchActive"`
-	BracketMatch  StyleDef         `json:"bracketMatch"`
-	BracketColors []string         `json:"bracketColors,omitempty"`
-	Diagnostics   DiagnosticStyles `json:"diagnostics"`
+	DebugBreakpoint   StyleDef         `json:"debugBreakpoint,omitempty"`
+	DebugExecution    StyleDef         `json:"debugExecution,omitempty"`
+	LineNumber        StyleDef         `json:"lineNumber"`
+	IndentGuide       StyleDef         `json:"indentGuide,omitempty"`
+	IndentGuideActive StyleDef         `json:"indentGuideActive,omitempty"`
+	ActiveLine        StyleDef         `json:"activeLine"`
+	Selection         StyleDef         `json:"selection"`
+	SearchMatch       StyleDef         `json:"searchMatch"`
+	SearchActive      StyleDef         `json:"searchActive"`
+	BracketMatch      StyleDef         `json:"bracketMatch"`
+	BracketColors     []string         `json:"bracketColors,omitempty"`
+	Diagnostics       DiagnosticStyles `json:"diagnostics"`
 	// Highlight and HighlightStrong are the backgrounds plugins decorate
 	// lines and text with.
 	Highlight       StyleDef `json:"highlight,omitempty"`
@@ -322,6 +325,7 @@ type ThemeConfig struct {
 	Hover          HoverStyles   `json:"hover"`
 	Border         StyleDef      `json:"border"`
 	BorderActive   StyleDef      `json:"borderActive"`
+	BorderHover    StyleDef      `json:"borderHover"`
 	Diff           DiffStyles    `json:"diff"`
 	Scrollbar      StyleDef      `json:"scrollbar"`
 	Syntax         SyntaxStyles  `json:"syntax"`
@@ -423,6 +427,7 @@ func (t *ThemeConfig) ResolveColors() {
 	fillBg(&t.Button.Inverse, t.Default.Fg)
 	fillFg(&t.Button.Inverse, t.Default.Bg)
 	fillFg(&t.BorderActive, t.Default.Fg)
+	fillFg(&t.BorderHover, t.BorderActive.Fg)
 	fillBg(&t.Diff.Added, "#1e2e1e")
 	fillBg(&t.Diff.Deleted, "#2e1e1e")
 	fillBg(&t.Diff.Modified, "#2e2e1e")
@@ -445,6 +450,10 @@ func (t *ThemeConfig) ResolveColors() {
 	fillBg(&t.Editor.Highlight, mixThemeColor(t.Default.Bg, t.Diff.GutterBookmark.Fg, 0.15, t.Editor.ActiveLine.Bg))
 	fillBg(&t.Editor.HighlightStrong, mixThemeColor(t.Default.Bg, t.Diff.GutterBookmark.Fg, 0.30, t.Editor.ActiveLine.Bg))
 	fillBg(&t.Editor.Note, mixThemeColor(t.Default.Bg, t.Diff.GutterBookmark.Fg, 0.10, t.Editor.ActiveLine.Bg))
+	fillFg(&t.Editor.IndentGuide, t.Editor.LineNumber.Fg)
+	fillFg(&t.Editor.IndentGuideActive, mixThemeColor(t.Editor.IndentGuide.Fg, t.Default.Fg, 0.45, t.Editor.IndentGuide.Fg))
+	fillFg(&t.Editor.DebugBreakpoint, "#f14c4c")
+	fillFg(&t.Editor.DebugExecution, "#ffd700")
 	fillFg(&t.Editor.Note, t.Default.Fg)
 	fillFg(&t.Success, "#73c991")
 	fillFg(&t.Danger, "#f14c4c")

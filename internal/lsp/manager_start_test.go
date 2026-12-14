@@ -10,11 +10,11 @@ import (
 	"time"
 )
 
-func startingManager(t *testing.T) (*Manager, <-chan error) {
+func startingManager(t *testing.T) (*Manager, string, <-chan error) {
 	t.Helper()
-	previous := requestTimeout
-	requestTimeout = time.Second
-	t.Cleanup(func() { requestTimeout = previous })
+	previous := defaultInitializationTimeout
+	defaultInitializationTimeout = time.Second
+	t.Cleanup(func() { defaultInitializationTimeout = previous })
 	m := fakeServerManager(t, "initialize-hang")
 	started := make(chan struct{}, 1)
 	m.OnLog = func(_, _, message string) {
@@ -34,15 +34,15 @@ func startingManager(t *testing.T) (*Manager, <-chan error) {
 		t.Fatal("server did not receive initialize")
 	}
 	t.Cleanup(m.Shutdown)
-	return m, done
+	return m, dir, done
 }
 
 func TestManagerTriggerLookupsDuringInitialization(t *testing.T) {
-	m, done := startingManager(t)
+	m, dir, done := startingManager(t)
 	lookedUp := make(chan struct{})
 	go func() {
-		m.CompletionTriggerCharacters("fake")
-		m.SignatureHelpTriggerCharacters("fake")
+		m.CompletionTriggerCharacters("fake", dir)
+		m.ReadyClient("fake", dir)
 		close(lookedUp)
 	}()
 	select {
@@ -83,7 +83,7 @@ func TestManagerCachesStartupFailureUntilRestart(t *testing.T) {
 }
 
 func TestManagerStopCancelsInitialization(t *testing.T) {
-	m, done := startingManager(t)
+	m, _, done := startingManager(t)
 	start := time.Now()
 	if !m.Stop("fake") {
 		t.Error("Stop did not find the starting server")
@@ -100,7 +100,7 @@ func TestManagerStopCancelsInitialization(t *testing.T) {
 }
 
 func TestManagerShutdownCancelsInitialization(t *testing.T) {
-	m, done := startingManager(t)
+	m, _, done := startingManager(t)
 	start := time.Now()
 	m.Shutdown()
 	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {

@@ -296,6 +296,87 @@ func TestFindAllMatchesHonorsOptionsAndGlobs(t *testing.T) {
 	}
 }
 
+// A comma separates filters, but a comma inside a {a,b} alternation belongs to
+// the glob: splitting there hands ripgrep "*.{go", which it rejects.
+func TestFindAllMatchesKeepsBraceAlternations(t *testing.T) {
+	requireRipgrep(t)
+	t.Setenv("RIPGREP_CONFIG_PATH", "")
+	dir := t.TempDir()
+	for _, name := range []string{"a.go", "b.md", "c.txt", "d.json"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("Foo\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, tc := range []struct {
+		name string
+		opts Options
+		want []string
+	}{
+		{"include", Options{Include: "*.{go,md}"}, []string{"a.go", "b.md"}},
+		{"include list", Options{Include: "*.{go,md}, *.json"}, []string{"a.go", "b.md", "d.json"}},
+		{"exclude", Options{Exclude: "*.{md,txt}"}, []string{"a.go", "d.json"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.opts.Query = "Foo"
+			found, err := FindAllMatches(context.Background(), tc.opts, []string{dir})
+			if err != nil {
+				t.Fatalf("FindAllMatches: %v", err)
+			}
+			var got []string
+			for path := range found {
+				got = append(got, filepath.Base(path))
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("files = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestBaseArgsSplitsFiltersOutsideBraces(t *testing.T) {
+	args := BaseArgs(Options{Include: "*.{ts,tsx}, src/**", Exclude: "{dist,build}/**,*.min.js", Query: "x"}, false)
+	want := []string{
+		"--json", "--ignore-case", "--fixed-strings",
+		"--glob", "*.{ts,tsx}", "--glob", "src/**",
+		"--glob", "!{dist,build}/**", "--glob", "!*.min.js",
+		"--", "x",
+	}
+	if !slices.Equal(args, want) {
+		t.Fatalf("args = %q, want %q", args, want)
+	}
+}
+
+// Braces that are escaped or inside a [...] class are literal characters, so
+// they must not hide the comma that separates two filters.
+func TestSplitGlobsIgnoresLiteralBraces(t *testing.T) {
+	type splitCase struct {
+		filter string
+		want   []string
+	}
+	tests := []splitCase{
+		{"*.{ts,tsx}, src/**", []string{"*.{ts,tsx}", "src/**"}},
+		{"{a,{b,c}}/*,*.go", []string{"{a,{b,c}}/*", "*.go"}},
+		{"[{]*,*.go", []string{"[{]*", "*.go"}},
+		{"[!{]*,*.go", []string{"[!{]*", "*.go"}},
+		{"[]{]*,*.go", []string{"[]{]*", "*.go"}},
+		{"*.{[,]x,y}", []string{"*.{[,]x,y}"}},
+		{"[a,b", []string{"[a", "b"}},
+	}
+	if globEscapes {
+		tests = append(tests,
+			splitCase{`\{*,*.go`, []string{`\{*`, "*.go"}},
+			splitCase{`\\{a,b}`, []string{`\\{a,b}`}},
+		)
+	}
+	for _, tc := range tests {
+		if got := splitGlobs(tc.filter); !slices.Equal(got, tc.want) {
+			t.Errorf("splitGlobs(%q) = %q, want %q", tc.filter, got, tc.want)
+		}
+	}
+}
+
 // A long result list has to be scanned in batches, because the platform
 // command-line limit is far below the number of paths a large workspace
 // produces.

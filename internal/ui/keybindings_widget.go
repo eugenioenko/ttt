@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/eugenioenko/ttt/internal/command"
 	"github.com/eugenioenko/ttt/internal/i18n"
@@ -571,6 +572,11 @@ func (w *KeybindingsWidget) filter() {
 						bestOk = true
 						bestScore = score
 					}
+				} else if ok, score := fuzzyMatch(stripWhitespace(query), stripWhitespace(shortcut)); ok {
+					if !bestOk || score > bestScore {
+						bestOk = true
+						bestScore = score
+					}
 				}
 			}
 
@@ -635,6 +641,14 @@ func describeKeyCombo(kev *tcell.EventKey) string {
 	var parts []string
 
 	mod := kev.Modifiers()
+	key := kev.Key()
+	// Legacy terminals send ctrl+/ as 0x1F, which tcell reports as "_" or
+	// KeyUS. Record it as "ctrl+/", the form the key matcher folds to.
+	if folded, ok := foldCtrlEvent(kev); (ok && folded == tcell.KeyUS) || key == tcell.KeyUS {
+		mod |= tcell.ModCtrl
+		key = tcell.KeyRune
+		kev = tcell.NewEventKey(tcell.KeyRune, "/", mod)
+	}
 	if mod&tcell.ModCtrl != 0 {
 		parts = append(parts, "ctrl")
 	}
@@ -645,7 +659,6 @@ func describeKeyCombo(kev *tcell.EventKey) string {
 		parts = append(parts, "alt")
 	}
 
-	key := kev.Key()
 	if name := specialKeyName(key); name != "" {
 		parts = append(parts, name)
 	} else if key == tcell.KeyRune {
@@ -707,6 +720,15 @@ func specialKeyName(key tcell.Key) string {
 		return name
 	}
 	return ""
+}
+
+func stripWhitespace(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) {
+			return -1
+		}
+		return r
+	}, s)
 }
 
 func (w *KeybindingsWidget) CancelPointerCapture() bool { return cancelInputDrags(w.input) }

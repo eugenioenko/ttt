@@ -22,6 +22,7 @@ import (
 	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/image"
 	"github.com/eugenioenko/ttt/internal/lsp"
+	"github.com/eugenioenko/ttt/internal/netdns"
 	"github.com/eugenioenko/ttt/internal/plugin"
 	"github.com/eugenioenko/ttt/internal/render"
 	"github.com/eugenioenko/ttt/internal/term"
@@ -150,7 +151,17 @@ func stdinIsPiped() bool {
 	return info.Mode()&os.ModeNamedPipe != 0 || info.Mode().IsRegular()
 }
 
-func initTerminalScreen(listen bool) (*term.TcellScreen, *app.TerminalPalette, *term.OSCReader) {
+func colorDepth(setting string) term.ColorDepth {
+	switch setting {
+	case config.ColorDepthTruecolor:
+		return term.ColorDepthTruecolor
+	case config.ColorDepth256:
+		return term.ColorDepth256
+	}
+	return term.ColorDepthAuto
+}
+
+func initTerminalScreen(listen bool, depth term.ColorDepth) (*term.TcellScreen, *app.TerminalPalette, *term.OSCReader) {
 	tty, err := tcell.NewDevTty()
 	if err != nil {
 		if listen {
@@ -158,7 +169,7 @@ func initTerminalScreen(listen bool) (*term.TcellScreen, *app.TerminalPalette, *
 		}
 		panic(err)
 	}
-	screen, osc, err := term.NewTerminfoScreenFromTty(tty)
+	screen, osc, err := term.NewTerminfoScreenFromTty(tty, term.ColorOptions(depth, os.Getenv)...)
 	if err != nil {
 		if listen {
 			panic(fmt.Errorf("--listen needs a real terminal (TTY); for headless use --exec instead: %w", err))
@@ -268,6 +279,8 @@ Docs: https://tttedit.dev
 		config.OverrideConfigDir = dir
 	}
 
+	netdns.Configure()
+
 	flags := parseFlags()
 	cfg := config.Load(flags.configFile)
 	stdinPiped := stdinIsPiped()
@@ -323,7 +336,7 @@ Docs: https://tttedit.dev
 		clipboard.DisableSystem()
 		screen = initSimulationScreen(flags.sizeW, flags.sizeH)
 	} else {
-		screen, capturedPalette, oscReader = initTerminalScreen(flags.listen)
+		screen, capturedPalette, oscReader = initTerminalScreen(flags.listen, colorDepth(cfg.Settings.Appearance.ColorDepth))
 	}
 	defer handlePanic(screen)
 	if capturedPalette != nil {

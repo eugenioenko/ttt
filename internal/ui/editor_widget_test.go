@@ -3,6 +3,7 @@ package ui
 import (
 	"github.com/eugenioenko/ttt/internal/core/buffer"
 	"github.com/eugenioenko/ttt/internal/core/cursor"
+	"github.com/eugenioenko/ttt/internal/core/multicursor"
 	"github.com/eugenioenko/ttt/internal/core/selection"
 	"github.com/eugenioenko/ttt/internal/core/undo"
 	"github.com/eugenioenko/ttt/internal/highlight"
@@ -59,7 +60,11 @@ func TestEditorIndentGuidesFollowIndentationStops(t *testing.T) {
 	for _, row := range []int{0, 1} {
 		for _, col := range []int{0, 4} {
 			cell := grid[row][g+col]
-			if cell.Ch != '│' || cell.Style != term.StyleIndentGuide {
+			want := term.StyleIndentGuide
+			if col == 4 {
+				want = term.StyleIndentGuideActive
+			}
+			if cell.Ch != '│' || cell.Style != want {
 				t.Errorf("row %d col %d = %+v, want indent guide", row, col, cell)
 			}
 		}
@@ -72,6 +77,46 @@ func TestEditorIndentGuidesFollowIndentationStops(t *testing.T) {
 	}
 	if got := grid[2][g+3].Ch; got != 'v' {
 		t.Errorf("content after partial indentation = %q, want 'v'", got)
+	}
+}
+
+func TestEditorIndentGuidesDisableFirstIndentGuideHighlight(t *testing.T) {
+	e := NewEditorPaneWidget(
+		&buffer.Buffer{Lines: []string{"    first", "        second"}},
+		&cursor.Cursor{Line: 1, Col: 8},
+		&view.Viewport{TopLine: 0, LeftCol: 0, Width: 20, Height: 2},
+	)
+	e.TabSize = 4
+	e.IndentGuides = true
+	e.DisableFirstIndentGuideHighlight = true
+	e.SetRect(Rect{W: 20, H: 2})
+
+	grid := makeGrid(20, 2)
+	e.Render(NewRenderSurface(grid, Rect{W: 20, H: 2}))
+
+	g := e.GutterWidth()
+	if got := grid[0][g+0]; got.Ch != '│' || got.Style != term.StyleIndentGuide {
+		t.Errorf("row 0 col 0 = %+v, want non-active StyleIndentGuide", got)
+	}
+	if got := grid[1][g+0]; got.Ch != '│' || got.Style != term.StyleIndentGuide {
+		t.Errorf("row 1 col 0 = %+v, want non-active StyleIndentGuide", got)
+	}
+	if got := grid[1][g+4]; got.Ch != '│' || got.Style != term.StyleIndentGuideActive {
+		t.Errorf("row 1 col 4 = %+v, want active StyleIndentGuideActive", got)
+	}
+
+	e.Cursor.Line, e.Cursor.Col = 0, 4
+	for _, disabled := range []bool{false, true} {
+		e.DisableFirstIndentGuideHighlight = disabled
+		grid := makeGrid(20, 2)
+		e.Render(NewRenderSurface(grid, Rect{W: 20, H: 2}))
+		want := term.StyleIndentGuideActive
+		if disabled {
+			want = term.StyleIndentGuide
+		}
+		if got := grid[0][e.GutterWidth()]; got.Ch != '│' || got.Style != want {
+			t.Errorf("disabled=%v: first guide = %+v, want style %v", disabled, got, want)
+		}
 	}
 }
 
@@ -89,12 +134,22 @@ func TestEditorIndentGuidesStayConnectedAcrossBlankLines(t *testing.T) {
 	e.Render(NewRenderSurface(grid, Rect{W: 20, H: 6}))
 
 	g := e.GutterWidth()
-	for _, row := range []int{1, 2, 4} {
+	for _, row := range []int{1, 2} {
 		for _, col := range []int{0, 4} {
 			cell := grid[row][g+col]
-			if cell.Ch != '│' || cell.Style != term.StyleIndentGuide {
+			want := term.StyleIndentGuide
+			if col == 4 {
+				want = term.StyleIndentGuideActive
+			}
+			if cell.Ch != '│' || cell.Style != want {
 				t.Errorf("blank row %d col %d = %+v, want connected indent guide", row, col, cell)
 			}
+		}
+	}
+	// Row 4 sits outside the cursor's block, after its header line.
+	for _, col := range []int{0, 4} {
+		if cell := grid[4][g+col]; cell.Ch != '│' || cell.Style != term.StyleIndentGuide {
+			t.Errorf("blank row 4 col %d = %+v, want plain indent guide", col, cell)
 		}
 	}
 }
@@ -211,9 +266,9 @@ func TestEditorIndentGuidesSkipSecondaryCursor(t *testing.T) {
 	grid := renderGrid(e)
 	g := e.GutterWidth()
 
-	// Line 0 col 0 should be an indent guide
-	if c := grid[0][g+0]; c.Ch != '│' || c.Style != term.StyleIndentGuide {
-		t.Fatalf("row 0 col 0 = %+v, want indent guide", c)
+	// Line 0 col 0 is the active guide of the cursor's block.
+	if c := grid[0][g+0]; c.Ch != '│' || c.Style != term.StyleIndentGuideActive {
+		t.Fatalf("row 0 col 0 = %+v, want active indent guide", c)
 	}
 	// Line 1 col 0 has a secondary cursor and must preserve StyleReverse
 	if c := grid[1][g+0]; c.Style != term.StyleReverse {
@@ -235,6 +290,80 @@ func TestEditorIndentGuidesSkipSearchMatches(t *testing.T) {
 
 	if c := grid[1][g+0]; c.Style != term.StyleSearchMatch {
 		t.Fatalf("row 1 col 0 = %+v, want search match style, got %+v", c, c.Style)
+	}
+}
+
+func TestEditorActiveIndentGuideSpansCursorBlock(t *testing.T) {
+	e := newRowsEditor([]string{
+		"    before",
+		"func f() {",
+		"    a",
+		"    b",
+		"}",
+		"    after",
+	}, 20, 6)
+	e.TabSize = 4
+	e.IndentGuides = true
+	e.Cursor.Line, e.Cursor.Col = 3, 4
+
+	grid := renderGrid(e)
+	g := e.GutterWidth()
+	for _, row := range []int{2, 3} {
+		if c := grid[row][g]; c.Ch != '│' || c.Style != term.StyleIndentGuideActive {
+			t.Errorf("row %d col 0 = %+v, want active indent guide", row, c)
+		}
+	}
+	for _, row := range []int{0, 5} {
+		if c := grid[row][g]; c.Ch != '│' || c.Style != term.StyleIndentGuide {
+			t.Errorf("row %d col 0 = %+v, want guide outside the cursor block", row, c)
+		}
+	}
+}
+
+func TestEditorActiveIndentGuideHighlightsInnermostBlock(t *testing.T) {
+	e := newRowsEditor([]string{
+		"func f() {",
+		"    if x {",
+		"        one",
+		"        two",
+		"    }",
+		"    tail",
+		"}",
+	}, 20, 7)
+	e.TabSize = 4
+	e.IndentGuides = true
+	e.Cursor.Line, e.Cursor.Col = 3, 8
+
+	grid := renderGrid(e)
+	g := e.GutterWidth()
+	for _, row := range []int{2, 3} {
+		if c := grid[row][g+4]; c.Ch != '│' || c.Style != term.StyleIndentGuideActive {
+			t.Errorf("row %d col 4 = %+v, want active indent guide", row, c)
+		}
+		if c := grid[row][g]; c.Style != term.StyleIndentGuide {
+			t.Errorf("row %d col 0 = %+v, want plain indent guide", row, c)
+		}
+	}
+	if c := grid[5][g]; c.Style != term.StyleIndentGuide {
+		t.Errorf("row 5 col 0 = %+v, want plain indent guide outside the cursor block", c)
+	}
+}
+
+func TestActiveIndentGuideBlockBounds(t *testing.T) {
+	lines := []string{
+		"class A:",
+		"    def f():",
+		"        one",
+		"        two",
+		"    def g():",
+		"        three",
+	}
+	level, start, end, ok := activeIndentGuide(lines, 3, 4)
+	if !ok || level != 4 || start != 2 || end != 3 {
+		t.Fatalf("activeIndentGuide = level %d [%d,%d] ok %v, want 4 [2,3]", level, start, end, ok)
+	}
+	if _, _, _, ok := activeIndentGuide([]string{"plain"}, 0, 4); ok {
+		t.Fatal("an unindented line has no active indent guide")
 	}
 }
 
@@ -579,5 +708,210 @@ func TestScrollLineWithWrapKeepsCursor(t *testing.T) {
 	}
 	if e.Cursor.Line != 0 || e.Cursor.Col != 3 {
 		t.Fatalf("scrollDown moved the cursor to (%d,%d), want (0,3)", e.Cursor.Line, e.Cursor.Col)
+	}
+}
+
+func TestSelectLineSingleNoSelection(t *testing.T) {
+	e := newEditorWithLines("foobar", "baz")
+	e.Selection = &selection.Selection{}
+	e.Cursor.Line, e.Cursor.Col = 0, 0
+
+	e.SelectLine()
+
+	if e.Cursor.Line != 1 || e.Cursor.Col != 0 {
+		t.Fatalf("cursor = (%d,%d), want (1,0)", e.Cursor.Line, e.Cursor.Col)
+	}
+	if !e.Selection.Active || e.Selection.Anchor.Line != 0 || e.Selection.Anchor.Col != 0 {
+		t.Fatalf("selection = %+v, want active anchor (0,0)", e.Selection)
+	}
+}
+
+func TestSelectLineReplaceUndoRestoresBuffer(t *testing.T) {
+	e := newEditorWithLines("foobar", "baz")
+	e.Selection = &selection.Selection{}
+	e.Cursor.Line, e.Cursor.Col = 0, 0
+	e.Undo = &undo.UndoStack{}
+
+	e.SelectLine()
+
+	if !e.Selection.Active || e.Selection.Anchor.Line != 0 || e.Selection.Anchor.Col != 0 {
+		t.Fatalf("selection = %+v, want active anchor (0,0)", e.Selection)
+	}
+	if e.Cursor.Line != 1 || e.Cursor.Col != 0 {
+		t.Fatalf("cursor = (%d,%d), want (1,0)", e.Cursor.Line, e.Cursor.Col)
+	}
+
+	// Typing over the selected "foobar\n" must be a single undoable replace
+	// (delete + insert grouped), not separate deletion and insertion entries.
+	e.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "x", 0))
+
+	if got := strings.Join(e.Buf.Lines, "\n"); got != "xbaz" {
+		t.Fatalf("after replacement = %q, want %q", got, "xbaz")
+	}
+
+	e.Undo.Undo(e.Buf)
+	if got := strings.Join(e.Buf.Lines, "\n"); got != "foobar\nbaz" {
+		t.Fatalf("one undo = %q, want original buffer %q", got, "foobar\nbaz")
+	}
+}
+
+func TestSelectLineSingleExpandsPartialToWholeLine(t *testing.T) {
+	e := newEditorWithLines("foobar", "baz")
+	e.Selection = &selection.Selection{Active: true, Anchor: selection.Position{Line: 0, Col: 2}}
+	e.Cursor.Line, e.Cursor.Col = 0, 4
+
+	e.SelectLine()
+
+	if e.Cursor.Line != 1 || e.Cursor.Col != 0 {
+		t.Fatalf("cursor = (%d,%d), want (1,0)", e.Cursor.Line, e.Cursor.Col)
+	}
+	if !e.Selection.Active || e.Selection.Anchor.Line != 0 || e.Selection.Anchor.Col != 0 {
+		t.Fatalf("selection = %+v, want active anchor (0,0) covering whole line 0", e.Selection)
+	}
+}
+
+func TestSelectLineSingleBackwardCoversAllSelectedLines(t *testing.T) {
+	e := newEditorWithLines("foobar", "bazqux", "quux")
+	e.Selection = &selection.Selection{Active: true, Anchor: selection.Position{Line: 2, Col: 3}}
+	e.Cursor.Line, e.Cursor.Col = 0, 1
+
+	e.SelectLine()
+
+	if e.Cursor.Line != 2 || e.Cursor.Col != 4 {
+		t.Fatalf("cursor = (%d,%d), want (2,4)", e.Cursor.Line, e.Cursor.Col)
+	}
+	if !e.Selection.Active || e.Selection.Anchor.Line != 0 || e.Selection.Anchor.Col != 0 {
+		t.Fatalf("selection = %+v, want active anchor (0,0) covering lines 0-2", e.Selection)
+	}
+}
+
+func TestSelectLineSingleExtendsExistingWholeLine(t *testing.T) {
+	e := newEditorWithLines("a", "b", "c", "d", "e")
+	e.Selection = &selection.Selection{Active: true, Anchor: selection.Position{Line: 0, Col: 0}}
+	e.Cursor.Line, e.Cursor.Col = 3, 0
+
+	e.SelectLine()
+
+	if e.Cursor.Line != 4 || e.Cursor.Col != 0 {
+		t.Fatalf("cursor = (%d,%d), want (4,0)", e.Cursor.Line, e.Cursor.Col)
+	}
+	if !e.Selection.Active || e.Selection.Anchor.Line != 0 || e.Selection.Anchor.Col != 0 {
+		t.Fatalf("selection = %+v, want active anchor (0,0) extended to line 4", e.Selection)
+	}
+}
+
+func TestSelectLineMultiStartsAtColumnZero(t *testing.T) {
+	e := newEditorWithLines("aaaa", "bbbb", "cccc")
+	e.Cursor.Line, e.Cursor.Col = 0, 2
+	e.Multi = multicursor.New(0, 2)
+	e.Multi.Add(1, 2)
+	e.Selection = &selection.Selection{}
+
+	e.SelectLine()
+
+	if e.Cursor.Line != 1 || e.Cursor.Col != 0 {
+		t.Fatalf("primary cursor = (%d,%d), want (1,0)", e.Cursor.Line, e.Cursor.Col)
+	}
+	if !e.Selection.Active || e.Selection.Anchor.Line != 0 || e.Selection.Anchor.Col != 0 {
+		t.Fatalf("primary selection = %+v, want active anchor (0,0)", e.Selection)
+	}
+	want := [][3]int{
+		{0, 0, 1},
+		{1, 0, 2},
+	}
+	for i, w := range want {
+		cs := &e.Multi.Cursors[i]
+		if !cs.Sel.Active || cs.Sel.Anchor.Line != w[0] || cs.Sel.Anchor.Col != w[1] || cs.Line != w[2] || cs.Col != 0 {
+			t.Fatalf("cursor %d = line:%d col:%d anchor:(%d,%d) active:%v, want line:%d col:%d anchor:(%d,%d) active:true",
+				i, cs.Line, cs.Col, cs.Sel.Anchor.Line, cs.Sel.Anchor.Col, cs.Sel.Active, w[2], 0, w[0], w[1])
+		}
+	}
+}
+
+func TestSelectLineMultiExpandsExistingPartialSelections(t *testing.T) {
+	e := newEditorWithLines("foobar", "bazqux", "quux")
+	e.Cursor.Line, e.Cursor.Col = 0, 4
+	e.Multi = multicursor.New(0, 4)
+	e.Multi.Add(1, 2)
+	e.Selection = &selection.Selection{}
+	e.Multi.Cursors[0].Sel = selection.Selection{Active: true, Anchor: selection.Position{Line: 0, Col: 2}}
+	e.Multi.Cursors[1].Sel = selection.Selection{Active: true, Anchor: selection.Position{Line: 1, Col: 2}}
+	e.syncFromMulti()
+
+	e.SelectLine()
+
+	if e.Cursor.Line != 1 || e.Cursor.Col != 0 {
+		t.Fatalf("primary cursor = (%d,%d), want (1,0)", e.Cursor.Line, e.Cursor.Col)
+	}
+	if !e.Selection.Active || e.Selection.Anchor.Line != 0 || e.Selection.Anchor.Col != 0 {
+		t.Fatalf("primary selection = %+v, want active anchor (0,0)", e.Selection)
+	}
+	// Each cursor selects its whole line starting at column 0.
+	want := [][3]int{{0, 0, 1}, {1, 0, 2}}
+	for i, w := range want {
+		cs := &e.Multi.Cursors[i]
+		if !cs.Sel.Active || cs.Sel.Anchor.Line != w[0] || cs.Sel.Anchor.Col != w[1] || cs.Line != w[2] || cs.Col != 0 {
+			t.Fatalf("cursor %d = line:%d col:%d anchor:(%d,%d) active:%v, want line:%d col:%d anchor:(%d,%d) active:true",
+				i, cs.Line, cs.Col, cs.Sel.Anchor.Line, cs.Sel.Anchor.Col, cs.Sel.Active, w[2], 0, w[0], w[1])
+		}
+	}
+}
+
+func TestSelectLineMultiExtendsExistingWholeLineSelections(t *testing.T) {
+	e := newEditorWithLines("a", "b", "c", "d", "e", "f")
+	e.Multi = multicursor.New(1, 0)
+	e.Multi.Add(3, 0)
+	e.Selection = &selection.Selection{}
+	e.Multi.Cursors[0].Sel = selection.Selection{Active: true, Anchor: selection.Position{Line: 0, Col: 0}}
+	e.Multi.Cursors[1].Sel = selection.Selection{Active: true, Anchor: selection.Position{Line: 2, Col: 0}}
+	e.syncFromMulti()
+
+	e.SelectLine()
+
+	if e.Cursor.Line != 2 || e.Cursor.Col != 0 {
+		t.Fatalf("primary cursor = (%d,%d), want (2,0)", e.Cursor.Line, e.Cursor.Col)
+	}
+	if !e.Selection.Active || e.Selection.Anchor.Line != 0 || e.Selection.Anchor.Col != 0 {
+		t.Fatalf("primary selection = %+v, want active anchor (0,0)", e.Selection)
+	}
+	want := [][3]int{{0, 0, 2}, {2, 0, 4}}
+	for i, w := range want {
+		cs := &e.Multi.Cursors[i]
+		if !cs.Sel.Active || cs.Sel.Anchor.Line != w[0] || cs.Sel.Anchor.Col != w[1] || cs.Line != w[2] || cs.Col != 0 {
+			t.Fatalf("cursor %d = line:%d col:%d anchor:(%d,%d) active:%v, want line:%d col:%d anchor:(%d,%d) active:true",
+				i, cs.Line, cs.Col, cs.Sel.Anchor.Line, cs.Sel.Anchor.Col, cs.Sel.Active, w[2], 0, w[0], w[1])
+		}
+	}
+}
+
+func TestSelectLineMultiBackwardCoversAllSelectedLines(t *testing.T) {
+	e := newEditorWithLines("foobar", "bazqux", "quux", "corge", "grault")
+	e.Multi = multicursor.New(0, 1)
+	e.Multi.Add(3, 1)
+	e.Selection = &selection.Selection{}
+	e.Multi.Cursors[0].Sel = selection.Selection{Active: true, Anchor: selection.Position{Line: 2, Col: 3}}
+	e.Multi.Cursors[1].Sel = selection.Selection{Active: true, Anchor: selection.Position{Line: 4, Col: 2}}
+	e.syncFromMulti()
+
+	e.SelectLine()
+
+	if e.Cursor.Line != 3 || e.Cursor.Col != 0 {
+		t.Fatalf("primary cursor = (%d,%d), want (3,0)", e.Cursor.Line, e.Cursor.Col)
+	}
+	if !e.Selection.Active || e.Selection.Anchor.Line != 0 || e.Selection.Anchor.Col != 0 {
+		t.Fatalf("primary selection = %+v, want active anchor (0,0)", e.Selection)
+	}
+	want := []struct {
+		anchorLine, anchorCol, line, col int
+	}{
+		{0, 0, 3, 0},
+		{3, 0, 4, 6},
+	}
+	for i, w := range want {
+		cs := &e.Multi.Cursors[i]
+		if !cs.Sel.Active || cs.Sel.Anchor.Line != w.anchorLine || cs.Sel.Anchor.Col != w.anchorCol || cs.Line != w.line || cs.Col != w.col {
+			t.Fatalf("cursor %d = line:%d col:%d anchor:(%d,%d) active:%v, want line:%d col:%d anchor:(%d,%d) active:true",
+				i, cs.Line, cs.Col, cs.Sel.Anchor.Line, cs.Sel.Anchor.Col, cs.Sel.Active, w.line, w.col, w.anchorLine, w.anchorCol)
+		}
 	}
 }

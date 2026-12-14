@@ -82,6 +82,7 @@ type DiffEditorWidget struct {
 	focusLeft bool
 	captured  *EditorPaneWidget
 	pressed   bool
+	divider   mergeDivider
 
 	SearchMatchesLeft  []FindMatch
 	SearchMatchesRight []FindMatch
@@ -157,9 +158,9 @@ func NewDiffEditorWidget(filePath string, fd diff.FileDiff, oldLines, newLines [
 		syntax:          true,
 		signsColor:      true,
 		gutterHighlight: true,
-		unified:         newDiffPane(),
-		left:            newDiffPane(),
-		right:           newDiffPane(),
+		unified:         newReadOnlyPane(),
+		left:            newReadOnlyPane(),
+		right:           newReadOnlyPane(),
 		unifiedGen:      -1,
 		splitGen:        -1,
 	}
@@ -172,7 +173,7 @@ func NewDiffEditorWidget(filePath string, fd diff.FileDiff, oldLines, newLines [
 	return d
 }
 
-func newDiffPane() *EditorPaneWidget {
+func newReadOnlyPane() *EditorPaneWidget {
 	p := NewEditorPaneWidget(&buffer.Buffer{Lines: []string{""}}, &cursor.Cursor{}, &view.Viewport{})
 	p.Undo = &undo.UndoStack{}
 	p.Selection = &selection.Selection{}
@@ -326,6 +327,7 @@ func (d *DiffEditorWidget) applyMode(mode DiffMode) {
 	if mode == d.mode {
 		return
 	}
+	d.CancelPointerCapture()
 	if d.editable {
 		d.mode = mode
 		d.focusLeft = false
@@ -440,6 +442,12 @@ func (d *DiffEditorWidget) setGutterStyle(style string) {
 func (d *DiffEditorWidget) SetIndentGuides(enabled bool) {
 	for _, p := range d.viewPanes() {
 		p.IndentGuides = enabled
+	}
+}
+
+func (d *DiffEditorWidget) SetHighlightFirstIndentGuide(enabled bool) {
+	for _, p := range d.viewPanes() {
+		p.DisableFirstIndentGuideHighlight = !enabled
 	}
 }
 
@@ -934,11 +942,7 @@ func (d *DiffEditorWidget) Render(surface Surface) {
 				surface.SetCell(x, y, term.Cell{Ch: ' '})
 			}
 		}
-		for i, ch := range i18n.Text("general.loadingDots") {
-			if i < w {
-				surface.SetCell(i, 0, term.Cell{Ch: ch, Style: term.StyleDefault})
-			}
-		}
+		surface.DrawText(0, 0, i18n.Text("general.loadingDots"), w, term.StyleDefault)
 		return
 	}
 	wrap := d.IsWrapped()
@@ -961,7 +965,8 @@ func (d *DiffEditorWidget) Render(surface Surface) {
 		return
 	}
 	d.ensureHighlighters(d.left, d.right)
-	divider := (w - 1) / 2
+	divider := layoutDiffDivider(&d.divider, r.X, w)
+	d.divider.line = Rect{}
 	if divider < 1 {
 		d.right.SetRect(r)
 		d.right.Render(surface)
@@ -991,7 +996,9 @@ func (d *DiffEditorWidget) Render(surface Surface) {
 		d.alignSplit()
 		lead.Render(surfaceFor(lead))
 		syncFollower(lead, follow)
+		follow.followingScroll = true
 		follow.Render(surfaceFor(follow))
+		follow.followingScroll = false
 		if !wrap {
 			break
 		}
@@ -1006,9 +1013,7 @@ func (d *DiffEditorWidget) Render(surface Surface) {
 			break
 		}
 	}
-	for y := range h {
-		surface.SetCell(divider, y, term.Cell{Ch: '│', Style: term.StyleBorder})
-	}
+	d.divider.draw(surface, Rect{X: divider, W: 1, H: h}, '│')
 }
 
 func syncFollower(lead, follow *EditorPaneWidget) {
@@ -1149,7 +1154,7 @@ func (d *DiffEditorWidget) gapAt(p *EditorPaneWidget, y int) (int, bool) {
 }
 
 func (d *DiffEditorWidget) OwnsPointerCapture() bool {
-	if d.captured != nil {
+	if d.divider.dragging || d.captured != nil {
 		return true
 	}
 	for _, p := range d.viewPanes() {
@@ -1207,6 +1212,9 @@ func (d *DiffEditorWidget) HandleEvent(ev tcell.Event) EventResult {
 func (d *DiffEditorWidget) handleMouse(ev *tcell.EventMouse) EventResult {
 	btn := ev.Buttons()
 	x, y := ev.Position()
+	if result := d.handleDividerMouse(ev); result != EventIgnored {
+		return result
+	}
 	if btn&(tcell.WheelUp|tcell.WheelDown|tcell.WheelLeft|tcell.WheelRight) != 0 {
 		d.hoveredGap = -1
 		d.applyOverlayOptions()

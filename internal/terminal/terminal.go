@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -61,6 +62,7 @@ type Terminal struct {
 // New spawns the terminal program in a fresh PTY. `args` are passed to the
 // program unchanged (e.g. Shell="pi", Args=["--model", "openrouter/free"]); a
 // plain shell call site simply omits them.
+// Environment entries use KEY=value to set a value and a bare KEY to remove it.
 func New(shell string, cols, rows, scrollbackMax int, env []string, dir string, args ...string) (*Terminal, error) {
 	resolved, err := resolveShell(shell)
 	if err != nil {
@@ -110,8 +112,20 @@ func New(shell string, cols, rows, scrollbackMax int, env []string, dir string, 
 			cmd.Dir = dir
 		}
 	}
-	cmd.Env = append(os.Environ(), env...)
-	cmd.Env = append(cmd.Env, "TERM=xterm-256color")
+	cmd.Env = append(os.Environ(), "TERM=xterm-256color")
+	for _, entry := range env {
+		if entry == "" {
+			continue
+		}
+		if strings.Contains(entry, "=") {
+			cmd.Env = append(cmd.Env, entry)
+		} else {
+			cmd.Env = slices.DeleteFunc(cmd.Env, func(s string) bool {
+				name, _, _ := strings.Cut(s, "=")
+				return name == entry || runtime.GOOS == "windows" && strings.EqualFold(name, entry)
+			})
+		}
+	}
 
 	if err := pt.Resize(cols, rows); err != nil {
 		_ = pt.Close()
@@ -413,6 +427,12 @@ func (t *Terminal) ScrollbackLen() int {
 	return t.term.Buffer().YBase
 }
 
+func (t *Terminal) IsAltBufferActive() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.term.IsAltBufferActive()
+}
+
 func (t *Terminal) DecPrivateModes() xterm.DecPrivateModes {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -464,3 +484,5 @@ func (t *Terminal) ScreenText() string {
 	}
 	return strings.Join(lines, "\n")
 }
+
+func (t *Terminal) PID() int { return t.cmd.Process.Pid }

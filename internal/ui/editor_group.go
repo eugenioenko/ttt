@@ -44,17 +44,31 @@ type editorTab struct {
 	TabSize     int
 	UseTabs     bool
 	Content     Widget
+	previewView *markdownPreviewWidget
 	Preview     bool
 	Virtual     bool
 	Placeholder bool
 	LineChanges []diff.LineChangeKind
 	ReadOnly    bool
 
+	readOnlyBuffer bool
+
 	LanguageSelection string
 	// Keep document lifecycle and language servers independent of the highlighting selection.
 	DetectedLanguage string
 	// Diff shows the tab's own buffer as an editable diff against its base.
-	Diff *DiffEditorWidget
+	Diff                *DiffEditorWidget
+	Merge               *MergeEditorWidget
+	conflictPath        string
+	conflictCheck       uint64
+	conflictMarkerSize  int
+	conflictUnsupported bool
+	mergeViewCheck      struct {
+		buf     *buffer.Buffer
+		version uint64
+		width   int
+		valid   bool
+	}
 	// Annotations shows the decorations for the tab's file when it is not
 	// showing a diff.
 	Annotations    *DiffOverlay
@@ -64,37 +78,41 @@ type editorTab struct {
 }
 
 type EditorGroupWidget struct {
+	assembly *DisassemblyPane
 	BaseWidget
-	TabBar            *TabBarWidget
-	Editor            *EditorPaneWidget
-	Autocomplete      *AutocompleteWidget
-	Hover             *HoverWidget
-	SignatureHelp     *SignatureHelpWidget
-	tabs              []editorTab
-	nextTabIdentity   uint64
-	active            int
-	lastDocumentPath  string
-	pinnedCount       int
-	closedTabs        *closedTabHistory
-	TabSize           int
-	InsertSpaces      bool
-	LineNumbers       bool
-	IndentGuides      bool
-	FullLineSelection bool
-	GutterStyle       string
-	WordWrap          bool
-	PreviewTabs       bool
-	WordWrapColumn    int
-	WordWrapBreak     string
-	LanguageOverrides map[string]config.EditorLanguageOverride
-	AutoSurround      config.AutoSurroundSettings
-	WordWrapMaxBytes  int64
+	TabBar                           *TabBarWidget
+	Editor                           *EditorPaneWidget
+	Autocomplete                     *AutocompleteWidget
+	Hover                            *HoverWidget
+	SignatureHelp                    *SignatureHelpWidget
+	tabs                             []editorTab
+	nextTabIdentity                  uint64
+	active                           int
+	lastDocumentPath                 string
+	pinnedCount                      int
+	closedTabs                       *closedTabHistory
+	TabSize                          int
+	InsertSpaces                     bool
+	LineNumbers                      bool
+	IndentGuides                     bool
+	DisableFirstIndentGuideHighlight bool
+	FullLineSelection                bool
+	GutterStyle                      string
+	WordWrap                         bool
+	PreviewTabs                      bool
+	WordWrapColumn                   int
+	WordWrapBreak                    string
+	LanguageOverrides                map[string]config.EditorLanguageOverride
+	AutoSurround                     config.AutoSurroundSettings
+	WordWrapMaxBytes                 int64
 	// editorInDiff is set while the shared editor is bound to an editable
 	// diff, which sets its word wrap from the diff's own wrap mode.
 	editorInDiff            bool
 	DiffMode                DiffMode
 	DiffContext             DiffContextMode
 	DiffWordWrap            bool
+	MarkdownPreviewDefault  func() bool
+	OnMarkdownPreviewChange func(preview bool)
 	MarkdownMaxWidth        int
 	DiffHighContrast        bool
 	DiffCollapsedEmphasis   bool
@@ -122,6 +140,7 @@ type EditorGroupWidget struct {
 	OnFileOpen              func(path, lang string, lines []string)
 	OnFileChange            func(path, lang, text string)
 	OnFileClose             func(path, lang string)
+	OnFileTabClose          func(path string)
 	OnContentTabClose       func(id string)
 	// FileHandler may claim a file that would open as the binary card; nil keeps the card.
 	FileHandler   func(path string, head []byte) Widget
@@ -145,7 +164,9 @@ type EditorGroupWidget struct {
 	OnNotify      func(msg string)
 	pendingNotify []string
 	focused       bool
+	OnRescanFind  func(string, SearchOptions, func(FindResults, bool))
 	find          findSession
+	searchedPane  *EditorPaneWidget
 	// diagSources holds diagnostics keyed by source ("lsp:<server>", "plugin:<name>")
 	// then by file path. Merged per-path into each tab's Diagnostics.
 	diagSources map[string]map[string][]Diagnostic
@@ -223,6 +244,7 @@ func NewEditorGroupWidget(borders *term.BorderSet, tabSize int, lineNumbers bool
 			g.OnBookmarkChanged(g.ActiveFilePath(), line, action, b.Icon, b.Style)
 		}
 	}
+	editor.mergeTextEdit = g.mergeTextEdit
 	editor.OnGutterClick = func(line int) bool {
 		return g.OnGutterClick != nil && g.OnGutterClick(g.ActiveFilePath(), line)
 	}
@@ -251,8 +273,8 @@ func (g *EditorGroupWidget) SetFocused(focused bool) {
 	if focused && g.OnActivate != nil {
 		g.OnActivate()
 	}
-	if t := g.activeTab(); t != nil && t.Content != nil {
-		if setter, ok := t.Content.(interface{ SetFocused(bool) }); ok {
+	if content := g.activeContent(); content != nil {
+		if setter, ok := content.(interface{ SetFocused(bool) }); ok {
 			setter.SetFocused(focused)
 		}
 	}
@@ -286,7 +308,7 @@ func (g *EditorGroupWidget) FlushNotifications() {
 
 func (g *EditorGroupWidget) IsEditorActive() bool {
 	t := g.activeTab()
-	return t != nil && t.Content == nil
+	return t != nil && t.Content == nil && t.previewView == nil
 }
 
 func editorCursorVisible(e *EditorPaneWidget) bool {
@@ -313,13 +335,20 @@ func (g *EditorGroupWidget) ActiveTerminalTab() *TerminalTabWidget {
 }
 
 func (g *EditorGroupWidget) CursorPosition() (int, int, bool) {
+	if p := g.activeAssembly(); p != nil && p.focused {
+		return p.CursorX, p.CursorY, editorCursorVisible(p.EditorPaneWidget)
+	}
 	// Content tabs (settings, plugin panels) own their own cursor.
-	if t := g.activeTab(); t != nil && t.Content != nil {
-		if cp, ok := t.Content.(widgets.CursorPositioner); ok {
+	if content := g.activeContent(); content != nil {
+		if cp, ok := content.(widgets.CursorPositioner); ok {
 			return cp.CursorPosition()
 		}
 	}
 	if g.IsEditorActive() {
+		if m := g.visualMerge(); m != nil {
+			p := m.pane(m.focus)
+			return p.CursorX, p.CursorY, editorCursorVisible(p)
+		}
 		if d := g.activeInlineDiff(); d != nil && d.headFocused() {
 			return d.left.CursorX, d.left.CursorY, editorCursorVisible(d.left)
 		}
@@ -478,9 +507,14 @@ func (g *EditorGroupWidget) Render(surface Surface) {
 	if detail, ok := t.Content.(*CommitDetailWidget); ok {
 		detail.configurePaneLinks = g.configurePaneLinks
 	}
-	if t.Content != nil {
-		t.Content.SetRect(contentRect)
-		t.Content.Render(contentSurface)
+	if m := g.visualMerge(); m != nil {
+		m.result = g.Editor
+		m.borders = g.Borders
+		m.SetRect(contentRect)
+		m.Render(contentSurface)
+	} else if content := g.activeContent(); content != nil {
+		content.SetRect(contentRect)
+		content.Render(contentSurface)
 	} else if t.Diff != nil {
 		t.Diff.setGutterStyle(g.GutterStyle)
 		t.Diff.SetRect(contentRect)
@@ -491,8 +525,12 @@ func (g *EditorGroupWidget) Render(surface Surface) {
 			path = ""
 		}
 		g.configurePaneLinks(g.Editor, path)
-		g.Editor.SetRect(contentRect)
-		g.Editor.Render(contentSurface)
+		if p := g.activeAssembly(); p != nil {
+			p.renderSplit(g, contentSurface)
+		} else {
+			g.Editor.SetRect(contentRect)
+			g.Editor.Render(contentSurface)
+		}
 	}
 
 	if g.SignatureHelp != nil && g.SignatureHelp.Label != "" {
@@ -521,10 +559,15 @@ func (g *EditorGroupWidget) Render(surface Surface) {
 
 func (g *EditorGroupWidget) CancelPointerCapture() bool {
 	canceled := g.TabBar.CancelPointerCapture()
+	if p := g.assembly; p != nil {
+		canceled = p.cancelSplit() || canceled
+	}
 	t := g.activeTab()
 	if t != nil {
-		if t.Content != nil {
-			canceled = widgets.CancelPointerCapture(t.Content) || canceled
+		if m := g.visualMerge(); m != nil {
+			canceled = m.CancelPointerCapture() || canceled
+		} else if content := g.activeContent(); content != nil {
+			canceled = widgets.CancelPointerCapture(content) || canceled
 		} else if t.Diff != nil {
 			canceled = widgets.CancelPointerCapture(t.Diff) || canceled
 		}
@@ -551,17 +594,29 @@ func (g *EditorGroupWidget) contentOwnsPointerCapture() bool {
 	switch {
 	case t == nil:
 		return false
-	case t.Content != nil:
-		owner, ok := t.Content.(widgets.PointerCaptureOwner)
+	case g.visualMerge() != nil:
+		return t.Merge.captured != nil || t.Merge.splits.drag != nil
+	case g.activeContent() != nil:
+		owner, ok := g.activeContent().(widgets.PointerCaptureOwner)
 		return ok && owner.OwnsPointerCapture()
 	case t.Diff != nil:
 		return t.Diff.OwnsPointerCapture()
+	}
+	if p := g.activeAssembly(); p != nil && (p.OwnsPointerCapture() || p.divider.dragging) {
+		return true
 	}
 	return g.Editor != nil && g.Editor.OwnsPointerCapture()
 }
 
 func (g *EditorGroupWidget) InvalidatePointerInteraction() bool {
-	return g.TabBar.InvalidatePointerInteraction()
+	invalidated := g.TabBar.InvalidatePointerInteraction()
+	if p := g.assembly; p != nil {
+		invalidated = p.cancelSplit() || invalidated
+	}
+	if m := g.visualMerge(); m != nil {
+		return m.CancelPointerCapture() || invalidated
+	}
+	return invalidated
 }
 
 func (g *EditorGroupWidget) SetPointerCaptureInvalidated(invalidated func()) {
@@ -610,8 +665,8 @@ func (g *EditorGroupWidget) HandleEvent(ev tcell.Event) EventResult {
 	if t == nil {
 		return EventIgnored
 	}
-	if t.Content != nil {
-		if result := t.Content.HandleEvent(ev); result != EventIgnored {
+	if content := g.activeContent(); content != nil {
+		if result := content.HandleEvent(ev); result != EventIgnored {
 			return result
 		}
 		if _, ok := ev.(*tcell.EventMouse); ok {
@@ -620,8 +675,12 @@ func (g *EditorGroupWidget) HandleEvent(ev tcell.Event) EventResult {
 		return EventIgnored
 	}
 	var result EventResult
-	if t.Diff != nil {
+	if m := g.visualMerge(); m != nil {
+		result = m.HandleEvent(ev)
+	} else if t.Diff != nil {
 		result = t.Diff.HandleEvent(ev)
+	} else if p := g.activeAssembly(); p != nil {
+		result = p.handleSplit(g.Editor, ev)
 	} else {
 		result = g.Editor.HandleEvent(ev)
 	}

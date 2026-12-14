@@ -135,7 +135,7 @@ func TestTerminalPanelPaddingSeparatesTextFromScrollbar(t *testing.T) {
 		t.Run(fmt.Sprint(padding), func(t *testing.T) {
 			const width, rows = 24, 3
 			cols := width - VerticalTabBarWidth - 1 - 2*padding
-			dev, err := terminal.New("/bin/cat", cols+1, rows, 1000, nil, "")
+			dev, err := terminal.New("/bin/cat", cols, rows, 1000, nil, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -150,10 +150,9 @@ func TestTerminalPanelPaddingSeparatesTextFromScrollbar(t *testing.T) {
 			tp.Render(surface)
 			before := tw.GetRect()
 			barX := tp.GetRect().X + width - 1
-			if before.W != cols+1 || tw.scrollbar.Visible() {
-				t.Fatal("empty terminal displayed a scrollbar")
+			if before.W != cols || tw.scrollbar.Visible() {
+				t.Fatal("empty terminal displayed a scrollbar or did not reserve its column")
 			}
-			dev.Resize(cols, rows)
 			line := strings.Repeat("X", cols-1) + "Z"
 			dev.Snapshot(func(xt *xterm.Terminal) {
 				xt.WriteString(strings.Repeat(line+"\r\n", rows*3) + line)
@@ -162,8 +161,8 @@ func TestTerminalPanelPaddingSeparatesTextFromScrollbar(t *testing.T) {
 				tw.scrollOffset = offset
 				tp.Render(surface)
 				r := tw.GetRect()
-				if r.W != before.W-1 || r.X != before.X {
-					t.Fatalf("scrollbar text rectangle = %+v, hidden = %+v", r, before)
+				if r != before {
+					t.Fatalf("scrollbar text rectangle = %+v, empty = %+v", r, before)
 				}
 				if !tw.scrollbar.Visible() || tw.scrollbar.X != barX {
 					t.Fatal("scrollbar is not at the panel edge")
@@ -201,13 +200,13 @@ func TestTerminalPanelPaddingSeparatesTextFromScrollbar(t *testing.T) {
 			dev.Resize(cols+1, rows)
 			dev.Snapshot(func(xt *xterm.Terminal) { xt.WriteString("\x1b[H" + strings.Repeat("X", cols) + "A") })
 			tp.Render(surface)
-			if tw.scrollbar.Visible() || tw.GetRect() != before {
+			if alt := tw.GetRect(); tw.scrollbar.Visible() || alt.X != before.X || alt.W != before.W+1 {
 				t.Fatal("alternate screen retained the scrollbar or changed text geometry")
 			}
-			if grid[before.Y][before.X+before.W-1].Ch != 'A' {
+			if grid[before.Y][before.X+before.W].Ch != 'A' {
 				t.Fatal("alternate screen did not use the reclaimed scrollbar column")
 			}
-			for x := before.X + before.W; x <= barX; x++ {
+			for x := before.X + before.W + 1; x <= barX; x++ {
 				if grid[before.Y][x].Ch != ' ' {
 					t.Fatal("alternate screen lost its right padding")
 				}

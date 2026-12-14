@@ -1,13 +1,16 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
 	"time"
 
+	"github.com/eugenioenko/ttt/internal/config/debugadapter"
 	"github.com/eugenioenko/ttt/internal/filewrite"
 )
 
@@ -16,6 +19,7 @@ var (
 	TabBarStyles        = []string{"extended", "hidden", "auto-hide"}
 	GutterStyles        = []string{"minimal", "compact", "extended"}
 	BorderStyles        = []string{"default", "theme", "rounded", "sharp", "double", "bold", "ascii", "none"}
+	MergeViews          = []string{MergeTwo, MergeThree, MergeText}
 	DiffModes           = []string{"split", "unified"}
 	WordWrapBreaks      = []string{WordWrapBreakWord, WordWrapBreakCharacter}
 	DiffContexts        = []string{"changes", "full"}
@@ -23,12 +27,16 @@ var (
 	IconModes           = []string{IconsNerdFont, IconsNone}
 	SidebarTabStyles    = []string{SidebarTabStyleLabel, SidebarTabStyleLabelIcon, SidebarTabStyleIcon}
 	ScrollbarGlyphModes = []string{ScrollbarGlyphsBlocks, ScrollbarGlyphsLegacy}
+	ColorDepths         = []string{ColorDepthAuto, ColorDepthTruecolor, ColorDepth256}
 	SelectionStyles     = []string{SelectionStyleBackground, SelectionStyleInvert}
 )
 
 const (
 	WordWrapBreakWord        = "word"
 	WordWrapBreakCharacter   = "character"
+	MergeTwo                 = "two-column"
+	MergeThree               = "three-column"
+	MergeText                = "text"
 	DiffModeSplit            = "split"
 	DiffModeUnified          = "unified"
 	DiffContextChanges       = "changes"
@@ -42,6 +50,9 @@ const (
 	SidebarTabStyleIcon      = "icon"
 	ScrollbarGlyphsBlocks    = "blocks"
 	ScrollbarGlyphsLegacy    = "legacy"
+	ColorDepthAuto           = "auto"
+	ColorDepthTruecolor      = "truecolor"
+	ColorDepth256            = "256"
 	SelectionStyleBackground = "background"
 	SelectionStyleInvert     = "invert"
 )
@@ -104,23 +115,41 @@ func DefaultAutocompleteSettings() AutocompleteSettings {
 }
 
 type LSPServerConfig struct {
-	Command     []string          `json:"command"`
-	Languages   map[string]string `json:"languages,omitempty"`
-	RootMarkers []string          `json:"rootMarkers,omitempty"`
+	InitializationTimeout int               `json:"initializationTimeout,omitempty"`
+	IdleTimeout           int               `json:"idleTimeout,omitempty"`
+	InlayHints            *bool             `json:"inlayHints,omitempty"`
+	InlayHintsByLanguage  map[string]bool   `json:"inlayHintsByLanguage,omitempty"`
+	Command               []string          `json:"command"`
+	Languages             map[string]string `json:"languages,omitempty"`
+	Order                 int               `json:"order,omitempty"`
+	RootMarkers           []string          `json:"rootMarkers,omitempty"`
+	// InitializationOptions is sent verbatim as initializationOptions of the
+	// initialize request. Settings is sent as workspace/didChangeConfiguration
+	// after initialization and answers the server's workspace/configuration
+	// requests by section. Both are server specific, so they are free-form.
+	InitializationOptions any `json:"initializationOptions,omitempty"`
+	Settings              any `json:"settings,omitempty"`
 }
 
 type LSPSettings struct {
-	Enabled            *bool                      `json:"enabled,omitempty"`
-	Hover              *bool                      `json:"hover,omitempty"`
-	Servers            map[string]LSPServerConfig `json:"servers,omitempty"`
-	SaveOnRename       bool                       `json:"saveOnRename"`
-	CodeActionsOnSave  []string                   `json:"codeActionsOnSave,omitempty"`
-	HoverDelay         int                        `json:"hoverDelay,omitempty"`
-	NotifyAvailability *bool                      `json:"notifyAvailability,omitempty"`
+	Enabled             *bool                      `json:"enabled,omitempty"`
+	Hover               *bool                      `json:"hover,omitempty"`
+	InlayHints          *bool                      `json:"inlayHints,omitempty"`
+	Servers             map[string]LSPServerConfig `json:"servers,omitempty"`
+	SaveOnRename        bool                       `json:"saveOnRename"`
+	CodeActionsOnSave   []string                   `json:"codeActionsOnSave,omitempty"`
+	ProviderGracePeriod int                        `json:"providerGracePeriod"`
+	HoverDelay          int                        `json:"hoverDelay,omitempty"`
+	NotifyMissingServer *bool                      `json:"notifyMissingServer,omitempty"`
+	NotifyAvailability  *bool                      `json:"notifyAvailability,omitempty"`
 }
 
 func (l LSPSettings) ShouldNotifyAvailability() bool {
 	return l.NotifyAvailability == nil || *l.NotifyAvailability
+}
+
+func (l LSPSettings) ShouldNotifyMissingServer() bool {
+	return l.NotifyMissingServer == nil || *l.NotifyMissingServer
 }
 
 func (l LSPSettings) IsEnabled() bool {
@@ -131,10 +160,22 @@ func (l LSPSettings) IsHoverEnabled() bool {
 	return l.Hover == nil || *l.Hover
 }
 
+func (l LSPSettings) IsInlayHintsEnabled(server, languageID string) bool {
+	if l.InlayHints != nil {
+		return *l.InlayHints
+	}
+	cfg := l.Servers[server]
+	if enabled, ok := cfg.InlayHintsByLanguage[languageID]; ok {
+		return enabled
+	}
+	return cfg.InlayHints != nil && *cfg.InlayHints
+}
+
 func DefaultLSPSettings() LSPSettings {
 	return LSPSettings{
-		HoverDelay: 500,
-		Servers:    make(map[string]LSPServerConfig),
+		HoverDelay:          500,
+		ProviderGracePeriod: 100,
+		Servers:             make(map[string]LSPServerConfig),
 	}
 }
 
@@ -143,18 +184,21 @@ type EditorSettings struct {
 	AutoSurround AutoSurroundSettings `json:"autoSurround"`
 	PreviewTabs  *bool                `json:"previewTabs,omitempty"`
 
-	TabSize           int                               `json:"tabSize"`
-	InsertSpaces      bool                              `json:"insertSpaces"`
-	WordWrap          bool                              `json:"wordWrap"`
-	WordWrapColumn    int                               `json:"wordWrapColumn"`
-	WordWrapBreak     string                            `json:"wordWrapBreak"`
-	IndentGuides      bool                              `json:"indentGuides"`
-	ScrollLines       int                               `json:"scrollLines"`
-	LanguageOverrides map[string]EditorLanguageOverride `json:"languageOverrides,omitempty"`
+	TabSize                   int                               `json:"tabSize"`
+	InsertSpaces              bool                              `json:"insertSpaces"`
+	WordWrap                  bool                              `json:"wordWrap"`
+	WordWrapColumn            int                               `json:"wordWrapColumn"`
+	WordWrapBreak             string                            `json:"wordWrapBreak"`
+	IndentGuides              bool                              `json:"indentGuides"`
+	HighlightFirstIndentGuide *bool                             `json:"highlightFirstIndentGuide,omitempty"`
+	ScrollLines               int                               `json:"scrollLines"`
+	LanguageOverrides         map[string]EditorLanguageOverride `json:"languageOverrides,omitempty"`
 	// HighlightTimeLimit caps tokenizing one line, in milliseconds; 0 keeps the
 	// built-in limit. Unlisted: raise it only where every line must finish, such
 	// as slow CI runners.
 	HighlightTimeLimit      int                `json:"highlightTimeLimit,omitempty"`
+	MergeConflictView       string             `json:"mergeConflictView"`
+	MergeToolbarPosition    string             `json:"mergeToolbarPosition"`
 	DiffMode                string             `json:"diffMode"`
 	DiffContext             string             `json:"diffContext"`
 	DiffWordWrap            bool               `json:"diffWordWrap"`
@@ -255,6 +299,10 @@ func (e EditorSettings) IsShowTrailingNewlineEnabled() bool {
 	return e.ShowTrailingNewline == nil || *e.ShowTrailingNewline
 }
 
+func (e EditorSettings) IsHighlightFirstIndentGuideEnabled() bool {
+	return e.HighlightFirstIndentGuide == nil || *e.HighlightFirstIndentGuide
+}
+
 func (e EditorSettings) IsMenuBarVisible() bool {
 	return e.MenuBar == nil || *e.MenuBar
 }
@@ -326,6 +374,8 @@ func DefaultEditorSettings() EditorSettings {
 		TabSize:                 4,
 		InsertSpaces:            true,
 		WordWrapBreak:           WordWrapBreakWord,
+		MergeConflictView:       MergeTwo,
+		MergeToolbarPosition:    "top-right",
 		DiffMode:                DiffModeSplit,
 		DiffContext:             DiffContextChanges,
 		DiffSignsColor:          true,
@@ -336,7 +386,7 @@ func DefaultEditorSettings() EditorSettings {
 		InsertFinalNewline:      true,
 		TabBarStyle:             "extended",
 		GutterStyle:             "compact",
-		BorderStyle:             "default",
+		BorderStyle:             "rounded",
 		BracketPairColorization: false,
 		LanguageOverrides: map[string]EditorLanguageOverride{
 			"markdown": {WordWrap: boolPtr(true)},
@@ -381,16 +431,42 @@ type AppearanceSettings struct {
 	Overrides                  map[string]string `json:"overrides,omitempty"`
 	Chevrons                   *LegacyChevrons   `json:"chevrons,omitempty"`
 	ScrollbarGlyphs            string            `json:"scrollbarGlyphs"`
+	ColorDepth                 string            `json:"colorDepth"`
 	PointerShapes              *bool             `json:"pointerShapes,omitempty"`
 	HighlightActiveGroupBorder bool              `json:"highlightActiveGroupBorder"`
+	HighlightDividers          bool              `json:"highlightDividers"`
+	Animations                 *bool             `json:"animations,omitempty"`
+	AnimationDuration          int               `json:"animationDuration,omitempty"`
+}
+
+const (
+	DefaultAnimationDuration = 150
+	MaxAnimationDuration     = 2000
+)
+
+func (a AppearanceSettings) IsAnimationsEnabled() bool {
+	return a.Animations != nil && *a.Animations
+}
+
+// AnimationDurationMs falls back to the default for unset or invalid values,
+// so a hand-edited 0 never makes animations instant while still enabled.
+func (a AppearanceSettings) AnimationDurationMs() int {
+	if a.AnimationDuration <= 0 {
+		return DefaultAnimationDuration
+	}
+	return min(a.AnimationDuration, MaxAnimationDuration)
 }
 
 func DefaultAppearanceSettings() AppearanceSettings {
 	return AppearanceSettings{
 		Icons:                      IconsNone,
 		ScrollbarGlyphs:            ScrollbarGlyphsBlocks,
+		ColorDepth:                 ColorDepthAuto,
 		PointerShapes:              boolPtr(true),
 		HighlightActiveGroupBorder: true,
+		HighlightDividers:          true,
+		Animations:                 boolPtr(false),
+		AnimationDuration:          DefaultAnimationDuration,
 	}
 }
 
@@ -432,15 +508,25 @@ func DefaultSidebarSettings() SidebarSettings {
 }
 
 type PanelSettings struct {
-	Position string `json:"position,omitempty"`
+	Position          string `json:"position,omitempty"`
+	RestoreVisibility bool   `json:"restoreVisibility,omitempty"`
 }
 
 type GitSettings struct {
-	FileView string `json:"fileView"`
+	FileView     string `json:"fileView"`
+	PollInterval int    `json:"pollInterval"`
 }
 
 func DefaultGitSettings() GitSettings {
-	return GitSettings{FileView: GitFileViewList}
+	return GitSettings{FileView: GitFileViewList, PollInterval: 5}
+}
+
+func (g GitSettings) PollDuration() time.Duration {
+	seconds := g.PollInterval
+	if seconds <= 0 || int64(seconds) > math.MaxInt64/int64(time.Second) {
+		seconds = DefaultGitSettings().PollInterval
+	}
+	return time.Duration(seconds) * time.Second
 }
 
 func DefaultExplorerSettings() ExplorerSettings {
@@ -464,12 +550,14 @@ func (p PluginSettings) IsEnabled() bool {
 }
 
 type MarkdownSettings struct {
-	WrapWidth int `json:"wrapWidth,omitempty"`
+	WrapWidth         int  `json:"wrapWidth,omitempty"`
+	RememberViewState bool `json:"rememberViewState"`
 }
 
 func DefaultMarkdownSettings() MarkdownSettings {
 	return MarkdownSettings{
-		WrapWidth: 80,
+		WrapWidth:         80,
+		RememberViewState: true,
 	}
 }
 
@@ -553,7 +641,12 @@ type LinkSettings struct {
 	Native bool `json:"native"`
 }
 
+type DebugSettings struct {
+	Adapters map[string]debugadapter.Config `json:"adapters"`
+}
+
 type Settings struct {
+	Debug       DebugSettings    `json:"debug"`
 	Version     int              `json:"version"`
 	Theme       string           `json:"theme"`
 	DebugMode   bool             `json:"debugMode,omitempty"`
@@ -594,7 +687,7 @@ type Settings struct {
 // knownSettingsKeys is the set of top-level JSON keys owned by the core schema.
 // Any other top-level key is preserved via Settings.Extra.
 var knownSettingsKeys = map[string]bool{
-	"links": true, "version": true, "theme": true, "debugMode": true, "reuseWindow": true, "appearance": true, "editor": true, "language": true,
+	"debug": true, "links": true, "version": true, "theme": true, "debugMode": true, "reuseWindow": true, "appearance": true, "editor": true, "language": true,
 	"search": true, "quickOpen": true, "explorer": true, "sidebar": true, "panel": true, "git": true, "terminal": true, "lsp": true,
 	"autocomplete": true, "markdown": true, "image": true, "plugins": true, "formatters": true, "welcome": true, "update": true, "applications": true, "keyboard": true,
 }
@@ -657,6 +750,7 @@ func DefaultSettings() Settings {
 		Git:          DefaultGitSettings(),
 		Terminal:     DefaultTerminalSettings(),
 		LSP:          DefaultLSPSettings(),
+		Debug:        DebugSettings{Adapters: map[string]debugadapter.Config{}},
 		Autocomplete: DefaultAutocompleteSettings(),
 		Markdown:     DefaultMarkdownSettings(),
 		Image:        DefaultImageSettings(),
@@ -672,6 +766,7 @@ func (s Settings) FormatterForExt(ext string) string {
 }
 
 func normalizeSettings(s *Settings) {
+	s.LSP.ProviderGracePeriod = max(0, s.LSP.ProviderGracePeriod)
 	if !slices.Contains(KeyboardModifiers, s.Keyboard.ModifierKey) {
 		s.Keyboard.ModifierKey = ModifierControl
 	}
@@ -728,6 +823,14 @@ func normalizeSettings(s *Settings) {
 		s.Sidebar.TabStyle = SidebarTabStyleLabel
 	}
 	s.Appearance.migrateChevrons()
+	switch s.Editor.MergeToolbarPosition {
+	case "top-left", "top-right", "bottom-left", "bottom-right":
+	default:
+		s.Editor.MergeToolbarPosition = "top-right"
+	}
+	if !slices.Contains(MergeViews, s.Editor.MergeConflictView) {
+		s.Editor.MergeConflictView = MergeTwo
+	}
 	if !slices.Contains(DiffModes, s.Editor.DiffMode) {
 		s.Editor.DiffMode = DiffModeSplit
 	}
@@ -737,6 +840,7 @@ func normalizeSettings(s *Settings) {
 	if !slices.Contains(GitFileViews, s.Git.FileView) {
 		s.Git.FileView = GitFileViewList
 	}
+	s.Git.PollInterval = int(s.Git.PollDuration() / time.Second)
 	if !slices.Contains([]string{ImageProtocolAuto, ImageProtocolKitty, ImageProtocolNone}, s.Image.Protocol) {
 		s.Image.Protocol = ImageProtocolAuto
 	}
@@ -745,6 +849,9 @@ func normalizeSettings(s *Settings) {
 	}
 	if !slices.Contains(ScrollbarGlyphModes, s.Appearance.ScrollbarGlyphs) {
 		s.Appearance.ScrollbarGlyphs = ScrollbarGlyphsBlocks
+	}
+	if !slices.Contains(ColorDepths, s.Appearance.ColorDepth) {
+		s.Appearance.ColorDepth = ColorDepthAuto
 	}
 	if s.Update.StartupCheckInterval != "" && !slices.Contains(UpdateCheckIntervals, s.Update.StartupCheckInterval) {
 		s.Update.StartupCheckInterval = UpdateCheckDaily
@@ -779,6 +886,46 @@ func ReadSettingsFile(path string) (Settings, error) {
 	}
 	normalizeSettings(&s)
 	return s, err
+}
+
+// ReadSettingsObject returns only keys present on disk, before defaults or normalization.
+func ReadSettingsObject(path string) (map[string]any, error) {
+	data, err := readSettingsFileBytes(path)
+	if os.IsNotExist(err) {
+		return map[string]any{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var obj map[string]any
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	if !json.Valid(data) {
+		return nil, fmt.Errorf("%s: invalid settings JSON", path)
+	}
+	if err := decoder.Decode(&obj); err != nil {
+		return nil, err
+	}
+	if obj == nil {
+		return nil, fmt.Errorf("%s: expected a settings object", path)
+	}
+	return obj, nil
+}
+
+func SaveSettingsObject(path string, obj map[string]any) (Settings, error) {
+	var updated = DefaultSettings()
+	data, err := json.MarshalIndent(obj, "", "  ")
+	if err == nil {
+		err = json.Unmarshal(data, &updated)
+	}
+	if err != nil {
+		return Settings{}, err
+	}
+	normalizeSettings(&updated)
+	if err := writeFileAtomically(path, append(data, '\n'), 0644); err != nil {
+		return Settings{}, err
+	}
+	return updated, nil
 }
 
 func SaveSettings(s Settings) error {

@@ -50,6 +50,23 @@ func (f *liveDiffFixture) key(k tcell.Key) {
 	f.render()
 }
 
+func TestEditableDiffResizeKeepsLiveFollowerScrollSynchronized(t *testing.T) {
+	lines := []string{strings.Repeat("x", 30)}
+	f := newLiveDiffFixture(t, lines, lines, DiffModeSplit, 49, 4)
+	f.d.SetFocused(true)
+	f.render()
+	f.e.Cursor.Col = f.e.Viewport.Width - 1
+	f.d.focusLeft = true
+	f.w -= 2
+	f.render()
+	if f.e.Viewport.LeftCol != f.d.left.Viewport.LeftCol {
+		t.Fatalf("live follower scrolled independently: left=%d right=%d", f.d.left.Viewport.LeftCol, f.e.Viewport.LeftCol)
+	}
+	if f.e.Passive {
+		t.Fatal("live follower lost active-line and search rendering")
+	}
+}
+
 func TestEditableDiffSelectionAcrossPaneFocus(t *testing.T) {
 	f := newLiveDiffFixture(t, []string{"old value"}, []string{"new value"}, DiffModeSplit, 100, 10)
 	f.render()

@@ -49,7 +49,7 @@ def matching_head(pr, run):
     head = pr["head"]
     return (
         pr["state"] == "open"
-        and pr["base"]["ref"] == "main"
+        and (pr["base"]["ref"] == "main" or pr["base"]["ref"].startswith("release/"))
         and head["sha"] == run["head_sha"]
         and head["ref"] == run["head_branch"]
         and (head.get("repo") or {}).get("full_name")
@@ -72,7 +72,7 @@ def publish(repo, run):
     # Fork runs can have no pull_requests entries. GitHub's PR records, never
     # artifact contents, determine which PR this run is allowed to comment on.
     query = urlencode({
-        "state": "open", "base": "main",
+        "state": "open",
         "head": f"{owner}:{run['head_branch']}", "per_page": 100,
     })
     prs = pages(f"{prefix}/pulls?{query}")

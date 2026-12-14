@@ -8,23 +8,27 @@ import (
 )
 
 type TreeNode struct {
-	ID             string      `json:"id"`
-	Label          string      `json:"label"`
-	Icon           string      `json:"icon,omitempty"`
-	IconStyle      term.Style  `json:"-"`
-	LabelIcon      string      `json:"-"`
-	LabelIconStyle term.Style  `json:"-"`
-	Badge          string      `json:"badge,omitempty"`
-	BadgeStyle     term.Style  `json:"-"`
-	Children       []*TreeNode `json:"children,omitempty"`
-	Actions        []Action    `json:"actions,omitempty"`
-	Muted          bool        `json:"-"`
+	ID                string      `json:"id"`
+	Label             string      `json:"label"`
+	Icon              string      `json:"icon,omitempty"`
+	IconStyle         term.Style  `json:"-"`
+	IconName          icons.Name  `json:"-"`
+	SelectedIconStyle term.Style  `json:"-"`
+	LabelIcon         string      `json:"-"`
+	LabelIconStyle    term.Style  `json:"-"`
+	Badge             string      `json:"badge,omitempty"`
+	BadgeStyle        term.Style  `json:"-"`
+	Children          []*TreeNode `json:"children,omitempty"`
+	Actions           []Action    `json:"actions,omitempty"`
+	Muted             bool        `json:"-"`
 	// Heading rows are never selected or activated; keys skip over them.
 	Heading bool `json:"-"`
 	// LabelStyle overrides the label color; Muted and selection take precedence.
-	LabelStyle   term.Style `json:"-"`
-	Expandable   bool       `json:"-"`
-	TruncateLeft bool       `json:"-"`
+	LabelStyle term.Style `json:"-"`
+	// MutedLabelRange identifies a half-open byte range in Label.
+	MutedLabelRange [2]int `json:"-"`
+	Expandable      bool   `json:"-"`
+	TruncateLeft    bool   `json:"-"`
 
 	Expanded bool `json:"-"`
 	depth    int
@@ -65,6 +69,8 @@ type TreeConfig struct {
 	TruncateLeft       bool `json:"truncateLeft,omitempty"` // truncate labels from the left (…tail) so the end stays visible
 	// BadgeRight draws badges against the right edge instead of after the label.
 	BadgeRight bool `json:"-"`
+	// PlainBadges uses the row foreground for badges without an explicit style.
+	PlainBadges bool `json:"-"`
 	// Inset indents rows; the selection highlight still spans the full width.
 	Inset int `json:"-"`
 
@@ -403,14 +409,7 @@ func (t *TreeWidget) Render(surface Surface) {
 	}
 
 	if len(t.flatList) == 0 && t.Config.EmptyText != "" {
-		x := 1
-		for _, ch := range t.Config.EmptyText {
-			if x >= w {
-				break
-			}
-			surface.SetCell(x, 0, term.Cell{Ch: ch, Style: term.StyleDefault})
-			x++
-		}
+		surface.DrawText(1, 0, t.Config.EmptyText, w, term.StyleDefault)
 	}
 
 	rangeModel := newScrollRange(h, len(t.flatList), t.scrollTop)
@@ -520,12 +519,18 @@ func (t *TreeWidget) renderNode(surface Surface, node *TreeNode, idx, y, w int) 
 		x++
 	}
 
-	if icon := node.Icon; icon != "" {
-		iconStyle := node.IconStyle
-		if iconStyle == term.StyleDefault {
-			iconStyle = style
+	icon := node.Icon
+	if node.IconName != "" {
+		if glyph := icons.Active(node.IconName); glyph != "" {
+			icon = glyph
 		}
+	}
+	if icon != "" {
+		iconStyle := node.IconStyle
 		if idx == t.selected {
+			iconStyle = node.SelectedIconStyle
+		}
+		if iconStyle == term.StyleDefault {
 			iconStyle = style
 		}
 		x = drawRunesClipped(surface, x, y, maxX, []rune(icon), iconStyle)
@@ -570,11 +575,19 @@ func (t *TreeWidget) renderNode(surface Surface, node *TreeNode, idx, y, w int) 
 			maxX -= badgeW + gap
 		}
 	}
+	muted := node.MutedLabelRange
+	if style == term.StyleSidebarSelected {
+		muted = [2]int{}
+	}
 	if t.Config.TruncateLeft || node.TruncateLeft {
 		label = truncateLabelLeft(label, maxX-x)
+		if label != node.Label && muted[1] > muted[0] {
+			shift := len(node.Label) - len(label)
+			muted = [2]int{max(len("…"), muted[0]-shift), muted[1] - shift}
+		}
 	}
 	node.labelX = t.contentX + x
-	x = drawLabelClipped(surface, x, y, maxX, label, labelStyle)
+	x = drawLabelClipped(surface, x, y, maxX, label, labelStyle, muted)
 
 	if node.Badge != "" && !t.Config.BadgeRight {
 		x++
@@ -665,6 +678,12 @@ func rightBadgeWidth(space, labelW, badgeW, gap int) int {
 }
 
 func (t *TreeWidget) badgeStyle(node *TreeNode, idx int, rowStyle term.Style) term.Style {
+	if t.Config.PlainBadges {
+		if node.BadgeStyle == term.StyleDefault || rowStyle == term.StyleSidebarSelected {
+			return rowStyle
+		}
+		return node.BadgeStyle
+	}
 	if idx == t.selected {
 		return rowStyle
 	}

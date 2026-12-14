@@ -9,7 +9,7 @@ import (
 
 func newChatPanel(t *testing.T) *PluginPanelWidget {
 	t.Helper()
-	p := &Plugin{Name: "chat", Granted: PermissionSet{PanelBottom: true}}
+	p := &Plugin{Enabled: true, Name: "chat", Granted: PermissionSet{PanelBottom: true}}
 	p.State = NewSandbox()
 	t.Cleanup(p.State.Close)
 	setupTTTModule(p.State, p)

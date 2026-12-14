@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/scm"
 	"github.com/eugenioenko/ttt/internal/view"
 	"github.com/gdamore/tcell/v3"
@@ -24,7 +25,6 @@ const (
 	RepositoryStatus = RepositoryWorktree
 
 	repositoryRefreshDebounce         = 150 * time.Millisecond
-	repositoryPollInterval            = 2 * time.Second
 	repositoryStatusTimeout           = 10 * time.Second
 	repositoryPathIdentityMaxAttempts = 8
 )
@@ -84,13 +84,14 @@ type RepositoryState struct {
 	dirs         []string
 	poster       eventPoster
 
-	scheduler    repositoryScheduler
-	readStatus   func(context.Context, []string, uint64) *RepositoryStatusResult
-	readIdentity func(context.Context, string, uint64) *RepositoryIdentityResult
-	pathIdentity func(string) (string, error)
-	debounceWait time.Duration
-	pollWait     time.Duration
-	statusWait   time.Duration
+	scheduler       repositoryScheduler
+	readStatus      func(context.Context, []string, uint64) *RepositoryStatusResult
+	onStatusWarning func(root, warning string)
+	readIdentity    func(context.Context, string, uint64) *RepositoryIdentityResult
+	pathIdentity    func(string) (string, error)
+	debounceWait    time.Duration
+	pollWait        time.Duration
+	statusWait      time.Duration
 
 	started bool
 	closed  bool
@@ -155,7 +156,7 @@ func NewRepositoryState(changes *ChangesPanel, dirs []string) *RepositoryState {
 			return readRepositoryIdentity(ctx, provider, path, seq)
 		},
 		debounceWait:       repositoryRefreshDebounce,
-		pollWait:           repositoryPollInterval,
+		pollWait:           config.DefaultGitSettings().PollDuration(),
 		statusWait:         repositoryStatusTimeout,
 		lastGroups:         make(map[string]changesGroup),
 		lastRevisions:      make(map[string]string),
@@ -237,11 +238,20 @@ func (s *RepositoryState) SetVisible(visible bool) {
 	if s.dirty&RepositoryHistory != 0 {
 		s.refreshHistory()
 	}
-	if s.dirty&RepositoryWorktree != 0 {
-		s.RefreshNow(RepositoryWorktree)
+	// The poll is stopped while hidden and only watched paths mark the state
+	// dirty, so edits to other files would stay stale until the next poll.
+	s.RefreshNow(RepositoryWorktree)
+}
+
+func (s *RepositoryState) SetPollInterval(interval time.Duration) {
+	if s == nil || s.closed || interval <= 0 || interval == s.pollWait {
 		return
 	}
-	s.armPoll()
+	s.pollWait = interval
+	if s.pollTimer != nil {
+		s.stopPoll()
+		s.armPoll()
+	}
 }
 
 func (s *RepositoryState) InvalidateAll(resources RepositoryResource) {
@@ -294,6 +304,13 @@ func (s *RepositoryState) InvalidatePath(path string, resources RepositoryResour
 			return
 		}
 	}
+	for _, path := range s.WatchPaths() {
+		metadata, err := s.resolvePathIdentity(path)
+		if err == nil && metadata == identity {
+			s.InvalidateAll(resources)
+			return
+		}
+	}
 }
 
 func (s *RepositoryState) RefreshNow(resources RepositoryResource) {
@@ -323,6 +340,38 @@ func (s *RepositoryState) RefreshNow(resources RepositoryResource) {
 		return
 	}
 	s.startStatus()
+}
+
+// WatchPaths returns the source-control metadata files whose modification
+// signals a repository change made outside this process, so the app watcher can
+// refresh status without waiting for the poll. Repositories without metadata
+// support are skipped and keep the poll as their only trigger.
+func (s *RepositoryState) WatchPaths() []string {
+	if s == nil || s.closed {
+		return nil
+	}
+	seen := make(map[string]bool, len(s.lastGroups)+len(s.repositories))
+	var paths []string
+	add := func(repo scm.Repository) {
+		if repo == nil {
+			return
+		}
+		root := repo.Root()
+		if root == "" || seen[root] {
+			return
+		}
+		seen[root] = true
+		if watch, ok := repo.(scm.MetadataWatch); ok {
+			paths = append(paths, watch.WatchPaths()...)
+		}
+	}
+	for _, group := range s.lastGroups {
+		add(group.Repository)
+	}
+	for _, repo := range s.repositories {
+		add(repo)
+	}
+	return paths
 }
 
 func (s *RepositoryState) startStatus() {
@@ -411,6 +460,9 @@ func (s *RepositoryState) HandleStatus(result *RepositoryStatusResult) {
 			continue
 		}
 		seenGroups[group.Dir] = true
+		if group.statusWarning != "" && group.statusWarning != s.lastGroups[group.Dir].statusWarning && s.onStatusWarning != nil {
+			s.onStatusWarning(group.Dir, group.statusWarning)
+		}
 		groups = append(groups, group)
 		nextGroups[group.Dir] = group
 		if previous, ok := s.lastRevisions[group.Dir]; ok && group.Dir == selectedDir && previous != revision {
@@ -610,10 +662,18 @@ func scanRepositoryStatus(ctx context.Context, provider scm.Provider, dirs []str
 		if rootErr != nil {
 			entry.StatusErr, entry.RevisionErr = rootErr, rootErr
 		} else {
-			changes, err := repo.Changes(ctx)
+			var changes []scm.Change
+			var warning string
+			var err error
+			if reader, ok := repo.(scm.ChangesWithWarnings); ok {
+				changes, warning, err = reader.ChangesWithWarnings(ctx)
+			} else {
+				changes, err = repo.Changes(ctx)
+			}
 			entry.StatusErr = err
 			if err == nil {
 				entry.Group.Changes = append([]scm.Change(nil), changes...)
+				entry.Group.statusWarning = warning
 			}
 			entry.Revision, entry.RevisionErr = repo.Revision(ctx)
 		}

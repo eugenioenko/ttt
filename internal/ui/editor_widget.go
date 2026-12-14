@@ -31,93 +31,104 @@ type Bookmark struct {
 
 type EditorPaneWidget struct {
 	BaseWidget
-	lineScratch             []screenCell
-	Buf                     *buffer.Buffer
-	Cursor                  *cursor.Cursor
-	Viewport                *view.Viewport
-	hScrollPending          bool
-	Undo                    *undo.UndoStack
-	Selection               *selection.Selection
-	CursorX                 int
-	CursorY                 int
-	TabSize                 int
-	UseTabs                 bool
-	LineNumbers             bool
-	IndentGuides            bool
-	FullLineSelection       bool
-	GutterStyle             string
-	LegacyScrollbarGlyphs   bool
-	ScrollbarGitMarks       bool
-	FoldChevronCollapsed    rune
-	FoldChevronExpanded     rune
-	WordWrap                bool
-	WordWrapColumn          int
-	WrapWords               bool
-	AutoDedent              bool
-	AutoClosing             config.AutoClosingSettings
-	AutoSurround            config.AutoSurroundSettings
-	autoClosing             *autoClosingState
-	autoClosingPath         string
-	plainText               bool
-	AutoIndent              bool
-	BracketPairColorization bool
-	BracketColorStyles      []term.Style
-	Highlighter             *highlight.Highlighter
-	SearchQuery             string
-	SearchOptions           SearchOptions
-	SearchMatches           []FindMatch
-	SearchActive            int
-	lastClickTime           int64
-	lastClickLine           int
-	lastClickCol            int
-	clickCount              int
-	mouseDown               bool
-	scrollbar               Scrollbar
-	hscrollbar              HScrollbar
-	Diagnostics             []Diagnostic
-	Folds                   *fold.State
-	OnChange                func()
-	bufferDirty             bool
-	Multi                   *multicursor.MultiCursor
-	gutterHover             bool
-	gutterHoverLine         int
-	mouseDownX, mouseDownY  int
-	PostDragAutoScrollTick  func(generation uint64)
-	dragPointerX            int
-	dragPointerY            int
-	autoScrollTimer         *time.Timer
-	autoScrollGeneration    uint64
-	maxWidthSeen            int
-	searchByLine            map[int][]int
-	diagByLine              map[int][]int
-	LineChanges             []diff.LineChangeKind
-	Bookmarks               map[int]Bookmark
-	OnBookmarkChange        func(line int, action string, b Bookmark)
-	OnGutterClick           func(line int) bool
-	ReadOnly                bool
-	bracketColorCache       bracketColorMap
-	bracketColorDirty       bool
-	bracketMatchCache       bracketMatch
-	bracketGen              int
-	rowMap                  []editorRow
-	rowMapTop               int
-	rowMapOffset            int
-	links                   editorLinks
-	LinkWorkDir             string
-	ControlModifiers        *tcell.ModMask
-	NativeLinks             bool
-	OnOpenURL               func(string)
-	OnOpenFile              func(string, int, int)
-	OnLinkHover             func(*EditorPaneWidget)
-	ResolveFileLinks        FileLinkResolver
-	topRowOffset            int
-	topOffsetLine           int
-	goalContext             cursorGoalContext
-	phantoms                map[int]int
-	phantomGen              uint64
-	overlayGen              uint64
-	DiffOverlay             *DiffOverlay
-	diffNumDigits           int
+	lineScratch                      []screenCell
+	Buf                              *buffer.Buffer
+	Cursor                           *cursor.Cursor
+	Viewport                         *view.Viewport
+	hScrollPending                   bool
+	Undo                             *undo.UndoStack
+	Selection                        *selection.Selection
+	CursorX                          int
+	CursorY                          int
+	TabSize                          int
+	UseTabs                          bool
+	LineNumbers                      bool
+	IndentGuides                     bool
+	DisableFirstIndentGuideHighlight bool
+	FullLineSelection                bool
+	GutterStyle                      string
+	markerGutterPadding              int
+	LegacyScrollbarGlyphs            bool
+	ScrollbarGitMarks                bool
+	FoldChevronCollapsed             rune
+	FoldChevronExpanded              rune
+	WordWrap                         bool
+	WordWrapColumn                   int
+	WrapWords                        bool
+	AutoDedent                       bool
+	AutoClosing                      config.AutoClosingSettings
+	AutoSurround                     config.AutoSurroundSettings
+	autoClosing                      *autoClosingState
+	autoClosingPath                  string
+	plainText                        bool
+	AutoIndent                       bool
+	BracketPairColorization          bool
+	BracketColorStyles               []term.Style
+	Highlighter                      *highlight.Highlighter
+	SearchQuery                      string
+	SearchOptions                    SearchOptions
+	SearchMatches                    []FindMatch
+	SearchActive                     int
+	lastClickTime                    int64
+	lastClickLine                    int
+	lastClickCol                     int
+	clickCount                       int
+	mouseDown                        bool
+	scrollbar                        Scrollbar
+	hscrollbar                       HScrollbar
+	Diagnostics                      []Diagnostic
+	Folds                            *fold.State
+	OnChange                         func()
+	bufferDirty                      bool
+	Multi                            *multicursor.MultiCursor
+	gutterHover                      bool
+	gutterHoverLine                  int
+	mouseDownX, mouseDownY           int
+	PostDragAutoScrollTick           func(generation uint64)
+	dragPointerX                     int
+	dragPointerY                     int
+	autoScrollTimer                  *time.Timer
+	autoScrollGeneration             uint64
+	maxWidthSeen                     int
+	searchByLine                     map[int][]int
+	diagByLine                       map[int][]int
+	LineChanges                      []diff.LineChangeKind
+	BookmarkOverlay                  func(int) (Bookmark, bool)
+	Bookmarks                        map[int]Bookmark
+	OnBookmarkChange                 func(line int, action string, b Bookmark)
+	OnGutterClick                    func(line int) bool
+	mergeTextEdit                    func(mergeConflict, int, []string) undo.EditCommand
+	ReadOnly                         bool
+	bracketColorCache                bracketColorMap
+	bracketColorDirty                bool
+	bracketMatchCache                bracketMatch
+	bracketGen                       int
+	rowMap                           []editorRow
+	rowMapTop                        int
+	rowMapOffset                     int
+	links                            editorLinks
+	LinkWorkDir                      string
+	ControlModifiers                 *tcell.ModMask
+	NativeLinks                      bool
+	OnOpenURL                        func(string)
+	OnOpenFile                       func(string, int, int)
+	OnLinkHover                      func(*EditorPaneWidget)
+	ResolveFileLinks                 FileLinkResolver
+	topRowOffset                     int
+	topOffsetLine                    int
+	goalContext                      cursorGoalContext
+	phantoms                         map[int]int
+	phantomGen                       uint64
+	conflicts                        map[int]mergeConflict
+	conflictValid                    bool
+	conflictIncomplete               bool
+	conflictVer                      uint64
+	conflictData                     *string
+	conflictGen                      uint64
+	conflictHover                    [2]int
+	conflictPress                    bool
+	DiffOverlay                      *DiffOverlay
+	diffNumDigits                    int
 	// Passive panes draw no active line or bracket match: a diff pane that
 	// does not have the keys.
 	Passive bool
@@ -126,15 +137,23 @@ type EditorPaneWidget struct {
 	Embedded bool
 	// NoWrapMargin wraps at the full text width; wrapCols caps it, so the
 	// two panes of a split diff wrap at the same column.
-	NoWrapMargin bool
-	wrapCols     int
-	layoutCache  [4]*rowLayout
-	layoutNext   int
-	gitChanges   gitChangeIndex
+	NoWrapMargin    bool
+	wrapCols        int
+	followingScroll bool
+	layoutCache     [4]*rowLayout
+	layoutNext      int
+	gitChanges      gitChangeIndex
 
 	// revealGapRow asks a diff to open a gap row the cursor jumped onto,
 	// where moving onto one normally leaves it collapsed.
 	revealGapRow bool
+
+	// maxTextWidthSeen keeps the widest sampled line, so the extent holds when
+	// that line scrolls away. previewLineWidths adds the previews of lines that
+	// carry them, so removing a preview can lower the extent without rescanning
+	// the lines the viewport no longer shows.
+	maxTextWidthSeen  int
+	previewLineWidths map[int]int
 }
 
 func NewEditorPaneWidget(buf *buffer.Buffer, cur *cursor.Cursor, vp *view.Viewport) *EditorPaneWidget {
@@ -147,6 +166,7 @@ func NewEditorPaneWidget(buf *buffer.Buffer, cur *cursor.Cursor, vp *view.Viewpo
 		AutoClosing:       config.DefaultAutoClosingSettings(),
 		ScrollbarGitMarks: true,
 		bracketColorDirty: true,
+		conflictHover:     [2]int{-1, -1},
 	}
 }
 
@@ -163,7 +183,7 @@ func (e *EditorPaneWidget) GutterWidth() int {
 	}
 	if !e.LineNumbers {
 		if e.GutterStyle != "minimal" {
-			return 1
+			return 1 + e.markerGutterPadding
 		}
 		return 0
 	}
@@ -178,12 +198,7 @@ func (e *EditorPaneWidget) GutterWidth() int {
 	}
 }
 
-func (e *EditorPaneWidget) bookmarkColumn() int {
-	if e.GutterStyle == "extended" {
-		return 1
-	}
-	return 0
-}
+const bookmarkColumn = 0
 
 func (e *EditorPaneWidget) validBookmarkLine(line int) bool {
 	return e.Buf != nil && line >= 0 && line < len(e.Buf.Lines)
@@ -241,27 +256,96 @@ func (e *EditorPaneWidget) fireBookmarkChange(line int, action string, b Bookmar
 
 func (e *EditorPaneWidget) computeMaxLineWidth() int {
 	tabW := e.resolveTabSize()
-	maxW := 0
+	textMax := e.maxTextWidthSeen
 	topLine := e.Viewport.TopLine
 	botLine := min(topLine+e.Viewport.Height, len(e.Buf.Lines))
 	for i := topLine; i < botLine; i++ {
 		lw := bufColToVisualCol(e.Buf.Lines[i], len([]rune(e.Buf.Lines[i])), tabW)
-		if ghost := e.ghostTextAt(editorRow{bufLine: i, phantom: -1}); ghost.text != "" {
-			lw += ghost.width()
+		if lw > textMax {
+			textMax = lw
 		}
-		if lw > maxW {
-			maxW = lw
+		if ghosts := e.previewsOnLine(i); len(ghosts) > 0 {
+			if e.previewLineWidths == nil {
+				e.previewLineWidths = map[int]int{}
+			}
+			for _, ghost := range ghosts {
+				lw += ghost.width(tabW)
+			}
+			e.previewLineWidths[i] = lw
 		}
 	}
-	if maxW > e.maxWidthSeen {
-		e.maxWidthSeen = maxW
-	}
+	e.maxTextWidthSeen = textMax
+	e.recomputeMaxWidth()
 	return e.maxWidthSeen
+}
+
+func (e *EditorPaneWidget) recomputeMaxWidth() {
+	maxW := e.maxTextWidthSeen
+	for _, w := range e.previewLineWidths {
+		if w > maxW {
+			maxW = w
+		}
+	}
+	e.maxWidthSeen = maxW
+}
+
+// syncPreviewWidths re-measures the lines whose previews changed and lowers the
+// extent when the widest one lost them, leaving the rest of the cached widths
+// alone.
+func (e *EditorPaneWidget) syncPreviewWidths(prev, next *DiffOverlay) {
+	seen := map[int]bool{}
+	var affected []int
+	for _, o := range []*DiffOverlay{prev, next} {
+		if o == nil {
+			continue
+		}
+		for line := range o.GhostText {
+			if !seen[line] {
+				seen[line] = true
+				affected = append(affected, line)
+			}
+		}
+	}
+	if len(affected) == 0 {
+		return
+	}
+	if e.previewLineWidths == nil {
+		e.previewLineWidths = map[int]int{}
+	}
+	tabW := e.resolveTabSize()
+	for _, line := range affected {
+		ghosts := e.previewsOnLine(line)
+		if len(ghosts) == 0 {
+			delete(e.previewLineWidths, line)
+			continue
+		}
+		w := bufColToVisualCol(e.Buf.Lines[line], len([]rune(e.Buf.Lines[line])), tabW)
+		for _, ghost := range ghosts {
+			w += ghost.width(tabW)
+		}
+		e.previewLineWidths[line] = w
+	}
+	e.recomputeMaxWidth()
+	e.clampLeftCol()
+}
+
+// resetWidthCache forgets the sampled line widths after the pane's buffer
+// changed, since the cached line numbers no longer describe it.
+func (e *EditorPaneWidget) resetWidthCache() {
+	e.maxWidthSeen = 0
+	e.maxTextWidthSeen = 0
+	e.previewLineWidths = nil
 }
 
 func (e *EditorPaneWidget) clampLeftCol() {
 	editorW := e.Viewport.Width
 	maxW := e.computeMaxLineWidth()
+	if line := e.Cursor.Line; line >= 0 && line < len(e.Buf.Lines) {
+		tabW := e.resolveTabSize()
+		caret := bufColToVisualCol(e.Buf.Lines[line], e.Cursor.Col, tabW) + ghostShiftBefore(e.previewsOnLine(line), e.Cursor.Col, tabW)
+		// The end-of-line caret occupies the cell after the final character.
+		maxW = max(maxW, caret+1)
+	}
 	max := maxW - editorW
 	if max < 0 {
 		max = 0
@@ -285,6 +369,31 @@ func (e *EditorPaneWidget) RefreshSearch() {
 	e.SearchMatches = matches
 	e.SearchActive = min(e.SearchActive, max(len(matches)-1, 0))
 	e.buildSearchIndex()
+}
+
+func (e *EditorPaneWidget) searchMatchAt(line, col int) int {
+	if e.searchByLine == nil {
+		// In-file previews arrive in position order. Looking up visible cells
+		// directly avoids rebuilding a whole-file index after each batch.
+		i := sort.Search(len(e.SearchMatches), func(i int) bool {
+			m := e.SearchMatches[i]
+			return m.Line > line || (m.Line == line && m.Col+m.Len > col)
+		})
+		if i < len(e.SearchMatches) {
+			m := e.SearchMatches[i]
+			if m.Line == line && m.Col <= col {
+				return i
+			}
+		}
+		return -1
+	}
+	for _, i := range e.searchByLine[line] {
+		m := e.SearchMatches[i]
+		if m.Col <= col && col < m.Col+m.Len {
+			return i
+		}
+	}
+	return -1
 }
 
 func (e *EditorPaneWidget) buildSearchIndex() {
@@ -403,7 +512,7 @@ func (e *EditorPaneWidget) undoSelectionPosition() *undo.EditPosition {
 func (e *EditorPaneWidget) FlushOnChange() {
 	if e.bufferDirty {
 		e.bufferDirty = false
-		e.maxWidthSeen = 0
+		e.resetWidthCache()
 		e.bracketColorDirty = true
 		e.bracketGen++
 		if e.Highlighter != nil {
@@ -688,6 +797,26 @@ func (e *EditorPaneWidget) scrollViewport() {
 	e.scrollViewportTo(e.Cursor.Line, e.Cursor.Col)
 }
 
+// cursorInViewport reports whether the caret is inside the visible text area,
+// counting the inline previews before it that shift it sideways.
+func (e *EditorPaneWidget) cursorInViewport() bool {
+	l := e.layout()
+	row, _ := l.rowOf(e.Cursor.Line, e.Cursor.Col)
+	top := e.topRow(l)
+	if row < top || row >= top+e.Viewport.Height {
+		return false
+	}
+	if e.WordWrap || e.Viewport.Width <= 0 {
+		return true
+	}
+	line := e.Buf.ClampLine(e.Cursor.Line)
+	tabW := e.resolveTabSize()
+	col := bufColToVisualCol(e.Buf.Lines[line], e.Cursor.Col, tabW) +
+		ghostShiftBefore(e.previewsOnLine(line), e.Cursor.Col, tabW)
+	leftCol := e.rowLeftCol(line)
+	return col >= leftCol && col < leftCol+e.Viewport.Width
+}
+
 func (e *EditorPaneWidget) scrollViewportTo(line, col int) {
 	e.scrollViewportToRange(line, col, col)
 }
@@ -705,11 +834,7 @@ func (e *EditorPaneWidget) scrollViewportToRange(line, startCol, endCol int) {
 	if !e.Embedded && !e.WordWrap && effHeight > 1 && e.Viewport.Width > 0 {
 		tabW := e.resolveTabSize()
 		if line >= 0 && line < len(e.Buf.Lines) {
-			lw := bufColToVisualCol(e.Buf.Lines[line], len([]rune(e.Buf.Lines[line])), tabW)
-			if ghost := e.ghostTextAt(editorRow{bufLine: line, phantom: -1}); ghost.text != "" {
-				lw += ghost.width()
-			}
-			if lw > e.Viewport.Width {
+			if bufColToVisualCol(e.Buf.Lines[line], len([]rune(e.Buf.Lines[line])), tabW)+e.previewsWidth(line) > e.Viewport.Width {
 				if e.Viewport.LeftCol == 0 && e.maxWidthSeen <= e.Viewport.Width {
 					effHeight--
 				}
@@ -722,6 +847,10 @@ func (e *EditorPaneWidget) scrollViewportToRange(line, startCol, endCol int) {
 	if curRow >= top+effHeight {
 		e.setTopRow(l, curRow-effHeight+1)
 	}
+	e.scrollViewportColumns(line, startCol, endCol)
+}
+
+func (e *EditorPaneWidget) scrollViewportColumns(line, startCol, endCol int) {
 	if e.WordWrap {
 		e.Viewport.LeftCol = 0
 		return
@@ -731,19 +860,18 @@ func (e *EditorPaneWidget) scrollViewportToRange(line, startCol, endCol int) {
 		e.hScrollPending = true
 		return
 	}
-	tabW := e.resolveTabSize()
-	visStart := bufColToVisualCol(e.Buf.Lines[line], startCol, tabW)
-	visEnd := bufColToVisualCol(e.Buf.Lines[line], endCol, tabW)
-	if ghost := e.ghostTextAt(editorRow{bufLine: line, phantom: -1}); ghost.text != "" {
-		gw := ghost.width()
-		if startCol > ghost.col {
-			visStart += gw
-		}
-		if endCol > ghost.col {
-			visEnd += gw
-		}
+	// A fixed-offset row (collapsed diff label) is drawn at column 0 whatever
+	// LeftCol is, so it never needs to scroll the viewport: keeping the offset
+	// preserves the horizontal position of the rows around it.
+	if e.DiffOverlay.kind(line) == diff.Collapsed {
+		return
 	}
-	if visEnd >= e.Viewport.LeftCol+e.Viewport.Width {
+	tabW := e.resolveTabSize()
+	ghosts := e.previewsOnLine(line)
+	visStart := bufColToVisualCol(e.Buf.Lines[line], startCol, tabW) + ghostShiftBefore(ghosts, startCol, tabW)
+	visEnd := bufColToVisualCol(e.Buf.Lines[line], endCol, tabW) + ghostShiftBefore(ghosts, endCol, tabW)
+	leftCol := e.rowLeftCol(line)
+	if visEnd-leftCol >= e.Viewport.Width {
 		e.Viewport.LeftCol = visEnd - e.Viewport.Width + 1
 	}
 	if visStart < e.Viewport.LeftCol {

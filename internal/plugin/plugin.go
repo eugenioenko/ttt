@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/term"
@@ -90,7 +91,10 @@ type Plugin struct {
 	CloseTab           func(key string) bool
 	OpenDialog         func(*PluginDialogWidget, func()) bool
 	CloseDialog        func()
+	OpenToast          func(*widgets.ToastWidget, time.Duration) bool
+	CloseToast         func()
 	OpenChanges        func(ChangesOptions) (string, error)
+	RefreshChanges     func(path string)
 	RenderMarkdown     func(text string) []MarkdownLine
 	Graphics           func() GraphicsInfo
 	Markdown           config.MarkdownSettings
@@ -136,11 +140,12 @@ type Plugin struct {
 
 	EditorContextProvider *lua.LFunction
 
-	Editor     EditorAPI
-	Filesystem FilesystemAPI
-	System     SystemAPI
-	Network    NetworkAPI
-	Settings   SettingsAPI
+	Editor         EditorAPI
+	Filesystem     FilesystemAPI
+	System         SystemAPI
+	Network        NetworkAPI
+	installDefault func(string, any) error
+	Settings       SettingsAPI
 
 	EventListeners map[string][]*lua.LFunction
 
@@ -268,8 +273,14 @@ func (p *Plugin) logError(context string, err error) {
 	if p.Log != nil {
 		p.Log("error", context+": "+err.Error())
 	}
-	if p.errorCount >= maxPluginErrors {
+	if p.errorCount == maxPluginErrors {
 		p.Enabled = false
+		if p.CloseToast != nil {
+			p.CloseToast()
+		}
+		if p.RequestRedraw != nil {
+			p.RequestRedraw()
+		}
 		if p.Log != nil {
 			p.Log("error", fmt.Sprintf("plugin %q disabled after %d errors", p.Name, p.errorCount))
 		}
@@ -332,7 +343,10 @@ func (p *Plugin) Destroy() {
 	p.CloseTab = nil
 	p.OpenDialog = nil
 	p.CloseDialog = nil
+	p.OpenToast = nil
+	p.CloseToast = nil
 	p.OpenChanges = nil
+	p.RefreshChanges = nil
 	p.RenderMarkdown = nil
 	p.Graphics = nil
 	p.Borders = nil
@@ -393,6 +407,7 @@ func (p *Plugin) DispatchKeyEvent(ev *lua.LTable) bool {
 			Protect: true,
 		}, ev)
 		if err != nil {
+			p.LastError = err
 			p.logError("event key.press", err)
 			continue
 		}
@@ -422,6 +437,9 @@ func (p *Plugin) CallRender(proxy *PanelProxy) error {
 }
 
 func (p *Plugin) CallRenderWith(renderFunc *lua.LFunction, proxy *PanelProxy) error {
+	if !p.Enabled {
+		return p.LastError
+	}
 	if p.State == nil || renderFunc == nil {
 		return nil
 	}

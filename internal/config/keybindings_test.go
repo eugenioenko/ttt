@@ -2,6 +2,8 @@ package config
 
 import (
 	"encoding/json"
+	"os"
+	"reflect"
 	"testing"
 )
 
@@ -98,6 +100,8 @@ func TestParseErrors(t *testing.T) {
 	tests := []string{
 		"",
 		"ctrl+",
+		"++",
+		"ctrl+++",
 		"ctrl+abc",
 		"foo+b",
 	}
@@ -107,6 +111,43 @@ func TestParseErrors(t *testing.T) {
 		if err == nil {
 			t.Fatalf("ParseKeyString(%q): expected error", input)
 		}
+	}
+}
+
+func TestParsePlusKey(t *testing.T) {
+	tests := []struct {
+		input string
+		want  []KeyCombo
+	}{
+		{"+", []KeyCombo{{Rune: '+'}}},
+		{"ctrl++", []KeyCombo{{Ctrl: true, Rune: '+'}}},
+		{"alt++", []KeyCombo{{Alt: true, Rune: '+'}}},
+		{"ctrl+shift++", []KeyCombo{{Ctrl: true, Shift: true, Rune: '+'}}},
+		{"ctrl+k +", []KeyCombo{{Ctrl: true, Rune: 'k'}, {Rune: '+'}}},
+	}
+
+	for _, tt := range tests {
+		steps, err := ParseKeyString(tt.input)
+		if err != nil {
+			t.Fatalf("ParseKeyString(%q): %v", tt.input, err)
+		}
+		if !reflect.DeepEqual(steps, tt.want) {
+			t.Fatalf("ParseKeyString(%q) = %+v, want %+v", tt.input, steps, tt.want)
+		}
+	}
+}
+
+func TestDefaultKeybindingsMirror(t *testing.T) {
+	data, err := os.ReadFile("../../config/keybindings.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var bindings []KeyBinding
+	if err := json.Unmarshal(data, &bindings); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(bindings, DefaultKeybindings()) {
+		t.Fatal("update config/keybindings.json to match DefaultKeybindings and run make shortcuts")
 	}
 }
 

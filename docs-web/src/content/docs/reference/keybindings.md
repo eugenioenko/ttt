@@ -5,6 +5,8 @@ sidebar:
   order: 2
 ---
 
+[Download the one-page keyboard shortcuts reference (PDF)](/keyboard-shortcuts.pdf)
+
 All keybindings can be customized in `~/.config/ttt/keybindings.json`. See [`config/keybindings.json`](https://github.com/eugenioenko/ttt/blob/main/config/keybindings.json) for a complete example.
 
 You can open your keybindings file from the command palette (**Ctrl+P**) with **Preferences: Open Keyboard Shortcuts**, or press **Ctrl+K Y**.
@@ -21,8 +23,8 @@ In-app shortcut labels use `Ctrl` in Control mode, `Mod` (Ctrl or Super) in Both
 | Ctrl+P | `command.palette` | Open command palette |
 | Ctrl+K P | `file.quickOpen` | Quick open file |
 | Escape | *(built-in)* | Dismiss overlay / collapse cursors / focus the editor |
-| F6 | `focus.nextGroup` | Focus next editor group, sidebar, or panel |
-| Shift+F6 | `focus.prevGroup` | Focus previous group |
+| F6 | `focus.nextGroup` | Focus next merge pane, editor group, sidebar, or panel |
+| Shift+F6 | `focus.prevGroup` | Focus previous pane or group |
 | Ctrl+K Left | `focus.editorLeft` | Focus editor group left |
 | Ctrl+K Right | `focus.editorRight` | Focus editor group right |
 | Ctrl+K Up | `focus.editorUp` | Focus editor group up |
@@ -86,6 +88,9 @@ In-app shortcut labels use `Ctrl` in Control mode, `Mod` (Ctrl or Super) in Both
 | Ctrl+K U | `multicursor.undoCursor` | Undo last cursor addition |
 | Alt+Shift+Up | `multicursor.addCursorAbove` | Add a cursor on the screen row above |
 | Alt+Shift+Down | `multicursor.addCursorBelow` | Add a cursor on the screen row below |
+| Alt+Shift+Left | `editor.selectCharLeft` | Select one character left at each cursor |
+| Alt+Shift+Right | `editor.selectCharRight` | Select one character right at each cursor |
+| Alt+Shift+I | `editor.splitSelectionToLines` | Place a cursor at the end of the selected text on each line |
 | Alt+Click | *(mouse)* | Add cursor at click position |
 | Escape | *(built-in)* | Collapse to single cursor (when multiple cursors exist) |
 
@@ -126,8 +131,6 @@ In find/replace dialogs, use Alt+C to toggle case sensitivity and Alt+R (or Alt+
 | Ctrl+K Y | `view.keybindings` | Open keybindings |
 | Ctrl+K , | `settings.openUI` | Open the settings editor |
 | Ctrl+0 | `sidebar.focus` | Focus sidebar |
-| Alt+Shift+Left | `sidebar.narrower` | Decrease sidebar width |
-| Alt+Shift+Right | `sidebar.wider` | Increase sidebar width |
 
 `panel.taller` and `panel.shorter` remain available in the command palette and can be assigned custom shortcuts.
 
@@ -144,15 +147,16 @@ In find/replace dialogs, use Alt+C to toggle case sensitivity and Alt+R (or Alt+
 
 | Shortcut | Command | Description |
 |----------|---------|-------------|
-| Ctrl+U | `editor.autocomplete` | Trigger autocomplete |
+| Ctrl+Space | `editor.autocomplete` | Trigger autocomplete |
+| Ctrl+U | `editor.autocomplete` | Trigger autocomplete (fallback) |
 | Ctrl+K I | `editor.hover` | Hover info |
 | Ctrl+. | `editor.codeActions` | Code actions |
 | F2 | `editor.rename` | Rename symbol |
 | F12 | `editor.goToDefinition` | Go to definition |
 | Shift+F12 | `editor.goToImplementation` | Go to implementation |
 | Ctrl+L I | `editor.goToImplementation` | Go to implementation |
-| Ctrl+L F | `editor.formatDocument` | Format document (LSP) |
-| Ctrl+L E | `editor.formatExternal` | Format document (external formatter) |
+| Ctrl+L E | `editor.formatDocument` | Format document (LSP) |
+| Ctrl+L F | `editor.formatExternal` | Format document (external formatter) |
 | Ctrl+L S | `editor.formatSelection` | Format selection |
 | Ctrl+L O | `editor.organizeImports` | Organize imports |
 | Ctrl+L X | `editor.fixAll` | Fix all |
@@ -177,7 +181,12 @@ For example, **Ctrl+K P** opens Quick Open, while **Ctrl+K Ctrl+P** sends Ctrl+P
 
 | Shortcut | Command | Description |
 |----------|---------|-------------|
-| F10 / Alt+F | `menu.file` | File menu |
+| F5 | `debug.startOrContinue` | Start debugging or continue |
+| Shift+F5 | `debug.stop` | Stop debugging |
+| F10 | `debug.stepOver` | Debug step over |
+| F11 | `debug.stepIn` | Debug step into |
+| Shift+F11 | `debug.stepOut` | Debug step out |
+| Alt+F | `menu.file` | File menu |
 | Alt+E | `menu.edit` | Edit menu |
 | Alt+S | `menu.selection` | Selection menu |
 | Alt+V | `menu.view` | View menu |

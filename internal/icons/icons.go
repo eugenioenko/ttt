@@ -12,30 +12,46 @@ import (
 type Name string
 
 const (
-	Branch Name = "branch"
-	Commit Name = "commit"
-	Lock   Name = "lock"
-	Pinned Name = "pinned"
+	DebugContinue     Name = "debug-continue"
+	DebugPause        Name = "debug-pause"
+	DebugDetach       Name = "debug-detach"
+	DebugStop         Name = "debug-stop"
+	DebugStepOver     Name = "debug-step-over"
+	DebugStepIn       Name = "debug-step-in"
+	DebugStepOut      Name = "debug-step-out"
+	Breakpoint        Name = "breakpoint"
+	PendingBreakpoint Name = "breakpoint-pending"
+	DebugExecution    Name = "debug-execution"
+	Branch            Name = "branch"
+	Commit            Name = "commit"
+	Lock              Name = "lock"
+	Pinned            Name = "pinned"
 
-	ChevronRight Name = "chevron-right"
-	ChevronLeft  Name = "chevron-left"
-	ChevronDown  Name = "chevron-down"
-	ChevronUp    Name = "chevron-up"
-	Submenu      Name = "submenu"
-	ArrowLeft    Name = "arrow-left"
-	ArrowRight   Name = "arrow-right"
-	ArrowUp      Name = "arrow-up"
-	ArrowDown    Name = "arrow-down"
-	Close        Name = "close"
-	Dirty        Name = "dirty"
-	More         Name = "more"
-	Add          Name = "add"
-	Remove       Name = "remove"
-	Discard      Name = "discard"
-	Replace      Name = "replace"
-	ReplaceAll   Name = "replace-all"
-	Reload       Name = "reload"
-	Ellipsis     Name = "ellipsis"
+	MergeUnchecked Name = "merge-unchecked"
+	MergeChecked   Name = "merge-checked"
+	Undo           Name = "undo"
+	ChevronRight   Name = "chevron-right"
+	ChevronLeft    Name = "chevron-left"
+	ChevronDown    Name = "chevron-down"
+	ChevronUp      Name = "chevron-up"
+	Submenu        Name = "submenu"
+	ArrowLeft      Name = "arrow-left"
+	ArrowRight     Name = "arrow-right"
+	ArrowUp        Name = "arrow-up"
+	ArrowDown      Name = "arrow-down"
+	Close          Name = "close"
+	Dirty          Name = "dirty"
+	More           Name = "more"
+	Preview        Name = "markdown-preview"
+	Source         Name = "markdown-source"
+	Add            Name = "add"
+	Remove         Name = "remove"
+	Discard        Name = "discard"
+	Replace        Name = "replace"
+	ReplaceAll     Name = "replace-all"
+	Reload         Name = "reload"
+	Ellipsis       Name = "ellipsis"
+	List           Name = "list"
 
 	Function  Name = "function"
 	Class     Name = "class"
@@ -58,6 +74,8 @@ const (
 )
 
 const (
+	TriangleUp        = "▲"
+	TriangleDown      = "▼"
 	PlainChevronRight = '›'
 	PlainChevronDown  = '⌄'
 	PlainChevronLeft  = '‹'
@@ -70,10 +88,20 @@ type glyphs struct {
 }
 
 var table = map[Name]glyphs{
-	Branch: {Plain: "⎇", Nerd: "\ue702"},
-	Commit: {Plain: "●", Nerd: "\ueafc"},
-	Lock:   {Plain: "⚿", Nerd: ""},
-	Pinned: {Plain: "♦", Nerd: ""},
+	DebugContinue:     {Plain: "⏵", Nerd: "\ueacf"},
+	DebugPause:        {Plain: "⏸", Nerd: "\uf04c"},
+	DebugDetach:       {Plain: "⏏", Nerd: "\uf052"},
+	DebugStop:         {Plain: "∎", Nerd: "\uf04d"},
+	DebugStepOver:     {Plain: "↷", Nerd: "\uead6"},
+	DebugStepIn:       {Plain: "⤓", Nerd: "\uead4"},
+	DebugStepOut:      {Plain: "⤒", Nerd: "\uead5"},
+	Breakpoint:        {Plain: "⦁", Nerd: "\U000f0765"},
+	PendingBreakpoint: {Plain: "◦", Nerd: "\uf1db"},
+	DebugExecution:    {Plain: "▶", Nerd: "\uf04b"},
+	Branch:            {Plain: "⎇", Nerd: "\ue702"},
+	Commit:            {Plain: "●", Nerd: "\ueafc"},
+	Lock:              {Plain: "⚿", Nerd: ""},
+	Pinned:            {Plain: "♦", Nerd: ""},
 
 	ChevronRight: {Plain: string(PlainChevronRight), Nerd: ""},
 	ChevronLeft:  {Plain: string(PlainChevronLeft), Nerd: ""},
@@ -87,6 +115,8 @@ var table = map[Name]glyphs{
 	Close:        {Plain: "✕", Nerd: "✕"},
 	Dirty:        {Plain: "●", Nerd: "●"},
 	More:         {Plain: "⋮", Nerd: "⋮"},
+	Preview:      {Plain: "▤", Nerd: "\ueb28"},
+	Source:       {Plain: "#", Nerd: "\uf121"},
 	Add:          {Plain: "+", Nerd: "+"},
 	Remove:       {Plain: "−", Nerd: "−"},
 	Discard:      {Plain: "✕", Nerd: "✕"},
@@ -94,6 +124,7 @@ var table = map[Name]glyphs{
 	ReplaceAll:   {Plain: "⟳", Nerd: "\ueb3c"},
 	Reload:       {Plain: "↻", Nerd: "↻"},
 	Ellipsis:     {Plain: "⋯", Nerd: "⋯"},
+	List:         {Plain: "≣", Nerd: "\ueb85"},
 
 	Function:  {Plain: "ƒ", Nerd: ""},
 	Class:     {Plain: "◆", Nerd: ""},
@@ -107,12 +138,15 @@ var table = map[Name]glyphs{
 	Snippet:   {Plain: "■", Nerd: ""},
 	Symbol:    {Plain: "•", Nerd: ""},
 
-	PanelExplorer: {Plain: "⌂", Nerd: "\ueaf0"},
-	PanelSearch:   {Plain: "⌕", Nerd: "\uea6d"},
-	PanelChanges:  {Plain: "⎇", Nerd: "\uea68"},
-	PanelOutline:  {Plain: "ƒ", Nerd: "\ueb86"},
-	PanelPlugins:  {Plain: "⧉", Nerd: "\ueae6"},
-	PanelApps:     {Plain: "⏵", Nerd: "\U000f003b"},
+	MergeUnchecked: {Plain: "☐", Nerd: "󰄱"},
+	MergeChecked:   {Plain: "☑", Nerd: "󰄲"},
+	Undo:           {Plain: "↶", Nerd: "\uf0e2"},
+	PanelExplorer:  {Plain: "⌂", Nerd: "\ueaf0"},
+	PanelSearch:    {Plain: "⌕", Nerd: "\uea6d"},
+	PanelChanges:   {Plain: "⎇", Nerd: "\uea68"},
+	PanelOutline:   {Plain: "ƒ", Nerd: "\ueb86"},
+	PanelPlugins:   {Plain: "⧉", Nerd: "\ueae6"},
+	PanelApps:      {Plain: "⏵", Nerd: "\U000f003b"},
 }
 
 var (
@@ -146,11 +180,21 @@ func Get(mode string, name Name) string {
 		return o
 	}
 	g := table[name]
-	if mode == config.IconsNerdFont {
-		return g.Nerd
+	if mode == config.IconsNerdFont && g.Nerd != "" {
+		if (name != DebugExecution && name != Breakpoint) || textwidth.String(g.Nerd) == 1 {
+			return g.Nerd
+		}
+	}
+	if name == Preview && textwidth.Rune('▤') > 1 {
+		return "P"
+	}
+	if name == DebugExecution && textwidth.Rune('▶') > 1 {
+		return ">"
 	}
 	return g.Plain
 }
+
+func Active(name Name) string { return Get(activeMode, name) }
 
 // Rune returns name's glyph for the configured icon mode.
 func Rune(name Name) rune {

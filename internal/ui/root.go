@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"unicode"
 
+	"github.com/eugenioenko/ttt/internal/asynctask"
 	tttimage "github.com/eugenioenko/ttt/internal/image"
 	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/eugenioenko/ttt/internal/widgets"
@@ -39,7 +40,13 @@ type chordState struct {
 
 type Root struct {
 	Main             Widget
+	ButtonHover      *HoverWidget
+	DebugToolbar     *DebugToolbar
+	MergeToolbar     *MergeToolbar
+	toolbarPress     bool
 	Overlays         []Overlay
+	Toast            *widgets.ToastWidget
+	toastPress       bool
 	Focused          Widget
 	Width            int
 	Height           int
@@ -62,6 +69,15 @@ type Root struct {
 	button1Held      bool
 	focusClaimed     bool
 	linkHover        *EditorPaneWidget
+
+	HighlightDividers bool
+	DividerHoverTask  *asynctask.Task[struct{}]
+	dividers          []resizeDivider
+	hoverDivider      resizeDivider
+	frame             renderFrame
+	pointerX          int
+	pointerY          int
+	pointerSeen       bool
 }
 
 func NewRoot(main Widget) *Root {
@@ -224,18 +240,29 @@ func matchKey(kev *tcell.EventKey, gk GlobalKeyBinding) bool {
 	if gk.Key != tcell.KeyRune {
 		return normalizeKey(kev.Key()) == normalizeKey(gk.Key) && kev.Modifiers() == gk.Mod
 	}
-	return kev.Key() == tcell.KeyRune && term.KeyRune(kev) == gk.Rune && kev.Modifiers() == gk.Mod
+	if kev.Key() != tcell.KeyRune {
+		return false
+	}
+	ch, mod := term.KeyRune(kev), kev.Modifiers()
+	if gk.Mod == tcell.ModAlt|tcell.ModShift && unicode.IsLetter(gk.Rune) {
+		// Legacy terminals send Escape plus the uppercase letter without a Shift bit.
+		if mod == tcell.ModAlt && unicode.IsUpper(ch) {
+			mod |= tcell.ModShift
+		}
+		ch = unicode.ToLower(ch)
+	}
+	return ch == gk.Rune && mod == gk.Mod
 }
 
 // matchKeyChord is like matchKey but compares rune keys case-insensitively.
 // This handles caps lock being on: e.g. chord "ctrl+k j" still matches when
 // caps lock sends uppercase "J" as the second key.
 func matchKeyChord(kev *tcell.EventKey, gk GlobalKeyBinding) bool {
-	if folded, ok := foldCtrlEvent(kev); ok {
-		return folded == normalizeKey(gk.Key) && gk.Key != tcell.KeyRune && kev.Modifiers() == gk.Mod
+	if gk.Key != tcell.KeyRune || gk.Mod == tcell.ModAlt|tcell.ModShift {
+		return matchKey(kev, gk)
 	}
-	if gk.Key != tcell.KeyRune {
-		return normalizeKey(kev.Key()) == normalizeKey(gk.Key) && kev.Modifiers() == gk.Mod
+	if _, ok := foldCtrlEvent(kev); ok {
+		return false
 	}
 	return kev.Key() == tcell.KeyRune &&
 		unicode.ToLower(term.KeyRune(kev)) == unicode.ToLower(gk.Rune) &&
@@ -260,6 +287,8 @@ func (r *Root) HandleEvent(ev tcell.Event) EventResult {
 	if !ok {
 		return r.dispatch(ev)
 	}
+	r.pointerX, r.pointerY = mev.Position()
+	r.pointerSeen = true
 	held := mev.Buttons()&tcell.Button1 != 0
 	pressed := held && !r.button1Held
 	released := !held && r.button1Held
@@ -267,6 +296,48 @@ func (r *Root) HandleEvent(ev tcell.Event) EventResult {
 		r.focusClaimed = false
 	}
 	r.button1Held = held
+	// Keep the release with the toast even if it expired during the press.
+	if r.toastPress {
+		if released {
+			r.toastPress = false
+		}
+		return EventConsumed
+	}
+	if !r.PointerCaptureActive() && !linkPress && !r.toolbarPress && (!held || pressed) && !released {
+		x, y := mev.Position()
+		if r.toastAt(x, y) {
+			r.ClearEditorLinkHover()
+			r.toastPress = pressed
+			r.Toast.HandleEvent(mev)
+			return EventConsumed
+		}
+	}
+	if r.toolbarPress {
+		if released {
+			r.toolbarPress = false
+			if menu, ok := r.TopOverlayWidget().(*ContextMenuWidget); ok {
+				menu.HandleEvent(mev)
+			}
+		}
+		return EventConsumed
+	}
+	if !r.HasOverlay() && !r.PointerCaptureActive() && !linkPress && (!held || pressed) && !released {
+		x, y := mev.Position()
+		var click func(int, int)
+		switch {
+		case r.MergeToolbar != nil && r.MergeToolbar.rect.Contains(x, y):
+			click = r.MergeToolbar.click
+		case r.DebugToolbar != nil && r.DebugToolbar.rect.Contains(x, y):
+			click = r.DebugToolbar.click
+		}
+		if click != nil {
+			if pressed {
+				r.toolbarPress = true
+				click(x, y)
+			}
+			return EventConsumed
+		}
+	}
 	if mev.Buttons() == tcell.ButtonNone && !released && !linkPress && !r.HasOverlay() && !r.PointerCaptureActive() && r.OnMouseMove != nil {
 		x, y := mev.Position()
 		if r.OnMouseMove(x, y) {
@@ -293,6 +364,19 @@ func (r *Root) HandleEvent(ev tcell.Event) EventResult {
 		}
 	}
 	return result
+}
+
+func (r *Root) toastAt(x, y int) bool {
+	if r.Toast == nil || !r.Toast.GetRect().Contains(x, y) || r.HasModalOverlay() {
+		return false
+	}
+	switch bar := r.TopOverlayWidget().(type) {
+	case *FindBarWidget:
+		return !bar.barRect.Contains(x, y)
+	case *ReplaceBarWidget:
+		return !bar.barRect.Contains(x, y)
+	}
+	return true
 }
 
 func (r *Root) pointerTarget() (Widget, bool) {
@@ -580,19 +664,59 @@ func (r *Root) handleGlobalKeys(kev *tcell.EventKey) EventResult {
 }
 
 func (r *Root) Render(cells [][]term.Cell) {
+	r.frame = renderFrame{}
 	surface := NewRenderSurface(cells, Rect{X: 0, Y: 0, W: r.Width, H: r.Height})
+	surface.frame = &r.frame
 	// A modal overlay suppresses placements so images don't cover dialogs; unlocking first lets dialog text paint in the same frame.
 	if !r.HasOverlay() {
 		surface.SetImageLayer(r.ImageLayer)
 	} else if r.ImageLayer != nil {
 		r.ImageLayer.UnlockAll()
 	}
+	if r.HighlightDividers {
+		r.frame.dividers = &r.dividers
+	}
 	r.Main.Render(surface)
 	r.reconcilePointerCapture()
+	if r.HighlightDividers {
+		r.highlightDivider(surface, r.dividers)
+		clear(r.dividers)
+		r.dividers = r.dividers[:0]
+	} else if r.hoverDivider != nil {
+		r.clearDividerHover()
+	}
+
+	_, menuOpen := r.TopOverlayWidget().(*ContextMenuWidget)
+	if !r.HasOverlay() || menuOpen {
+		var debug Rect
+		if r.DebugToolbar != nil {
+			r.DebugToolbar.render(surface)
+			debug = r.DebugToolbar.rect
+		}
+		if r.MergeToolbar != nil {
+			r.MergeToolbar.render(surface, debug)
+		}
+	} else if r.MergeToolbar != nil {
+		r.MergeToolbar.rect = Rect{}
+	}
+
+	if r.ButtonHover != nil && !r.HasOverlay() {
+		r.ButtonHover.Render(surface)
+	}
+	if r.Toast != nil {
+		r.Toast.Layout(r.Width, r.Height)
+		if r.ImageLayer != nil {
+			r.ImageLayer.Occlude(tttimage.Rect(r.Toast.GetRect()))
+		}
+		r.Toast.Render(surface)
+	}
 
 	for _, overlay := range r.Overlays {
 		overlay.Widget.SetRect(Rect{X: 0, Y: 0, W: r.Width, H: r.Height})
 		overlay.Widget.Render(surface)
+	}
+	if r.ImageLayer != nil {
+		r.ImageLayer.UnlockChanged()
 	}
 }
 
@@ -668,7 +792,7 @@ func (r *Root) RemoveOverlay(w Widget) Widget {
 // pane routes through here, and blurring it first would discard transient state
 // such as an open dropdown.
 func (r *Root) SetFocus(w Widget) {
-	if adapter, ok := w.(*WidgetAdapter); ok {
+	if adapter, ok := w.(controlModifierSetter); ok {
 		adapter.SetControlModifiers(&r.ControlModifiers)
 	}
 	if r.Focused == w {

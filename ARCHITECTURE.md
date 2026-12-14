@@ -62,7 +62,7 @@ Callers own serialization, symlink resolution, metadata, retries, and recovery.
 ### Services
 
 Packages: `internal/scm`, `internal/git`, `internal/jj`, `internal/github`,
-`internal/jsonrpc`, `internal/lsp`, `internal/search`, `internal/terminal`,
+`internal/dap`, `internal/jsonrpc`, `internal/lsp`, `internal/netdns`, `internal/search`, `internal/terminal`,
 `internal/watcher`, `internal/workspace`, `internal/trash`, and
 `internal/update`. Test helpers: `internal/gittest`, `internal/jjtest`.
 
@@ -101,8 +101,8 @@ Remaining work:
 
 Packages: `internal/term`, `internal/render`, `internal/view`,
 `internal/textwidth`, `internal/widgets`, `internal/markdown`,
-`internal/highlight`, `internal/i18n`, `internal/asynctask`, `internal/image`,
-`internal/icons`, and `internal/fileicons`.
+`internal/highlight`, `internal/i18n`, `internal/asynctask`, `internal/anim`,
+`internal/image`, `internal/icons`, and `internal/fileicons`.
 
 Owns screen cells, styles, width measurement, rendering, layout, focus,
 scrolling, reusable interaction primitives, and syntax-to-style projection.
@@ -117,6 +117,11 @@ and commit-pinned catalog downloads, which never execute Lua.
 `internal/asynctask` provides terminal-independent scheduling with injected
 execution and delivery. Widgets may use it directly; the application owns
 service coordination and task shutdown.
+
+`internal/anim` is the tweening engine: easings and time-based animations on
+an injected clock, with no terminal or widget dependencies. Its owner drives frames
+(`BeginFrame`, `Step`, `NextFrame`) and wakes only while an animation runs. Animation values and `OnEnd` callbacks are read and run on the
+UI goroutine.
 
 ### Product presentation
 
@@ -142,6 +147,19 @@ while other code still mutates them is not decomposition.
 `app.NewTask` registers tasks for shutdown. `App.Init` wires UI delivery for
 existing and future tasks. Uninitialized/headless Apps, including the E2E
 harness, run tasks synchronously.
+
+`internal/app/callbacks.go` is reserved for callback registration: it connects
+widgets to application handlers. New callbacks must keep feature implementations
+in their feature files (for example, `search_replace.go`, `diff_open.go`, `pr.go`,
+and `changes_menus.go`). Keep small forwarding closures with the registrations;
+place new menu construction, file operations, and async lifecycle behavior in
+named handlers in the owning feature files.
+
+Existing exceptions remain in the registration closures: editor-tab, Explorer,
+sidebar overflow, bottom-panel, and terminal menus, plus panel and focus routing.
+The mechanical handler split preserved these inline bodies; extracting them into
+their owning feature files is separate cleanup. They are not precedent for new
+feature logic in `callbacks.go`.
 
 ### Plugin host
 

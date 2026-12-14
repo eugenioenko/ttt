@@ -1,9 +1,12 @@
 package ui
 
 import (
+	"context"
+	"math"
 	"regexp"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/eugenioenko/ttt/internal/core/diff"
 )
@@ -13,46 +16,80 @@ type SearchOptions struct {
 	UseRegex      bool
 }
 
+const findPreviewLimit = 999_999
+
+type FindResults struct {
+	Truncated bool
+	Matches   []FindMatch
+}
+
+func ScanFindBatch(ctx context.Context, lines []string, start, found int, query string, opts SearchOptions) (FindResults, error) {
+	remaining := findPreviewLimit - found
+	matches, err := scanLines(ctx, lines, query, opts, remaining+1)
+	truncated := len(matches) > remaining
+	if truncated {
+		matches = matches[:remaining]
+	}
+	for i := range matches {
+		matches[i].Line += start
+	}
+	return FindResults{Matches: matches, Truncated: truncated}, err
+}
+
 func FindInLines(lines []string, query string, opts SearchOptions) ([]FindMatch, error) {
+	return scanLines(context.Background(), lines, query, opts, math.MaxInt)
+}
+
+func scanLines(ctx context.Context, lines []string, query string, opts SearchOptions, limit int) ([]FindMatch, error) {
 	if query == "" {
 		return nil, nil
 	}
 
 	if opts.UseRegex {
-		return findRegex(lines, query, opts)
+		return findRegex(ctx, lines, query, opts, limit)
 	}
-	return findPlain(lines, query, opts), nil
+	return findPlain(ctx, lines, query, opts, limit)
 }
 
-func findPlain(lines []string, query string, opts SearchOptions) []FindMatch {
+func findPlain(ctx context.Context, lines []string, query string, opts SearchOptions, limit int) ([]FindMatch, error) {
 	searchQuery := query
 	if !opts.CaseSensitive {
 		searchQuery = strings.ToLower(query)
 	}
-	queryLen := len([]rune(searchQuery))
+	queryLen := utf8.RuneCountInString(searchQuery)
 	var matches []FindMatch
 
 	for lineIdx, line := range lines {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		searchLine := line
 		if !opts.CaseSensitive {
 			searchLine = strings.ToLower(line)
 		}
-		offset := 0
+		offset, col := 0, 0
 		for {
 			idx := strings.Index(searchLine[offset:], searchQuery)
 			if idx < 0 {
 				break
 			}
 			bytePos := offset + idx
-			col := len([]rune(searchLine[:bytePos]))
+			col += utf8.RuneCountInString(searchLine[offset:bytePos])
 			matches = append(matches, FindMatch{Line: lineIdx, Col: col, Len: queryLen})
+			if len(matches) == limit {
+				return matches, nil
+			}
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
 			offset = bytePos + len(searchQuery)
+			col += queryLen
 		}
 	}
-	return matches
+	return matches, nil
 }
 
-func findRegex(lines []string, query string, opts SearchOptions) ([]FindMatch, error) {
+func findRegex(ctx context.Context, lines []string, query string, opts SearchOptions, limit int) ([]FindMatch, error) {
 	pattern := query
 	if !opts.CaseSensitive {
 		pattern = "(?i)" + pattern
@@ -64,11 +101,20 @@ func findRegex(lines []string, query string, opts SearchOptions) ([]FindMatch, e
 
 	var matches []FindMatch
 	for lineIdx, line := range lines {
-		locs := re.FindAllStringIndex(line, -1)
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		offset, col := 0, 0
+		locs := re.FindAllStringIndex(line, limit-len(matches))
 		for _, loc := range locs {
-			col := len([]rune(line[:loc[0]]))
-			matchLen := len([]rune(line[loc[0]:loc[1]]))
+			col += utf8.RuneCountInString(line[offset:loc[0]])
+			matchLen := utf8.RuneCountInString(line[loc[0]:loc[1]])
 			matches = append(matches, FindMatch{Line: lineIdx, Col: col, Len: matchLen})
+			offset = loc[1]
+			col += matchLen
+		}
+		if len(matches) == limit {
+			return matches, nil
 		}
 	}
 	return matches, nil

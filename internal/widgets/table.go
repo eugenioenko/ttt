@@ -17,6 +17,9 @@ type TableColumn struct {
 	// MinWidth bounds an auto-sized column (Width 0); 0 means the label's width.
 	MinWidth int
 	Align    string // "left" (default), "right", "center"
+	// Clickable shows the hand pointer over the column's cells, for a column
+	// that OnCellClick acts on.
+	Clickable bool
 	// Actions draws clickable links in every row instead of cell text. The
 	// last column, when it has actions, stays pinned under horizontal scroll.
 	Actions []TableAction
@@ -60,6 +63,7 @@ type TableConfig struct {
 	Rows        [][]string
 	OnSelect    func(rowIndex int)
 	OnActivate  func(rowIndex int)
+	OnCellClick func(rowIndex, colIndex int)
 	OnCommand   func(command string, rowIndex int)
 	OnMenu      func(entries []MenuEntry, rowIndex int, screenX, screenY int)
 	NodeMenu    []MenuEntry
@@ -742,6 +746,9 @@ func (t *TableWidget) handleMouse(ev *tcell.EventMouse) EventResult {
 			return EventConsumed
 		}
 		col := t.columnAt(mx - ox)
+		if col >= 0 && t.Config.OnCellClick != nil {
+			t.Config.OnCellClick(idx, col)
+		}
 		now := t.clock().UnixMilli()
 		if col >= 0 && idx == t.clickRow && col == t.clickCol && now-t.clickAt < tableDoubleClickMs {
 			t.clickAt = 0
@@ -836,4 +843,25 @@ func (t *TableWidget) handleShortcutKey(r rune) EventResult {
 		t.Config.OnCommand(cmd, t.selected)
 	}
 	return EventConsumed
+}
+
+func (t *TableWidget) PointerShapeAt(mx, my int) string {
+	const headerH = 2
+	r := t.rect
+	if !r.Contains(mx, my) {
+		return ""
+	}
+	ox, oy := t.contentOrigin()
+	localY := my - r.Y
+	idx := t.scrollTop + (localY - headerH)
+	if localY < headerH || (t.hbar.visible() && my >= oy+headerH+t.dataH) || idx < 0 || idx >= len(t.Config.Rows) {
+		return ""
+	}
+	if _, ok := t.actionAt(mx - ox); ok {
+		return term.PointerHand
+	}
+	if col := t.columnAt(mx - ox); col >= 0 && t.Config.Columns[col].Clickable {
+		return term.PointerHand
+	}
+	return ""
 }

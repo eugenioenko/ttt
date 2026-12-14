@@ -155,8 +155,21 @@ func (g *EditorGroupWidget) SetIndentGuides(enabled bool) {
 	}
 }
 
+func (g *EditorGroupWidget) SetHighlightFirstIndentGuide(enabled bool) {
+	g.DisableFirstIndentGuideHighlight = !enabled
+	if g.Editor != nil {
+		g.Editor.DisableFirstIndentGuideHighlight = !enabled
+	}
+	for _, surface := range g.diffSurfaces() {
+		if guides, ok := surface.(indentGuideSurface); ok {
+			guides.SetHighlightFirstIndentGuide(enabled)
+		}
+	}
+}
+
 type indentGuideSurface interface {
 	SetIndentGuides(bool)
+	SetHighlightFirstIndentGuide(bool)
 }
 
 func (g *EditorGroupWidget) SetFullLineSelection(enabled bool) {

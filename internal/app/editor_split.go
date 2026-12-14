@@ -12,6 +12,9 @@ import (
 
 func (a *App) editorGroups() []*ui.EditorGroupWidget {
 	if a.EditorSplit == nil {
+		if a.EditorGroup == nil {
+			return nil
+		}
 		return []*ui.EditorGroupWidget{a.EditorGroup}
 	}
 	return a.EditorSplit.Groups()
@@ -40,9 +43,6 @@ func (a *App) wireEditorGroupActivation(g *ui.EditorGroupWidget) {
 	a.wireEditorTabDrag(g)
 	g.RelatedGroups = a.editorGroups
 	g.OpenFileElsewhere = func(path string) bool {
-		if g.BufferForPath(path) != nil {
-			return false
-		}
 		for _, other := range a.editorGroups() {
 			if other != g && g.OpenSharedFileFrom(other, path) {
 				return true
@@ -165,6 +165,7 @@ func (a *App) focusEditorDirection(dx, dy int) {
 
 func (a *App) newEditorGroupLike(left *ui.EditorGroupWidget) *ui.EditorGroupWidget {
 	right := newEditorGroup(a.Settings, a.Borders, left.BracketColorStyles)
+	a.wireMarkdownViewState(right)
 	right.FoldTask = NewTask[[]fold.Range](a, asynctask.TaskOptions{})
 	right.FoldDelay = NewTask[struct{}](a, asynctask.TaskOptions{Delay: ui.FoldRecomputeDelay})
 	right.InheritDocumentSources(left)
@@ -197,7 +198,7 @@ func (a *App) newEditorGroupLike(left *ui.EditorGroupWidget) *ui.EditorGroupWidg
 	right.OnLinkHover = left.OnLinkHover
 	right.ResolveFileLinks = left.ResolveFileLinks
 	right.OnBookmarkChanged = left.OnBookmarkChanged
-	right.OnGutterClick = left.OnGutterClick
+	a.wireDebuggerGutter(right)
 	right.OnActiveTabChange = a.editorTabChanged
 	a.wireEditorGroupActivation(right)
 	right.NameUntitledPlaceholder()
@@ -263,4 +264,21 @@ func (a *App) isInlineDiffPath(path string) bool {
 		}
 	}
 	return false
+}
+
+func (app *App) editorTabChanged() {
+	app.detectTextConflict()
+	app.updateDebugSource(app.EditorGroup.ActiveFilePath(), app.EditorGroup.ActiveBuffer())
+	app.refreshDebugControls()
+	app.Root.ClearEditorLinkHover()
+	if findBar, ok := app.Root.TopOverlayWidget().(*ui.FindBarWidget); ok && findBar.OnEditorTabChange != nil {
+		findBar.OnEditorTabChange()
+	} else if bar, ok := app.Root.TopOverlayWidget().(*ui.ReplaceBarWidget); ok {
+		bar.Current = 0
+		bar.Refresh()
+	}
+	if bar := app.findBar(); bar != nil && bar.Query() != "" {
+		return
+	}
+	app.applySearchHighlights()
 }

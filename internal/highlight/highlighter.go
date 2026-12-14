@@ -70,13 +70,18 @@ type Highlighter struct {
 
 // Conventional extensionless names the grammar catalog does not declare.
 var extraFilenames = map[string]string{
-	"gemfile":     "ruby",
-	"rakefile":    "ruby",
-	"guardfile":   "ruby",
-	"podfile":     "ruby",
-	"vagrantfile": "ruby",
-	"brewfile":    "ruby",
-	"jenkinsfile": "groovy",
+	".editorconfig": "ini",
+	"gemfile":       "ruby",
+	"rakefile":      "ruby",
+	"guardfile":     "ruby",
+	"podfile":       "ruby",
+	"vagrantfile":   "ruby",
+	"brewfile":      "ruby",
+	"jenkinsfile":   "groovy",
+}
+
+var extraExtensions = map[string]string{
+	".mdx": "markdown",
 }
 
 var backupSuffixes = []string{".bak", ".orig", ".old", "~"}

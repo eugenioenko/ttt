@@ -60,6 +60,24 @@ type ChangesPanel struct {
 	logFiles           map[string]commitFileRef
 	// logGen lets a finished read tell whether a newer one has superseded it.
 	logGen int
+	// commitMessages holds each repository's loaded history subjects, newest
+	// first, for Up/Down recall in the commit box. See changes_commit_history.go.
+	commitMessages           map[string][]string
+	commitPaging             map[string]commitHistoryPageState
+	commitHistoryMessages    []string
+	commitHistoryDir         string
+	commitHistoryDraft       string
+	commitHistoryIndex       int
+	commitHistoryActive      bool
+	commitHistoryAnchor      string
+	commitHistoryOffset      int
+	commitHistoryHasMore     bool
+	commitHistoryPagePending bool
+	commitHistoryRequest     uint64
+	commitHistoryNext        uint64
+	commitHistoryCancel      context.CancelFunc
+	commitHistoryRefs        map[string]struct{}
+	replacingCommitHistory   bool
 	// pendingLogSelection is a selection that could not be restored yet because
 	// the node it names is a commit's child and those children are still being
 	// read.
@@ -88,6 +106,7 @@ type ChangesPanel struct {
 	OnGroupMenu        func(dir string, screenX, screenY int)
 	OnPRGroupMenu      func(group *ui.ChangesGroup, screenX, screenY int)
 	OnRefreshPR        func(url string)
+	OnConfirmStage     func(string, func())
 	OnConfirmDiscard   func(message string, onConfirm func())
 	OnError            func(message string)
 	OnRefreshed        func()
@@ -106,8 +125,9 @@ const (
 )
 
 const (
+	changesCommitRows           = 2 // input and divider above the history title
 	changesHistoryMinHeight     = 4 // title plus three usable log rows
-	changesWorkingTreeMinHeight = 5 // input, divider, and three tree rows
+	changesWorkingTreeMinHeight = 3
 )
 
 type changesGroup struct {
@@ -115,6 +135,8 @@ type changesGroup struct {
 	Dir        string
 	Name       string
 	Changes    []scm.Change
+
+	statusWarning string
 }
 
 type workFileRef struct {
@@ -162,8 +184,17 @@ type prGroup struct {
 	PRHeadSHA string
 }
 
+func (cp *ChangesPanel) HistoryHeight() int {
+	return max(cp.Split.BottomH-changesCommitRows, 0)
+}
+
+func (cp *ChangesPanel) SetHistoryHeight(height int) {
+	cp.Split.BottomH = height + changesCommitRows
+	cp.Split.BottomRatio = 0
+}
+
 func (a *App) persistCommitHistoryHeight() {
-	height := a.Changes.Split.BottomH
+	height := a.Changes.HistoryHeight()
 	if height == a.State.CommitHistoryHeight {
 		return
 	}
@@ -195,6 +226,7 @@ func NewChangesPanelWithProvider(provider scm.Provider, dirs ...string) *Changes
 		fileView:           config.GitFileViewList,
 
 		commitFilesPending: make(map[string]commitFilesRequest),
+		commitMessages:     make(map[string][]string),
 	}
 
 	cp.Input = widgets.NewInputWidget(widgets.InputConfig{
@@ -202,6 +234,16 @@ func NewChangesPanelWithProvider(provider scm.Provider, dirs ...string) *Changes
 		Bordered:    false,
 		OnSubmit: func(text string) {
 			cp.commitFocusedGroup()
+		},
+		OnChange: func(string) {
+			// Editing ends recall navigation; the recall itself is exempt so
+			// the next Up/Down keeps walking the history.
+			if !cp.replacingCommitHistory {
+				cp.resetCommitHistoryNavigation()
+			}
+		},
+		OnKey: func(ev *tcell.EventKey) bool {
+			return cp.handleCommitHistoryKey(ev)
 		},
 	})
 
@@ -265,18 +307,17 @@ func NewChangesPanelWithProvider(provider scm.Provider, dirs ...string) *Changes
 	logBox := &widgets.BoxWidget{}
 	logBox.Child = cp.CommitLog
 
-	divTop := widgets.NewDividerWidget(widgets.DividerConfig{})
+	divHistory := widgets.NewDividerWidget(widgets.DividerConfig{})
 
-	top := widgets.NewVStackWidget(cp.Tree, divTop, cp.Input)
-	bottom := widgets.NewVStackWidget(logTitle, logBox)
+	bottom := widgets.NewVStackWidget(cp.Input, divHistory, logTitle, logBox)
 
 	cp.Split = ui.NewContentSplitWidget()
-	cp.Split.Top = top
+	cp.Split.Top = cp.Tree
 	cp.Split.Bottom = bottom
 	cp.Split.ShowBottom = true
 	cp.Split.BottomH = 0
 	cp.Split.BottomRatio = 0.5
-	cp.Split.MinBottomH = changesHistoryMinHeight
+	cp.Split.MinBottomH = changesCommitRows + changesHistoryMinHeight
 	cp.Split.MinTopH = changesWorkingTreeMinHeight
 	cp.Split.OnResize = func(height int) {
 		cp.Split.BottomH = height
@@ -444,8 +485,18 @@ func (cp *ChangesPanel) RefreshHistory() {
 
 func (cp *ChangesPanel) CancelHistoryRead() {
 	cp.cancelHistoryReads()
+	cp.cancelRecallHistoryRead()
 	cp.logGen++
 	cp.logPagePending = false
+}
+
+func (cp *ChangesPanel) cancelRecallHistoryRead() {
+	if cp.commitHistoryCancel != nil {
+		cp.commitHistoryCancel()
+		cp.commitHistoryCancel = nil
+	}
+	cp.commitHistoryRequest = 0
+	cp.commitHistoryPagePending = false
 }
 
 func (cp *ChangesPanel) Shutdown() {
@@ -458,21 +509,47 @@ func (cp *ChangesPanel) loadOlderHistory() {
 	}
 	cp.logPagePending = true
 	cp.replaceHistoryLoadNode(true, false)
-	dir, anchor, offset, gen := cp.logDir, cp.logAnchor, cp.logOffset, cp.logGen
+	cp.startCommitLogPageRead(cp.logDir, cp.logAnchor, cp.logOffset, false)
+}
+
+func (cp *ChangesPanel) loadOlderRecallHistory() {
+	if cp.commitHistoryPagePending || cp.commitHistoryCancel != nil || cp.commitHistoryRequest != 0 || !cp.commitHistoryActive || !cp.commitHistoryHasMore || cp.commitHistoryDir == "" || cp.commitHistoryAnchor == "" {
+		return
+	}
+	cp.commitHistoryPagePending = true
+	cp.startCommitLogPageRead(cp.commitHistoryDir, cp.commitHistoryAnchor, cp.commitHistoryOffset, true)
+}
+
+func (cp *ChangesPanel) startCommitLogPageRead(dir, anchor string, offset int, recall bool) {
+	gen := cp.logGen
+	var recallRequest uint64
+	if recall {
+		gen = 0
+		cp.commitHistoryNext++
+		recallRequest = cp.commitHistoryNext
+		cp.commitHistoryRequest = recallRequest
+	}
 	source := repositorySource{root: dir, repository: cp.repository(dir), provider: cp.provider}
 	ctx, cancel := context.WithTimeout(context.Background(), commitHistoryTimeout)
-	cp.logCancel = cancel
-	if cp.Screen == nil {
+	if recall {
+		cp.commitHistoryCancel = cancel
+	} else {
+		cp.logCancel = cancel
+	}
+	run := func() *CommitLogResult {
 		result := readCommitLogPage(ctx, source, anchor, offset, gen)
+		result.Recall = recall
+		result.RecallRequest = recallRequest
 		cancel()
-		cp.ApplyCommitLog(result)
+		return result
+	}
+	if cp.Screen == nil {
+		cp.ApplyCommitLog(run())
 		return
 	}
 	screen := cp.Screen
 	go func() {
-		result := readCommitLogPage(ctx, source, anchor, offset, gen)
-		cancel()
-		_ = screen.PostEvent(tcell.NewEventInterrupt(result))
+		_ = screen.PostEvent(tcell.NewEventInterrupt(run()))
 	}()
 }
 
@@ -789,6 +866,9 @@ func (cp *ChangesPanel) buildTree() {
 			if !cp.supportsStaging(g.Dir) {
 				changesNode.Actions = changesNode.Actions[:1]
 			}
+			if cp.supportsStaging(g.Dir) && len(cp.discardable(g.Dir, workingFiles)) == 0 {
+				changesNode.Actions = changesNode.Actions[1:]
+			}
 			changesNode.Children = cp.fileNodes(g.Dir, workingFiles, false, gi, false)
 			sectionNodes = append(sectionNodes, changesNode)
 		}
@@ -895,15 +975,7 @@ func (cp *ChangesPanel) commitFocusedGroup() {
 	if msg == "" {
 		return
 	}
-	dir := cp.selectedGroupDir()
-	if dir == "" {
-		for _, g := range cp.groups {
-			if len(g.Changes) > 0 {
-				dir = g.Dir
-				break
-			}
-		}
-	}
+	dir := cp.commitHistoryTargetDir()
 	if dir != "" && cp.OnCommit != nil {
 		cp.OnCommit(dir, msg)
 		cp.Input.Clear()
@@ -951,7 +1023,7 @@ func (cp *ChangesPanel) handleCommand(cmd string, node *widgets.TreeNode) {
 		cp.Tree.SetItems(cp.Tree.Config.Items)
 	case "stage":
 		if ok && !staged {
-			cp.applied(cp.stagePaths(dir, false, status.Path))
+			cp.stageChanges(dir, []scm.Change{status})
 		}
 	case "unstage":
 		if ok && staged {
@@ -1178,7 +1250,7 @@ func (cp *ChangesPanel) stageFolder(node *widgets.TreeNode) {
 		return
 	}
 	if files := cp.folderFiles(node); len(files) > 0 {
-		cp.applied(cp.stagePaths(ref.Dir, false, filePaths(files)...))
+		cp.stageChanges(ref.Dir, files)
 	}
 }
 
@@ -1197,7 +1269,7 @@ func (cp *ChangesPanel) confirmDiscardFolder(node *widgets.TreeNode) {
 	if !ok || ref.Staged || cp.OnConfirmDiscard == nil {
 		return
 	}
-	files := cp.folderFiles(node)
+	files := cp.discardable(ref.Dir, cp.folderFiles(node))
 	if len(files) == 0 {
 		return
 	}
@@ -1225,16 +1297,14 @@ func (cp *ChangesPanel) SelectedFolder() (dir, path string, staged, ok bool) {
 }
 
 func (cp *ChangesPanel) stageAll() {
-	var err error
+	var batches []changesGroup
 	for _, g := range cp.groups {
-		if !cp.supportsStaging(g.Dir) {
-			continue
-		}
-		if e := cp.stagePaths(g.Dir, false, filePaths(g.filesIn(scm.WorkingTree))...); e != nil && err == nil {
-			err = e
+		if cp.supportsStaging(g.Dir) {
+			batches = append(batches, changesGroup{Dir: g.Dir, Changes: g.filesIn(scm.WorkingTree)})
 		}
 	}
-	cp.applied(err)
+	cp.stageBatches(batches)
+
 }
 
 func (cp *ChangesPanel) unstageAll() {
@@ -1255,7 +1325,7 @@ func (cp *ChangesPanel) stageAllInGroup(gi int) {
 		return
 	}
 	g := cp.groups[gi]
-	cp.applied(cp.stagePaths(g.Dir, false, filePaths(g.filesIn(scm.WorkingTree))...))
+	cp.stageChanges(g.Dir, g.filesIn(scm.WorkingTree))
 }
 
 func (cp *ChangesPanel) unstageAllInGroup(gi int) {
@@ -1266,8 +1336,21 @@ func (cp *ChangesPanel) unstageAllInGroup(gi int) {
 	cp.applied(cp.stagePaths(g.Dir, true, unstagePaths(g.filesIn(scm.Staged)...)...))
 }
 
+func (cp *ChangesPanel) discardable(dir string, files []scm.Change) []scm.Change {
+	if cp.isJujutsu(dir) {
+		return files
+	}
+	var result []scm.Change
+	for _, f := range files {
+		if f.Kind != scm.Conflicted {
+			result = append(result, f)
+		}
+	}
+	return result
+}
+
 func (cp *ChangesPanel) confirmDiscard(dir string, f scm.Change) {
-	if cp.OnConfirmDiscard == nil {
+	if cp.OnConfirmDiscard == nil || (f.Kind == scm.Conflicted && !cp.isJujutsu(dir)) {
 		return
 	}
 	var msg string
@@ -1289,7 +1372,10 @@ func (cp *ChangesPanel) confirmDiscardAll(gi int) {
 		return
 	}
 	g := cp.groups[gi]
-	files := g.filesIn(scm.WorkingTree)
+	files := cp.discardable(g.Dir, g.filesIn(scm.WorkingTree))
+	if len(files) == 0 {
+		return
+	}
 	var msg string
 	if cp.isJujutsu(g.Dir) {
 		msg = i18n.Format("changes.jjDiscardAll", i18n.Args{"unstagedCount": len(files)})
@@ -1443,7 +1529,7 @@ func (cp *ChangesPanel) ToggleStageSelected() {
 	if staged {
 		cp.applied(cp.stagePaths(dir, true, unstagePaths(status)...))
 	} else {
-		cp.applied(cp.stagePaths(dir, false, status.Path))
+		cp.stageChanges(dir, []scm.Change{status})
 	}
 }
 

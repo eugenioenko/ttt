@@ -7,6 +7,7 @@ import (
 func newTestPluginBase(perms PermissionSet) (*Plugin, func()) {
 	p := &Plugin{
 		Name:    "test",
+		Enabled: true,
 		Granted: perms,
 	}
 	p.EventListeners = make(map[string][]*lua.LFunction)

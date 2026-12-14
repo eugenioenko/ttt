@@ -43,6 +43,38 @@ func TestLuaTreeAndListBadgeRightAndInset(t *testing.T) {
 	}
 }
 
+func TestLuaTreeAndListMenuIcon(t *testing.T) {
+	p, done := newTestPluginBase(PermissionSet{PanelSidebar: true})
+	defer done()
+	if err := p.State.DoString(`
+		local ttt = require("ttt")
+		icon = "⋮"
+		ttt.register({ sidebar = { title = "T", render = function(panel)
+			local config = { items = {{ id = "a", label = "A" }}, node_menu = {{ label = "Open", command = "open" }}, menu_icon = icon }
+			panel:tree(config)
+			panel:list(config)
+		end } })
+	`); err != nil {
+		t.Fatal(err)
+	}
+	ws := NewWidgetState()
+	check := func(want string) {
+		t.Helper()
+		proxy := NewPanelProxy(newMockSurface(80, 20), p)
+		if err := p.CallRenderWith(p.RenderFunc, proxy); err != nil {
+			t.Fatal(err)
+		}
+		for i, w := range ws.Reconcile(proxy.Descriptors(), p).Children {
+			if got := w.(*widgets.TreeWidget).Config.MenuIcon; got != want {
+				t.Errorf("widget %d: menu icon %q, want %q", i, got, want)
+			}
+		}
+	}
+	check("⋮")
+	p.State.SetGlobal("icon", lua.LNil)
+	check("")
+}
+
 func TestLuaTreeAndListActive(t *testing.T) {
 	p, done := newTestPluginBase(PermissionSet{PanelSidebar: true})
 	defer done()

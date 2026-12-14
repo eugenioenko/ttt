@@ -56,6 +56,9 @@ func (a *App) SyncWatched() {
 	for _, group := range a.editorGroups() {
 		paths = append(paths, group.OpenFilePaths()...)
 	}
+	if a.Repository != nil {
+		paths = append(paths, a.Repository.WatchPaths()...)
+	}
 	a.Watcher.Sync(paths)
 	if a.Explorer != nil {
 		a.Watcher.SyncDirs(a.Explorer.WatchedDirs())
@@ -67,7 +70,7 @@ func (a *App) SyncWatched() {
 // untouched (the save path still guards against clobbering) and the user is
 // warned. The recorded disk state of a dirty buffer is deliberately not
 // updated, so the save-time conflict check keeps working.
-// A missing file is reported without changing the buffer contents.
+// A missing file is unwatched without changing the buffer contents.
 func (a *App) HandleFileChanged(path string) {
 	a.handleFileChanged(path, os.Stat)
 }
@@ -87,7 +90,9 @@ func (a *App) handleFileChanged(path string, stat func(string) (os.FileInfo, err
 	info, err := stat(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			a.StatusWarn(i18n.Format("status.wasDeletedOnDisk", i18n.Args{"name": name}))
+			if a.Watcher != nil {
+				a.Watcher.UnwatchMissing(path)
+			}
 		} else {
 			a.StatusWarn(i18n.Format("status.failedToCheck", i18n.Args{"name": name, "error": err}))
 		}
@@ -115,7 +120,14 @@ func (a *App) handleFileChanged(path string, stat func(string) (os.FileInfo, err
 func (a *App) reloadFile(path string) {
 	reloaded := false
 	for _, group := range a.editorGroups() {
+		buf := group.BufferForPath(path)
+		external := buf != nil && buf.DiskChanged(path)
 		if group.ReloadFile(path) {
+			if external {
+				a.reloadDebugSource(path, buf)
+			} else {
+				a.resetDebugSource(path, buf)
+			}
 			reloaded = true
 			break
 		}

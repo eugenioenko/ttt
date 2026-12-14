@@ -6,10 +6,11 @@ Behavior that looks like a bug but is intended, or was reviewed and won't be fix
 
 | Behavior | Reason | Source |
 |----------|--------|--------|
+| Copying a selection in Language Tools (and other screen-cell selections) includes scrollbars and button labels inside the selected area. | The selection copies screen cells, not table data. | [#1982, finding 9](https://github.com/eugenioenko/ttt/issues/1982#issuecomment-7449816182) |
+| With animations on, a click during a sidebar or menu animation goes to what is drawn at that moment, not to the final layout. | Completing the animation first would move the target after the click. | [#1982, finding 16](https://github.com/eugenioenko/ttt/issues/1982#issuecomment-7450399845) |
 | Confirm dialogs list the negative action first and focus item 0. "Save changes?" shows Discard / Cancel / Save with Discard focused. | App-wide dialog convention. | #1496 (finding 4) |
 | Format on save does nothing for files with no recognized language, even with a `formatters.<ext>` entry. | No language means no format on save. Run the formatter by hand instead. | #1496 (finding 24) |
 | Configured chords and reserved shortcuts take priority over the PTY while the terminal is focused, unless `terminal.forwardShortcuts` is on. | Documented in the terminal guide. Editor-scoped commands are excluded (#1520). | #1491 |
-| With multiple cursors, Shift+arrows, Shift+Home and Shift+End move the cursors without extending selections. | Not supported; not promised by the docs. | #1496 |
 | Duplicate Line and Delete Line act on the primary cursor only when multiple cursors are active. | Multi-cursor collapses before line commands. | #1496 |
 | End on a soft-wrapped line moves to the end of the logical line. | Logical-line navigation. | #1496 |
 | Custom `tab` / `shift+tab` bindings don't fire while the editor is focused. | The editor owns indent and outdent. Bindings work from other focus targets. | #1496 |
@@ -18,11 +19,14 @@ Behavior that looks like a bug but is intended, or was reviewed and won't be fix
 | Undoing an edit on a folded header line unfolds the region. | Unfolding shows the user that something inside the fold changed. | BUG-024 (2026-07 audit) |
 | The tab bar's overflow chevrons (◀ ▶) switch to the previous/next tab instead of scrolling the strip. | Tabs are navigated one at a time; the strip doesn't scroll on its own. | BUG-016 (2026-07 audit) |
 | Turning off workspace tab restoration keeps previously saved sessions until they expire or are cleared. | Disabling restoration pauses reads and writes. Use Session: Clear Saved Tabs to remove saved sessions. | #1761 (finding 8) |
+| Closing the find bar mid-scan stops the scan; F3/Shift+F3 cycle only the matches found so far. If none were found, F3/Shift+F3 start a new scan. | Closing means the search is done. Documented in search.md. | [#1982 (finding 17)](https://github.com/eugenioenko/ttt/issues/1982#issuecomment-7450716828) |
 
 ## Won't fix
 
 | Behavior | Reason | Source |
 |----------|--------|--------|
+| Opening Language Tools from a toast keeps the existing search filter, which can hide the suggested server. | The user can clear the filter. | [#1982, finding 10](https://github.com/eugenioenko/ttt/issues/1982#issuecomment-7449816402) |
+| In a non-colocated jj repo (no `.git`), Explorer doesn't mute ignored files. | Ignore detection uses `git check-ignore`; colocated jj repositories already support it. | [#1982, finding 23](https://github.com/eugenioenko/ttt/issues/1982#issuecomment-7452363181) |
 | Saving `settings.json` from inside ttt doesn't apply it; a later settings change from the UI writes the in-memory settings back. | Saving a file only saves the file. **Reload Settings** applies manual edits. | #1517 |
 | **Terminal: Close Terminal** closes the selected panel terminal, not a focused editor-tab terminal. | Panel and editor-tab terminals have separate close controls. Editor terminals close through their tab. | #1526 |
 | Opening a file while the terminal is maximized focuses the editor without restoring the layout. | Maximizing is an explicit layout choice; restoring it is up to the user. | #1528 |

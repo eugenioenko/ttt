@@ -99,5 +99,7 @@ func (a *App) onChangesRefreshed() {
 	// Repository changes can move the baseline of open diffs and gutter markers.
 	if a.EditorGroup != nil && (a.EditorGroup.IsInlineDiffActive() || a.Settings.Editor.IsGitGutterEnabled()) {
 		a.RequestGitGutterForActiveFile()
+	} else {
+		a.detectTextConflict()
 	}
 }

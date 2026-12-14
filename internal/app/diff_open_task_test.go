@@ -60,12 +60,12 @@ func diffOpenStatus(a *App) string {
 
 func TestDiffOpenLatestReplyWinsAtUIDelivery(t *testing.T) {
 	h := newDiffOpenTestHarness(t)
-	h.a.startDiffOpen(diffOpenReply("old diff"))
+	h.a.startDiffOpen("", diffOpenReply("old diff"))
 	stale := h.run(t)
 	if h.a.EditorGroup.ActiveDiffWidget() != nil {
 		t.Fatal("diff opened before UI delivery")
 	}
-	h.a.startDiffOpen(diffOpenReply("new diff"))
+	h.a.startDiffOpen("", diffOpenReply("new diff"))
 	stale()
 	if diffOpenStatus(h.a) != "Opening diff…" || !h.a.diffOpenTask.Pending() {
 		t.Fatal("superseded reply cleared the newer request's loading state")
@@ -80,14 +80,16 @@ func TestDiffOpenLatestReplyWinsAtUIDelivery(t *testing.T) {
 }
 
 func TestDiffOpenQueuedReplyInvalidation(t *testing.T) {
-	for _, action := range []string{"cancel", "navigation", "shutdown", "git shutdown"} {
+	for _, action := range []string{"cancel", "navigation", "shutdown", "git shutdown", "merge completed"} {
 		t.Run(action, func(t *testing.T) {
 			h := newDiffOpenTestHarness(t)
-			h.a.startDiffOpen(diffOpenReply("late diff"))
+			h.a.startDiffOpen("file.txt", diffOpenReply("late diff"))
 			stale := h.run(t)
 			switch action {
 			case "cancel":
 				h.a.cancelPendingDiff()
+			case "merge completed":
+				h.a.finishFileMerge("file.txt", "test")
 			case "navigation":
 				h.a.EditorGroup.NewFile()
 			case "shutdown":
@@ -112,7 +114,7 @@ func TestDiffOpenCancellationReachesRunningRead(t *testing.T) {
 			h := newDiffOpenTestHarness(t)
 			started := make(chan context.Context, 1)
 			finished := make(chan struct{})
-			h.a.startDiffOpen(func(ctx context.Context) *diffOpenResult {
+			h.a.startDiffOpen("", func(ctx context.Context) *diffOpenResult {
 				started <- ctx
 				<-ctx.Done()
 				return &diffOpenResult{Canceled: true}
@@ -147,12 +149,12 @@ func TestDiffOpenCancellationReachesRunningRead(t *testing.T) {
 func TestDiffOpenHeadlessAndRetry(t *testing.T) {
 	a := buildTestApp(t, config.DefaultSettings())
 	t.Cleanup(a.CloseTasks)
-	a.startDiffOpen(diffOpenReply("first diff"))
+	a.startDiffOpen("", diffOpenReply("first diff"))
 	if a.EditorGroup.DiffWidgetByTab("first diff") == nil {
 		t.Fatal("headless diff did not open synchronously")
 	}
 	a.cancelPendingDiff()
-	a.startDiffOpen(diffOpenReply("second diff"))
+	a.startDiffOpen("", diffOpenReply("second diff"))
 	if a.EditorGroup.DiffWidgetByTab("second diff") == nil || diffOpenStatus(a) != "" {
 		t.Fatal("cancelled task could not open a later diff")
 	}
@@ -162,7 +164,7 @@ func TestDiffOpenFailuresClearLoadingState(t *testing.T) {
 	for _, action := range []string{"warning", "panic", "cancelled", "nil"} {
 		t.Run(action, func(t *testing.T) {
 			h := newDiffOpenTestHarness(t)
-			h.a.startDiffOpen(func(context.Context) *diffOpenResult {
+			h.a.startDiffOpen("", func(context.Context) *diffOpenResult {
 				switch action {
 				case "warning":
 					return &diffOpenResult{Warn: "No line changes"}

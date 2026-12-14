@@ -79,9 +79,11 @@ type DiffOverlay struct {
 	// they are keyed by; they are wrapped into Notes, rows keyed like Deleted,
 	// at the pane's width. parts are the overlays merged into this one; they
 	// move with its edits so they can be merged again later.
-	LineBg     map[int]term.Style
-	Spans      map[int][]ColSpan
-	GhostText  map[int]ghostText
+	LineBg map[int]term.Style
+	Spans  map[int][]ColSpan
+	// GhostText is keyed by buffer line and sorted by column: a line can
+	// carry several inline previews, such as inlay hints.
+	GhostText  map[int][]ghostText
 	NoteTexts  map[int][]NoteText
 	Notes      map[int][]NoteRow
 	noteWidth  int
@@ -119,7 +121,7 @@ type ColSpan struct {
 // diff overlay it keeps the editor's own gutter, git change bars and
 // scrollbar marks.
 func NewAnnotationOverlay() *DiffOverlay {
-	return &DiffOverlay{LineBg: map[int]term.Style{}, Spans: map[int][]ColSpan{}, GhostText: map[int]ghostText{}, NoteTexts: map[int][]NoteText{}, annotate: true}
+	return &DiffOverlay{LineBg: map[int]term.Style{}, Spans: map[int][]ColSpan{}, GhostText: map[int][]ghostText{}, NoteTexts: map[int][]NoteText{}, annotate: true}
 }
 
 // spanStyle returns the style of the last span covering col, or 0.
@@ -438,7 +440,7 @@ func (e *EditorPaneWidget) renderDiffGutterRow(surface Surface, y, gutterW, line
 		collapsed = term.StyleSidebarSelected
 	}
 	look := o.gutterLook(side.Kind, term.StyleLineNumber, collapsed)
-	renderDiffGutterWithSigns(surface, 0, y, gutterW, side.Num, look, e.diffMarkCol(gutterW, side.Kind) >= 0)
+	e.rowMap[y].bookmarkWidth = renderDiffGutterWithSigns(surface, 0, y, gutterW, side.Num, look, e.diffMarkCol(gutterW, side.Kind) >= 0)
 }
 
 // diffGutterLook is how a diff row's gutter is drawn. Every diff gutter, the
@@ -505,7 +507,7 @@ func (e *EditorPaneWidget) diffMarkCol(gutterW int, kind diff.LineKind) int {
 // number, the gutter tint and the mark, all from gutterLook.
 func (e *EditorPaneWidget) renderEditorDiffGutter(surface Surface, y, gutterW, num int, kind diff.LineKind, base term.Style) diffGutterLook {
 	look := e.DiffOverlay.gutterLook(kind, base, term.StyleDefault)
-	e.drawGutterNumber(surface, y, gutterW, num, term.Cell{Style: look.num, BgStyle: look.bg})
+	e.rowMap[y].bookmarkWidth = e.drawGutterNumber(surface, y, gutterW, num, term.Cell{Style: look.num, BgStyle: look.bg})
 	if col := e.diffMarkCol(gutterW, kind); col >= 0 && look.mark != 0 {
 		surface.SetCell(col, y, term.Cell{Ch: look.mark, Style: look.sign, BgStyle: look.bg})
 	}
@@ -519,18 +521,19 @@ func (e *EditorPaneWidget) SetDiffOverlay(o *DiffOverlay) {
 	if o != nil && o == e.DiffOverlay {
 		e.syncDiffOverlay()
 	}
-	e.overlayGen++
+	prev := e.DiffOverlay
 	e.DiffOverlay = o
 	e.diffNumDigits = diffGutterDigits(o)
 	if o == nil {
 		e.setPhantoms(nil)
-		return
+	} else {
+		if o.buf == nil {
+			o.buf, o.ver = e.Buf, e.Buf.Version()
+		}
+		e.syncDiffOverlay()
+		e.setPhantoms(o.phantoms())
 	}
-	if o.buf == nil {
-		o.buf, o.ver = e.Buf, e.Buf.Version()
-	}
-	e.syncDiffOverlay()
-	e.setPhantoms(o.phantoms())
+	e.syncPreviewWidths(prev, o)
 }
 
 // phantoms counts the rows o adds before each buffer line.
@@ -663,7 +666,7 @@ func (e *EditorPaneWidget) renderPhantomRow(surface Surface, y, gutterW, editorW
 		startCol, leftCol = row.startCol, 0
 	}
 	offset := runeByteOffset(old.Text, startCol)
-	cells, _ := e.renderLineSegmentToScreen(rowText(old.Text, offset, row), spans, "", startCol, tabW, leftCol, editorW, ghostText{})
+	cells, _ := e.renderLineSegmentToScreen(rowText(old.Text, offset, row), spans, "", startCol, tabW, leftCol, editorW, nil)
 	matches := e.DiffOverlay.DeletedMatches[row.bufLine]
 	for x := 0; x < editorW; x++ {
 		cell := term.Cell{Ch: cells[x].ch, Style: cells[x].style, BgStyle: term.StyleDiffDeleted}
@@ -683,7 +686,7 @@ func (e *EditorPaneWidget) renderPhantomRow(surface Surface, y, gutterW, editorW
 
 // renderDiffGutterWithSigns draws the compact diff gutter: the number
 // right-aligned, a space, then the mark.
-func renderDiffGutterWithSigns(surface Surface, x, y, width, num int, look diffGutterLook, signs bool) {
+func renderDiffGutterWithSigns(surface Surface, x, y, width, num int, look diffGutterLook, signs bool) int {
 	var buf [20]byte
 	number := buf[:0]
 	if num > 0 {
@@ -710,6 +713,10 @@ func renderDiffGutterWithSigns(surface Surface, x, y, width, num int, look diffG
 	put(' ')
 	style = markerStyle
 	put(marker)
+	if num == 0 {
+		return min(width, 1)
+	}
+	return max(width-2-len(number), 0) + (len(number)+1)/2
 }
 
 func diffGutterDigits(o *DiffOverlay) int {

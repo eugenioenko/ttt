@@ -39,8 +39,8 @@ jobs:
 
           # Forks control their build run, so only GitHub's record of the PR head picks the PR.
           # Fork runs have an empty pull_requests list, so the lookup goes through the branch.
-          pr="$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f base=main -f head="$HEAD_OWNER:$HEAD_BRANCH" -F per_page=100 \
-            --jq 'first(.[] | select(.head.sha == env.HEAD_SHA and .head.repo.full_name == env.HEAD_REPO) | .number)')"
+          pr="$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f head="$HEAD_OWNER:$HEAD_BRANCH" -F per_page=100 \
+            --jq 'first(.[] | select((.base.ref == "main" or (.base.ref | startswith("release/"))) and .head.sha == env.HEAD_SHA and .head.repo.full_name == env.HEAD_REPO) | .number)')"
           if [[ -z "$pr" ]]; then
             echo "No open pull request has this commit at its head."
             exit 0

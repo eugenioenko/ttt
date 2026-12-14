@@ -473,3 +473,206 @@ func TestContextMenuDisabledItemsCannotBeSelectedOrExecuted(t *testing.T) {
 		t.Errorf("pointer over disabled item = %q, want default", got)
 	}
 }
+
+func renderMenuOn(menu *ContextMenuWidget, cells [][]term.Cell) {
+	menu.Render(NewRenderSurface(cells, Rect{W: len(cells[0]), H: len(cells)}))
+}
+
+// The menu anchors at the click column. A click on the second cell of a
+// fullwidth glyph places the left border on that continuation while the
+// head cell, just outside, still holds the glyph.
+func TestContextMenuClearsFullwidthAtLeftBorder(t *testing.T) {
+	const (
+		anchorX = 20
+		anchorY = 1
+		headX   = 19
+	)
+	vertical := term.SingleBorderSet().Vertical
+	glyph := func(text string) term.Cell {
+		return term.Cell{Ch: []rune(text)[0], Text: text, Style: term.StyleDefault, BgStyle: term.StyleActiveLine}
+	}
+	// Editor cells store the rune alone. Widget cells (tabs, labels) store a
+	// multi-codepoint emoji in Text; ❤️ is two columns only as a grapheme.
+	wide := term.Cell{Ch: '界', Style: term.StyleDefault, BgStyle: term.StyleActiveLine}
+
+	t.Run("zero continuation", func(t *testing.T) {
+		menu := NewContextMenuWidget([]ContextMenuItem{{Label: "Copy"}}, anchorX, anchorY)
+		cells := makeGrid(80, 12)
+		for _, row := range []int{anchorY, anchorY + 1, anchorY + 2} {
+			cells[row][headX] = wide
+			cells[row][headX+1] = term.Cell{}
+		}
+		cells[5][headX] = wide
+		cells[5][headX+1] = term.Cell{}
+		renderMenuOn(menu, cells)
+
+		for _, row := range []int{anchorY, anchorY + 1, anchorY + 2} {
+			if got := cells[row][headX]; got.Ch != ' ' || got.Text != "" || got.BgStyle != term.StyleActiveLine || got.Style != term.StyleDefault {
+				t.Fatalf("row %d glyph head not cleared: %+v", row, got)
+			}
+		}
+		if got := cells[anchorY][anchorX]; got.Ch != term.SingleBorderSet().TopLeft || got.Style != term.StyleBorder {
+			t.Fatalf("top-left corner = %+v", got)
+		}
+		if got := cells[anchorY+1][anchorX]; got.Ch != vertical || got.Style != term.StyleBorder {
+			t.Fatalf("left border = %+v", got)
+		}
+		if got := cells[anchorY+2][anchorX]; got.Ch != term.SingleBorderSet().BottomLeft {
+			t.Fatalf("bottom-left corner = %+v", got)
+		}
+		if got := cells[anchorY+1][headX-1].Ch; got != '.' {
+			t.Fatalf("column left of the glyph head changed: %q", got)
+		}
+		if got := cells[5][headX]; got.Ch != '界' {
+			t.Fatalf("glyph below the menu was cleared: %+v", got)
+		}
+	})
+
+	t.Run("space continuation", func(t *testing.T) {
+		menu := NewContextMenuWidget([]ContextMenuItem{{Label: "Copy"}}, anchorX, anchorY)
+		cells := makeGrid(80, 12)
+		cells[anchorY+1][headX] = wide
+		cells[anchorY+1][headX+1] = term.Cell{Ch: ' ', Style: term.StyleDefault, BgStyle: term.StyleActiveLine}
+		renderMenuOn(menu, cells)
+
+		if got := cells[anchorY+1][headX]; got.Ch != ' ' || got.BgStyle != term.StyleActiveLine {
+			t.Fatalf("glyph head not cleared: %+v", got)
+		}
+		if got := cells[anchorY+1][anchorX]; got.Ch != vertical {
+			t.Fatalf("left border = %+v, want %q", got, vertical)
+		}
+	})
+
+	t.Run("single rune emoji", func(t *testing.T) {
+		menu := NewContextMenuWidget([]ContextMenuItem{{Label: "Copy"}}, anchorX, anchorY)
+		cells := makeGrid(80, 12)
+		cells[anchorY+1][headX] = term.Cell{Ch: '😀', Style: term.StyleDefault}
+		cells[anchorY+1][headX+1] = term.Cell{}
+		renderMenuOn(menu, cells)
+
+		if got := cells[anchorY+1][headX]; got.Ch != ' ' {
+			t.Fatalf("emoji head not cleared: %+v", got)
+		}
+		if got := cells[anchorY+1][anchorX].Ch; got != vertical {
+			t.Fatalf("left border = %q, want %q", got, vertical)
+		}
+	})
+
+	t.Run("emoji grapheme", func(t *testing.T) {
+		menu := NewContextMenuWidget([]ContextMenuItem{{Label: "Copy"}}, anchorX, anchorY)
+		cells := makeGrid(80, 12)
+		cells[anchorY+1][headX] = glyph("❤️")
+		cells[anchorY+1][headX+1] = term.Cell{}
+		renderMenuOn(menu, cells)
+
+		if got := cells[anchorY+1][headX]; got.Ch != ' ' || got.Text != "" || got.BgStyle != term.StyleActiveLine {
+			t.Fatalf("emoji grapheme not cleared: %+v", got)
+		}
+		if got := cells[anchorY+1][anchorX].Ch; got != vertical {
+			t.Fatalf("left border = %q, want %q", got, vertical)
+		}
+	})
+
+	t.Run("narrow neighbor kept", func(t *testing.T) {
+		menu := NewContextMenuWidget([]ContextMenuItem{{Label: "Copy"}}, anchorX, anchorY)
+		cells := makeGrid(80, 12)
+		cells[anchorY+1][headX] = term.Cell{Ch: 'Z', Style: term.StyleSyntaxKeyword}
+		renderMenuOn(menu, cells)
+
+		if got := cells[anchorY+1][headX]; got.Ch != 'Z' || got.Style != term.StyleSyntaxKeyword {
+			t.Fatalf("narrow cell left of the border changed: %+v", got)
+		}
+		if got := cells[anchorY+1][anchorX].Ch; got != vertical {
+			t.Fatalf("left border = %q, want %q", got, vertical)
+		}
+	})
+
+	t.Run("glyph ending before the border kept", func(t *testing.T) {
+		menu := NewContextMenuWidget([]ContextMenuItem{{Label: "Copy"}}, anchorX, anchorY)
+		cells := makeGrid(80, 12)
+		cells[anchorY+1][headX-1] = wide
+		cells[anchorY+1][headX] = term.Cell{}
+		renderMenuOn(menu, cells)
+
+		if got := cells[anchorY+1][headX-1]; got.Ch != '界' {
+			t.Fatalf("glyph that does not reach the border was cleared: %+v", got)
+		}
+		if got := cells[anchorY+1][headX].Ch; got != 0 {
+			t.Fatalf("continuation beside the menu changed: %+v", got)
+		}
+		if got := cells[anchorY+1][anchorX].Ch; got != vertical {
+			t.Fatalf("left border = %q, want %q", got, vertical)
+		}
+	})
+
+	t.Run("interior fullwidth label preserved", func(t *testing.T) {
+		menu := NewContextMenuWidget([]ContextMenuItem{{Label: "閉じる"}}, anchorX, anchorY)
+		cells := makeGrid(80, 12)
+		renderMenuOn(menu, cells)
+
+		if got := cells[anchorY+1][anchorX+2].Ch; got != '閉' {
+			t.Fatalf("label glyph = %q, want 閉", got)
+		}
+		if got := cells[anchorY+1][anchorX].Ch; got != vertical {
+			t.Fatalf("left border = %q, want %q", got, vertical)
+		}
+		right := anchorX + menu.menuWidth() - 1
+		if got := cells[anchorY+1][right].Ch; got != vertical {
+			t.Fatalf("right border = %q, want %q", got, vertical)
+		}
+	})
+
+	// The head sits on the border column, so drawing the border replaces it
+	// and the interior clear replaces the continuation. No extra blanking.
+	t.Run("head on left border", func(t *testing.T) {
+		menu := NewContextMenuWidget([]ContextMenuItem{{Label: "Copy"}}, anchorX, anchorY)
+		cells := makeGrid(80, 12)
+		cells[anchorY+1][anchorX] = wide
+		cells[anchorY+1][anchorX+1] = term.Cell{}
+		renderMenuOn(menu, cells)
+
+		if got := cells[anchorY+1][anchorX]; got.Ch != vertical {
+			t.Fatalf("left border = %+v, want %q", got, vertical)
+		}
+		if got := cells[anchorY+1][anchorX+1].Ch; got != ' ' {
+			t.Fatalf("interior continuation = %+v, want a space", got)
+		}
+	})
+
+	t.Run("submenu opened to the left", func(t *testing.T) {
+		const sw = 30
+		items := []ContextMenuItem{{
+			Label:   "Open",
+			Submenu: []ContextMenuItem{{Label: "Editor"}},
+		}}
+		menu := NewContextMenuWidget(items, anchorX, anchorY)
+		if !menu.openSelectedSubmenu() {
+			t.Fatal("submenu did not open")
+		}
+		menuW := menu.menuWidth()
+		x := anchorX
+		if x+menuW > sw {
+			x = sw - menuW
+		}
+		childW := menu.Submenu.menuWidth()
+		childX := x + menuW - 1
+		if childX+childW > sw {
+			childX = x - childW + 1
+		}
+		cells := makeGrid(sw, 12)
+		cells[anchorY+1][childX-1] = wide
+		cells[anchorY+1][childX] = term.Cell{}
+		renderMenuOn(menu, cells)
+
+		r := menu.Submenu.GetRect()
+		if r.X != childX {
+			t.Fatalf("submenu left = %d, want %d", r.X, childX)
+		}
+		if got := cells[r.Y+1][r.X-1]; got.Ch != ' ' || got.BgStyle != term.StyleActiveLine {
+			t.Fatalf("glyph head left of submenu not cleared: %+v", got)
+		}
+		if got := cells[r.Y+1][r.X].Ch; got != vertical {
+			t.Fatalf("submenu left border = %q, want %q", got, vertical)
+		}
+	})
+}

@@ -39,12 +39,17 @@ func (g *EditorGroupWidget) CloneActiveTabTo(target *EditorGroupWidget) bool {
 }
 
 func (g *EditorGroupWidget) OpenSharedFileFrom(source *EditorGroupWidget, path string) bool {
-	for i := range source.tabs {
-		if source.tabs[i].FilePath == path && source.tabs[i].Content == nil && !source.tabs[i].ReadOnly {
-			return source.cloneTabTo(i, g)
+	return source.cloneTabTo(source.workingFileTabIndex(path), g)
+}
+
+func (g *EditorGroupWidget) workingFileTabIndex(path string) int {
+	for i := range g.tabs {
+		t := &g.tabs[i]
+		if t.FilePath == path && t.Buf != nil && t.Content == nil && !t.ReadOnly {
+			return i
 		}
 	}
-	return false
+	return -1
 }
 
 func (g *EditorGroupWidget) cloneTabTo(index int, target *EditorGroupWidget) bool {
@@ -67,12 +72,15 @@ func (g *EditorGroupWidget) cloneTabTo(index int, target *EditorGroupWidget) boo
 	cur, vp, sel := *t.Cur, *t.Vp, *t.Sel
 	clone.ID = ""
 	clone.Cur, clone.Vp, clone.Sel = &cur, &vp, &sel
+	clone.Merge = nil
+	clone.previewView = nil
 	clone.Multi, clone.autoClosing = nil, nil
 	clone.Highlighter, clone.Diff, clone.Annotations = nil, nil, nil
 	clone.Placeholder = false
 	clone.Folds = fold.NewState()
 	clone.Folds.SetPending(func() []fold.Range { return fold.ComputeIndentRanges(clone.Buf.Lines) })
 	target.rebuildHighlighter(&clone)
+	target.restoreMarkdownPreview(&clone)
 	clone.rememberView()
 	placeholder := target.activeTab()
 	if len(target.tabs) == 1 && !target.IsActiveTabPinned() && target.isUntouchedPlaceholder(placeholder) && placeholder.Buf.Version() == 0 {
@@ -167,7 +175,7 @@ func (g *EditorGroupWidget) syncSharedTab(t *editorTab) {
 	t.rememberView()
 	if g.activeTab() == t {
 		g.Editor.InvalidateBracketColors()
-		g.Editor.RefreshSearch()
+		g.RefreshSearch()
 	}
 }
 
@@ -192,6 +200,10 @@ func (g *EditorGroupWidget) syncDocumentViews(source *editorTab) {
 				peer.movePathState(t.FilePath, source.FilePath)
 			}
 			t.FilePath, t.IconPath, t.Virtual = source.FilePath, source.IconPath, source.Virtual
+			if t.Merge != nil && (identityChanged || t.Undo != source.Undo) {
+				t.Merge.close()
+				t.Merge = nil
+			}
 			t.Undo, t.ReadOnly = source.Undo, source.ReadOnly
 			t.LanguageSelection, t.DetectedLanguage = source.LanguageSelection, source.DetectedLanguage
 			t.TabSize, t.UseTabs = source.TabSize, source.UseTabs
@@ -216,6 +228,10 @@ func (g *EditorGroupWidget) adoptSaveAsViews(source *editorTab, path string) {
 				continue
 			}
 			if same, err := sameSaveTarget(t.FilePath, path); err == nil && same {
+				if t.Merge != nil {
+					t.Merge.close()
+					t.Merge = nil
+				}
 				t.Buf, t.Undo = source.Buf, source.Undo
 				t.Sel.Active = false
 				t.Multi = nil

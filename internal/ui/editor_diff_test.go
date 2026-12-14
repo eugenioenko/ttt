@@ -139,16 +139,56 @@ func TestSplitDiffGapLinesCarryLabels(t *testing.T) {
 	}
 	want := map[int]string{0: " ⋯ 1 line ⋯", 1: " ⋯ 4 lines ⋯"}
 	if got := byGap(left); !reflect.DeepEqual(got, want) {
-		t.Fatalf("left gaps = %q, want %q", got, want)
+		t.Fatalf("left gaps = %v, want %v", got, want)
 	}
 	if got := byGap(right); !reflect.DeepEqual(got, want) {
-		t.Fatalf("right gaps = %q, want %q", got, want)
+		t.Fatalf("right gaps = %v, want %v", got, want)
 	}
 	if left.Overlay.Fillers[1] != 1 || left.Lines[1] != collapsedDistanceLabel(1) || right.Lines[2] != collapsedDistanceLabel(1) {
 		t.Fatalf("filler before the first gap: left %v %q, right %q", left.Overlay.Fillers, left.Lines, right.Lines)
 	}
 	if left.Overlay.Nums[1] != 0 || right.Overlay.Nums[5] != 9 {
 		t.Fatalf("nums: left %v right %v", left.Overlay.Nums, right.Overlay.Nums)
+	}
+}
+
+func TestCollapsedDiffRowPointerIgnoresHorizontalScroll(t *testing.T) {
+	e := newRowsEditor([]string{"head", "abcdefghij", "tail"}, 40, 6)
+	e.SetDiffOverlay(&DiffOverlay{Kinds: []diff.LineKind{diff.Context, diff.Collapsed, diff.Context}})
+	e.Viewport.LeftCol = 3
+	r := e.GetRect()
+	line, col := e.mouseToPos(r, r.X+e.GutterWidth(), r.Y+1)
+	if line != 1 || col != 0 {
+		t.Fatalf("click on the collapsed row = line %d col %d, want line 1 col 0", line, col)
+	}
+}
+
+func TestCollapsedDiffRowEndPreservesHorizontalScroll(t *testing.T) {
+	e := newRowsEditor([]string{"head", "abcdefghijklmnop", "tail"}, 10, 6)
+	e.SetDiffOverlay(&DiffOverlay{Kinds: []diff.LineKind{diff.Context, diff.Collapsed, diff.Context}})
+	e.Viewport.LeftCol = 3
+	e.Cursor.Line = 1
+	e.Cursor.Col = 0
+	e.HandleEvent(tcell.NewEventKey(tcell.KeyEnd, "", tcell.ModNone))
+	if e.Viewport.LeftCol != 3 {
+		t.Fatalf("LeftCol after End on the collapsed row = %d, want 3", e.Viewport.LeftCol)
+	}
+}
+
+func TestCollapsedDiffRowDragPreservesHorizontalScroll(t *testing.T) {
+	e := newRowsEditor([]string{"head", "abcdefghij", "tail"}, 40, 6)
+	e.SetDiffOverlay(&DiffOverlay{Kinds: []diff.LineKind{diff.Context, diff.Collapsed, diff.Context}})
+	e.Viewport.LeftCol = 3
+	t.Cleanup(func() { e.CancelPointerCapture() })
+	r := e.GetRect()
+	x := r.X + e.GutterWidth()
+	e.HandleEvent(tcell.NewEventMouse(x, r.Y, tcell.Button1, 0))
+	e.HandleEvent(tcell.NewEventMouse(x, r.Y+1, tcell.Button1, 0))
+	if e.Viewport.LeftCol != 3 {
+		t.Fatalf("LeftCol after dragging onto the collapsed row = %d, want 3", e.Viewport.LeftCol)
+	}
+	if e.Cursor.Line != 1 || e.Cursor.Col != 0 {
+		t.Fatalf("cursor = line %d col %d, want line 1 col 0", e.Cursor.Line, e.Cursor.Col)
 	}
 }
 

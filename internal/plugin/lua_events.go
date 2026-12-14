@@ -13,9 +13,14 @@ var fileEvents = map[string]bool{
 }
 
 var editorEvents = map[string]bool{
-	"editor.change": true,
-	"cursor.change": true,
-	"tab.change":    true,
+	"editor.change":   true,
+	"cursor.change":   true,
+	"tab.change":      true,
+	"terminal.change": true,
+}
+
+var commandEvents = map[string]bool{
+	"command.execute": true,
 }
 
 var keyEvents = map[string]bool{
@@ -52,6 +57,11 @@ func eventsOn(p *Plugin) lua.LGFunction {
 			}
 		} else if editorEvents[eventName] {
 			if err := p.Granted.Check("events.editor"); err != nil {
+				L.ArgError(1, err.Error())
+				return 0
+			}
+		} else if commandEvents[eventName] {
+			if err := p.Granted.Check("events.command"); err != nil {
 				L.ArgError(1, err.Error())
 				return 0
 			}

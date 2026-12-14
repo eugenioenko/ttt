@@ -3,7 +3,6 @@ package app
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/eugenioenko/ttt/internal/asynctask"
@@ -165,7 +164,12 @@ func (a *App) activeFilePath() string {
 	if a.EditorGroup.IsActiveVirtual() {
 		return ""
 	}
-	path = strings.TrimSuffix(path, " (diff)")
+	if diff := a.EditorGroup.ActiveDiffWidget(); diff != nil {
+		path = diff.FilePath
+	}
+	if path == "" {
+		return ""
+	}
 	if !filepath.IsAbs(path) {
 		if len(a.Workspace.Folders) > 0 {
 			path = filepath.Join(a.Workspace.Folders[0].Path, path)

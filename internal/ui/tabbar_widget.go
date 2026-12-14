@@ -71,6 +71,8 @@ type TabBarWidget struct {
 	Borders                   *term.BorderSet
 	ScrollOffset              int
 	MoreButton                *MoreButtonWidget
+	PreviewButton             *MoreButtonWidget
+	PreviewHint               string
 	OnTabClick                func(index int)
 	OnTabClose                func(index int)
 	OnTabUnpin                func(index int)
@@ -258,14 +260,25 @@ func (t *TabBarWidget) Render(surface Surface) {
 	if t.MoreButton != nil && w >= 5 {
 		moreW = 4
 	}
-	hasOverflow := pos > w-moreW
+	previewW := 0
+	if t.PreviewButton != nil {
+		remaining := w - moreW - 3
+		if pos > remaining {
+			remaining -= 6
+		}
+		if remaining > 0 {
+			previewW = 3
+		}
+	}
+	t.clearPreviewButtonRect()
+	hasOverflow := pos > w-moreW-previewW
 	arrowW := 0
 	if hasOverflow {
 		arrowW = 3 // " ◀ " or " ▶ "
 	}
 	innerLeft := arrowW
 	t.renderArrowW = arrowW
-	innerRight := w - moreW - arrowW
+	innerRight := w - moreW - previewW - arrowW
 	t.renderInnerRight = innerRight
 	if innerRight <= innerLeft {
 		t.ClearRenderedGeometry()
@@ -372,6 +385,13 @@ func (t *TabBarWidget) Render(surface Surface) {
 		t.MoreButton.Render(moreSurface)
 	}
 
+	if previewW > 0 {
+		r := t.GetRect()
+		x := w - moreW - previewW
+		t.PreviewButton.SetRect(Rect{X: r.X + x, Y: r.Y + 1, W: previewW, H: 1})
+		t.PreviewButton.Render(surface.Sub(Rect{X: x, Y: 1, W: previewW, H: 1}))
+	}
+
 	if x := t.dropIndicatorX(); x >= innerLeft && x < innerRight {
 		for y := 0; y < t.Height(); y++ {
 			surface.SetCell(x, y, term.Cell{Ch: '│', Style: term.StyleBorderActive})
@@ -432,6 +452,9 @@ func (t *TabBarWidget) HandleEvent(ev tcell.Event) EventResult {
 		return EventConsumed
 	}
 
+	if t.PreviewButton != nil && t.PreviewButton.HandleEvent(ev) == EventConsumed {
+		return EventConsumed
+	}
 	if t.MoreButton != nil {
 		if t.MoreButton.HandleEvent(ev) == EventConsumed {
 			return EventConsumed
@@ -636,6 +659,7 @@ func (t *TabBarWidget) ClearRenderedGeometry() {
 	t.hasOverflowLeft = false
 	t.hasOverflowRight = false
 	t.totalTabWidth = 0
+	t.clearPreviewButtonRect()
 	if t.MoreButton != nil {
 		t.MoreButton.SetRect(Rect{})
 	}
@@ -845,4 +869,20 @@ func (t *TabBarWidget) baselineHit(x, y int) bool {
 		}
 	}
 	return true
+}
+
+func (t *TabBarWidget) clearPreviewButtonRect() {
+	if t.PreviewButton != nil {
+		t.PreviewButton.SetRect(Rect{})
+	}
+}
+
+func (t *TabBarWidget) PreviewHintAt(x, y int) (string, int, int, bool) {
+	if t.PreviewButton != nil {
+		r := t.PreviewButton.GetRect()
+		if r.Contains(x, y) {
+			return t.PreviewHint, r.X, r.Y + 1, true
+		}
+	}
+	return "", 0, 0, false
 }

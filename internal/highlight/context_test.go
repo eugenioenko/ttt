@@ -90,3 +90,22 @@ func TestStringAtLongPrefixIsUnknown(t *testing.T) {
 		t.Fatal("tokenization beyond the line limit must be unknown")
 	}
 }
+
+func TestHoverContextDeferredComment(t *testing.T) {
+	h := New("a.go")
+	defer h.Close()
+	SetStepScheduler(func() {})
+	defer SetStepScheduler(nil)
+	buf := &buffer.Buffer{Lines: strings.Split("counter++\n"+strings.Repeat("// counter\n", 1000), "\n")}
+	if inside, known := h.InCommentOrString(buf, 0, 1); inside || !known {
+		t.Fatal("expected executable code")
+	}
+	if _, known := h.InCommentOrString(buf, 900, 3); known {
+		t.Fatal("deferred line reported a classification")
+	}
+	for Step(time.Second) {
+	}
+	if inside, known := h.InCommentOrString(buf, 900, 3); !inside || !known {
+		t.Fatal("expected comment after highlighting settled")
+	}
+}

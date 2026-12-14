@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/eugenioenko/ttt/internal/core/clipboard"
+	"github.com/eugenioenko/ttt/internal/core/diff"
 )
 
 func TestCopyAbsolutePathFromEditor(t *testing.T) {
@@ -40,6 +41,37 @@ func TestCopyRelativePathFromEditor(t *testing.T) {
 	want := filepath.Join("subdir", "nested.txt")
 	if got != want {
 		t.Errorf("expected %q, got %q", want, got)
+	}
+}
+
+func TestCopyPathsFromFileDiffTabMenu(t *testing.T) {
+	h := newTestHarness(t, 100, 28)
+	defer h.stop()
+	clipboard.DisableSystem()
+
+	relative := filepath.Join("subdir", "nested.txt")
+	absolute := filepath.Join(h.dir, relative)
+	group := h.app.EditorGroup
+	group.OpenDiffTab(relative+" (staged)", "Staged diff", absolute, diff.FileDiff{}, nil, nil, false)
+	h.redraw()
+
+	for _, tc := range []struct{ command, want string }{
+		{"file.copyAbsolutePath", absolute},
+		{"file.copyRelativePath", relative},
+	} {
+		tab := group.TabBar.GetRect()
+		group.TabBar.OnTabRightClick(group.ActiveTabIndex(), tab.X+1, tab.Y)
+		menu := focusedContextMenu(t, h)
+		if _, ok := findMenuCommand(menu.Items, "explorer.revealActiveFile"); ok {
+			t.Fatal("file diff tab menu offers Reveal in Explorer")
+		}
+		if _, ok := findMenuCommand(menu.Items, tc.command); !ok {
+			t.Fatalf("file diff tab menu missing %s", tc.command)
+		}
+		menu.OnExec(tc.command)
+		if got := clipboard.Get(); got != tc.want {
+			t.Errorf("%s copied %q, want %q", tc.command, got, tc.want)
+		}
 	}
 }
 

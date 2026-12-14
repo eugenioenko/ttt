@@ -12,15 +12,16 @@ const hoverMaxWidth = 68
 
 type HoverWidget struct {
 	BaseWidget
-	md       *widgets.MarkdownWidget
-	scroll   *widgets.ScrollViewWidget
-	AnchorX  int
-	AnchorY  int
-	OffsetX  int
-	OffsetY  int
-	Borders  *term.BorderSet
-	maxLineW int
-	numLines int
+	md           *widgets.MarkdownWidget
+	scroll       *widgets.ScrollViewWidget
+	AnchorX      int
+	AnchorY      int
+	OffsetX      int
+	OffsetY      int
+	Borders      *term.BorderSet
+	BelowToolbar bool
+	maxLineW     int
+	numLines     int
 }
 
 func NewHoverWidget(text string, x, y int, modifiers ...*tcell.ModMask) *HoverWidget {
@@ -111,6 +112,12 @@ func (h *HoverWidget) Render(surface Surface) {
 		}
 	}
 
+	if h.BelowToolbar {
+		y = localY + 2
+		if y+menuH > sh {
+			y = max(0, localY-1-menuH)
+		}
+	}
 	b := term.SingleBorderSet()
 	if h.Borders != nil {
 		b = *h.Borders

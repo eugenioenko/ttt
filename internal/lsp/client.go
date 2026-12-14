@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -26,15 +27,30 @@ type Client struct {
 	closing  atomic.Bool
 	waitOnce sync.Once
 
-	completionTriggers  []string
-	signatureTriggers   []string
-	signatureRetriggers []string
-	diagnosticProvider  *DiagnosticOptions
+	// Per server from lsp.servers, sent during initialize.
+	initializationOptions any
+	settings              any
+
+	initializationTimeout time.Duration
+
+	hover              bool
+	codeActions        CodeActionOptions
+	locationProviders  map[string]BoolOrObject
+	references         bool
+	documentSymbols    bool
+	completionProvider *CompletionOptions
+	signatureHelp      *SignatureHelpOptions
+	diagnosticProvider *DiagnosticOptions
+	inlayHints         bool
+	inlayHintResolve   bool
+	formatting         bool
+	rangeFormatting    bool
 
 	hooks ClientHooks
 
 	OnDiagnostics       func(params PublishDiagnosticsParams)
 	OnDiagnosticRefresh func()
+	OnInlayHintRefresh  func()
 	OnApplyEdit         func(edit WorkspaceEdit) ApplyWorkspaceEditResult
 }
 
@@ -75,18 +91,54 @@ func NewClient(command []string, workDir string, hooks ClientHooks) (*Client, er
 		return nil, fmt.Errorf("start %s: %w", command[0], err)
 	}
 
-	c := newClient(stdout, stdin, hooks)
-	c.cmd = cmd
+	c := &Client{cmd: cmd, hooks: hooks}
+	c.connect(stdout, stdin)
 	go c.drainStderr(stderr)
 	return c, nil
 }
 
 func newClient(r io.Reader, w io.Writer, hooks ClientHooks) *Client {
 	c := &Client{hooks: hooks}
+	c.connect(r, w)
+	return c
+}
+
+// Time only the write, so waiting for a slow reply never kills the server.
+type serverInput struct {
+	io.Writer
+	client  *Client
+	timeout time.Duration
+}
+
+func (w serverInput) Write(p []byte) (int, error) {
+	timer := time.AfterFunc(w.timeout, w.abort)
+	n, err := w.Writer.Write(p)
+	if !timer.Stop() {
+		return n, os.ErrDeadlineExceeded
+	}
+	if err != nil {
+		w.abort()
+	}
+	return n, err
+}
+
+func (w serverInput) abort() {
+	// A broken pipe can leave stdout open. Make the manager observe the exit.
+	if c := w.client; c.cmd != nil {
+		_ = c.cmd.Process.Kill()
+		c.wait()
+	} else {
+		w.client.Close()
+	}
+}
+
+func (c *Client) connect(r io.Reader, w io.Writer) {
+	c.configure(nil, nil)
 	// Closing stdin is the only way to release a write blocked on a server
 	// that stopped reading, so keep it when the transport supports it.
 	if closer, ok := w.(io.Closer); ok {
 		c.stdin = closer
+		w = serverInput{w, c, requestTimeout}
 	}
 	c.conn = jsonrpc.NewConn(r, w, jsonrpc.Options{
 		OnNotification: c.handleNotification,
@@ -94,7 +146,6 @@ func newClient(r io.Reader, w io.Writer, hooks ClientHooks) *Client {
 		OnCancel:       c.cancelRequest,
 		OnClose:        c.handleClose,
 	})
-	return c
 }
 
 func (c *Client) log(level, message string) {
@@ -145,7 +196,11 @@ func (c *Client) answer(method string, params json.RawMessage) (any, error) {
 	case "workspace/configuration":
 		var p ConfigurationParams
 		_ = json.Unmarshal(params, &p)
-		return make([]any, len(p.Items)), nil
+		result := make([]any, len(p.Items))
+		for i, item := range p.Items {
+			result[i] = configurationSection(c.settings, item.Section)
+		}
+		return result, nil
 	case "workspace/applyEdit":
 		var p ApplyWorkspaceEditParams
 		if err := json.Unmarshal(params, &p); err != nil {
@@ -160,6 +215,11 @@ func (c *Client) answer(method string, params json.RawMessage) (any, error) {
 	case "workspace/diagnostic/refresh":
 		if c.OnDiagnosticRefresh != nil {
 			c.OnDiagnosticRefresh()
+		}
+		return nil, nil
+	case "workspace/inlayHint/refresh":
+		if c.OnInlayHintRefresh != nil {
+			c.OnInlayHintRefresh()
 		}
 		return nil, nil
 	}
@@ -180,7 +240,14 @@ func (c *Client) call(method string, params any) (json.RawMessage, error) {
 }
 
 func (c *Client) callContext(ctx context.Context, method string, params any) (json.RawMessage, error) {
-	timeoutCtx, cancel := context.WithTimeoutCause(ctx, requestTimeout, errRequestTimeout)
+	timeout := requestTimeout
+	if method == "initialize" {
+		timeout = defaultInitializationTimeout
+		if c.initializationTimeout > 0 {
+			timeout = c.initializationTimeout
+		}
+	}
+	timeoutCtx, cancel := context.WithTimeoutCause(ctx, timeout, errRequestTimeout)
 	defer cancel()
 	result, err := c.conn.Call(timeoutCtx, method, params)
 	if err != nil && ctx.Err() == nil && errors.Is(context.Cause(timeoutCtx), errRequestTimeout) {
@@ -190,6 +257,12 @@ func (c *Client) callContext(ctx context.Context, method string, params any) (js
 }
 
 var requestTimeout = 10 * time.Second
+
+func WithRequestTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, requestTimeout)
+}
+
+var defaultInitializationTimeout = 30 * time.Second
 
 var errRequestTimeout = errors.New("lsp request timeout")
 
@@ -211,7 +284,9 @@ func (c *Client) notifyContext(ctx context.Context, method string, params any) e
 		return err
 	case <-ctx.Done():
 		c.Close()
-		<-sent
+		if err := <-sent; err != nil {
+			slog.Debug("lsp notification failed after cancellation", "method", method, "error", err)
+		}
 		return ctx.Err()
 	}
 }
@@ -224,12 +299,46 @@ func (c *Client) Initialize(rootURI string) error {
 	return c.initialize(context.Background(), rootURI)
 }
 
+// configure sets the server specific initializationOptions and settings from
+// lsp.servers. It must run before initialize, which sends both.
+func (c *Client) configure(initializationOptions, settings any) {
+	c.initializationOptions = initializationOptions
+	c.settings = settings
+}
+
+// configurationSection answers one workspace/configuration item: the dotted
+// section path is looked up in settings, an empty section is all of them, and a
+// missing section is null so the server falls back to its own defaults.
+func configurationSection(settings any, section string) any {
+	if settings == nil {
+		return nil
+	}
+	if section == "" {
+		return settings
+	}
+	cur := settings
+	for _, part := range strings.Split(section, ".") {
+		obj, ok := cur.(map[string]any)
+		if !ok {
+			return nil
+		}
+		if cur, ok = obj[part]; !ok {
+			return nil
+		}
+	}
+	return cur
+}
+
 func (c *Client) initialize(ctx context.Context, rootURI string) error {
 	result, err := c.callContext(ctx, "initialize", InitializeParams{
-		ProcessID: os.Getpid(),
-		RootURI:   rootURI,
+		ProcessID:             os.Getpid(),
+		RootURI:               rootURI,
+		InitializationOptions: c.initializationOptions,
 		Capabilities: ClientCapabilities{
 			TextDocument: &TextDocumentClientCapabilities{
+				Definition:     LocationClientCapabilities{LinkSupport: true},
+				Implementation: LocationClientCapabilities{LinkSupport: true},
+				TypeDefinition: LocationClientCapabilities{LinkSupport: true},
 				Completion: &CompletionClientCapabilities{
 					CompletionItem: &CompletionItemClientCapabilities{
 						SnippetSupport: false,
@@ -251,13 +360,18 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 					},
 				},
 				Diagnostic: &DiagnosticClientCapabilities{},
+				InlayHint: &InlayHintClientCapabilities{
+					ResolveSupport: &InlayHintResolveSupport{Properties: []string{"tooltip", "label.tooltip"}},
+				},
 			},
 			Workspace: &WorkspaceClientCapabilities{
-				ApplyEdit: true,
+				ApplyEdit:     true,
+				Configuration: true,
 				ExecuteCommand: &ExecuteCommandClientCapabilities{
 					DynamicRegistration: false,
 				},
 				Diagnostics: &DiagnosticWorkspaceClientCapabilities{RefreshSupport: true},
+				InlayHint:   &InlayHintWorkspaceClientCapabilities{RefreshSupport: true},
 			},
 		},
 	})
@@ -271,16 +385,32 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 	slog.Debug("lsp initialized", "capabilities", initResult.Capabilities)
 
 	caps := initResult.Capabilities
-	if caps.CompletionProvider != nil {
-		c.completionTriggers = caps.CompletionProvider.TriggerCharacters
+	c.locationProviders = map[string]BoolOrObject{
+		"textDocument/definition":     caps.DefinitionProvider,
+		"textDocument/implementation": caps.ImplementationProvider,
+		"textDocument/typeDefinition": caps.TypeDefinitionProvider,
 	}
-	if caps.SignatureHelpProvider != nil {
-		c.signatureTriggers = caps.SignatureHelpProvider.TriggerCharacters
-		c.signatureRetriggers = caps.SignatureHelpProvider.RetriggerCharacters
-	}
+	c.hover = bool(caps.HoverProvider)
+	c.codeActions = caps.CodeActionProvider
+	c.references = bool(caps.ReferencesProvider)
+	c.documentSymbols = bool(caps.DocumentSymbolProvider)
+	c.completionProvider = caps.CompletionProvider
+	c.signatureHelp = caps.SignatureHelpProvider
 	c.diagnosticProvider = caps.DiagnosticProvider
+	c.inlayHints = caps.InlayHintProvider.Supported
+	c.inlayHintResolve = caps.InlayHintProvider.ResolveProvider
+	c.formatting = bool(caps.DocumentFormattingProvider)
+	c.rangeFormatting = bool(caps.DocumentRangeFormattingProvider)
 
-	return c.notify("initialized", struct{}{})
+	if err := c.notify("initialized", struct{}{}); err != nil {
+		return err
+	}
+	// Servers that read settings only on this notification (for example
+	// typescript-language-server) need it before the first document opens.
+	if c.settings != nil {
+		return c.notify("workspace/didChangeConfiguration", DidChangeConfigurationParams{Settings: c.settings})
+	}
+	return nil
 }
 
 func (c *Client) DidOpen(uri, languageID, text string) error {
@@ -317,16 +447,26 @@ func (c *Client) DidClose(uri string) error {
 	})
 }
 
+func (c *Client) SupportsCompletion() bool {
+	return c.completionProvider != nil
+}
+
 func (c *Client) CompletionTriggerCharacters() []string {
-	return c.completionTriggers
+	if c.completionProvider == nil {
+		return nil
+	}
+	return c.completionProvider.TriggerCharacters
 }
 
-func (c *Client) SignatureHelpTriggerCharacters() []string {
-	return c.signatureTriggers
-}
-
-func (c *Client) SignatureHelpRetriggerCharacters() []string {
-	return c.signatureRetriggers
+func (c *Client) TriggersSignatureHelp(ch string, active bool) bool {
+	opts := c.signatureHelp
+	if opts == nil {
+		return false
+	}
+	if len(opts.TriggerCharacters) == 0 && (ch == "(" || ch == ",") {
+		return true
+	}
+	return slices.Contains(opts.TriggerCharacters, ch) || active && slices.Contains(opts.RetriggerCharacters, ch)
 }
 
 func (c *Client) SupportsPullDiagnostics() bool {
@@ -335,6 +475,70 @@ func (c *Client) SupportsPullDiagnostics() bool {
 
 func (c *Client) InterFileDependencies() bool {
 	return c.diagnosticProvider != nil && c.diagnosticProvider.InterFileDependencies
+}
+
+func (c *Client) SupportsInlayHints() bool {
+	return c.inlayHints
+}
+
+func (c *Client) SupportsInlayHintResolve() bool {
+	return c.inlayHints && c.inlayHintResolve
+}
+
+func (c *Client) SupportsHover() bool             { return c.hover }
+func (c *Client) SupportsCodeActions() bool       { return c.codeActions.Enabled }
+func (c *Client) SupportsCodeActionResolve() bool { return c.codeActions.ResolveProvider }
+
+func (c *Client) SupportsReferences() bool      { return c.references }
+func (c *Client) SupportsDocumentSymbols() bool { return c.documentSymbols }
+
+func (c *Client) SupportsFormatting() bool {
+	return c.formatting
+}
+
+func (c *Client) SupportsRangeFormatting() bool {
+	return c.rangeFormatting
+}
+
+// InlayHints asks for the annotations the server draws inside r. A server that
+// did not advertise support is never asked, as the protocol requires.
+func (c *Client) InlayHints(ctx context.Context, uri string, r Range) ([]InlayHint, error) {
+	if !c.inlayHints {
+		return nil, nil
+	}
+	result, err := c.callContext(ctx, "textDocument/inlayHint", InlayHintParams{
+		TextDocument: TextDocumentIdentifier{URI: uri},
+		Range:        r,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if isNullResult(result) {
+		return nil, nil
+	}
+	var hints []InlayHint
+	if err := json.Unmarshal(result, &hints); err != nil {
+		return nil, fmt.Errorf("parse inlayHint result: %w", err)
+	}
+	return hints, nil
+}
+
+// ResolveInlayHint asks the server to fill in what it left out of a hint it
+// returned, such as its label or tooltip. It is only sent to a server that
+// advertised resolveProvider.
+func (c *Client) ResolveInlayHint(ctx context.Context, hint InlayHint) (*InlayHint, error) {
+	result, err := c.callContext(ctx, "inlayHint/resolve", hint)
+	if err != nil {
+		return nil, err
+	}
+	if isNullResult(result) {
+		return nil, nil
+	}
+	var resolved InlayHint
+	if err := json.Unmarshal(result, &resolved); err != nil {
+		return nil, fmt.Errorf("parse inlayHint resolve result: %w", err)
+	}
+	return &resolved, nil
 }
 
 // ok is false for an "unchanged" report, whose diagnostics the caller should
@@ -399,8 +603,14 @@ func (c *Client) Completion(ctx context.Context, uri string, line, col int, trig
 	return list.Items, nil
 }
 
-func (c *Client) ResolveCompletion(item CompletionItem) (*CompletionItem, error) {
-	result, err := c.call("completionItem/resolve", item)
+func (c *Client) SupportsCompletionResolve() bool {
+	// Older servers can handle resolve without advertising the optional flag.
+	opts := c.completionProvider
+	return opts != nil && (opts.ResolveProvider == nil || *opts.ResolveProvider)
+}
+
+func (c *Client) ResolveCompletion(ctx context.Context, item CompletionItem) (*CompletionItem, error) {
+	result, err := c.callContext(ctx, "completionItem/resolve", item)
 	if err != nil {
 		return nil, err
 	}
@@ -451,46 +661,29 @@ func (c *Client) HoverContext(ctx context.Context, uri string, line, col int) (*
 	return &hover, nil
 }
 
-func (c *Client) Definition(uri string, line, col int) ([]Location, error) {
-	return c.locationRequest("textDocument/definition", uri, line, col)
-}
-
-func (c *Client) Implementation(uri string, line, col int) ([]Location, error) {
-	return c.locationRequest("textDocument/implementation", uri, line, col)
-}
-
-func (c *Client) TypeDefinition(uri string, line, col int) ([]Location, error) {
-	return c.locationRequest("textDocument/typeDefinition", uri, line, col)
-}
-
-func (c *Client) locationRequest(method, uri string, line, col int) ([]Location, error) {
-	result, err := c.call(method, TextDocumentPositionParams{
+func (c *Client) Locations(ctx context.Context, method, uri string, line, col int) ([]Location, error) {
+	if !c.locationProviders[method] {
+		return nil, nil
+	}
+	result, err := c.callContext(ctx, method, TextDocumentPositionParams{
 		TextDocument: TextDocumentIdentifier{URI: uri},
 		Position:     Position{Line: line, Character: col},
 	})
-	if err != nil {
+	if err != nil || isNullResult(result) {
 		return nil, err
 	}
-	var locs []Location
-	if err := json.Unmarshal(result, &locs); err != nil {
-		var single Location
-		if err2 := json.Unmarshal(result, &single); err2 != nil {
-			return nil, fmt.Errorf("parse %s result: %w", method, err)
-		}
-		return []Location{single}, nil
-	}
-	return locs, nil
+	return decodeLocations(result)
 }
 
 func (c *Client) CodeAction(uri string, r Range, kinds []string) ([]CodeAction, error) {
-	return c.CodeActionWithDiagnostics(uri, r, kinds, nil)
+	return c.CodeActionWithDiagnostics(context.Background(), uri, r, kinds, nil)
 }
 
-func (c *Client) CodeActionWithDiagnostics(uri string, r Range, kinds []string, diagnostics []Diagnostic) ([]CodeAction, error) {
+func (c *Client) CodeActionWithDiagnostics(ctx context.Context, uri string, r Range, kinds []string, diagnostics []Diagnostic) ([]CodeAction, error) {
 	if diagnostics == nil {
 		diagnostics = []Diagnostic{}
 	}
-	result, err := c.call("textDocument/codeAction", CodeActionParams{
+	result, err := c.callContext(ctx, "textDocument/codeAction", CodeActionParams{
 		TextDocument: TextDocumentIdentifier{URI: uri},
 		Range:        r,
 		Context: CodeActionContext{
@@ -519,6 +712,44 @@ func (c *Client) ExecuteCommand(command string, arguments []json.RawMessage) err
 	return err
 }
 
+// ResolveCodeAction asks the server to fill in a code action's edit. Roslyn
+// returns most actions unresolved, with only their resolve data populated.
+func (c *Client) ResolveCodeAction(action CodeAction) (*CodeAction, error) {
+	result, err := c.call("codeAction/resolve", action)
+	if err != nil {
+		return nil, err
+	}
+	if isNullResult(result) {
+		return nil, nil
+	}
+	var resolved CodeAction
+	if err := json.Unmarshal(result, &resolved); err != nil {
+		return nil, fmt.Errorf("parse codeAction resolve result: %w", err)
+	}
+	return &resolved, nil
+}
+
+// ResolveFixAllCodeAction asks Roslyn for the fix-all action at one scope. The
+// server replies with the same action carrying the edit it computed.
+func (c *Client) ResolveFixAllCodeAction(title string, data json.RawMessage, scope string) (*CodeAction, error) {
+	result, err := c.call("codeAction/resolveFixAll", struct {
+		Title string          `json:"title"`
+		Data  json.RawMessage `json:"data"`
+		Scope string          `json:"scope"`
+	}{Title: title, Data: data, Scope: scope})
+	if err != nil {
+		return nil, err
+	}
+	if isNullResult(result) {
+		return nil, nil
+	}
+	var resolved CodeAction
+	if err := json.Unmarshal(result, &resolved); err != nil {
+		return nil, fmt.Errorf("parse codeAction resolveFixAll result: %w", err)
+	}
+	return &resolved, nil
+}
+
 func (c *Client) Rename(uri string, line, col int, newName string) (*WorkspaceEdit, error) {
 	result, err := c.call("textDocument/rename", RenameParams{
 		TextDocument: TextDocumentIdentifier{URI: uri},
@@ -538,23 +769,16 @@ func (c *Client) Rename(uri string, line, col int, newName string) (*WorkspaceEd
 	return &edit, nil
 }
 
-func (c *Client) References(uri string, line, col int, includeDeclaration bool) ([]Location, error) {
-	result, err := c.call("textDocument/references", ReferenceParams{
+func (c *Client) References(ctx context.Context, uri string, line, col int, includeDeclaration bool) ([]Location, error) {
+	result, err := c.callContext(ctx, "textDocument/references", ReferenceParams{
 		TextDocument: TextDocumentIdentifier{URI: uri},
 		Position:     Position{Line: line, Character: col},
 		Context:      ReferenceContext{IncludeDeclaration: includeDeclaration},
 	})
-	if err != nil {
+	if err != nil || isNullResult(result) {
 		return nil, err
 	}
-	if isNullResult(result) {
-		return nil, nil
-	}
-	var locs []Location
-	if err := json.Unmarshal(result, &locs); err != nil {
-		return nil, fmt.Errorf("parse references result: %w", err)
-	}
-	return locs, nil
+	return decodeLocations(result)
 }
 
 // DocumentSymbols returns the symbol tree for a document. Servers reply with

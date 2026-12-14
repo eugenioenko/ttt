@@ -3,7 +3,7 @@ name: PR reports prepare
 # Forks need a trusted write token to comment. Never check out or run PR code here.
 on:
   pull_request_target:
-    branches: [main]
+    branches: [main, "release/**"]
     types: [opened, reopened, synchronize]
 
     # Match the documentation-only exclusions in CI's classify job.
@@ -46,7 +46,7 @@ jobs:
             fi
 
             current="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
-              --jq '.state == "open" and .base.ref == "main" and .head.sha == env.HEAD_SHA')"
+              --jq '.state == "open" and (.base.ref == "main" or (.base.ref | startswith("release/"))) and .head.sha == env.HEAD_SHA')"
             if [[ "$current" != true ]]; then
               exit 0
             fi

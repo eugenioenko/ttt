@@ -16,6 +16,8 @@ type EditorConfigProps struct {
 	TrimTrailingWSSet  bool
 	InsertFinalNewline bool
 	InsertFinalNLSet   bool
+	indentSizeTab      bool // indent_size = tab: IndentSize comes from tab_width
+	tabWidth           int
 }
 
 type editorConfigSection struct {
@@ -56,6 +58,9 @@ func LoadEditorConfig(filePath string) EditorConfigProps {
 				applyProps(&result, sec.props)
 			}
 		}
+	}
+	if result.IndentSize == 0 && (result.indentSizeTab || result.IndentStyle == "tab") {
+		result.IndentSize = result.tabWidth
 	}
 
 	return result
@@ -129,20 +134,54 @@ func parseKV(line string) (string, string) {
 
 func applyProps(result *EditorConfigProps, props map[string]string) {
 	if v, ok := props["indent_style"]; ok {
-		result.IndentStyle = strings.ToLower(v)
+		switch strings.ToLower(v) {
+		case "tab", "space":
+			result.IndentStyle = strings.ToLower(v)
+		case "unset":
+			result.IndentStyle = ""
+		}
 	}
 	if v, ok := props["indent_size"]; ok {
-		if n, err := strconv.Atoi(v); err == nil && n > 0 {
-			result.IndentSize = n
+		if strings.EqualFold(v, "unset") {
+			result.IndentSize, result.indentSizeTab = 0, false
+		} else if strings.EqualFold(v, "tab") {
+			result.IndentSize, result.indentSizeTab = 0, true
+		} else if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			result.IndentSize, result.indentSizeTab = n, false
+		}
+	}
+	if v, ok := props["tab_width"]; ok {
+		if strings.EqualFold(v, "unset") {
+			result.tabWidth = 0
+		} else if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			result.tabWidth = n
 		}
 	}
 	if v, ok := props["trim_trailing_whitespace"]; ok {
-		result.TrimTrailingWS = strings.ToLower(v) == "true"
-		result.TrimTrailingWSSet = true
+		switch strings.ToLower(v) {
+		case "true":
+			result.TrimTrailingWS = true
+			result.TrimTrailingWSSet = true
+		case "false":
+			result.TrimTrailingWS = false
+			result.TrimTrailingWSSet = true
+		case "unset":
+			result.TrimTrailingWS = false
+			result.TrimTrailingWSSet = false
+		}
 	}
 	if v, ok := props["insert_final_newline"]; ok {
-		result.InsertFinalNewline = strings.ToLower(v) == "true"
-		result.InsertFinalNLSet = true
+		switch strings.ToLower(v) {
+		case "true":
+			result.InsertFinalNewline = true
+			result.InsertFinalNLSet = true
+		case "false":
+			result.InsertFinalNewline = false
+			result.InsertFinalNLSet = true
+		case "unset":
+			result.InsertFinalNewline = false
+			result.InsertFinalNLSet = false
+		}
 	}
 }
 

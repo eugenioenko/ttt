@@ -4,7 +4,7 @@ Thanks for your interest in contributing! Read the [README](README.md) for an ov
 
 ## Getting started
 
-Prerequisites: [Go](https://go.dev/) 1.25+, [Git](https://git-scm.com/), [ripgrep](https://github.com/BurntSushi/ripgrep).
+Prerequisites: [Go](https://go.dev/) 1.26+, [Git](https://git-scm.com/), [ripgrep](https://github.com/BurntSushi/ripgrep).
 
 ```sh
 make build   # builds to bin/ttt

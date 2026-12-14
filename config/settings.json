@@ -1,4 +1,7 @@
 {
+  "debug": {
+    "adapters": {}
+  },
   "version": 1,
   "theme": "default-dark",
   "links": {
@@ -7,8 +10,12 @@
   "appearance": {
     "icons": "none",
     "scrollbarGlyphs": "blocks",
+    "colorDepth": "auto",
     "pointerShapes": true,
-    "highlightActiveGroupBorder": true
+    "highlightActiveGroupBorder": true,
+    "highlightDividers": true,
+    "animations": false,
+    "animationDuration": 150
   },
   "editor": {
     "autoClosing": {
@@ -34,6 +41,8 @@
         "wordWrap": true
       }
     },
+    "mergeConflictView": "two-column",
+    "mergeToolbarPosition": "top-right",
     "diffMode": "split",
     "diffContext": "changes",
     "diffWordWrap": false,
@@ -52,7 +61,7 @@
     "focusOnOpen": false,
     "tabBarStyle": "extended",
     "gutterStyle": "compact",
-    "borderStyle": "default",
+    "borderStyle": "rounded",
     "bracketPairColorization": false,
     "fullLineSelection": false,
     "transparentBackground": false,
@@ -83,7 +92,8 @@
     "tabStyle": "label"
   },
   "git": {
-    "fileView": "list"
+    "fileView": "list",
+    "pollInterval": 5
   },
   "terminal": {
     "scrollback": 1000,
@@ -95,6 +105,7 @@
   },
   "lsp": {
     "saveOnRename": false,
+    "providerGracePeriod": 100,
     "hoverDelay": 500
   },
   "autocomplete": {
@@ -106,7 +117,8 @@
     "signatureHelp": true
   },
   "markdown": {
-    "wrapWidth": 80
+    "wrapWidth": 80,
+    "rememberViewState": true
   },
   "image": {
     "protocol": "auto"

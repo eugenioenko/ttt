@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -87,6 +88,22 @@ func TestIndentGuidesSettingRoundTrips(t *testing.T) {
 	}
 	if !loaded.Editor.IndentGuides {
 		t.Fatal("IndentGuides did not survive settings serialization")
+	}
+	if !loaded.Editor.IsHighlightFirstIndentGuideEnabled() {
+		t.Fatal("expected IsHighlightFirstIndentGuideEnabled true by default")
+	}
+	disabled := false
+	s.Editor.HighlightFirstIndentGuide = &disabled
+	data, err = json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded = Settings{}
+	if err := json.Unmarshal(data, &loaded); err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Editor.IsHighlightFirstIndentGuideEnabled() {
+		t.Fatal("expected IsHighlightFirstIndentGuideEnabled false after round-trip")
 	}
 }
 
@@ -716,5 +733,48 @@ func TestFullLineSelectionSetting(t *testing.T) {
 	}
 	if !LoadSettings().Editor.FullLineSelection {
 		t.Fatal("FullLineSelection did not survive save and load")
+	}
+}
+
+func TestDebugRecipeNumberRoundTrip(t *testing.T) {
+	const number = "9007199254740993"
+	input := `{"debug":{"adapters":{"custom":{"fileLaunch":{"id":` + number + `},"fileLaunchOverrides":[{"pattern":"*.c","arguments":{"id":` + number + `}}]}}}}`
+	var settings Settings
+	if err := json.Unmarshal([]byte(input), &settings); err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := json.Marshal(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Count(encoded, []byte(`"id":`+number)) != 2 {
+		t.Fatal("lost precision in adapter recipes")
+	}
+}
+
+func TestPanelRestoreVisibilitySurvivesRoundTrip(t *testing.T) {
+	data, err := json.Marshal(Settings{Panel: PanelSettings{RestoreVisibility: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var loaded Settings
+	if err := json.Unmarshal(data, &loaded); err != nil {
+		t.Fatal(err)
+	}
+	if !loaded.Panel.RestoreVisibility {
+		t.Fatalf("panel.restoreVisibility lost in round trip\n%s", data)
+	}
+	if DefaultSettings().Panel.RestoreVisibility {
+		t.Fatal("panel.restoreVisibility should default to false")
+	}
+}
+
+func TestLSPSettingsShouldNotifyMissingServer(t *testing.T) {
+	yes, no := true, false
+	for _, value := range []*bool{nil, &yes, &no} {
+		s := LSPSettings{NotifyMissingServer: value, NotifyAvailability: &no}
+		if got, want := s.ShouldNotifyMissingServer(), value == nil || *value; got != want {
+			t.Fatalf("ShouldNotifyMissingServer() = %v, want %v", got, want)
+		}
 	}
 }

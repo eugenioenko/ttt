@@ -63,7 +63,14 @@ func (a *App) cycleFocusGroup(direction int) {
 	}
 	for i, group := range groups {
 		if group == a.Root.Focused || (a.focusedRegion() == "sidebar" && group == a.Sidebar.ActiveWidget()) || (a.focusedRegion() == "bottom" && group == a.BottomPanel.ActiveWidget()) {
-			a.Root.SetFocus(groups[(i+direction+len(groups))%len(groups)])
+			if editor, ok := group.(*ui.EditorGroupWidget); ok && editor.StepMergeFocus(direction, false) {
+				return
+			}
+			next := groups[(i+direction+len(groups))%len(groups)]
+			if editor, ok := next.(*ui.EditorGroupWidget); ok {
+				editor.StepMergeFocus(direction, true)
+			}
+			a.Root.SetFocus(next)
 			return
 		}
 	}
@@ -130,7 +137,7 @@ func (a *App) focusTerminal() {
 
 func (a *App) FocusPanel() {
 	if !a.ContentSplit.ShowBottom {
-		a.ContentSplit.ShowBottom = true
+		a.ShowBottomPanel()
 	}
 	if w := a.BottomPanel.ActiveWidget(); w != nil {
 		a.Root.SetFocus(w)
@@ -432,7 +439,7 @@ func registerViewCommands(app *App) {
 				app.ShowBottomPanel()
 			}
 			app.ContentSplit.ResizePanel(1)
-			app.persistPanelSize()
+			app.persistPanelLayout()
 			resizeTerminals(app)
 		},
 	})
@@ -445,7 +452,7 @@ func registerViewCommands(app *App) {
 				return
 			}
 			app.ContentSplit.ResizePanel(-1)
-			app.persistPanelSize()
+			app.persistPanelLayout()
 			resizeTerminals(app)
 		},
 	})
@@ -531,9 +538,33 @@ func registerViewCommands(app *App) {
 	})
 
 	reg.Register(command.Command{
+		ID: "terminal.rename", Title: i18n.Text("command.terminalRename"),
+		Keywords: []string{"terminal", "rename", "name", "title", "tab"},
+		Handler:  app.RenameActiveEditorTerminal,
+	})
+
+	reg.Register(command.Command{
+		ID: "terminal.moveToPanel", Title: i18n.Text("command.terminalMoveToPanel"),
+		Keywords: []string{"terminal", "panel", "sidepanel", "move"},
+		Handler:  app.moveActiveEditorTerminalToPanel,
+	})
+
+	reg.Register(command.Command{
+		ID: "terminal.moveToEditor", Title: i18n.Text("command.terminalMoveToEditor"),
+		Keywords: []string{"terminal", "editor", "move"},
+		Handler:  app.moveActivePanelTerminalToEditor,
+	})
+
+	reg.Register(command.Command{
 		ID: "terminal.closeAll", Title: i18n.Text("command.terminalCloseAll"),
 		Keywords: []string{"terminal", "shell"},
 		Handler:  app.CloseAllTerminals,
+	})
+
+	reg.Register(command.Command{
+		ID: "view.borderAnimation", Title: i18n.Text("general.borderAnimation"),
+		Keywords: []string{"view", "border", "frame", "animation", "rgb"},
+		Handler:  app.ShowBorderAnimation,
 	})
 
 	reg.Register(command.Command{

@@ -25,8 +25,7 @@ func (d *DiffEditorWidget) setSource(fd diff.FileDiff, oldLines, newLines []stri
 // cancelPointer drops a press and capture its host cancelled mid-drag, so the
 // next press starts fresh.
 func (d *DiffEditorWidget) cancelPointer() {
-	d.pressed = false
-	d.captured = nil
+	d.CancelPointerCapture()
 }
 
 func (d *DiffEditorWidget) setEmbedded() {
@@ -53,7 +52,7 @@ func (d *DiffEditorWidget) embedRows(w int) int {
 		d.unified.Viewport.Width = d.unified.embeddedTextWidth(w)
 		return d.unified.layout().total()
 	}
-	divider := (w - 1) / 2
+	divider := d.splitWidth(w)
 	if divider < 1 {
 		d.right.Viewport.Width = d.right.embeddedTextWidth(w)
 		return d.right.layout().total()
@@ -112,6 +111,9 @@ func (d *DiffEditorWidget) hasSelection() bool {
 func (d *DiffEditorWidget) maxTextWidth() int {
 	w := 0
 	for _, dl := range d.Lines {
+		if dl.Left.Kind == diff.Collapsed || dl.Right.Kind == diff.Collapsed {
+			continue
+		}
 		w = max(w, diffLineVisualWidth(dl.Left.Text), diffLineVisualWidth(dl.Right.Text))
 	}
 	return w

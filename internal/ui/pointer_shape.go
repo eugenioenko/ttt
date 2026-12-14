@@ -12,6 +12,18 @@ func (r *Root) PointerShapeAt(mx, my int) string {
 	target := r.Main
 	if top := r.TopOverlayWidget(); top != nil {
 		target = top
+	} else if r.toastAt(mx, my) && !r.PointerCaptureActive() {
+		return r.Toast.PointerShapeAt(mx, my)
+	} else if r.MergeToolbar.Contains(mx, my) && !r.PointerCaptureActive() {
+		if hint, _ := r.MergeToolbar.HintAt(mx, my); hint != "" {
+			return term.PointerHand
+		}
+		return term.PointerDefault
+	} else if r.DebugToolbar.Contains(mx, my) && !r.PointerCaptureActive() {
+		if action, _ := r.DebugToolbar.actionAt(mx, my); action != "" {
+			return term.PointerHand
+		}
+		return term.PointerDefault
 	}
 	if shape := widgets.PointerShapeAt(target, mx, my); shape != "" {
 		return shape
@@ -62,7 +74,7 @@ func (cs *ContentSplitWidget) PointerShapeAt(mx, my int) string {
 	if cs.OverDivider(mx, my) {
 		return cs.ResizeShape()
 	}
-	if cs.ShowBottom && cs.Bottom != nil && cs.Bottom.GetRect().Contains(mx, my) {
+	if cs.bottomShown() && cs.Bottom.GetRect().Contains(mx, my) {
 		return widgets.PointerShapeAt(cs.Bottom, mx, my)
 	}
 	return widgets.PointerShapeAt(cs.Top, mx, my)
@@ -105,6 +117,9 @@ func (t *TabBarWidget) PointerShapeAt(mx, my int) string {
 	}
 	if t.drag.Dragging() {
 		return term.PointerGrabbing
+	}
+	if t.PreviewButton != nil && t.PreviewButton.GetRect().Contains(mx, my) {
+		return term.PointerHand
 	}
 	if t.MoreButton != nil && t.MoreButton.GetRect().Contains(mx, my) {
 		return term.PointerHand
@@ -159,15 +174,28 @@ func (g *EditorGroupWidget) PointerShapeAt(mx, my int) string {
 	switch {
 	case t == nil:
 		return ""
-	case t.Content != nil:
-		return widgets.PointerShapeAt(t.Content, mx, my)
+	case g.visualMerge() != nil:
+		return t.Merge.PointerShapeAt(mx, my)
+	case g.activeContent() != nil:
+		return widgets.PointerShapeAt(g.activeContent(), mx, my)
 	case t.Diff != nil:
 		return t.Diff.PointerShapeAt(mx, my)
+	}
+	if p := g.activeAssembly(); p != nil {
+		if p.divider.dragging || p.divider.OverDivider(mx, my) {
+			return p.divider.pointerShape()
+		}
+		if p.GetRect().Contains(mx, my) || p.OwnsPointerCapture() {
+			return p.PointerShapeAt(mx, my)
+		}
 	}
 	return g.Editor.PointerShapeAt(mx, my)
 }
 
 func (d *CommitDetailWidget) PointerShapeAt(mx, my int) string {
+	if d.divider.dragging {
+		return term.PointerEWResize
+	}
 	if d.selecting {
 		return term.PointerText
 	}
@@ -181,6 +209,9 @@ func (d *DiffEditorWidget) PointerShapeAt(mx, my int) string {
 	d.ensurePanes()
 	if d.extendedFetching || d.Loading {
 		return ""
+	}
+	if d.divider.dragging || !d.IsUnified() && d.captured == nil && d.divider.OverDivider(mx, my) {
+		return term.PointerEWResize
 	}
 	if d.captured != nil {
 		return d.captured.PointerShapeAt(mx, my)
@@ -213,7 +244,20 @@ func (e *EditorPaneWidget) PointerShapeAt(mx, my int) string {
 		my >= e.scrollbar.Y && my < e.scrollbar.Y+e.scrollbar.Height
 	overHScrollbar := e.hscrollbar.Visible() && my == e.hscrollbar.Y &&
 		mx >= e.hscrollbar.X && mx < e.hscrollbar.X+e.hscrollbar.Width
-	if overScrollbar || overHScrollbar || mx < r.X+e.GutterWidth() {
+	if overScrollbar || overHScrollbar {
+		return term.PointerDefault
+	}
+	if mx < r.X+e.GutterWidth() {
+		row := e.rowAt(my - r.Y)
+		if row.bookmarkAction && mx-r.X < row.bookmarkWidth {
+			return term.PointerHand
+		}
+		return term.PointerDefault
+	}
+	if row := e.rowAt(my - r.Y); row.conflict {
+		if e.conflictActionAt(row, mx-r.X-e.GutterWidth()) >= 0 {
+			return term.PointerHand
+		}
 		return term.PointerDefault
 	}
 	if e.rowAt(my - r.Y).isPhantom() {

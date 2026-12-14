@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/eugenioenko/ttt/internal/command"
 	"github.com/eugenioenko/ttt/internal/config"
 
 	"github.com/gdamore/tcell/v3"
@@ -348,7 +349,8 @@ func execCommand(a *App, args string) error {
 		if !ok {
 			return invalidExec("command %q not found", title)
 		}
-		if !a.Reg.Execute(cmd.ID) {
+		a.completion.flushAccepted()
+		if !a.Reg.ExecuteWithSource(cmd.ID, command.ExecutionSourceScript) {
 			return failedExec("command %q disappeared before execution", title)
 		}
 		a.FlushEditorOnChange()
@@ -525,7 +527,7 @@ func (a *App) focusBottomPanel(id string) bool {
 	a.BottomPanel.SetActivePanel(id)
 	if !a.ContentSplit.ShowBottom {
 		a.ensureUsablePanelSize()
-		a.ContentSplit.ShowBottom = true
+		a.ShowBottomPanel()
 	}
 	if w := a.BottomPanel.ActiveWidget(); w != nil {
 		a.Root.SetFocus(w)

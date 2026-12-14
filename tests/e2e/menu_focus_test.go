@@ -114,7 +114,7 @@ func TestEditorContextMenuRestoresFocusOnDismiss(t *testing.T) {
 	h.redraw()
 
 	h.rightClick(40, 8)
-	h.assertContains("Go to Definition")
+	h.assertContains("Select All")
 
 	h.pressKey(tcell.KeyEscape, tcell.ModNone)
 

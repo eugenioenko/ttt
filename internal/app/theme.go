@@ -122,10 +122,16 @@ func buildThemeStyles(theme config.ThemeConfig, opts ...StyleMapOption) (term.St
 		indentGuide.Fg = theme.Editor.LineNumber.Fg
 	}
 	applyStyleDef(&m, term.StyleIndentGuide, indentGuide)
+	indentGuideActive := theme.Editor.IndentGuideActive
+	if indentGuideActive.Fg == "" {
+		indentGuideActive.Fg = indentGuide.Fg
+	}
+	applyStyleDef(&m, term.StyleIndentGuideActive, indentGuideActive)
 	applyStyleDef(&m, term.StyleMenuBar, theme.Menu.Item)
 	applyStyleDef(&m, term.StyleMenuBarActive, theme.Menu.Active)
 	applyStyleDef(&m, term.StyleBorder, theme.Border)
 	applyStyleDef(&m, term.StyleBorderActive, theme.BorderActive)
+	applyStyleDef(&m, term.StyleBorderHover, theme.BorderHover)
 	if o.pluginSelectionStyle == config.SelectionStyleBackground {
 		if theme.Editor.Selection.Bg != "" {
 			m[term.StylePluginSelection] = base
@@ -155,6 +161,8 @@ func buildThemeStyles(theme config.ThemeConfig, opts ...StyleMapOption) (term.St
 	applyStyleDef(&m, term.StyleGutterAdded, theme.Diff.GutterAdded)
 	applyStyleDef(&m, term.StyleGutterDeleted, theme.Diff.GutterDeleted)
 	applyStyleDef(&m, term.StyleGutterModified, theme.Diff.GutterModified)
+	applyStyleDef(&m, term.StyleDebugBreakpoint, theme.Editor.DebugBreakpoint)
+	applyStyleDef(&m, term.StyleDebugExecution, theme.Editor.DebugExecution)
 	applyStyleDef(&m, term.StyleGutterBookmark, theme.Diff.GutterBookmark)
 	applyStyleDef(&m, term.StyleHighlight, theme.Editor.Highlight)
 	applyStyleDef(&m, term.StyleHighlightStrong, theme.Editor.HighlightStrong)
@@ -245,6 +253,17 @@ func buildThemeStyles(theme config.ThemeConfig, opts ...StyleMapOption) (term.St
 		}
 	}
 
+	panel := m[term.StyleDefault]
+	panelTab := func(tab tcell.Style) tcell.Style {
+		fg := tab.GetForeground()
+		if fg.Hex() == panel.GetBackground().Hex() {
+			return panel
+		}
+		return panel.Foreground(fg)
+	}
+	m[term.StylePanelTabActive] = panelTab(m[term.StyleActiveTab]).Bold(m[term.StyleActiveTab].HasBold())
+	m[term.StylePanelTabInactive] = panelTab(m[term.StyleInactiveTab])
+	m[term.StylePanelTabFocus] = m[term.StylePanelTabActive].Underline(true)
 	return m, tokens
 }
 

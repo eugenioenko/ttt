@@ -18,6 +18,8 @@ TTT includes a built-in terminal emulator. Press **Ctrl+T** to toggle the termin
 
 Choose **Terminal: New Terminal in Editor** from the command palette, or **New Terminal in Editor** from the View menu, to open a terminal alongside your file tabs. Closing its editor tab stops the program; when the program exits, its tab closes too.
 
+Right-click an editor terminal tab and choose **Rename Terminal…** (`terminal.rename`) to give it a name. The name stays with the terminal when it moves to another split, or to the terminal panel and back. Panel tabs stay numbered, and names are not kept after restarting TTT.
+
 While the terminal tab is focused, tab-switching shortcuts go to the program. Use the mouse, command palette, or quick open to switch tabs. **Ctrl+T** still toggles the terminal panel. **Terminal: Close All** closes panel terminals only, and editor terminal tabs are not restored after restarting TTT.
 
 Plugins can open a program in an editor tab with `term.spawn{ shell = "program", location = "editor" }`. See the [terminal plugin API](./plugin-authoring/#tttterminal-module).
@@ -97,7 +99,7 @@ Terminal settings in `settings.json`:
 
 Set `terminal.ctrlVPastes` to `false` for shell quoted insert or Vim visual-block mode. Ctrl+Shift+V still pastes when the outer terminal reports it distinctly. Some terminals handle Ctrl+Shift+V themselves and send a bracketed paste, which also works. Terminals that encode both shortcuts as `^V` cannot distinguish them. The setting applies immediately to open terminal tabs and is available under **Settings → Terminal → Ctrl+V pastes**.
 
-Padding applies immediately to existing and new terminal tabs and is available under **Settings → Terminal → Horizontal padding**. The settings UI rejects negative values; negative values loaded from `settings.json` are treated as `0`. In narrow panels, padding is reduced equally on both sides to leave room for terminal content. Right padding separates terminal text from the scrollbar. The scrollbar takes a column at the panel edge only while visible. Full-screen programs using the alternate screen, such as btop, use that column for terminal text instead. Padding does not add vertical spacing.
+Padding applies immediately to existing and new terminal tabs and is available under **Settings → Terminal → Horizontal padding**. The settings UI rejects negative values; negative values loaded from `settings.json` are treated as `0`. In narrow panels, padding is reduced equally on both sides to leave room for terminal content. Right padding separates terminal text from the scrollbar. The scrollbar column at the panel edge stays reserved while the scrollback is empty, so the terminal width does not change when output fills or clears the scrollback. Full-screen programs using the alternate screen, such as btop, use that column for terminal text instead. Padding does not add vertical spacing.
 
 ### Shell integration
 

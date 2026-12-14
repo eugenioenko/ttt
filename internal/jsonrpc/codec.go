@@ -2,6 +2,7 @@ package jsonrpc
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -94,6 +95,10 @@ func (c *Codec) SetMaxContentLength(n int) {
 }
 
 func (c *Codec) Send(msg any) error {
+	return c.send(context.Background(), msg)
+}
+
+func (c *Codec) send(ctx context.Context, msg any) error {
 	data, err := json.Marshal(msg)
 	if err != nil {
 		return err
@@ -101,6 +106,9 @@ func (c *Codec) Send(msg any) error {
 	header := fmt.Sprintf("Content-Length: %d\r\n\r\n", len(data))
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if writer, ok := c.writer.(FrameWriter); ok {
 		return writer.WriteFrame(header, data)
 	}
@@ -112,41 +120,46 @@ func (c *Codec) Send(msg any) error {
 }
 
 func (c *Codec) Receive() (Message, error) {
+	var msg Message
+	err := c.ReceiveInto(&msg)
+	return msg, err
+}
+
+func (c *Codec) ReceiveInto(message any) error {
 	contentLen := -1
 	headerBytes := 0
 	for {
 		line, err := c.readHeaderLine(maxHeaderBytes - headerBytes)
 		if err != nil {
-			return Message{}, err
+			return err
 		}
 		headerBytes += len(line)
 		line = strings.TrimRight(line, "\r\n")
 		if line == "" {
 			break
 		}
-		if val, ok := strings.CutPrefix(line, "Content-Length: "); ok {
-			n, err := strconv.Atoi(val)
+		if name, val, ok := strings.Cut(line, ":"); ok && strings.EqualFold(name, "Content-Length") {
+			n, err := strconv.Atoi(strings.TrimSpace(val))
 			if err != nil {
-				return Message{}, fmt.Errorf("bad Content-Length: %w", err)
+				return fmt.Errorf("bad Content-Length: %w", err)
 			}
 			if c.maxContentLength > 0 && n > c.maxContentLength {
-				return Message{}, fmt.Errorf("message of %d bytes exceeds the %d byte limit", n, c.maxContentLength)
+				return fmt.Errorf("message of %d bytes exceeds the %d byte limit", n, c.maxContentLength)
+			}
+			if n < 0 || (contentLen >= 0 && contentLen != n) {
+				return fmt.Errorf("invalid or conflicting Content-Length: %d", n)
 			}
 			contentLen = n
 		}
 	}
 	if contentLen < 0 {
-		return Message{}, fmt.Errorf("missing Content-Length header")
+		return fmt.Errorf("missing Content-Length header")
 	}
 	body := make([]byte, contentLen)
 	if _, err := io.ReadFull(c.reader, body); err != nil {
-		return Message{}, err
+		return err
 	}
-	var msg Message
-	if err := json.Unmarshal(body, &msg); err != nil {
-		return Message{}, err
-	}
-	return msg, nil
+	return json.Unmarshal(body, message)
 }
 
 func (c *Codec) readHeaderLine(remaining int) (string, error) {

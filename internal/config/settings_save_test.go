@@ -19,6 +19,17 @@ func withTempConfigDir(t *testing.T) string {
 	return dir
 }
 
+func TestNormalizeGitPollInterval(t *testing.T) {
+	for _, invalid := range []int{0, -1} {
+		s := DefaultSettings()
+		s.Git.PollInterval = invalid
+		normalizeSettings(&s)
+		if s.Git.PollInterval != 5 {
+			t.Errorf("normalized git.pollInterval from %d to %d, want 5", invalid, s.Git.PollInterval)
+		}
+	}
+}
+
 func TestSaveSettingsRoundTrips(t *testing.T) {
 	withTempConfigDir(t)
 
@@ -31,6 +42,7 @@ func TestSaveSettingsRoundTrips(t *testing.T) {
 	s.Sidebar.Width = 22
 	s.Sidebar.CommitHistoryHeight = 17
 	s.Git.FileView = GitFileViewTree
+	s.Git.PollInterval = 30
 	s.Appearance.Icons = IconsNone
 	enabled := false
 	s.Editor.SyntaxHighlight = &enabled
@@ -69,6 +81,9 @@ func TestSaveSettingsRoundTrips(t *testing.T) {
 	}
 	if got.Git.FileView != GitFileViewTree {
 		t.Errorf("git.fileView = %q, want %q", got.Git.FileView, GitFileViewTree)
+	}
+	if got.Git.PollInterval != 30 {
+		t.Errorf("git.pollInterval = %d, want 30", got.Git.PollInterval)
 	}
 	if got.Appearance.Icons != IconsNone {
 		t.Errorf("appearance.icons = %q; \"none\" did not round-trip", got.Appearance.Icons)
@@ -597,6 +612,30 @@ func TestNativeLinkSettings(t *testing.T) {
 		}
 		if LoadSettings().Links.Native != tc.want {
 			t.Fatal("links.native did not survive save/load")
+		}
+	}
+}
+
+func TestProviderGracePeriod(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	for raw, want := range map[string]int{
+		`{"lsp":{}}`:                         100,
+		`{"lsp":{"providerGracePeriod":-1}}`: 0,
+		`{"lsp":{"providerGracePeriod":0}}`:  0,
+		`{"lsp":{"providerGracePeriod":42}}`: 42,
+	} {
+		if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		s, err := ReadSettingsFile(path)
+		if err != nil || s.LSP.ProviderGracePeriod != want {
+			t.Fatalf("%s: got %d, %v", raw, s.LSP.ProviderGracePeriod, err)
+		}
+		if err := SaveSettingsFile(path, s); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := ReadSettingsFile(path); err != nil || got.LSP.ProviderGracePeriod != want {
+			t.Fatalf("roundtrip %s: got %d, %v", raw, got.LSP.ProviderGracePeriod, err)
 		}
 	}
 }

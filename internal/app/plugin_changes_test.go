@@ -1,8 +1,11 @@
 package app
 
 import (
-	"github.com/eugenioenko/ttt/internal/plugin"
 	"testing"
+
+	"github.com/eugenioenko/ttt/internal/plugin"
+	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/gdamore/tcell/v3"
 )
 
 func TestPluginChangesUsesNativeMultiFileView(t *testing.T) {
@@ -85,5 +88,36 @@ func TestPluginChangesIDsDoNotCollide(t *testing.T) {
 	tabs := a.EditorGroup.TabCount()
 	if id, err := second.OpenChanges(opts); err != nil || id != secondID || a.EditorGroup.TabCount() != tabs {
 		t.Fatal("reopening the same request did not reuse its tab")
+	}
+}
+
+func TestPluginRefreshChangesPostsRepositoryInvalidation(t *testing.T) {
+	sim := term.NewSimScreen()
+	if err := sim.Init(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(sim.Fini)
+	screen := term.NewTcellScreenFrom(sim)
+	repository := NewRepositoryState(nil, []string{"/repo"})
+	repository.poster = newTestEventPoster()
+	a := &App{Screen: screen, Repository: repository}
+	p := &plugin.Plugin{Name: "agent"}
+	a.wirePluginChanges(p)
+
+	p.RefreshChanges("")
+	if repository.dirty != 0 {
+		t.Fatal("refresh mutated repository state before the event loop handled it")
+	}
+	interrupt, ok := screen.PollEvent().(*tcell.EventInterrupt)
+	if !ok {
+		t.Fatal("refresh did not post an interrupt")
+	}
+	request, ok := interrupt.Data().(*RepositoryInvalidationRequest)
+	if !ok {
+		t.Fatalf("interrupt data = %T, want repository invalidation", interrupt.Data())
+	}
+	a.handleRepositoryInvalidation(request)
+	if repository.dirty != RepositoryWorktree {
+		t.Fatalf("invalidated resources = %b, want worktree", repository.dirty)
 	}
 }

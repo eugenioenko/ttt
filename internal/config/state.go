@@ -2,32 +2,73 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
+	"path/filepath"
 	"time"
 )
 
+type SavedBreakpoint struct {
+	Line              int  `json:"line"`
+	NeedsConfirmation bool `json:"needsConfirmation,omitempty"`
+}
+
+func (b *SavedBreakpoint) UnmarshalJSON(data []byte) error {
+	if len(data) > 0 && data[0] != '{' {
+		return json.Unmarshal(data, &b.Line)
+	}
+	type entry SavedBreakpoint
+	return json.Unmarshal(data, (*entry)(b))
+}
+
 type State struct {
-	PanelPosition       string   `json:"panelPosition,omitempty"`
-	SidebarWidth        int      `json:"sidebarWidth,omitempty"`
-	SidebarHidden       bool     `json:"sidebarHidden,omitempty"`
-	SidebarPanelOrder   []string `json:"sidebarPanelOrder,omitempty"`
-	CommitHistoryHeight int      `json:"commitHistoryHeight,omitempty"`
-	PanelHeight         int      `json:"panelHeight,omitempty"`
-	PanelWidth          int      `json:"panelWidth,omitempty"`
-	RecentFolders       []string `json:"recentFolders,omitempty"`
-	RecentCommands      []string `json:"recentCommands,omitempty"`
-	LastUpdateCheckAt   string   `json:"lastUpdateCheckAt,omitempty"`
+	MarkdownPreview        bool                                    `json:"markdownPreview,omitempty"`
+	WatchExpressions       map[string][]string                     `json:"watchExpressions,omitempty"`
+	DebugToolbarViewHidden bool                                    `json:"debugToolbarViewHidden,omitempty"`
+	DebugView              string                                  `json:"debugView,omitempty"`
+	Breakpoints            map[string]map[string][]SavedBreakpoint `json:"breakpoints,omitempty"`
+	PanelPosition          string                                  `json:"panelPosition,omitempty"`
+	SidebarWidth           int                                     `json:"sidebarWidth,omitempty"`
+	SidebarHidden          bool                                    `json:"sidebarHidden,omitempty"`
+	SidebarPanelOrder      []string                                `json:"sidebarPanelOrder,omitempty"`
+	CommitHistoryHeight    int                                     `json:"commitHistoryHeight,omitempty"`
+	PluginsInstalledHeight int                                     `json:"pluginsInstalledHeight,omitempty"`
+	PanelHeight            int                                     `json:"panelHeight,omitempty"`
+	PanelWidth             int                                     `json:"panelWidth,omitempty"`
+	PanelVisible           bool                                    `json:"panelVisible,omitempty"`
+	RecentFolders          []string                                `json:"recentFolders,omitempty"`
+	RecentCommands         []string                                `json:"recentCommands,omitempty"`
+	LastUpdateCheckAt      string                                  `json:"lastUpdateCheckAt,omitempty"`
+	LanguageToolsFound     []string                                `json:"languageToolsFound,omitempty"`
 }
 
 func LoadState() State {
-	var s State
-	paths := configPaths()
-	if data, err := readFirst(paths, "state.json"); err == nil {
-		if json.Unmarshal(data, &s) != nil {
-			return State{}
-		}
-	}
+	s, _ := ReadState()
 	return s
+}
+
+func ReadState() (State, error) {
+	return readStateFrom(configPaths())
+}
+
+func readStateFrom(dirs []string) (State, error) {
+	for _, dir := range dirs {
+		path := filepath.Join(dir, "state.json")
+		data, err := os.ReadFile(path)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return State{}, err
+		}
+		var s State
+		if err := json.Unmarshal(data, &s); err != nil {
+			return State{}, fmt.Errorf("%s: %w", path, err)
+		}
+		return s, nil
+	}
+	return State{}, nil
 }
 
 func SaveState(s State) error {
@@ -37,7 +78,7 @@ func SaveState(s State) error {
 		return err
 	}
 	data = append(data, '\n')
-	return os.WriteFile(path, data, 0644)
+	return writeFileAtomically(path, data, 0644)
 }
 
 func (s State) LastUpdateCheckTime() time.Time {

@@ -160,31 +160,32 @@ type CommitDetailWidget struct {
 	messageMaxLineW  int
 	maxLeftCol       int
 
-	SyntaxHighlight    bool
-	Icons              string
-	TopLine            int
-	LeftCol            int
-	wrapMode           DiffWrapMode
-	wrapExplicit       bool
-	mode               DiffMode
-	modeExplicit       bool
-	contextMode        DiffContextMode
-	contextExplicit    bool
-	highContrast       bool
-	emphasizeGaps      bool
-	signs              bool
-	signsColor         bool
-	gutterHighlight    bool
-	colorNumbers       bool
-	indentGuides       bool
-	fullLineSelection  bool
-	chevronCollapsed   rune
-	chevronExpanded    rune
-	gutterStyle        string
-	collapsedFiles     []bool
-	focused            bool
-	keyboardDisclosure bool
-	selectedDisclosure detailDisclosure
+	SyntaxHighlight                  bool
+	Icons                            string
+	TopLine                          int
+	LeftCol                          int
+	wrapMode                         DiffWrapMode
+	wrapExplicit                     bool
+	mode                             DiffMode
+	modeExplicit                     bool
+	contextMode                      DiffContextMode
+	contextExplicit                  bool
+	highContrast                     bool
+	emphasizeGaps                    bool
+	signs                            bool
+	signsColor                       bool
+	gutterHighlight                  bool
+	colorNumbers                     bool
+	disableFirstIndentGuideHighlight bool
+	indentGuides                     bool
+	fullLineSelection                bool
+	chevronCollapsed                 rune
+	chevronExpanded                  rune
+	gutterStyle                      string
+	collapsedFiles                   []bool
+	focused                          bool
+	keyboardDisclosure               bool
+	selectedDisclosure               detailDisclosure
 
 	rows            []commitDetailRow
 	visualRows      []commitDetailVisualRow
@@ -220,6 +221,7 @@ type CommitDetailWidget struct {
 	primaryPressed    bool
 	disclosurePressed bool
 	capturedFile      int
+	divider           mergeDivider
 	// navFile and navRow hold the position navigation last moved to. They are
 	// the answer to "where am I" only while the viewport has not moved since:
 	// the viewport alone cannot answer when the diff is shorter than the view,
@@ -355,6 +357,15 @@ func (d *CommitDetailWidget) SetIndentGuides(enabled bool) {
 	}
 }
 
+func (d *CommitDetailWidget) SetHighlightFirstIndentGuide(enabled bool) {
+	d.disableFirstIndentGuideHighlight = !enabled
+	for i := range d.Files {
+		if d.Files[i].view != nil {
+			d.Files[i].view.SetHighlightFirstIndentGuide(enabled)
+		}
+	}
+}
+
 func (d *CommitDetailWidget) SetFullLineSelection(enabled bool) {
 	d.fullLineSelection = enabled
 	for i := range d.Files {
@@ -397,6 +408,7 @@ func (d *CommitDetailWidget) applyViewOptions() {
 		v.gapChevron = d.chevronCollapsed
 		v.minGutter = d.gutterW
 		v.SetIndentGuides(d.indentGuides)
+		v.SetHighlightFirstIndentGuide(!d.disableFirstIndentGuideHighlight)
 		v.SetFullLineSelection(d.fullLineSelection)
 		v.applyOverlayOptions()
 	}
@@ -565,6 +577,7 @@ func (d *CommitDetailWidget) applyMode(mode DiffMode) {
 	if mode == d.mode {
 		return
 	}
+	d.CancelPointerCapture()
 	d.mode = mode
 	d.TopLine = 0
 	d.LeftCol = 0
@@ -734,6 +747,12 @@ func (d *CommitDetailWidget) cancelFileDrag() {
 	}
 	d.capturedFile = -1
 	d.primaryPressed = false
+	d.divider.dragging = false
+	for i := range d.Files {
+		if v := d.Files[i].view; v != nil {
+			v.divider.dragging = false
+		}
+	}
 }
 
 func (d *CommitDetailWidget) rebuildRows() {
@@ -762,7 +781,6 @@ func (d *CommitDetailWidget) buildRows() {
 	d.rows = append(d.rows, commitDetailRow{kind: commitDetailMessageHeaderRow, text: header, bold: true})
 	if d.Metadata != "" {
 		d.rows = append(d.rows, commitDetailRow{kind: commitDetailMetadataRow, text: d.Metadata})
-		d.recordWidth(d.Metadata)
 		d.rows = append(d.rows, commitDetailRow{kind: commitDetailSpacerRow})
 	}
 	if summary := d.summaryText(); summary != "" {
@@ -786,8 +804,6 @@ func (d *CommitDetailWidget) buildRows() {
 		}
 		heading := commitDetailFileHeading(*file)
 		d.rows = append(d.rows, commitDetailRow{kind: commitDetailHeadingRow, text: heading, bold: true, fileIndex: fileIndex})
-		d.recordWidth(heading)
-		d.maxLineW = max(d.maxLineW, diffLineVisualWidth(heading)+fileIconPrefixWidth(d.Icons, file.Path))
 		if fileIndex < len(d.collapsedFiles) && d.collapsedFiles[fileIndex] {
 			continue
 		}
@@ -866,7 +882,9 @@ func (d *CommitDetailWidget) fileView(file *CommitDetailFile) *DiffEditorWidget 
 	}
 	v.SetSyntaxHighlight(d.SyntaxHighlight && file.Path != "")
 	v.SetIndentGuides(d.indentGuides)
+	v.SetHighlightFirstIndentGuide(!d.disableFirstIndentGuideHighlight)
 	v.SetFullLineSelection(d.fullLineSelection)
+	v.divider.fraction = d.divider.fraction
 	v.mode = d.mode
 	v.wrapMode = d.wrapMode
 	v.focusLeft = false
@@ -938,6 +956,7 @@ func (d *CommitDetailWidget) Render(surface Surface) {
 	}
 
 	viewW, viewH, showV, showH := d.layout(w, h)
+	layoutDiffDivider(&d.divider, r.X, viewW)
 	d.viewH = viewH
 	leftStart, leftW, rightStart, rightW := d.sideGeometry(viewW)
 	d.layoutViewW = viewW
@@ -990,6 +1009,7 @@ func (d *CommitDetailWidget) Render(surface Surface) {
 				v.focusedGap = &d.selectedDisclosure.gap
 			}
 			v.applyOverlayOptions()
+			v.divider.dragging = d.divider.dragging
 			v.renderEmbedded(surface.Sub(Rect{X: 0, Y: screenY, W: viewW, H: n}), rect, visual.offset, leftCol)
 		}
 		screenY += n
@@ -1108,7 +1128,7 @@ func (d *CommitDetailWidget) sideGeometry(viewW int) (leftStart, leftW, rightSta
 	if d.mode == DiffModeUnified {
 		return d.gutterW, viewW - d.gutterW, 0, 0
 	}
-	dividerX := (viewW - 1) / 2
+	dividerX := diffSplitWidth(viewW, d.divider.fraction)
 	leftStart = d.gutterW
 	leftW = dividerX - d.gutterW
 	rightStart = dividerX + 1 + d.gutterW
@@ -1123,7 +1143,10 @@ func (d *CommitDetailWidget) renderRow(surface Surface, rowIndex int, row commit
 	case commitDetailHeaderDividerRow:
 		d.renderHeaderDivider(surface, y, viewW)
 	case commitDetailMetadataRow:
-		d.drawTextRow(surface, 1, y, viewW-2, row.text, term.StyleMuted, term.StyleCommitHeader, false, visual.leftStart, rowIndex)
+		blank := term.Cell{Ch: ' ', Style: term.StyleDefault, BgStyle: term.StyleCommitHeader}
+		drawTextSegment(surface, 1, y, viewW-2, row.text, visual.leftStart, 0, blank, func(_ int, ch rune) term.Cell {
+			return term.Cell{Ch: ch, Style: term.StyleMuted, BgStyle: term.StyleCommitHeader}
+		})
 	case commitDetailSummaryRow:
 		d.renderSummary(surface, y, viewW)
 	case commitDetailSpacerRow:
@@ -1137,7 +1160,7 @@ func (d *CommitDetailWidget) renderRow(surface Surface, rowIndex int, row commit
 		if row.danger || row.fileIndex >= 0 && row.fileIndex < len(d.Files) && d.Files[row.fileIndex].Error != "" {
 			style = term.StyleDanger
 		}
-		d.drawTextRow(surface, 0, y, viewW, row.text, style, term.StyleDefault, false, visual.leftStart, rowIndex)
+		d.drawTextRow(surface, 0, y, viewW, row.text, style, term.StyleDefault, false, visual.leftStart, rowIndex, true)
 	}
 }
 
@@ -1210,7 +1233,7 @@ func (d *CommitDetailWidget) renderHeading(surface Surface, rowIndex int, row co
 			})
 		}
 	}
-	d.drawTextRow(surface, textX, y, viewW-textX, row.text, headingStyle, bg, row.bold, visual.leftStart, rowIndex)
+	d.drawTextRow(surface, textX, y, viewW-textX, row.text, headingStyle, bg, row.bold, visual.leftStart, rowIndex, false)
 	if !visual.continuation && row.fileIndex >= 0 && row.fileIndex < len(d.Files) {
 		d.renderFileStats(surface, &d.Files[row.fileIndex], textX, y, viewW, row.text, bg)
 	}
@@ -1223,10 +1246,10 @@ func (d *CommitDetailWidget) drawStaticText(surface Surface, x, y, width int, te
 	})
 }
 
-func (d *CommitDetailWidget) drawTextRow(surface Surface, x, y, width int, text string, style, bg term.Style, bold bool, segmentStart, rowIndex int) {
-	leftScroll := d.LeftCol
-	if d.IsWrapped() {
-		leftScroll = 0
+func (d *CommitDetailWidget) drawTextRow(surface Surface, x, y, width int, text string, style, bg term.Style, bold bool, segmentStart, rowIndex int, scroll bool) {
+	leftScroll := 0
+	if scroll && !d.IsWrapped() {
+		leftScroll = d.LeftCol
 	}
 	blank := term.Cell{Ch: ' ', Style: term.StyleDefault, BgStyle: bg}
 	drawTextSegment(surface, x, y, width, text, segmentStart, leftScroll, blank, func(runeIndex int, ch rune) term.Cell {
@@ -1321,7 +1344,7 @@ func (d *CommitDetailWidget) screenToSelection(mx, my int) (pos diffSelPos, ok b
 		col := diffSegmentVisualColToRune(text, visual.leftStart, max(0, visualCol-visual.prefixWidth()))
 		return diffSelPos{Line: rowIndex, Col: min(col, visual.messageEnd)}, true
 	}
-	if !d.IsWrapped() {
+	if !d.IsWrapped() && d.rows[rowIndex].kind != commitDetailHeadingRow {
 		visualCol += d.LeftCol
 	}
 	return diffSelPos{Line: rowIndex, Col: diffSegmentVisualColToRune(text, visual.leftStart, visualCol)}, true
@@ -1470,7 +1493,7 @@ func (d *CommitDetailWidget) renderHorizontalScrollbars(surface Surface, r Rect,
 		return
 	}
 
-	dividerX := (viewW - 1) / 2
+	dividerX := diffSplitWidth(viewW, d.divider.fraction)
 	d.rhscroll.X = r.X + rightStart
 	d.rhscroll.Y = r.Y + y
 	d.rhscroll.Width = rightW
@@ -1501,10 +1524,15 @@ func (d *CommitDetailWidget) clampScroll() {
 }
 
 func (d *CommitDetailWidget) OwnsPointerCapture() bool {
-	return d.selecting || d.capturedFile >= 0 || d.scrollbar.IsDragging() || d.hscrollbar.IsDragging() || d.rhscroll.IsDragging()
+	return d.divider.dragging || d.selecting || d.capturedFile >= 0 || d.scrollbar.IsDragging() || d.hscrollbar.IsDragging() || d.rhscroll.IsDragging()
 }
 
 func (d *CommitDetailWidget) HandleEvent(ev tcell.Event) EventResult {
+	if event, ok := ev.(*tcell.EventMouse); ok {
+		if result := d.handleDividerMouse(event); result != EventIgnored {
+			return result
+		}
+	}
 	if newTop, consumed := d.scrollbar.HandleEvent(ev); consumed {
 		d.navValid = false
 		d.TopLine = newTop

@@ -2,7 +2,7 @@
 
 The IDE that lives in your terminal. A TUI that feels like GUI. A real alternative to VS Code, Zed, and Sublime that happens to run in your terminal. Single Go binary, zero config.
 
-![TTT Demo](docs-web/public/demo/demo.gif)
+![TTT Demo](docs-web/public/demo/demo2.webp)
 
 Full documentation lives in [`docs-web/src/content/docs/`](docs-web/src/content/docs/) (published at [tttedit.dev](https://tttedit.dev)).
 
@@ -10,10 +10,10 @@ Full documentation lives in [`docs-web/src/content/docs/`](docs-web/src/content/
 
 ### Optional dependencies
 
-Neither tool is required to install or use ttt for basic editing. They enable additional functionality:
+Basic editing works without these tools.
 
-- [Git](https://git-scm.com/) — enables source control features
-- [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`) — enables workspace search
+- [Git](https://git-scm.com/): enables source control features
+- [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`): enables workspace search
 
 ### Quick Install MacOS (brew)
 ```sh
@@ -68,7 +68,7 @@ scoop install ttt
 
 ### Go Install
 
-Requires [Go](https://go.dev/) 1.25 or newer:
+Requires [Go](https://go.dev/) 1.26 or newer:
 
 ```sh
 go install github.com/eugenioenko/ttt/cmd/ttt@latest
@@ -118,13 +118,14 @@ Once installed, bind it to a key (e.g. `Ctrl+b e`) to launch TTT in the active w
 - **Undo/redo** (Ctrl+Z/Y) via a command-pattern undo stack
 - **Code folding** — toggle folds (Ctrl+K [), fold/unfold all, fold-aware search and navigation
 - **Line operations** — toggle line comment, move/duplicate/delete line, join lines, sort lines, split selection into lines
-- **Multi-cursor editing** — Alt+Shift+Up/Down to add a cursor above/below, Ctrl+D to select next occurrence, Ctrl+K L to select all occurrences, Alt+Click to add cursors; typing, backspace, delete, and enter work at all positions simultaneously
+- **Multi-cursor editing** — Alt+Shift+Up/Down to add a cursor above/below, Alt+Shift+I to place a cursor at each selected line end, Alt+Shift+Left/Right or Shift+Left/Right to select text at every cursor, Ctrl+D to select next occurrence, Ctrl+K L to select all occurrences, Alt+Click to add cursors; typing, backspace, delete, and enter work at all positions simultaneously
 - **`.editorconfig` support** and **indent detection** — indentation is picked up automatically per file; manual override via the status bar indent picker
 - **Mouse support** — click to position cursor, click tabs, drag sidebar/panel dividers, right-click context menus
 - **Auto-completion** — LSP-powered completions with live filtering, debounce, and auto-import support
 - **Signature help** — parameter hints shown automatically on `(` and `,`
 - **Diagnostics** — inline curly underline squiggles, problems panel, hover popup, and status bar counts
-- **Document formatting** — format document, format selection, and format-on-save via LSP or external formatters
+- [**DAP debugger**](#dap-debugger) — set breakpoints, step through code, and inspect variables and the call stack
+- **Document formatting** — format document, format selection, and format-on-save via LSP or external formatters. Ctrl+L F runs the external formatter; Ctrl+L E runs the LSP formatter.
 - **Git blame** — inline blame info for the current line shown in the status bar (author, relative time, summary)
 - **Line numbers** with current-line highlighting
 - **Diff-based renderer** for efficient terminal updates (double-buffered cell grid)
@@ -208,6 +209,7 @@ Working-tree files and files under expanded commits can be shown as a compact di
 **Committing:**
 - Inline commit message input below the file list (Tab from the tree to focus it)
 - Type a message and press Enter to commit all staged files
+- **Up**/**Down** in the commit box cycle through that repository's earlier commit messages
 - Commit History starts with the 10 most recent commits; activate **Load older commits…** to append bounded pages from the same HEAD snapshot
 
 **Remote operations:**
@@ -273,6 +275,11 @@ The language segment in the status bar shows server state for the current file: 
 
 See the [LSP guide](docs-web/src/content/docs/guides/lsp.md) and [LSP feature reference](docs-web/src/content/docs/reference/lsp-features.md) for keybindings, configuration, and per-feature detail.
 
+### DAP Debugger
+
+TTT uses the Debug Adapter Protocol (DAP) to launch programs or attach to running processes. Set breakpoints in the gutter, step through code, and inspect variables and watch expressions in the selected stack frame.
+
+Enable your adapter in **View → Language Tools**, then press **Ctrl+P** and choose **Show Debug**. See the [Debugging guide](docs-web/src/content/docs/guides/debugging.md) for a first session and the [`launch.json` reference](docs-web/src/content/docs/reference/launch.md) for workspace targets.
 
 ### Theming
 
@@ -316,13 +323,17 @@ See [Settings reference](docs-web/src/content/docs/reference/settings.md) for ev
 
 ## Keybindings
 
+[Printable keyboard shortcuts (PDF)](docs-web/public/keyboard-shortcuts.pdf) · Regenerate with `make shortcuts` (requires [uv](https://docs.astral.sh/uv/)).
+
 All keybindings are customizable via [`keybindings.json`](config/keybindings.json). Chord sequences (e.g. `ctrl+k e`) are supported. Open your keybindings file with **Ctrl+K Y**, or press **Ctrl+P** and type `?` to browse shortcuts in-app.
 
 Set [`keyboard.modifierKey`](docs-web/src/content/docs/reference/settings.md#keyboard) to `"control+super"` to also accept Super/Cmd for Ctrl shortcuts, or `"super"` to use Super/Cmd instead. The default is `"control"`. Binding definitions stay unchanged, and the terminal must forward the shortcuts.
 
-Use the editor tab bar’s **More** menu to split right or down (up to 16 groups), or close a split. Each new group starts with an independent, numbered untitled document; opening a file replaces the untouched placeholder. The command palette groups split actions under **Split:**, including **Split: Equalize Sizes**. Views of the same document share text and undo history, with independent cursors and scrolling. **Ctrl+K Left/Right/Up/Down** focuses the group in that direction; **F6** and **Shift+F6** cycle groups, the sidebar, and the panel. Drag tabs between groups, or use **Open to the Side** in a text-tab or Explorer context menu. **Split: Move to Other Group** is available in the command palette. Closing the last tab removes its group; **Close Split** merges its remaining tabs into a neighbor.
+Use the editor tab bar’s **More** menu to split right or down (up to 16 groups), or close a split. Each new group starts with an independent, numbered untitled document; opening a file replaces the untouched placeholder. The command palette groups split actions under **Split:**, including **Split: Equalize Sizes**. Views of the same document share text and undo history, with independent cursors and scrolling. **Ctrl+K Left/Right/Up/Down** focuses the group in that direction; **F6** and **Shift+F6** cycle through merge panes, editor groups, the sidebar, and the panel. Drag tabs between groups, or use **Open to the Side** in a text-tab or Explorer context menu. **Split: Move to Other Group** is available in the command palette. Closing the last tab removes its group; **Close Split** merges its remaining tabs into a neighbor.
 
 Choose **Extended**, **Hidden**, or **Auto-hide** tab bars in **Settings > Appearance > Window** or **Options > Appearance > Tab Bar Style**. Hidden keeps a one-row divider; tab commands remain available. Auto-hide reveals the strip when the pointer reaches the editor’s top edge.
+
+Use **F5** to start a [workspace debug target](docs-web/src/content/docs/guides/debugging.md#launch-a-program) or continue a paused session and **Shift+F5** to stop. While paused, use **F10** to step over, **F11** to step in, or **Shift+F11** to step out.
 
 The full default keybinding list is in [`docs-web/src/content/docs/reference/keybindings.md`](docs-web/src/content/docs/reference/keybindings.md).
 
@@ -614,6 +625,31 @@ TTT is better because of the people who took the time to try it, report bugs, re
   <a href="https://github.com/prawel"><img src="https://avatars.githubusercontent.com/u/26386354?v=4&amp;s=96" width="48" height="48" alt="@prawel" title="@prawel" /></a>
   <a href="https://github.com/raphaelchinchilla"><img src="https://avatars.githubusercontent.com/u/43302296?v=4&amp;s=96" width="48" height="48" alt="@raphaelchinchilla" title="@raphaelchinchilla" /></a>
   <a href="https://github.com/soderluk"><img src="https://avatars.githubusercontent.com/u/6086071?v=4&amp;s=96" width="48" height="48" alt="@soderluk" title="@soderluk" /></a>
+  <a href="https://github.com/TruTruMaster"><img src="https://avatars.githubusercontent.com/u/238554143?v=4&amp;s=96" width="48" height="48" alt="@TruTruMaster" title="@TruTruMaster" /></a>
+  <a href="https://github.com/redwing509"><img src="https://avatars.githubusercontent.com/u/201856840?v=4&amp;s=96" width="48" height="48" alt="@redwing509" title="@redwing509" /></a>
+  <a href="https://github.com/alboumKW"><img src="https://avatars.githubusercontent.com/u/131019295?v=4&amp;s=96" width="48" height="48" alt="@alboumKW" title="@alboumKW" /></a>
+  <a href="https://github.com/aplatogg"><img src="https://avatars.githubusercontent.com/u/271895649?v=4&amp;s=96" width="48" height="48" alt="@aplatogg" title="@aplatogg" /></a>
+  <a href="https://github.com/s1reyash"><img src="https://avatars.githubusercontent.com/u/123615823?v=4&amp;s=96" width="48" height="48" alt="@s1reyash" title="@s1reyash" /></a>
+  <a href="https://github.com/abedinm"><img src="https://avatars.githubusercontent.com/u/97920417?v=4&amp;s=96" width="48" height="48" alt="@abedinm" title="@abedinm" /></a>
+  <a href="https://github.com/Pratham2511"><img src="https://avatars.githubusercontent.com/u/145864145?v=4&amp;s=96" width="48" height="48" alt="@Pratham2511" title="@Pratham2511" /></a>
+  <a href="https://github.com/statertly"><img src="https://avatars.githubusercontent.com/u/306174247?v=4&amp;s=96" width="48" height="48" alt="@statertly" title="@statertly" /></a>
+  <a href="https://github.com/ZYZ666-RGB"><img src="https://avatars.githubusercontent.com/u/219110351?v=4&amp;s=96" width="48" height="48" alt="@ZYZ666-RGB" title="@ZYZ666-RGB" /></a>
+  <a href="https://github.com/rvyyv-n"><img src="https://avatars.githubusercontent.com/u/296653698?v=4&amp;s=96" width="48" height="48" alt="@rvyyv-n" title="@rvyyv-n" /></a>
+  <a href="https://github.com/dedonnodev"><img src="https://avatars.githubusercontent.com/u/41230012?v=4&amp;s=96" width="48" height="48" alt="@dedonnodev" title="@dedonnodev" /></a>
+  <a href="https://github.com/brixtonpham"><img src="https://avatars.githubusercontent.com/u/117471232?v=4&amp;s=96" width="48" height="48" alt="@brixtonpham" title="@brixtonpham" /></a>
+  <a href="https://github.com/Beehtrix"><img src="https://avatars.githubusercontent.com/u/26940511?v=4&amp;s=96" width="48" height="48" alt="@Beehtrix" title="@Beehtrix" /></a>
+  <a href="https://github.com/amalsaidov"><img src="https://avatars.githubusercontent.com/u/58995855?v=4&amp;s=96" width="48" height="48" alt="@amalsaidov" title="@amalsaidov" /></a>
+  <a href="https://github.com/Muimi272"><img src="https://avatars.githubusercontent.com/u/242979678?v=4&amp;s=96" width="48" height="48" alt="@Muimi272" title="@Muimi272" /></a>
+  <a href="https://github.com/mokshupadhyay"><img src="https://avatars.githubusercontent.com/u/83757186?v=4&amp;s=96" width="48" height="48" alt="@mokshupadhyay" title="@mokshupadhyay" /></a>
+  <a href="https://github.com/LumenGNU"><img src="https://avatars.githubusercontent.com/u/3802247?v=4&amp;s=96" width="48" height="48" alt="@LumenGNU" title="@LumenGNU" /></a>
+  <a href="https://github.com/leeb003"><img src="https://avatars.githubusercontent.com/u/5447395?v=4&amp;s=96" width="48" height="48" alt="@leeb003" title="@leeb003" /></a>
+  <a href="https://github.com/juankalleo"><img src="https://avatars.githubusercontent.com/u/64290690?v=4&amp;s=96" width="48" height="48" alt="@juankalleo" title="@juankalleo" /></a>
+  <a href="https://github.com/shashank4412"><img src="https://avatars.githubusercontent.com/u/28898059?v=4&amp;s=96" width="48" height="48" alt="@shashank4412" title="@shashank4412" /></a>
+  <a href="https://github.com/JayDev-27"><img src="https://avatars.githubusercontent.com/u/279688498?v=4&amp;s=96" width="48" height="48" alt="@JayDev-27" title="@JayDev-27" /></a>
+  <a href="https://github.com/shagil786"><img src="https://avatars.githubusercontent.com/u/109960926?v=4&amp;s=96" width="48" height="48" alt="@shagil786" title="@shagil786" /></a>
+  <a href="https://github.com/Vivianlee77"><img src="https://avatars.githubusercontent.com/u/270994702?v=4&amp;s=96" width="48" height="48" alt="@Vivianlee77" title="@Vivianlee77" /></a>
+  <a href="https://github.com/AlexeyShirshov"><img src="https://avatars.githubusercontent.com/u/5462866?v=4&amp;s=96" width="48" height="48" alt="@AlexeyShirshov" title="@AlexeyShirshov" /></a>
+  <a href="https://github.com/pmmontanari"><img src="https://avatars.githubusercontent.com/u/67879177?v=4&amp;s=96" width="48" height="48" alt="@pmmontanari" title="@pmmontanari" /></a>
 </p>
 
 Want to help? Bug reports, feature requests, and pull requests are all welcome — open an [issue](https://github.com/eugenioenko/ttt/issues) or a PR.

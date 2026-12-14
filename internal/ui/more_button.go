@@ -9,6 +9,8 @@ import (
 
 type MoreButtonWidget struct {
 	BaseWidget
+	Icon      icons.Name
+	Icons     string
 	OnClick   func(screenX, screenY int)
 	pressedIn bool
 }
@@ -21,7 +23,11 @@ func (m *MoreButtonWidget) Focusable() bool { return false }
 
 func (m *MoreButtonWidget) Render(surface Surface) {
 	surface.SetCell(0, 0, term.Cell{Ch: ' ', Style: term.StyleInactiveTab})
-	surface.SetCell(1, 0, term.Cell{Ch: icons.Rune(icons.More), Style: term.StyleInactiveTab})
+	icon := m.Icon
+	if icon == "" {
+		icon = icons.More
+	}
+	surface.DrawText(1, 0, icons.Get(m.Icons, icon), 2, term.StyleInactiveTab)
 	surface.SetCell(2, 0, term.Cell{Ch: ' ', Style: term.StyleInactiveTab})
 }
 

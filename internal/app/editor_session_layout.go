@@ -77,7 +77,7 @@ func (a *App) restoreEditorGroupTabs(group *ui.EditorGroupWidget, tabs []config.
 			continue
 		}
 		group.CommitActiveTab()
-		group.GoToLineCol(max(tab.Line, 0)+1, max(tab.Col, 0)+1)
+		group.PlaceCursor(max(tab.Line, 0)+1, max(tab.Col, 0)+1)
 		if group.ActiveBuffer() != nil {
 			group.Editor.Viewport.TopLine = max(tab.TopLine, 0)
 			group.Editor.Viewport.LeftCol = max(tab.LeftCol, 0)

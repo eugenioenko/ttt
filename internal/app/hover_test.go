@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/eugenioenko/ttt/internal/asynctask"
-	"github.com/eugenioenko/ttt/internal/config"
+
 	"github.com/eugenioenko/ttt/internal/core/undo"
-	"github.com/eugenioenko/ttt/internal/lsp"
+
 	"github.com/eugenioenko/ttt/internal/markdown"
 	"github.com/eugenioenko/ttt/internal/render"
 	"github.com/eugenioenko/ttt/internal/ui"
@@ -183,13 +183,13 @@ func TestHoverQueuedReplyCannotReopenAfterInvalidation(t *testing.T) {
 }
 
 func TestHoverDiagnosticFallbackWithoutServerOrOnStartupFailure(t *testing.T) {
-	manager := lsp.NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{
-		"missing": {Command: []string{filepath.Join(t.TempDir(), "missing-server")}},
-	}})
-	for _, server := range []string{"", "missing"} {
-		text, err := readHover(context.Background(), hoverKey{Server: server, Manager: manager, WorkDir: t.TempDir(), Diagnostic: "diagnostic"})
+	a, path, _ := multiCompletionApp(t, "broken")
+	source := a.documentRead(path, "go")
+	for _, targets := range [][]lspDocumentTarget{nil, source.targets[:1]} {
+		source.targets = targets
+		text, err := a.readHover(context.Background(), hoverKey{Path: path, Diagnostic: "diagnostic"}, source, func(string) {})
 		if err != nil || text != "diagnostic" {
-			t.Fatalf("fallback with server %q = %q, error = %v", server, text, err)
+			t.Fatalf("fallback = %q, error = %v", text, err)
 		}
 	}
 }

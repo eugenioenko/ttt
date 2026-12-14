@@ -300,6 +300,26 @@ func TestTableMouseClickSelectsRow(t *testing.T) {
 	}
 }
 
+func TestTableMouseClickReportsCell(t *testing.T) {
+	row, col := -1, -1
+	tbl := NewTableWidget(TableConfig{
+		Columns:     []TableColumn{{Label: "A", Width: 3}, {Label: "B", Width: 5}},
+		Rows:        [][]string{{"a0", "b0"}, {"a1", "b1"}},
+		OnCellClick: func(r, c int) { row, col = r, c },
+	})
+	renderWidget(tbl, 0, 0, 20, 10)
+
+	tbl.HandleEvent(mouseClick(6, 3))
+	if row != 1 || col != 1 {
+		t.Fatalf("click on row 1, column B reported (%d, %d)", row, col)
+	}
+	tbl.HandleEvent(mouseRelease(6, 3))
+	tbl.HandleEvent(mouseClick(0, 2))
+	if row != 0 || col != 0 {
+		t.Fatalf("click on row 0, column A reported (%d, %d)", row, col)
+	}
+}
+
 func TestTableMouseClickOutsideBounds(t *testing.T) {
 	tbl := newBasicTable()
 	renderWidget(tbl, 5, 5, 15, 10)
@@ -919,5 +939,26 @@ func TestTableFullwidthRuneNotDrawnInLastVisibleColumn(t *testing.T) {
 	s := renderWidget(tbl, 0, 0, 10, 5)
 	if s.cells[2][9].Ch != ' ' {
 		t.Fatalf("last visible column holds %q, want a space instead of a fullwidth rune", s.cells[2][9].Ch)
+	}
+}
+
+func TestTableShowsTheHandOverClickableCells(t *testing.T) {
+	tbl := NewTableWidget(TableConfig{
+		Columns: []TableColumn{{Label: "A", Width: 3, Clickable: true}, {Label: "B", Width: 5}},
+		Rows:    [][]string{{"a0", "b0"}, {"a1", "b1"}},
+	})
+	renderWidget(tbl, 0, 0, 20, 10)
+
+	if got := tbl.PointerShapeAt(0, 2); got != term.PointerHand {
+		t.Errorf("pointer over a clickable cell = %q, want the hand", got)
+	}
+	if got := tbl.PointerShapeAt(6, 2); got != "" {
+		t.Errorf("pointer over a plain cell = %q, want none", got)
+	}
+	if got := tbl.PointerShapeAt(0, 0); got != "" {
+		t.Errorf("pointer over the header = %q, want none", got)
+	}
+	if got := tbl.PointerShapeAt(0, 5); got != "" {
+		t.Errorf("pointer below the last row = %q, want none", got)
 	}
 }

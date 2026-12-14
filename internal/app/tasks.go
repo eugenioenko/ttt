@@ -54,6 +54,16 @@ func (a *App) initTaskDelivery(screen *term.TcellScreen) {
 }
 
 func (a *App) CloseTasks() {
+	a.cancelNavigation()
+	a.completion.shutdown()
+	a.lspDocs.shutdown()
+	a.closeToast("")
+	if run := a.debugger.run; run != nil {
+		run.relaunch = false
+		run.cancel()
+		<-run.closed
+		a.closeDebugTerminals(run)
+	}
 	a.tasks.closed = true
 	for _, task := range a.tasks.tasks {
 		task.Close()

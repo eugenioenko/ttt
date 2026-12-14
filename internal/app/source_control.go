@@ -112,3 +112,41 @@ func (g changesGroup) filesIn(group scm.ChangeGroup) []scm.Change {
 	}
 	return files
 }
+
+func (cp *ChangesPanel) stageChanges(dir string, files []scm.Change) {
+	cp.stageBatches([]changesGroup{{Dir: dir, Changes: files}})
+}
+
+func (cp *ChangesPanel) stageBatches(batches []changesGroup) {
+	apply := func() {
+		var firstErr error
+		for _, batch := range batches {
+			if err := cp.stagePaths(batch.Dir, false, filePaths(batch.Changes)...); err != nil && firstErr == nil {
+				firstErr = err
+			}
+		}
+		cp.applied(firstErr)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), repositoryStatusTimeout)
+	defer cancel()
+	for _, batch := range batches {
+		var conflicts []string
+		for _, file := range batch.Changes {
+			if file.Kind == scm.Conflicted {
+				conflicts = append(conflicts, file.Path)
+			}
+		}
+		marked, err := git.FirstMarkedConflict(ctx, batch.Dir, conflicts)
+		if err != nil {
+			cp.applied(err)
+			return
+		}
+		if marked != "" {
+			if cp.OnConfirmStage != nil {
+				cp.OnConfirmStage(marked, apply)
+			}
+			return
+		}
+	}
+	apply()
+}

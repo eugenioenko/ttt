@@ -76,7 +76,15 @@ func ParseKeyString(s string) ([]KeyCombo, error) {
 
 func parseSingleKey(s string) (KeyCombo, error) {
 	combo := KeyCombo{}
-	tokens := strings.Split(s, "+")
+	var tokens []string
+	switch {
+	case s == "+":
+		tokens = []string{"+"}
+	case strings.HasSuffix(s, "++"):
+		tokens = append(strings.Split(s[:len(s)-2], "+"), "+")
+	default:
+		tokens = strings.Split(s, "+")
+	}
 
 	for i, token := range tokens {
 		if i == len(tokens)-1 {
@@ -314,6 +322,7 @@ func DefaultKeybindings() []KeyBinding {
 		{Key: "ctrl+k c", Command: "sidebar.changes"},
 		{Key: "ctrl+k t", Command: "terminal.new"},
 		{Key: "ctrl+k s", Command: "file.saveAs"},
+		{Key: "ctrl+space", Command: "editor.autocomplete"},
 		{Key: "ctrl+u", Command: "editor.autocomplete"},
 		{Key: "ctrl+.", Command: "editor.codeActions"},
 		{Key: "ctrl+k i", Command: "editor.hover"},
@@ -321,8 +330,8 @@ func DefaultKeybindings() []KeyBinding {
 		{Key: "f12", Command: "editor.goToDefinition"},
 		{Key: "shift+f12", Command: "editor.goToImplementation"},
 		{Key: "ctrl+l i", Command: "editor.goToImplementation"},
-		{Key: "ctrl+l f", Command: "editor.formatDocument"},
-		{Key: "ctrl+l e", Command: "editor.formatExternal"},
+		{Key: "ctrl+l e", Command: "editor.formatDocument"},
+		{Key: "ctrl+l f", Command: "editor.formatExternal"},
 		{Key: "ctrl+l s", Command: "editor.formatSelection"},
 		{Key: "ctrl+l o", Command: "editor.organizeImports"},
 		{Key: "ctrl+l x", Command: "editor.fixAll"},
@@ -333,10 +342,11 @@ func DefaultKeybindings() []KeyBinding {
 		{Key: "ctrl+k u", Command: "multicursor.undoCursor"},
 		{Key: "alt+shift+up", Command: "multicursor.addCursorAbove"},
 		{Key: "alt+shift+down", Command: "multicursor.addCursorBelow"},
+		{Key: "alt+shift+i", Command: "editor.splitSelectionToLines"},
 		{Key: "alt+up", Command: "editor.moveLineUp"},
 		{Key: "alt+down", Command: "editor.moveLineDown"},
-		{Key: "alt+shift+left", Command: "sidebar.narrower"},
-		{Key: "alt+shift+right", Command: "sidebar.wider"},
+		{Key: "alt+shift+left", Command: "editor.selectCharLeft"},
+		{Key: "alt+shift+right", Command: "editor.selectCharRight"},
 		{Key: "ctrl+k k", Command: "editor.deleteLine"},
 		{Key: "ctrl+/", Command: "editor.toggleComment"},
 		{Key: "ctrl+enter", Command: "editor.insertLineBelow"},
@@ -373,7 +383,11 @@ func DefaultKeybindings() []KeyBinding {
 		{Key: "ctrl+k right", Command: "focus.editorRight"},
 		{Key: "ctrl+k up", Command: "focus.editorUp"},
 		{Key: "ctrl+k down", Command: "focus.editorDown"},
-		{Key: "f10", Command: "menu.file"},
+		{Key: "f5", Command: "debug.startOrContinue"},
+		{Key: "shift+f5", Command: "debug.stop"},
+		{Key: "f10", Command: "debug.stepOver"},
+		{Key: "f11", Command: "debug.stepIn"},
+		{Key: "shift+f11", Command: "debug.stepOut"},
 		{Key: "alt+f", Command: "menu.file"},
 		{Key: "alt+e", Command: "menu.edit"},
 		{Key: "alt+s", Command: "menu.selection"},

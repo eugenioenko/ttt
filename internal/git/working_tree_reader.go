@@ -52,6 +52,10 @@ type workingTreeFile struct {
 }
 
 func readWorkingTreeFileContext(ctx context.Context, root, path string) (workingTreeFile, error) {
+	return visitWorkingTreeFile(ctx, root, path, nil)
+}
+
+func visitWorkingTreeFile(ctx context.Context, root, path string, visit func([]byte) bool) (workingTreeFile, error) {
 	if err := ctx.Err(); err != nil {
 		return workingTreeFile{}, err
 	}
@@ -59,5 +63,5 @@ func readWorkingTreeFileContext(ctx context.Context, root, path string) (working
 	if path == "" || clean == "." || filepath.IsAbs(path) || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
 		return workingTreeFile{}, &workingTreePathError{Path: path, Kind: workingTreePathUnverified, Err: errors.New("path escapes repository root")}
 	}
-	return readWorkingTreeFilePlatform(ctx, root, clean)
+	return readWorkingTreeFilePlatform(ctx, root, clean, visit)
 }

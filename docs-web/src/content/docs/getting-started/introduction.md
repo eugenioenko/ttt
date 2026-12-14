@@ -16,6 +16,7 @@ TTT is designed to feel like a GUI desktop app. You get menus, dialogs, right-cl
 - **Familiar keybindings** inspired by VS Code
 - **Multi-cursor editing** with Ctrl+D, Ctrl+K L, and Alt+Click
 - **LSP support** with 23+ built-in language servers for completions, diagnostics with inline squiggles, hover, rename, references, and formatting
+- [**DAP debugger**](/guides/debugging/) with breakpoints, stepping, variables, watches, and a call stack
 - **Integrated terminal** with true color support and multiple tabs
 - **Git integration** with staging, committing, pushing, diff view (partial and full-file diffs), blame, and GitHub PR review
 - **Multi-folder workspaces** for working across multiple projects

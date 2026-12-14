@@ -1,0 +1,112 @@
+package app
+
+import (
+	"log/slog"
+	"path/filepath"
+
+	"github.com/eugenioenko/ttt/internal/i18n"
+	"github.com/eugenioenko/ttt/internal/lsp"
+
+	"github.com/gdamore/tcell/v3"
+)
+
+func (a *App) editorTabSize() (int, bool) {
+	tabSize := a.Settings.Editor.TabSize
+	insertSpaces := a.Settings.Editor.InsertSpaces
+	if a.EditorGroup.Editor != nil && a.EditorGroup.Editor.TabSize > 0 {
+		tabSize = a.EditorGroup.Editor.TabSize
+		insertSpaces = !a.EditorGroup.Editor.UseTabs
+	}
+	return tabSize, insertSpaces
+}
+
+func (a *App) RequestFormatting(path, lang string) {
+	a.requestFormatting(path, lang, nil)
+}
+
+func (a *App) RequestRangeFormatting(path, lang string, startLine, startCol, endLine, endCol int) {
+	a.requestFormatting(path, lang, &lsp.Range{
+		Start: lsp.Position{Line: startLine, Character: a.lspColumn(path, startLine, startCol)},
+		End:   lsp.Position{Line: endLine, Character: a.lspColumn(path, endLine, endCol)},
+	})
+}
+
+func (a *App) requestFormatting(path, lang string, selection *lsp.Range) {
+	source, ok := a.primaryEdit(path, lang, false)
+	if !ok {
+		return
+	}
+	tabSize, insertSpaces := a.editorTabSize()
+	go func() {
+		client := source.editClient(a)
+		if client == nil {
+			return
+		}
+		var edits []lsp.TextEdit
+		var err error
+		if selection == nil {
+			edits, err = client.Formatting(FileURI(path), tabSize, insertSpaces)
+		} else {
+			edits, err = client.RangeFormatting(FileURI(path), *selection, tabSize, insertSpaces)
+		}
+		if err != nil {
+			slog.Error("lsp formatting", "err", err)
+			return
+		}
+		if len(edits) > 0 {
+			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&FormattingResult{
+				source: source, Edits: edits,
+			}))
+		}
+	}()
+}
+
+func (a *App) FormatOnSave(path, lang string) {
+	source, ok := a.primaryEdit(path, lang, true)
+	if !ok {
+		return
+	}
+	client := source.editClient(a)
+	if client == nil {
+		return
+	}
+	tabSize, insertSpaces := a.editorTabSize()
+	edits, err := client.Formatting(FileURI(path), tabSize, insertSpaces)
+	if err != nil {
+		slog.Error("lsp formatOnSave", "err", err)
+		return
+	}
+	if len(edits) > 0 && source.editCurrent(a) {
+		a.ApplyTextEdits(edits)
+	}
+}
+
+// applyFormattingResult applies a formatting result to the file the server
+// formatted. A result that arrives for another file, or for a buffer that
+// changed while the server was formatting, is dropped: applying it would
+// write the edits into the file the user is looking at instead (#876).
+func (a *App) applyFormattingResult(v *FormattingResult) {
+	editor := a.EditorGroup.Editor
+	if editor == nil || len(v.Edits) == 0 {
+		return
+	}
+	path, _ := a.editorPathLang()
+	if path != v.source.targets[0].path {
+		a.StatusWarn(i18n.Format("status.formatFileClosed", i18n.Args{"filename": filepath.Base(v.source.targets[0].path)}))
+		return
+	}
+	if v.source.buf == nil || editor.Buf != v.source.buf {
+		a.StatusWarn(i18n.Text("status.formatFileReopened"))
+		return
+	}
+	if editor.Buf.Version() == v.source.version {
+		a.completion.flushAccepted()
+	}
+	if a.editorBuffer() != v.source.buf || v.source.buf.Version() != v.source.version {
+		a.StatusWarn(i18n.Text("status.formatFileChanged"))
+		return
+	}
+	if v.source.editCurrent(a) {
+		a.ApplyTextEdits(v.Edits)
+	}
+}

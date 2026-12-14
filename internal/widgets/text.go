@@ -7,11 +7,17 @@ import (
 	"github.com/eugenioenko/ttt/internal/textwidth"
 )
 
-func drawLabelClipped(surface Surface, x, y, maxX int, label string, style term.Style) int {
+func drawLabelClipped(surface Surface, x, y, maxX int, label string, style term.Style, muted [2]int) int {
 	fits := x+textwidth.GraphemeWidth(label) <= maxX
 	clusters := textwidth.Graphemes(label)
+	offset := 0
 	for clusters.Next() {
 		text, w := clusters.Value(), clusters.Width()
+		cellStyle := style
+		if offset >= muted[0] && offset < muted[1] {
+			cellStyle = term.StyleMuted
+		}
+		offset += len(text)
 		if w == 0 {
 			// An unattached mark needs a visible base or tcell drops it.
 			text, w = "◌"+text, 1
@@ -24,7 +30,7 @@ func drawLabelClipped(surface Surface, x, y, maxX int, label string, style term.
 			break
 		}
 		ch, size := utf8.DecodeRuneInString(text)
-		cell := term.Cell{Ch: ch, Style: style}
+		cell := term.Cell{Ch: ch, Style: cellStyle}
 		if size < len(text) {
 			cell.Text = text
 		}

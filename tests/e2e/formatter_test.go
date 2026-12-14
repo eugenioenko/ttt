@@ -6,7 +6,38 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/gdamore/tcell/v3"
 )
+
+func TestFormatterShortcuts(t *testing.T) {
+	h := newTestHarness(t, 80, 24)
+	defer h.stop()
+	h.openFile(filepath.Join(h.dir, "alpha.txt"))
+	var invoked string
+	for _, id := range []string{"editor.formatExternal", "editor.formatDocument"} {
+		cmd, ok := h.app.Reg.Get(id)
+		if !ok {
+			t.Fatalf("missing command %s", id)
+		}
+		cmd.Handler = func() { invoked = id }
+		h.app.Reg.Register(cmd)
+	}
+	for _, tc := range []struct {
+		key     rune
+		command string
+	}{
+		{'f', "editor.formatExternal"},
+		{'e', "editor.formatDocument"},
+	} {
+		invoked = ""
+		h.pressKey(tcell.KeyCtrlL, tcell.ModCtrl)
+		h.pressRune(tc.key)
+		if invoked != tc.command {
+			t.Errorf("Ctrl+L %c invoked %q, want %q", tc.key, invoked, tc.command)
+		}
+	}
+}
 
 func TestExternalFormatterGofmt(t *testing.T) {
 	if _, err := exec.LookPath("gofmt"); err != nil {

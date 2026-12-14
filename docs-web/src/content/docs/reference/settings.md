@@ -14,7 +14,7 @@ If `settings.json` cannot be parsed, ttt reports the error and preserves the fil
 There are two ways to change settings:
 
 - **Settings editor** — **View → Settings**, **Ctrl+K ,**, or **Settings: Open Editor Settings** from the command palette (**Ctrl+P**). Opens a form in an editor tab, grouped into tabs by area, with headed sections inside each: **General** (plugins, debugging), **Editor** (indentation, auto closing, display, on save, completion), **Appearance** (theme, window, code, markdown), **Explorer** (files and appearance), **Sidebar** (shared look, source control, quick open, search), **Terminal** and **Diff**. It opens on General. Edits are held until you press **Apply** (also available as **Settings: Apply Changes**), which writes `settings.json` and live-applies everything that does not require a restart. **Cancel** (also **Settings: Discard Changes**) closes the tab and drops them. Rows marked *(restart)* only take effect on next launch.
-- **Raw JSON** — **Settings: Open settings.json** opens the file itself. Needed for the `lsp` settings and `formatters`, neither of which is exposed in the form.
+- **Raw JSON** — **Settings: Open settings.json** opens the file itself. Use it for custom language server, debug adapter, and formatter commands. The **Tooling** tab configures tools from the built-in catalog.
 
 Apply saves only values changed in the form. Changes made through Options, theme selection, or Reload Settings while the form is open are preserved for untouched fields. If both change the same field, the form edit wins. After a successful Apply, the controls refresh to the merged settings.
 
@@ -78,8 +78,12 @@ Lua plugin key hooks receive enabled Super/Cmd shortcuts as Ctrl shortcuts in `"
 | `appearance.icons` | string | `"none"` | Icons in the explorer, Changes panel, commit history and other UI glyphs such as chevrons and tab markers: `"nerd-font"` or `"none"`. The glyphs need a [Nerd Font](https://www.nerdfonts.com) in your terminal and show as boxes without one, so this defaults off; turn it on here, in Settings > Sidebar, or via **Options > Appearance > Font Icons**. Colors come from the theme's `fileIcons` section |
 | `appearance.overrides` | object | `{}` | Replace any UI glyph, keyed by icon name (see [Icon overrides](#icon-overrides)). An override wins over both the plain and Nerd Font glyph. |
 | `appearance.scrollbarGlyphs` | string | `"blocks"` | Glyphs that draw git change marks on the editor scrollbar: `"blocks"` uses the half and eighth blocks every font has, which place a mark exactly near the top or bottom of a cell and stretch one in the middle to the nearer edge; `"legacy"` adds the Symbols for Legacy Computing thin bars, which place every mark to the exact eighth of a cell. Kitty, Ghostty, WezTerm and foot draw those themselves; elsewhere the font needs them or the marks show as boxes. |
+| `appearance.colorDepth` | string | `"auto"` | Colors the UI is drawn with. `"auto"` uses 24-bit color when `COLORTERM` is `truecolor` or `24bit`, or when `TERM` names a terminal known to support it (Ghostty, Kitty, WezTerm, Alacritty, foot, Contour, Rio), and the 256-color palette otherwise. SSH does not forward `COLORTERM`, so clients that report `TERM=xterm-256color`, such as Termux, fall back to the palette and dark theme backgrounds turn near-black; set `"truecolor"` for them. `"256"` keeps the palette for terminals that claim 24-bit color but draw it wrong. `NO_COLOR` turns color off regardless. Requires a restart. Also in **Settings > Appearance > Theme**. |
 | `appearance.pointerShapes` | bool | `true` | Change the mouse pointer shape (I-beam, hand, resize divider, dragging hand) via terminal OSC 22 sequences. Set to `false` for compatibility with terminals or multiplexers that do not support OSC 22 or if you prefer a static pointer. Mouse clicks, selection, scrolling, drag gestures, and mouse reporting remain enabled when false. |
 | `appearance.highlightActiveGroupBorder` | bool | `true` | Highlight the active editor group’s border when editors are split. Changes apply immediately. Also in **Settings > Appearance > Window**. |
+| `appearance.highlightDividers` | bool | `true` | Highlight a resizable divider (sidebar, bottom or side panel, editor splits) once the pointer has stayed over it for 300 ms, and immediately while it is being dragged. Uses the theme's `borderHover` color. Changes apply immediately. Also in **Settings > Appearance > Window**. |
+| `appearance.animations` | bool | `false` | Slide the sidebar and the bottom or side panel open and closed, and unroll menu bar dropdowns and right-click menus as they open, including when moving to another menu bar menu. Dragging a divider always resizes at once. `false` shows and hides them instantly. Headless `--exec` runs never animate, so each scripted step shows its result. Changes apply immediately. Also in **Settings > Appearance > Window**. |
+| `appearance.animationDuration` | int | `150` | How long the sidebar and the bottom or side panel take to slide open or closed, and a menu takes to unroll, in milliseconds, from 1 to 2000. Changes apply immediately. Also in **Settings > Appearance > Window**. |
 
 ## Icon overrides
 
@@ -160,6 +164,8 @@ All editor settings are nested under the `editor` key.
 | `editor.languageOverrides` | object | `{"markdown":{"wordWrap":true}}` | Per-language `autoSurround`, `wordWrap`, `wordWrapColumn`, and `wordWrapBreak` overrides keyed by language ID, such as `typescript`, `markdown`, or `go`. Each omitted field inherits its global value; explicit `false` and `0` override it. Does not require LSP |
 | `editor.largeFiles.wordWrapMaxMB` | int | `32` | Files larger than this many megabytes open without word wrap, even when `editor.wordWrap` is on. `0` removes the limit |
 | `editor.largeFiles.autoReloadMaxMB` | int | `64` | Files larger than this many megabytes show a Reload action instead of automatically reloading after disk changes. `0` removes the limit. One megabyte is 1,048,576 bytes; negative values also remove the limit |
+| `editor.mergeConflictView` | string | `"two-column"` | Default Git conflict view: `"two-column"` (Result below), `"three-column"` (Result between), or `"text"` (inline markers) |
+| `editor.mergeToolbarPosition` | string | `"top-right"` | Corner of the editor for the merge toolbar. Accepts `"top-left"`, `"top-right"`, `"bottom-left"`, or `"bottom-right"` |
 | `editor.diffMode` | string | `"split"` | Default diff layout: `"split"` or `"unified"` |
 | `editor.diffContext` | string | `"changes"` | Default diff context: `"changes"` or `"full"` |
 | `editor.diffWordWrap` | bool | `false` | Wrap long lines in diff views |
@@ -199,7 +205,7 @@ All editor settings are nested under the `editor` key.
 | `editor.transparentBackground` | bool | `false` | Leave the theme's background unset so the terminal's own background shows through. Also toggled from **Options → Transparent BG** |
 | `editor.tabBarStyle` | string | `"extended"` | Tab strip: `"extended"` (three rows), `"hidden"` (one-row divider), or `"auto-hide"` (reveals on hover). Tab commands remain available. Also in **Settings > Appearance > Window** and **Options > Appearance > Tab Bar Style**. |
 | `editor.gutterStyle` | string | `"compact"` | Gutter layout: `"minimal"`, `"compact"`, or `"extended"` |
-| `editor.borderStyle` | string | `"default"` | Border style preset: `"default"`, `"rounded"`, `"sharp"`, `"double"`, `"bold"`, `"ascii"`, `"none"`. Use `"default"` or `"theme"` to defer to the active theme. |
+| `editor.borderStyle` | string | `"rounded"` | Border style preset: `"default"`, `"rounded"`, `"sharp"`, `"double"`, `"bold"`, `"ascii"`, `"none"`. Use `"default"` or `"theme"` to defer to the active theme. |
 | `editor.selectionStyle` | string | `"background"` | Selection highlight style: `"background"` (use theme's selection background) or `"invert"` (invert foreground and background colors) |
 | `editor.fullLineSelection` | bool | `false` | Extend the selection highlight to the editor's right edge on every selected line break. When off, only the selected text and one cell per selected line break are highlighted |
 | `editor.bracketPairColorization` | bool | `false` | Colorize matching bracket pairs by nesting depth |
@@ -306,6 +312,7 @@ These are starting values. Once you drag a header, resize the sidebar, the commi
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `panel.position` | string | `"bottom"` | Where the panel (terminal, diagnostics, output) is initially docked: `"bottom"` or `"right"`. **Dock Panel Right/Bottom** saves the choice to `state.json`, which takes precedence. |
+| `panel.restoreVisibility` | bool | `false` | Start with the panel open or closed as it was left. Whether the panel is open is always saved to `state.json`, so turning this on applies at the next launch. When the panel reopens on the Terminal tab and no panel terminal exists, a shell starts; focus stays in the editor. Off: the panel starts closed and no shell starts, while its size and position are still restored. Also in **Settings > General > Startup**. |
 
 ## Welcome
 
@@ -331,6 +338,7 @@ The last attempt is stored as `lastUpdateCheckAt` in `state.json`, not in `setti
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `git.fileView` | string | `"list"` | Show working-tree and expanded commit files as a compact `"tree"` or full-path `"list"` |
+| `git.pollInterval` | integer | `5` | Seconds between fallback status refreshes while Changes or a Current Changes tab is visible. Use a positive value. Metadata events and manual refreshes trigger separate status refreshes. |
 
 ## Terminal
 
@@ -351,11 +359,61 @@ The last attempt is stored as `lastUpdateCheckAt` in `state.json`, not in `setti
 |-----|------|---------|-------------|
 | `lsp.enabled` | bool | `true` | Enable LSP support |
 | `lsp.hover` | bool | `true` | Show hover information from the language server when the mouse rests over code. `editor.hover` (Ctrl+K I) works regardless |
+| `lsp.providerGracePeriod` | int | `100` | Milliseconds to wait for the primary after another server finds a navigation target. Set to `0` to use the first useful reply immediately. |
 | `lsp.hoverDelay` | int | `500` | Milliseconds to wait before showing hover information |
+| `lsp.inlayHints` | bool or null | `null` | Global override for inlay hints. `true` or `false` overrides per-server and per-language settings; omitted or `null` uses those settings, with hints off when none enable them. See [Inlay hints](/guides/lsp/#inlay-hints). |
 | `lsp.saveOnRename` | bool | `false` | Auto-save files affected by a rename operation |
 | `lsp.codeActionsOnSave` | string[] | `[]` | Code actions to run before save (e.g. `"source.organizeImports"`) |
-| `lsp.notifyAvailability` | bool | `true` | Show a notification when a language server binary is not installed |
-| `lsp.servers` | object | `{}` | Map of server key to `{ "command": [...], "languages": {...} }`. Configured automatically by LSP plugins (e.g. `lsp-go`, `lsp-typescript`). The optional `languages` field maps file extensions to language IDs for servers handling multiple file types. The optional `rootMarkers` field lists files or globs, in priority order, that mark a project root; each root gets its own server ([Project roots](/guides/lsp/#project-roots-the-rootmarkers-field)). |
+| `lsp.notifyAvailability` | bool | `true` | Suggest setting up a language server when one is available |
+| `lsp.notifyMissingServer` | bool | `true` | Warn when a configured language server executable is missing |
+| `lsp.servers` | object | `{}` | Map of server key to `{ "command": [...], "languages": {...} }`. Configured from [Language Tools](/guides/lsp/#language-tools) or by LSP plugins (e.g. `lsp-go`, `lsp-typescript`). The optional `languages` field maps file extensions to language IDs for servers handling multiple file types. When several servers list the same extension, the optional `order` (default `0`, lower first, then server key) picks the primary. All matching servers [provide completions, diagnostics, navigation targets, references, document symbols, hover information and interactive code actions](/guides/lsp/#additional-completion-providers). The optional `rootMarkers` field lists files or globs, in priority order, that mark a project root; each root gets its own server ([Project roots](/guides/lsp/#project-roots-the-rootmarkers-field)). The optional `initializationTimeout` sets the initialize timeout in milliseconds (default `30000`; non-positive or unrepresentable values use the default), without changing ordinary request timeouts. The optional `idleTimeout` sets how long a root's server stays up after its last document closes, in milliseconds (default `300000`; non-positive or unrepresentable values use the default), so heavy servers can stay warm between editing sessions while light ones stop sooner. The optional `initializationOptions` object is sent with the `initialize` request and the optional `settings` object with `workspace/didChangeConfiguration`; `settings` also answers the server's `workspace/configuration` requests ([Server options](/guides/lsp/#server-options-initializationoptions-and-settings)). |
+
+## Debug adapters
+
+`debug.adapters` defaults to `{}`. Use [Language Tools](/guides/debugging/#set-up-an-adapter) to add an adapter or configure one manually. Each key names a `type` in a [workspace launch configuration](/reference/launch/). For example, this entry describes a GDB adapter for C and C++:
+
+```json
+{
+  "debug": {
+    "adapters": {
+      "gdb": { "command": ["gdb", "-i", "dap"], "languages": ["c", "cpp"] }
+    }
+  }
+}
+```
+
+| Adapter field | Meaning |
+| --- | --- |
+| `command`, `cwd`, `env` | Adapter executable and arguments, optional working directory, and environment overrides. |
+| `transport` | `stdio` (default), `server` (command contains `${port}`, requires `lsof` on Unix to verify the adapter connection), `listen` (capture the address from output using `addressPattern`), or `tcp` (use `address`). |
+| `languages` | Language IDs associated with the adapter. |
+| `markers` | Filename globs, such as `go.mod` or `*.csproj`, matched against the workspace folder's top-level entries. A match marks the adapter as detected when creating a launch file. |
+| `configurations` | Launch configurations that **Configure** writes to a new launch file. Each entry's `type` is set to the adapter name; `name` defaults to the adapter name and `request` to `launch`. Placeholders are kept as written. |
+| `provider` | Defaults to `generic`. Adapter-specific hooks use an explicit `delve`, `jsdebug`, or `debugpy` value. |
+| `overrides.evaluateForHovers` | Optional boolean overriding the adapter's advertised hover evaluation capability. Omit to follow the adapter, use `true` to enable runtime value hovers, or `false` to disable them. Applies to all providers and child sessions. |
+| `fileLaunch` | Optional launch arguments for a single file. Recipes support `${file}`, `${fileDirname}`, and `${workspaceFolder}`. |
+| `fileLaunchOverrides` | Ordered entries with a filename glob in `pattern` and replacement fields in `arguments`. The first matching glob applies. |
+
+Workspace targets come from `.ttt/launch.json`, with `.vscode/launch.json` as a fallback. The generic provider passes adapter-specific arguments through and expands `${workspaceFolder}`. Task execution and interactive input substitution are unsupported.
+
+For a GDB process picker, add the following entry to the launch file's `configurations` array. Use a numeric PID to select a known process directly. Adapters that name their PID argument `processId` accept the same picker placeholder in that field.
+
+```json
+{
+  "name": "Attach GDB",
+  "type": "gdb",
+  "request": "attach",
+  "pid": "${command:pickProcess}"
+}
+```
+
+To attach to a running gdbserver, replace `pid` with `"target": "127.0.0.1:2345"` and supply `program` for the local binary with debug symbols. The sidebar's Detach action requests that the adapter leave the target running. When the *DAP adapter itself* is already listening, configure its `debug.adapters` entry with `"transport": "tcp"` and `"address": "host:port"`.
+
+Local stdio adapters and adapters using a ttt-owned private socket can use DAP `runInTerminal` to open the debuggee in ttt’s integrated terminal. The request supplies the working directory, literal argument list, and environment overrides. A null environment value removes an inherited variable. External terminal requests and shell-interpreted arguments are unsupported. TCP adapters cannot start local terminal processes.
+
+Adapters can request a child session with `startDebugging`. Each child reconnects to the same adapter endpoint or starts another instance of the configured stdio command. Breakpoints are shared, while stepping and variable inspection use the session that stopped.
+
+The `delve` provider supports local PID attach, headless server attach, and Go launches with `console` set to `"integratedTerminal"` or `"externalTerminal"`. The `jsdebug` provider supports Node and source-mapped TypeScript. To attach by PID, start Node with a loopback inspector and set `port` if it differs from 9229. The `debugpy` provider uses the workspace’s `.venv` interpreter when available and accepts a `python` override. Use `${python}` in the adapter command to run debugpy with that interpreter.
 
 ## Search
 
@@ -376,6 +434,7 @@ The last attempt is stored as `lastUpdateCheckAt` in `state.json`, not in `setti
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `markdown.wrapWidth` | int | `80` | Column width at which prose wraps in rendered markdown (hover popups and plugin markdown widgets) |
+| `markdown.rememberViewState` | bool | `true` | Remember the last preview/source choice across restarts and use it for all newly opened Markdown files. Available in Settings > Markdown and Options > Markdown. When disabled, files open in source view and the saved choice is left unchanged |
 
 ## Autocomplete
 
@@ -392,7 +451,7 @@ The last attempt is stored as `lastUpdateCheckAt` in `state.json`, not in `setti
 
 See [Languages](/guides/languages/) for available packs, installation steps, and switching back to English.
 
-Install a language pack through the Plugins panel, then run **Change Display Language** or choose **Settings → General → Display language**. Apply the setting and restart ttt. English is always available; missing or stale translations fall back to English per message.
+Open **Settings → Languages** to download a pack. Select it in the **Display language** selector above the table and restart ttt to apply it. Both **Change Display Language** and **Settings → General → Display language** list installed packs and built-in English. Choose **Download more languages…** in either picker to browse the registry. Missing or stale translations fall back to English per message.
 
 ```json
 {
@@ -471,7 +530,7 @@ To open the current document independently of Explorer selection, run **File: Op
 
 ## Formatters
 
-External code formatters configured per file extension. Each formatter receives the buffer content via stdin and must write the formatted output to stdout. Use `{file}` as a placeholder for the file path (needed by formatters like prettier for filetype detection).
+Configure common formatters through [Language Tools](/guides/lsp/#language-tools), or set custom commands in `settings.json`. External code formatters are configured per file extension. Each formatter receives the buffer content via stdin and must write the formatted output to stdout. Use `{file}` as a placeholder for the file path (needed by formatters like prettier for filetype detection).
 
 If a formatter produces empty output for a nonempty document, ttt rejects the result and reports a formatting error instead of replacing the document with empty text. This also applies when final-newline handling makes the output empty.
 
@@ -496,7 +555,7 @@ When `editor.formatOnSave` is `true`, external formatters take priority over LSP
 }
 ```
 
-**Keybinding:** `Ctrl+L E` runs the external formatter. `Ctrl+L F` runs the LSP formatter.
+**Keybinding:** `Ctrl+L F` runs the external formatter. `Ctrl+L E` runs the LSP formatter.
 
 ## Full Example
 
@@ -508,8 +567,10 @@ When `editor.formatOnSave` is `true`, external formatters take priority over LSP
   "appearance": {
     "icons": "none",
     "scrollbarGlyphs": "blocks",
+    "colorDepth": "auto",
     "pointerShapes": true,
-    "highlightActiveGroupBorder": true
+    "highlightActiveGroupBorder": true,
+    "highlightDividers": true
   },
   "editor": {
     "tabSize": 4,
@@ -542,7 +603,7 @@ When `editor.formatOnSave` is `true`, external formatters take priority over LSP
     "menuBar": true,
     "tabBarStyle": "extended",
     "gutterStyle": "compact",
-    "borderStyle": "default",
+    "borderStyle": "rounded",
     "selectionStyle": "background",
     "bracketPairColorization": false,
     "fullLineSelection": false
@@ -567,7 +628,8 @@ When `editor.formatOnSave` is `true`, external formatters take priority over LSP
     "panelOrder": ["explorer", "search", "changes", "outline"]
   },
   "git": {
-    "fileView": "list"
+    "fileView": "list",
+    "pollInterval": 5
   },
   "terminal": {
     "padding_x": 1,
@@ -580,8 +642,10 @@ When `editor.formatOnSave` is `true`, external formatters take priority over LSP
     "enabled": true,
     "hover": true,
     "hoverDelay": 500,
+    "providerGracePeriod": 100,
     "saveOnRename": false,
     "notifyAvailability": true,
+    "notifyMissingServer": true,
     "codeActionsOnSave": [
       "source.organizeImports",
       "source.fixAll"

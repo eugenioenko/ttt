@@ -2,6 +2,7 @@ package lsp
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -28,6 +29,47 @@ type roslynSolutionParams struct {
 
 type roslynProjectsParams struct {
 	Projects []string `json:"projects"`
+}
+
+// Roslyn returns some code actions unresolved and asks the client to finish
+// them through these commands. ttt must run them itself: the server rejects
+// them if they are sent back through workspace/executeCommand.
+const (
+	RoslynCommandCompletionComplexEdit = "roslyn.client.completionComplexEdit"
+	RoslynCommandFixAllCodeAction      = "roslyn.client.fixAllCodeAction"
+	RoslynCommandNestedCodeAction      = "roslyn.client.nestedCodeAction"
+)
+
+// RoslynCodeActionResolveData is the Data Roslyn attaches to unresolved code
+// actions and passes to its client commands. The server writes PascalCase
+// property names.
+type RoslynCodeActionResolveData struct {
+	UniqueIdentifier  string                 `json:"UniqueIdentifier"`
+	Range             Range                  `json:"Range"`
+	TextDocument      TextDocumentIdentifier `json:"TextDocument"`
+	CodeActionPath    []string               `json:"CodeActionPath"`
+	FixAllFlavors     []string               `json:"FixAllFlavors,omitempty"`
+	NestedCodeActions []CodeAction           `json:"NestedCodeActions,omitempty"`
+}
+
+// ParseRoslynCompletionComplexEdit returns the edit carried by a
+// roslyn.client.completionComplexEdit command. The edit replaces the completion
+// item's own text edit, and newOffset is the UTF-16 document offset for the
+// caret after the edit, or -1 when the server did not request one.
+func ParseRoslynCompletionComplexEdit(command Command) (edit TextEdit, snippet bool, newOffset int, ok bool) {
+	if command.Command != RoslynCommandCompletionComplexEdit || len(command.Arguments) < 4 {
+		return TextEdit{}, false, 0, false
+	}
+	if err := json.Unmarshal(command.Arguments[1], &edit); err != nil {
+		return TextEdit{}, false, 0, false
+	}
+	if err := json.Unmarshal(command.Arguments[2], &snippet); err != nil {
+		return TextEdit{}, false, 0, false
+	}
+	if err := json.Unmarshal(command.Arguments[3], &newOffset); err != nil {
+		return TextEdit{}, false, 0, false
+	}
+	return edit, snippet, newOffset, true
 }
 
 func isRoslynServer(serverKey string, command []string) bool {

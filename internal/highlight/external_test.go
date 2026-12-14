@@ -79,6 +79,20 @@ func TestExternalGrammarOverridesFromSettings(t *testing.T) {
 	}
 }
 
+func TestExternalGrammarOverridesExtensionFallback(t *testing.T) {
+	setExternal(t, ExternalGrammar{
+		Path:      writeGrammar(t, "mdx.json", fooGrammar),
+		Language:  "MDX",
+		FileTypes: []string{"mdx"},
+	})
+	h := New("page.mdx")
+	if h == nil || h.Language() != "MDX" {
+		t.Fatalf("page.mdx highlighter = %v, want the external grammar", h)
+	}
+	defer h.Close()
+	assertSpanStyle(t, h, "foo", term.StyleSyntaxControl)
+}
+
 func TestExternalGrammarReplacesEmbedded(t *testing.T) {
 	setExternal(t, ExternalGrammar{Path: writeGrammar(t, "go.json", commentGo), FileTypes: []string{"go"}})
 

@@ -1,0 +1,135 @@
+name: Backport
+
+# This workflow holds a write token and must never run code from the branches it checks out.
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  backport:
+    if: >-
+      github.event.issue.pull_request &&
+      startsWith(github.event.comment.body, '/backport') &&
+      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Cherry-pick and open pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+
+          replied=false
+          reply() {
+            replied=true
+            gh pr comment "$PR_NUMBER" --body "$1"
+          }
+          fail() {
+            reply "$1"
+            exit 1
+          }
+          on_exit() {
+            local status=$?
+            if [[ $status -ne 0 && "$replied" == false ]]; then
+              reply "The backport failed. See the [workflow run]($RUN_URL)."
+            fi
+            exit "$status"
+          }
+          trap on_exit EXIT
+
+          command="${COMMENT_BODY%%$'\n'*}"
+          if [[ ! "$command" =~ ^/backport[[:space:]]+([A-Za-z0-9][A-Za-z0-9._/-]*)[[:space:]]*$ ]]; then
+            fail "Usage: \`/backport branch_name\`, for example \`/backport release/v1.14.1\`."
+          fi
+          target="${BASH_REMATCH[1]}"
+
+          if ! git show-ref --verify --quiet "refs/remotes/origin/$target"; then
+            fail "Branch \`$target\` does not exist."
+          fi
+
+          pr="$(gh pr view "$PR_NUMBER" --json state,title,mergeCommit,commits)"
+          if [[ "$(jq -r .state <<< "$pr")" != MERGED ]]; then
+            fail "Only merged pull requests can be backported. Merge this one, then comment \`/backport $target\` again."
+          fi
+          title="$(jq -r .title <<< "$pr")"
+          sha="$(jq -r .mergeCommit.oid <<< "$pr")"
+          count="$(jq '.commits | length' <<< "$pr")"
+
+          branch="backport/$PR_NUMBER-$target"
+          if git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+            existing="$(gh pr list --head "$branch" --base "$target" --state open --json url --jq '.[0].url // ""')"
+            if [[ -n "$existing" ]]; then
+              fail "A backport to \`$target\` is already open: $existing"
+            fi
+            fail "Branch \`$branch\` already exists without an open pull request. Delete it, then comment \`/backport $target\` again."
+          fi
+
+          git fetch --quiet origin "$sha"
+          picks=("$sha")
+          args=(-x)
+          if git rev-parse --verify --quiet "$sha^2" > /dev/null; then
+            args+=(-m 1)
+          else
+            # A rebase merge lands several commits but mergeCommit names only the last one.
+            while (( ${#picks[@]} < count )); do
+              parent="$(git rev-parse "${picks[0]}^")"
+              owned="$(gh api "repos/$GITHUB_REPOSITORY/commits/$parent/pulls" \
+                --jq "any(.[]; .number == $PR_NUMBER and .merge_commit_sha == \"$sha\")")"
+              [[ "$owned" == true ]] || break
+              picks=("$parent" "${picks[@]}")
+            done
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --quiet --no-track -c "$branch" "origin/$target"
+
+          if ! git cherry-pick "${args[@]}" --empty=drop "${picks[@]}"; then
+            conflicts="$(git diff --name-only --diff-filter=U)"
+            if [[ -z "$conflicts" ]]; then
+              exit 1
+            fi
+            fail "$(
+              echo "Could not backport to \`$target\` because these files conflict:"
+              echo
+              echo '```'
+              echo "$conflicts"
+              echo '```'
+              echo
+              echo "To backport manually:"
+              echo
+              echo '```sh'
+              echo "git fetch origin"
+              echo "git switch --no-track -c $branch origin/$target"
+              echo "git cherry-pick ${args[*]} ${picks[*]}"
+              echo "# if git says a cherry-pick is empty, run: git cherry-pick --skip"
+              echo "# otherwise resolve the conflicts and git add the files, then:"
+              echo "git cherry-pick --continue"
+              echo "git push -u origin $branch"
+              echo "gh pr create --base $target"
+              echo '```'
+            )"
+          fi
+
+          if [[ "$(git rev-parse HEAD)" == "$(git rev-parse "origin/$target")" ]]; then
+            fail "\`$target\` already contains these changes."
+          fi
+
+          git push origin "HEAD:refs/heads/$branch"
+          url="$(gh pr create --base "$target" --head "$branch" \
+            --title "$title (backport to $target)" \
+            --body "Backports #$PR_NUMBER to \`$target\`. This is a clean cherry-pick of $(printf '%s, ' "${picks[@]}" | sed 's/, $//').")"
+          reply "Opened the backport to \`$target\`: $url"

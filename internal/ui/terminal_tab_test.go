@@ -40,7 +40,7 @@ func TestTerminalTabContentRectMatchesRender(t *testing.T) {
 	grid := makeGrid(r.X+r.W, r.Y+r.H)
 	tab.Render(NewRenderSurface(grid, r))
 
-	want := Rect{X: 3, Y: 1, W: 18, H: 5}
+	want := Rect{X: 3, Y: 1, W: 17, H: 5}
 	if got := tab.ContentRect(); got != want {
 		t.Fatalf("ContentRect = %+v, want %+v", got, want)
 	}

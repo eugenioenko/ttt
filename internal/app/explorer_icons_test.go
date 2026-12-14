@@ -42,6 +42,39 @@ func TestExplorerIconsMuteGitIgnoredFiles(t *testing.T) {
 	}
 }
 
+func TestExplorerMutesOnlyRepoDirsAndIgnoredEntries(t *testing.T) {
+	rootPath := t.TempDir()
+	for _, name := range []string{".github", ".jj"} {
+		if err := os.Mkdir(filepath.Join(rootPath, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, content := range map[string]string{".gitignore": ".env\n", ".env": "", ".nvmrc": ""} {
+		if err := os.WriteFile(filepath.Join(rootPath, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runTreeGit(t, rootPath, "init", "-q")
+
+	explorer := NewNavigationPanel(config.DefaultExplorerSettings(), config.IconsNone, rootPath)
+	for label, want := range map[string]bool{
+		".git":       true,
+		".jj":        true,
+		".env":       true,
+		".github":    false,
+		".gitignore": false,
+		".nvmrc":     false,
+	} {
+		node := nodeWithLabel(explorer.Tree.Config.Items, label)
+		if node == nil {
+			t.Fatalf("missing %q", label)
+		}
+		if node.Muted != want {
+			t.Errorf("%q muted = %v, want %v", label, node.Muted, want)
+		}
+	}
+}
+
 func TestExplorerIconsNoneOmitsIcons(t *testing.T) {
 	explorer := NewNavigationPanel(config.DefaultExplorerSettings(), config.IconsNone, explorerIconFixture(t))
 	for _, label := range []string{"src", "main.go", ".env"} {
@@ -73,8 +106,9 @@ func TestExplorerIconsShowNerdFontForFilesOnly(t *testing.T) {
 		t.Errorf("main.go icon = %q style %v, want %q style %v", mainGo.Icon, mainGo.IconStyle, want.Glyph, fileIconStyle(want.Color))
 	}
 
-	if env := nodeWithLabel(items, ".env"); env.Icon == "" || env.IconStyle != term.StyleMuted {
-		t.Errorf(".env icon = %q style %v, want a muted icon", env.Icon, env.IconStyle)
+	env := nodeWithLabel(items, ".env")
+	if want := fileicons.ForFile(".env"); env.Icon != want.Glyph || env.IconStyle != fileIconStyle(want.Color) {
+		t.Errorf(".env icon = %q style %v, want %q style %v", env.Icon, env.IconStyle, want.Glyph, fileIconStyle(want.Color))
 	}
 
 	explorer.Tree.SelectByID(src.ID)

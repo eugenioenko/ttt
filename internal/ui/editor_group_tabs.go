@@ -29,6 +29,26 @@ func (g *EditorGroupWidget) ActiveTabIndex() int {
 	return g.active
 }
 
+func (g *EditorGroupWidget) ActiveTabID() string {
+	if t := g.activeTab(); t != nil {
+		return t.ID
+	}
+	return ""
+}
+
+func (g *EditorGroupWidget) SwitchToTabByID(id string) bool {
+	if id == "" {
+		return false
+	}
+	for i, t := range g.tabs {
+		if t.ID == id {
+			g.SwitchTab(i)
+			return true
+		}
+	}
+	return false
+}
+
 func (g *EditorGroupWidget) TabContent(index int) Widget {
 	if index < 0 || index >= len(g.tabs) {
 		return nil
@@ -139,6 +159,10 @@ func (g *EditorGroupWidget) MoveActiveTab(direction int) bool {
 }
 
 func (g *EditorGroupWidget) SwitchToTabByPath(path string) bool {
+	if i := g.workingFileTabIndex(path); i >= 0 {
+		g.SwitchTab(i)
+		return true
+	}
 	for i, t := range g.tabs {
 		if t.FilePath == path {
 			g.SwitchTab(i)
@@ -168,11 +192,18 @@ func (g *EditorGroupWidget) FocusPluginTab(key string) bool {
 func (g *EditorGroupWidget) SwitchTab(idx int) {
 	if idx >= 0 && idx < len(g.tabs) {
 		changed := idx != g.active
+		if p := g.activeAssembly(); changed && p != nil {
+			p.cancelSplit()
+			p.focused = false
+		}
+		if m := g.visualMerge(); changed && m != nil {
+			m.CancelPointerCapture()
+		}
 		if changed && g.TabBar.OwnsPointerCapture() {
 			g.TabBar.CancelPointerCapture()
 		}
-		if t := g.activeTab(); t != nil && t.Content != nil {
-			if setter, ok := t.Content.(interface{ SetFocused(bool) }); ok {
+		if content := g.activeContent(); content != nil {
+			if setter, ok := content.(interface{ SetFocused(bool) }); ok {
 				setter.SetFocused(false)
 			}
 		}
@@ -187,8 +218,8 @@ func (g *EditorGroupWidget) focusActiveContent() {
 	if !g.focused {
 		return
 	}
-	if t := g.activeTab(); t != nil && t.Content != nil {
-		if setter, ok := t.Content.(interface{ SetFocused(bool) }); ok {
+	if content := g.activeContent(); content != nil {
+		if setter, ok := content.(interface{ SetFocused(bool) }); ok {
 			setter.SetFocused(true)
 		}
 	}
@@ -196,6 +227,9 @@ func (g *EditorGroupWidget) focusActiveContent() {
 
 func (g *EditorGroupWidget) activeContent() Widget {
 	if t := g.activeTab(); t != nil {
+		if t.previewView != nil {
+			return t.previewView
+		}
 		return t.Content
 	}
 	return nil
@@ -308,7 +342,11 @@ func (g *EditorGroupWidget) ReopenClosedTab() bool {
 			t.Preview = false
 			g.syncTabs()
 		}
-		g.GoToLineCol(c.line+1, c.col+1)
+		if g.IsEditorActive() {
+			g.GoToLineCol(c.line+1, c.col+1)
+		} else {
+			g.PlaceCursor(c.line+1, c.col+1)
+		}
 		return true
 	}
 	return false
@@ -453,7 +491,7 @@ func (g *EditorGroupWidget) isUntouchedPlaceholder(t *editorTab) bool {
 }
 
 func (g *EditorGroupWidget) OpenPluginTab(key, title string, content Widget) {
-	if adapter, ok := content.(*WidgetAdapter); ok {
+	if adapter, ok := content.(controlModifierSetter); ok {
 		adapter.SetControlModifiers(g.ControlModifiers)
 	}
 	g.applyFileIconMode(content)
@@ -475,6 +513,20 @@ func (g *EditorGroupWidget) OpenPluginTab(key, title string, content Widget) {
 		Content:   content,
 	})
 	g.SwitchTab(len(g.tabs) - 1)
+}
+
+func (g *EditorGroupWidget) SetPluginTabTitle(key, title string) bool {
+	if key == "" {
+		return false
+	}
+	for i := range g.tabs {
+		if g.tabs[i].PluginKey == key {
+			g.tabs[i].Title = title
+			g.syncTabs()
+			return true
+		}
+	}
+	return false
 }
 
 // PluginTabKey returns the key of the plugin tab at index, or "" for any other tab.
@@ -546,6 +598,9 @@ func (g *EditorGroupWidget) ClosePluginTab(key string) bool {
 }
 
 func (g *EditorGroupWidget) notifyContentTabClose(tab editorTab) {
+	if !g.otherDocumentView(tab) && g.OnFileTabClose != nil && tab.FilePath != "" && tab.Buf != nil && tab.Content == nil && !tab.ReadOnly && !tab.Virtual {
+		g.OnFileTabClose(tab.FilePath)
+	}
 	if !g.otherDocumentView(tab) && g.OnFileClose != nil && tab.DetectedLanguage != "" && !tab.Virtual {
 		g.OnFileClose(tab.FilePath, tab.DetectedLanguage)
 	}
@@ -553,6 +608,9 @@ func (g *EditorGroupWidget) notifyContentTabClose(tab editorTab) {
 }
 
 func (g *EditorGroupWidget) releaseTabResources(tab editorTab) {
+	if tab.Merge != nil {
+		tab.Merge.close()
+	}
 	tab.Highlighter.Close()
 	if tab.autoClosing != nil {
 		tab.autoClosing.syntax.Close()
@@ -573,6 +631,7 @@ func (g *EditorGroupWidget) releaseTabResources(tab editorTab) {
 
 func (g *EditorGroupWidget) syncTabs() {
 	g.ensureTabIdentities()
+	g.syncMarkdownPreview()
 	t := g.activeTab()
 	if t == nil {
 		g.TabBar.SetTabs(nil)
@@ -586,7 +645,7 @@ func (g *EditorGroupWidget) syncTabs() {
 	}
 	if t.Content == nil {
 		if g.Editor.Buf != t.Buf {
-			g.Editor.maxWidthSeen = 0
+			g.Editor.resetWidthCache()
 			if g.Editor.BracketPairColorization && len(t.Buf.Lines) > maxBracketColorLines {
 				g.notify(i18n.Text("editorGroup.bracketPairColorizationDisabledForLargeFile"))
 			}

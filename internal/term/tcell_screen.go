@@ -121,6 +121,9 @@ func (t *TcellScreen) SetCell(x, y int, c Cell) {
 			s = s.Reverse(true)
 		}
 	}
+	if c.Fg.Set {
+		s = s.Foreground(tcell.NewRGBColor(int32(c.Fg.R), int32(c.Fg.G), int32(c.Fg.B)))
+	}
 	if c.Attrs&CellAttrReverse != 0 {
 		s = s.Reverse(true)
 	}
@@ -190,6 +193,16 @@ func (t *TcellScreen) Clear() {
 // (closed channel) yields nil, matching v2 PollEvent semantics.
 func (t *TcellScreen) PollEvent() tcell.Event {
 	return <-t.scr.EventQ()
+}
+
+// TryPollEvent returns the next queued event, or nil when none is waiting.
+func (t *TcellScreen) TryPollEvent() tcell.Event {
+	select {
+	case ev := <-t.scr.EventQ():
+		return ev
+	default:
+		return nil
+	}
 }
 
 func (t *TcellScreen) Fini() {

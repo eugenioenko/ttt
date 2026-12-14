@@ -2,7 +2,11 @@ package ui
 
 import (
 	"reflect"
+	"strings"
 	"testing"
+
+	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/gdamore/tcell/v3"
 )
 
 func completionLabels(items []CompletionItem) []string {
@@ -103,5 +107,260 @@ func TestFilterCompletionsDoesNotReorderInput(t *testing.T) {
 	FilterCompletions(items, "")
 	if got := completionLabels(items); !reflect.DeepEqual(got, []string{"b", "a"}) {
 		t.Fatalf("input reordered: %v", got)
+	}
+}
+
+func TestAutocompleteDetailFullwidthLayout(t *testing.T) {
+	t.Run("detail ending in fullwidth glyph fits inside right border", func(t *testing.T) {
+		w := NewAutocompleteWidget([]CompletionItem{{Label: "print", Detail: "abc界"}}, 0, 0)
+		if got := w.menuWidth(); got != 17 {
+			t.Fatalf("menuWidth() = %d, want 17", got)
+		}
+
+		cells := makeGrid(40, 10)
+		w.Render(NewRenderSurface(cells, Rect{W: 40, H: 10}))
+
+		row := cells[2]
+		want := map[int]rune{
+			11: 'a',
+			12: 'b',
+			13: 'c',
+			14: '界',
+			15: ' ',
+			16: '│',
+		}
+		for col, wantCh := range want {
+			if row[col].Ch != wantCh {
+				t.Errorf("col %d = %q, want %q", col, row[col].Ch, wantCh)
+			}
+		}
+	})
+
+	t.Run("consecutive fullwidth glyphs advance by display width", func(t *testing.T) {
+		w := NewAutocompleteWidget([]CompletionItem{{Label: "print", Detail: "函数fn"}}, 0, 0)
+		if got := w.menuWidth(); got != 18 {
+			t.Fatalf("menuWidth() = %d, want 18", got)
+		}
+
+		cells := makeGrid(40, 10)
+		w.Render(NewRenderSurface(cells, Rect{W: 40, H: 10}))
+
+		row := cells[2]
+		want := map[int]rune{
+			11: '函',
+			12: ' ',
+			13: '数',
+			14: ' ',
+			15: 'f',
+			16: 'n',
+			17: '│',
+		}
+		for col, wantCh := range want {
+			if row[col].Ch != wantCh {
+				t.Errorf("col %d = %q, want %q", col, row[col].Ch, wantCh)
+			}
+		}
+	})
+
+	t.Run("wide label positions detail after display width", func(t *testing.T) {
+		w := NewAutocompleteWidget([]CompletionItem{{Label: "函数名", Detail: "int"}}, 0, 0)
+		if got := w.menuWidth(); got != 16 {
+			t.Fatalf("menuWidth() = %d, want 16", got)
+		}
+
+		cells := makeGrid(40, 10)
+		w.Render(NewRenderSurface(cells, Rect{W: 40, H: 10}))
+
+		row := cells[2]
+		want := map[int]rune{
+			4:  '函',
+			6:  '数',
+			8:  '名',
+			10: ' ',
+			11: ' ',
+			12: 'i',
+			13: 'n',
+			14: 't',
+			15: '│',
+		}
+		for col, wantCh := range want {
+			if row[col].Ch != wantCh {
+				t.Errorf("col %d = %q, want %q", col, row[col].Ch, wantCh)
+			}
+		}
+	})
+
+	t.Run("long wide label is truncated to retain full detail", func(t *testing.T) {
+		w := NewAutocompleteWidget([]CompletionItem{{Label: strings.Repeat("界", 27), Detail: "xyz"}}, 0, 0)
+
+		cells := makeGrid(70, 10)
+		w.Render(NewRenderSurface(cells, Rect{W: 70, H: 10}))
+
+		row := cells[2]
+		if row[54].Ch != '…' {
+			t.Errorf("col 54 = %q, want ellipsis", row[54].Ch)
+		}
+		if row[56].Ch != 'x' || row[58].Ch != 'z' {
+			t.Error("full detail was not retained")
+		}
+		if row[59].Ch != '│' {
+			t.Errorf("col 59 = %q, want '│'", row[59].Ch)
+		}
+	})
+
+	t.Run("fullwidth detail rune at clip edge does not bleed onto right border", func(t *testing.T) {
+		w := NewAutocompleteWidget([]CompletionItem{{Label: strings.Repeat("a", 52), Detail: "x界"}}, 0, 0)
+
+		cells := makeGrid(80, 10)
+		w.Render(NewRenderSurface(cells, Rect{W: 80, H: 10}))
+
+		row := cells[2]
+		if row[56].Ch != 'x' || row[57].Ch != '界' {
+			t.Error("full detail was not retained")
+		}
+		if row[58].Ch != ' ' {
+			t.Errorf("col 58 = %q, want ' '", row[58].Ch)
+		}
+		if row[58].Style != term.StylePaletteSelected {
+			t.Errorf("col 58 Style = %v, want StylePaletteSelected", row[58].Style)
+		}
+		if row[59].Ch != '│' {
+			t.Errorf("col 59 = %q, want '│'", row[59].Ch)
+		}
+	})
+
+	t.Run("fullwidth detail rune at clip edge does not bleed onto scrollbar", func(t *testing.T) {
+		items := make([]CompletionItem, defaultMaxVisible+2)
+		items[0] = CompletionItem{Label: strings.Repeat("a", 52), Detail: "x界"}
+		for i := 1; i < len(items); i++ {
+			items[i] = CompletionItem{Label: "item"}
+		}
+		w := NewAutocompleteWidget(items, 0, 0)
+
+		cells := makeGrid(80, 20)
+		w.Render(NewRenderSurface(cells, Rect{W: 80, H: 20}))
+
+		// Scrollbar sits at col 59, right border at col 60.
+		row := cells[2]
+		if row[56].Ch != 'x' || row[57].Ch != '界' {
+			t.Error("full detail was not retained")
+		}
+		if row[58].Ch != ' ' {
+			t.Errorf("col 58 = %q, want ' '", row[58].Ch)
+		}
+		if row[60].Ch != '│' {
+			t.Errorf("col 60 = %q, want '│'", row[60].Ch)
+		}
+	})
+
+	t.Run("fullwidth detail rune does not bleed past narrow surface edge", func(t *testing.T) {
+		w := NewAutocompleteWidget([]CompletionItem{{Label: "print", Detail: "abc界"}}, 0, 0)
+
+		cells := makeGrid(15, 10)
+		w.Render(NewRenderSurface(cells, Rect{W: 15, H: 10}))
+
+		row := cells[2]
+		want := map[int]rune{
+			10: 'a',
+			11: 'b',
+			12: 'c',
+			13: '…',
+			14: '│',
+		}
+		for col, wantCh := range want {
+			if row[col].Ch != wantCh {
+				t.Errorf("col %d = %q, want %q", col, row[col].Ch, wantCh)
+			}
+		}
+	})
+
+	t.Run("ascii label and detail layout stays unchanged", func(t *testing.T) {
+		w := NewAutocompleteWidget([]CompletionItem{{Label: "printf", Detail: "func(string)"}}, 0, 0)
+		if got := w.menuWidth(); got != 25 {
+			t.Fatalf("menuWidth() = %d, want 25", got)
+		}
+
+		cells := makeGrid(40, 10)
+		w.Render(NewRenderSurface(cells, Rect{W: 40, H: 10}))
+
+		row := cells[2]
+		for i, ch := range "func(string)" {
+			if row[12+i].Ch != ch {
+				t.Errorf("col %d = %q, want %q", 12+i, row[12+i].Ch, ch)
+			}
+		}
+		if row[24].Ch != '│' {
+			t.Errorf("col 24 = %q, want '│'", row[24].Ch)
+		}
+	})
+}
+
+func TestAutocompleteFitsPaneAndPreservesSelection(t *testing.T) {
+	for _, label := range []string{strings.Repeat("a", 80), strings.Repeat("界", 40)} {
+		for _, width := range []int{2, 4, 8, 20, 35} {
+			for _, count := range []int{1, 12} {
+				items := make([]CompletionItem, count)
+				for i := range items {
+					items[i] = CompletionItem{Label: label, Detail: "string", InsertText: "full insertion"}
+				}
+				w := NewAutocompleteWidget(items, width-1, 0)
+				cells := makeGrid(60, 20)
+				w.Render(NewRenderSurface(cells, Rect{X: 3, Y: 2, W: width, H: 15}))
+				r := w.GetRect()
+				if r.X < 3 || r.X+r.W > 3+width {
+					t.Fatalf("width %d: popup outside pane: %+v", width, r)
+				}
+				for y := r.Y + 1; y < r.Y+r.H-1; y++ {
+					if cells[y][r.X].Ch != '│' || cells[y][r.X+r.W-1].Ch != '│' {
+						t.Fatalf("width %d: missing row %d border", width, y)
+					}
+				}
+				if width >= 35 {
+					row := cells[r.Y+1]
+					end := r.X + r.W - 1
+					if count > defaultMaxVisible {
+						end--
+					}
+					for i, ch := range "string" {
+						if row[end-6+i].Ch != ch {
+							t.Fatalf("width %d: detail is not right-aligned", width)
+						}
+					}
+					ellipsis := false
+					for x := r.X + 4; x < end-6; x++ {
+						if row[x].Ch == '…' {
+							ellipsis = true
+						}
+					}
+					if !ellipsis {
+						t.Fatalf("width %d: missing label ellipsis", width)
+					}
+				}
+				var selected CompletionItem
+				w.OnSelect = func(it CompletionItem) { selected = it }
+				w.HandleEvent(tcell.NewEventKey(tcell.KeyEnter, "", tcell.ModNone))
+				if !reflect.DeepEqual(selected, items[0]) {
+					t.Fatal("display truncation changed selected completion")
+				}
+			}
+		}
+	}
+}
+
+func TestAutocompleteTruncatesDetailAfterReservingLabel(t *testing.T) {
+	w := NewAutocompleteWidget([]CompletionItem{{Label: strings.Repeat("a", 60), Detail: strings.Repeat("界", 30)}}, 0, 0)
+	cells := makeGrid(30, 10)
+	w.Render(NewRenderSurface(cells, Rect{W: 30, H: 10}))
+	row := cells[2]
+	for x := 4; x < 14; x++ {
+		if row[x].Ch != 'a' {
+			t.Fatalf("label lost its reserved columns at %d", x)
+		}
+	}
+	if row[14].Ch != '…' || row[15].Ch != ' ' || row[28].Ch != '…' || row[29].Ch != '│' {
+		t.Fatal("label/detail truncation or right border missing")
+	}
+	if row[27].Ch != ' ' {
+		t.Fatal("wide detail split at its ellipsis")
 	}
 }

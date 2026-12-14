@@ -1,12 +1,12 @@
 # Makefile for ttt - terminal text editor
 
-.PHONY: all test build run contributors clean fmt fmt-check lint chaos chaos-docker chaos-docker-build profiler bench-editor bench-diff bench-log bench-code
+.PHONY: all test build run contributors shortcuts clean fmt fmt-check lint chaos chaos-docker chaos-docker-build profiler bench-editor bench-diff bench-log bench-code
 
 all: build
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
-GOFMT_GO_VERSION := 1.25.14
+GOFMT_GO_VERSION := 1.26.11
 GOFMT = "$$(GOTOOLCHAIN=go$(GOFMT_GO_VERSION) go env GOROOT)/bin/gofmt"
 
 build:
@@ -21,6 +21,11 @@ run: build
 # Regenerate the About dialog's contributor and issue reporter lists from GitHub (needs gh and jq).
 contributors:
 	scripts/update-contributors.sh
+
+# Regenerate the printable reference. uv installs the script dependencies in isolation.
+shortcuts:
+	go test ./internal/config -run '^TestDefaultKeybindingsMirror$$'
+	uv run --script scripts/shortcuts.py
 
 # Editor benchmarks through the full app. BENCH_LANG picks one language
 # (go, ts, cpp, python). To compare against another checkout the way CI does
@@ -54,7 +59,7 @@ fmt-check:
 	if [ -n "$$files" ]; then echo "Not gofmt-formatted (run make fmt):"; echo "$$files"; exit 1; fi
 
 lint: fmt-check
-	golangci-lint run
+	bash scripts/golangci-lint.sh run
 
 vet:
 	go vet ./...

@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/gdamore/tcell/v3"
@@ -83,6 +84,57 @@ func TestEventsEditorWithoutPermission(t *testing.T) {
 	`)
 	if err == nil {
 		t.Fatal("expected error when events.editor not granted")
+	}
+}
+
+func TestEventsCommandWithoutPermission(t *testing.T) {
+	p, cleanup := setupTestPluginForEvents(PermissionSet{})
+	defer cleanup()
+
+	err := p.State.DoString(`
+		local events = require("ttt.events")
+		events.on("command.execute", function() end)
+	`)
+	if err == nil {
+		t.Fatal("expected error when events.command not granted")
+	}
+}
+
+func TestEventsOnCommandExecute(t *testing.T) {
+	p, cleanup := setupTestPluginForEvents(PermissionSet{EventsCommand: true})
+	defer cleanup()
+
+	err := p.State.DoString(`
+		local events = require("ttt.events")
+		events.on("command.execute", function(ev)
+			_G.command_id = ev.id
+			_G.command_source = ev.source
+			_G.command_binding = ev.binding
+			_G.command_field_count = 0
+			for _ in pairs(ev) do
+				_G.command_field_count = _G.command_field_count + 1
+			end
+		end)
+	`)
+	if err != nil {
+		t.Fatalf("error: %v", err)
+	}
+	if len(p.EventListeners["command.execute"]) != 1 {
+		t.Fatalf("expected 1 listener, got %d", len(p.EventListeners["command.execute"]))
+	}
+	m := &Manager{plugins: []*Plugin{p}}
+	m.DispatchEvent("command.execute", map[string]string{"id": "editor.deleteLine", "source": "key", "binding": "Ctrl+D"})
+	if got := p.State.GetGlobal("command_id").String(); got != "editor.deleteLine" {
+		t.Fatalf("event id = %q, want editor.deleteLine", got)
+	}
+	if got := p.State.GetGlobal("command_source").String(); got != "key" {
+		t.Fatalf("event source = %q, want key", got)
+	}
+	if got := p.State.GetGlobal("command_binding").String(); got != "Ctrl+D" {
+		t.Fatalf("event binding = %q, want Ctrl+D", got)
+	}
+	if got := p.State.GetGlobal("command_field_count").String(); got != "3" {
+		t.Fatalf("event field count = %q, want 3", got)
 	}
 }
 
@@ -305,5 +357,27 @@ func TestEventsGutterClickWithoutPermission(t *testing.T) {
 	`)
 	if err == nil {
 		t.Fatal("expected error when editor.bookmarks not granted")
+	}
+}
+
+func TestKeyPressErrorsRemainVisibleAfterDisable(t *testing.T) {
+	p, cleanup := setupTestPluginForEvents(PermissionSet{Keybindings: true, PanelSidebar: true})
+	defer cleanup()
+	if err := p.State.DoString(`
+require("ttt.events").on("key.press", function() error("key failed") end)
+require("ttt").register({sidebar={title="Test",render=function(panel) panel:label("normal") end}})
+`); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < maxPluginErrors; i++ {
+		p.DispatchKeyEvent(p.State.NewTable())
+	}
+	if p.Enabled || p.LastError == nil || !strings.Contains(p.LastError.Error(), "key failed") {
+		t.Fatal("key failure not retained at auto-disable")
+	}
+	surface := newMockSurface(80, 10)
+	NewPluginPanelWidget(p, p.RenderFunc, nil).Render(surface)
+	if !strings.Contains(surface.row(0), "key failed") {
+		t.Fatal("disabled panel did not display the key error")
 	}
 }

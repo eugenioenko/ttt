@@ -10,6 +10,11 @@ import (
 )
 
 func RegisterCommands(app *App) {
+	app.Reg.OnExecuted = func(id string, source command.ExecutionSource) {
+		if app.PluginManager != nil {
+			app.PluginManager.DispatchEvent("command.execute", app.commandEventPayload(id, source))
+		}
+	}
 	registerViewCommands(app)
 	registerEditorGroupCommands(app)
 	registerEditorCommands(app)
@@ -25,10 +30,29 @@ func RegisterCommands(app *App) {
 	registerPluginCommands(app)
 	registerOutputCommands(app)
 	registerDebugCommands(app)
+	registerDebuggerCommands(app)
+	app.ensureDebugPanel()
 	registerWidgetCallbacks(app)
 	RegisterEscapeDismissers(app)
 	app.syncApps()
 	app.restoreEditorSession()
+	app.restorePanelOnStartup()
+}
+
+func (a *App) commandEventPayload(id string, source command.ExecutionSource) map[string]string {
+	binding := ""
+	eventID := id
+	if cmd, ok := a.Reg.Get(id); ok {
+		binding = cmd.Shortcut
+		if cmd.EventID != "" {
+			eventID = cmd.EventID
+		}
+	}
+	return map[string]string{
+		"id":      eventID,
+		"source":  string(source),
+		"binding": binding,
+	}
 }
 
 func (a *App) RebindKeys() {
@@ -57,7 +81,7 @@ func BindKeys(root *ui.Root, reg *command.Registry, keybindings []config.KeyBind
 			bindCommandChord(root, reg, steps, cmdID)
 		} else {
 			key, mod, rn := comboToTcell(kb.Steps[0])
-			handler := func() { reg.Execute(cmdID) }
+			handler := func() { reg.ExecuteWithSource(cmdID, command.ExecutionSourceKey) }
 			root.AddGlobalKey(key, mod, rn, handler)
 			if config.ForceKeyCommands[cmdID] {
 				if cmdID == "terminal.toggleShortcutForwarding" {
@@ -73,7 +97,7 @@ func BindKeys(root *ui.Root, reg *command.Registry, keybindings []config.KeyBind
 }
 
 func bindCommandChord(root *ui.Root, reg *command.Registry, steps []ui.GlobalKeyBinding, cmdID string) {
-	handler := func() { reg.Execute(cmdID) }
+	handler := func() { reg.ExecuteWithSource(cmdID, command.ExecutionSourceKey) }
 	if editorChordCommand(cmdID) {
 		root.AddEditorChordKey(steps, handler)
 	} else {

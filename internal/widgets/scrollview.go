@@ -155,22 +155,12 @@ func (sv *ScrollViewWidget) Render(surface Surface) {
 	sv.clamp(contentW, contentH, viewW, viewH)
 	sv.followEnd = max(contentH-viewH, 0)
 
-	virt := newVirtualSurface(contentW, contentH)
 	// Children keep screen-space rects: content origin = viewport origin minus scroll offset.
 	ox, oy := sv.viewportOrigin()
 	sv.viewport = Rect{X: ox, Y: oy, W: viewW, H: viewH}
 	sv.layoutValid = true
 	sv.Child.SetRect(Rect{X: ox - sv.scrollX, Y: oy - sv.scrollY, W: contentW, H: contentH})
-	sv.Child.Render(virt)
-
-	for y := range viewH {
-		for x := range viewW {
-			sx, sy := x+sv.scrollX, y+sv.scrollY
-			if sx < contentW && sy < contentH {
-				surface.SetCell(x, y, virt.cells[sy][sx])
-			}
-		}
-	}
+	sv.Child.Render(newWindowSurface(surface, contentW, contentH, sv.scrollX, sv.scrollY, viewW, viewH))
 
 	vGeometry := scrollbarGeometry{
 		localTrack: Rect{X: viewW, Y: 0, W: 1, H: viewH},

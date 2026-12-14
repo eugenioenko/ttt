@@ -3,12 +3,22 @@ package app
 import (
 	"fmt"
 	"os/exec"
+	"strings"
 
 	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/lsp"
 	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/internal/textwidth"
 	"github.com/eugenioenko/ttt/internal/view"
 )
+
+func lspStatusMessage(err error) string {
+	msg := err.Error()
+	if textwidth.String(msg) > 60 {
+		msg = textwidth.Truncate(msg, 60, "") + "…"
+	}
+	return i18n.Format("lsp.lsp", i18n.Args{"msg": msg})
+}
 
 // SyncLanguageSegment refreshes the language status bar segment. It is separate
 // from syncStatus so a language server changing state asynchronously can update
@@ -35,18 +45,22 @@ func (a *App) SyncLanguageSegment() {
 		ID: "lsp", Side: "right", Priority: 501, Attached: true,
 		Text:    icon,
 		Style:   iconStyle,
-		OnClick: a.ShowOutputPanel,
+		OnClick: a.ShowLSPServerLog,
 	})
 }
 
 // lspStatusIcon reports the language server indicator for the status bar.
 func (a *App) lspStatusIcon(filePath, lang string) (string, term.Style) {
-	serverKey, _, configured := a.lspResolve(filePath, lang)
-	if !configured {
-		return "", 0
+	var indicators string
+	var style term.Style
+	for _, p := range a.lspProviders(filePath, lang) {
+		icon, s := lspIcon(a.lspServerState(p.Server))
+		indicators += icon
+		if s == term.StyleDanger {
+			style = s
+		}
 	}
-
-	return lspIcon(a.lspServerState(serverKey))
+	return indicators, style
 }
 
 func (a *App) lspServerState(serverKey string) (state lsp.ServerState, binaryOK bool) {
@@ -65,13 +79,17 @@ func (a *App) lspServerState(serverKey string) (state lsp.ServerState, binaryOK 
 
 func (a *App) ShowLSPServerLog() {
 	path, lang := a.editorPathLang()
-	serverKey, _, ok := a.lspResolve(path, lang)
-	if path == "" || !ok {
+	providers := a.lspProviders(path, lang)
+	if path == "" || len(providers) == 0 {
 		a.StatusNotify(i18n.Text("status.noLanguageServerForThisFile"))
 		return
 	}
+	var states []string
+	for _, p := range providers {
+		states = append(states, fmt.Sprintf("%s: %s", p.Server, lspStateLabel(a.lspServerState(p.Server))))
+	}
 	a.ShowOutputPanel()
-	a.StatusNotify(fmt.Sprintf("%s: %s", serverKey, lspStateLabel(a.lspServerState(serverKey))))
+	a.StatusNotify(strings.Join(states, ", "))
 }
 
 func lspStateLabel(state lsp.ServerState, binaryOK bool) string {

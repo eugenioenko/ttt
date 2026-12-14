@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/eugenioenko/ttt/internal/asynctask"
@@ -28,6 +29,7 @@ import (
 )
 
 type App struct {
+	debugger debuggerState
 	Root     *ui.Root
 	RootBox  *widgets.VStackWidget
 	Screen   *term.TcellScreen
@@ -48,6 +50,7 @@ type App struct {
 	settingsFile   string
 	State          config.State
 	settingsView   *settingsView
+	languageTools  *languageToolsTab
 	language       languageState
 	loadedGrammars []config.GrammarSetting
 	// Last applied snapshot. Callers may mutate Settings before ApplySettings.
@@ -56,6 +59,7 @@ type App struct {
 	Sidebar               *ui.SidebarWidget
 	SplitPanel            *ui.SplitPanelWidget
 	ContentSplit          *ui.ContentSplitWidget
+	anim                  animationState
 	BottomPanel           *ui.BottomPanelWidget
 	panelResizing         bool
 	panelResizeFromClosed bool
@@ -90,6 +94,7 @@ type App struct {
 
 	Search        *ui.SearchWidget
 	searchReplace searchReplaceState
+	findPreview   findPreviewState
 	findRefresh   *asynctask.Task[struct{}]
 	findStale     bool
 	quickOpen     *quickOpenState
@@ -98,14 +103,20 @@ type App struct {
 	Repository                *RepositoryState
 	runningRepoOp             string // Progress label, empty when idle.
 	pendingCurrentChangesOpen bool
+	mergeCompletion           *asynctask.Task[mergeStageTarget]
+	diffOpenWorktreePath      string
 	diffOpenTask              *asynctask.Task[*diffOpenResult]
 	inlineDiffRepos           map[string]inlineDiffRepo
 	blame                     statusBlameState
 	gitGutterDebounce         *asynctask.Task[struct{}]
 	gitGutterTask             *asynctask.Task[*gitGutterResult]
-	commitDetailMu            sync.Mutex
-	commitDetailNext          uint64
-	commitDetailRequests      map[string]commitDetailRequest
+	gutterConflict            struct {
+		path       string
+		markerSize int
+	}
+	commitDetailMu       sync.Mutex
+	commitDetailNext     uint64
+	commitDetailRequests map[string]commitDetailRequest
 
 	Palette         *ui.TerminalColorPalette
 	TerminalPalette interface {
@@ -115,8 +126,12 @@ type App struct {
 	TerminalPanel   *ui.TerminalPanelWidget
 	Terminals       []TerminalTab // Matches TerminalPanel tab order.
 	EditorTerminals []TerminalTab
+	terminalWake    atomic.Bool
 	TerminalSeq     int    // Monotonic to keep plugin terminal handles unique.
 	forwardSocket   string // UI goroutine only, including listener startup and shutdown.
+
+	lastTerminalArea ui.Widget
+	activeTerminalID string
 
 	Apps          *AppsPanel
 	apps          []config.Application
@@ -124,14 +139,19 @@ type App struct {
 	appsSearch    *asynctask.Task[[]config.Application]
 	appTerminals  map[appLaunchKey]string // Last terminal launched for each app and path.
 
+	borderTracer        *borderTracer
+	borderTracerOptions borderTracerOptions
+
 	PluginManager          *plugin.Manager
 	PluginsPanel           *PluginsPanel
 	PendingPluginApprovals []*plugin.Plugin
+	pluginUpdateApprovals  map[*plugin.Plugin]bool
 	approvalDialog         ui.Widget
 	pluginDetailWidgets    map[string]*pluginDetailState
 	pluginDrawer           ui.Widget
 	pluginDrawerPanel      *plugin.PluginPanelWidget
 	pluginDialog           *pluginDialogState
+	toast                  *toastState
 	fileHandlerTabs        map[string]*plugin.Plugin
 	// Set on the first registry request, usually when the Plugins panel opens.
 	registryRequested bool
@@ -140,35 +160,24 @@ type App struct {
 	Symbols            *SymbolsPanel
 	symbolsTask        *asynctask.Task[symbolsReply]
 	CompletionItems    []ui.CompletionItem
-	LspCompletionItems []lsp.CompletionItem
+	LspCompletionItems []CompletionSource
 	completion         completionState
 	hover              hoverState
 
 	LspManager             *lsp.Manager
 	LspNotified            map[string]bool
-	lookupCodeActionClient func(string, string) (codeActionCommandClient, error)
+	interactiveCodeActions *asynctask.Task[[]*CodeActionsResult]
+	roslynResolve          *asynctask.Task[*lsp.CodeAction]
 	References             *ui.ReferencesWidget
 	Problems               *ui.ProblemsWidget
-	diagPull               *asynctask.Task[pulledDiagnostics]
-	diagBackground         map[string]*asynctask.Task[[]backgroundPull] // One task per server.
-	// State of the last applied pull per path. UI goroutine only.
-	lastPulled map[string]pullKey
-	// Publishing roots for idle diagnostic cleanup. UI goroutine only.
-	lspDiagRoots map[lspDiagKey]string
+	pulls                  diagnosticPulls
+	inlayHints             *inlayHintOwner
+	// Publishing clients for diagnostic cleanup. UI goroutine only.
+	lspDiagPublishers map[lspDiagKey]lspDiagPublisher
 
-	DocVersionsMu sync.Mutex // Protects DocVersions, lspSent, and lspEpochs.
-	DocVersions   map[string]int
-	// Per-document channel closes after the latest queued send attempt.
-	lspSent map[string]<-chan struct{}
-	// Per-server restart counts. UI goroutine writes only.
-	lspEpochs map[string]int
-
-	lspDocRootsMu sync.Mutex // Protects document pins and idle generations.
-	// Pins open documents to their LSP roots across marker changes.
-	// Released on document close or explicit server restart.
-	lspDocRoots map[string]lspPin
-	// Bumped on pin or idle scheduling. Only the current generation can stop the server.
-	lspIdleGens map[lspPin]uint64
+	lspDocs         lspDocumentState
+	navigation      *navigationRequest
+	referenceSearch referenceSearch
 
 	Running            *bool
 	quitPending        bool
@@ -221,6 +230,8 @@ func (a *App) FocusEditorIfEnabled() {
 }
 
 func (a *App) refreshWorkspaceWidgets() {
+	a.restoreDebuggerWorkspace()
+	a.refreshDebugConfiguration()
 	a.updateEditorSessionWorkspace()
 	paths := a.Workspace.Paths()
 	a.RememberRecentFolders()
@@ -311,6 +322,7 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 	}
 	a.EditorGroup.FlushNotifications()
 	a.EditorGroup.OnFileOpen = func(path, lang string, lines []string) {
+		a.updateDebugSource(path, a.editorBufferForPath(path))
 		a.NotifyLSPOpen(path, lang, lines)
 		a.RequestGitGutterForActiveFile()
 		if a.PluginManager != nil {
@@ -318,6 +330,7 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 		}
 	}
 	a.EditorGroup.OnFileClose = func(path, lang string) {
+		a.inlayHints.Clear(path)
 		a.NotifyLSPClose(path, lang)
 		if a.PluginManager != nil {
 			a.PluginManager.DispatchEvent("file.close", path)
@@ -326,9 +339,11 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 	a.EditorGroup.OnContentTabClose = func(id string) {
 		a.cleanupPluginDetailTab(id)
 		a.cleanupSettingsTab(id)
+		a.cleanupLanguageToolsTab(id)
 		a.closeFileHandlerTab(id)
 	}
 	if path := a.EditorGroup.ActiveFilePath(); path != "" {
+		a.updateDebugSource(path, a.EditorGroup.ActiveBuffer())
 		if lang := a.EditorGroup.ActiveLanguage(); lang != "" {
 			a.NotifyLSPOpen(path, lang, a.EditorGroup.Editor.Buf.Lines)
 		}
@@ -337,11 +352,16 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 	a.References.OnNavigate = a.navigateToLocation
 	a.EditorGroup.Editor.OnChange = func() {
 		path, lang := a.editorPathLang()
-		changeDone := a.NotifyLSPChange(path, lang, a.EditorGroup.Editor.Buf.Lines)
-		a.cancelBackgroundPull(path, lang)
+		if a.debugger.run != nil {
+			a.debugger.edited[path] = true
+		}
+		a.updateDebugSource(path, a.EditorGroup.ActiveBuffer())
+		a.NotifyLSPChange(path, lang, a.EditorGroup.Editor.Buf.Lines)
+		a.pulls.cancelBackground(path, lang)
 		a.ScheduleDiagnosticPull(false)
 		a.ScheduleAutocomplete()
-		a.CheckSignatureHelpTrigger(changeDone)
+		a.CheckSignatureHelpTrigger()
+		a.inlayHints.Schedule(false)
 		a.ScheduleGitGutter()
 		a.scheduleFindRefresh()
 		if a.PluginManager != nil {
@@ -352,13 +372,6 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 		if a.PluginManager != nil {
 			a.PluginManager.DispatchEvent("bookmark.change", path, line+1, action, string(icon), plugin.NameByStyle(style))
 		}
-	}
-	a.EditorGroup.OnGutterClick = func(path string, line int) bool {
-		if a.PluginManager == nil || !a.PluginManager.HasEventListeners("gutter.click") {
-			return false
-		}
-		a.PluginManager.DispatchEvent("gutter.click", path, line+1)
-		return true
 	}
 
 	lspManager.OnLog = func(server, level, message string) {
@@ -390,11 +403,18 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 		_ = screen.PostEvent(tcell.NewEventInterrupt(&LSPStateChanged{}))
 	}
 
+	lspManager.OnRootFailed = func(server, root string) {
+		_ = screen.PostEvent(tcell.NewEventInterrupt(&LSPRootStopped{Server: server, Root: root}))
+	}
+
 	lspManager.OnDiagnosticRefresh = func(server string) {
 		_ = screen.PostEvent(tcell.NewEventInterrupt(&LSPDiagnosticRefresh{Server: server}))
 	}
+	lspManager.OnInlayHintRefresh = func(server string) {
+		_ = screen.PostEvent(tcell.NewEventInterrupt(&LSPInlayHintRefresh{Server: server}))
+	}
 
-	lspManager.OnDiagnostics = func(server, root string, params lsp.PublishDiagnosticsParams) {
+	lspManager.OnDiagnostics = func(server, root string, client *lsp.Client, params lsp.PublishDiagnosticsParams) {
 		path := URIToPath(params.URI)
 		diags := params.Diagnostics
 		slog.Debug("lsp diagnostics", "path", path, "count", len(diags))
@@ -402,6 +422,9 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 			Server:      server,
 			Path:        path,
 			Root:        root,
+			Version:     params.Version,
+			client:      client,
+			doc:         a.lspDocs.target(path, server).doc,
 			Diagnostics: diags,
 		}))
 	}

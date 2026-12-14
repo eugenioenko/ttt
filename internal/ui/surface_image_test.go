@@ -109,11 +109,12 @@ func TestPlaceImageUnchangedFrameWritesZeroBytes(t *testing.T) {
 type placingStubWidget struct {
 	BaseWidget
 	src *tttimage.Source
+	y   int
 }
 
 func (s *placingStubWidget) Render(surface Surface) {
 	if placer, ok := surface.(widgets.ImagePlacer); ok {
-		placer.PlaceImage(0, 0, 4, 4, s.src)
+		placer.PlaceImage(0, s.y, 4, 4, s.src)
 	}
 }
 
@@ -172,5 +173,40 @@ func TestAnyOverlaySuppressesPlacements(t *testing.T) {
 	// Non-modal overlays (find bar) would otherwise be hidden under a z=0 image.
 	if out := commitLayer(t, l); strings.Contains(out, "a=p") {
 		t.Errorf("an overlay should suppress placements, got %q", out)
+	}
+}
+
+func TestToastOccludesOnlyOverlappingImagesAndAllowsItsOwn(t *testing.T) {
+	l := tttimage.NewLayer()
+	outside, covered, content := testImageSource(1, 16, 16), testImageSource(2, 16, 16), testImageSource(3, 16, 16)
+	main := widgets.NewVStackWidget(&placingStubWidget{src: outside}, &placingStubWidget{src: covered, y: 5})
+	r := NewRoot(main)
+	r.SetSize(40, 20)
+	r.ImageLayer = l
+	renderRootFrame(t, r, l)
+	var unlocked []tttimage.Rect
+	l.SetLockFunc(func(rect tttimage.Rect, locked bool) {
+		if !locked {
+			unlocked = append(unlocked, rect)
+		}
+	})
+	r.Toast = widgets.NewToastWidget(38, 2)
+	r.Toast.Content = &placingStubWidget{src: content}
+	l.Begin()
+	r.Render(makeGrid(40, 20))
+	if len(unlocked) != 1 || unlocked[0].Y != 15 {
+		t.Fatalf("expected only the covered image unlocked before drawing: %+v", unlocked)
+	}
+	out := commitLayer(t, l)
+	if strings.Contains(out, "i=1,") || !strings.Contains(out, "i=2,") || !strings.Contains(out, "i=3,") {
+		t.Fatalf("expected covered image deletion and toast image placement, with outside image unchanged: %q", out)
+	}
+	unlocked = nil
+	if out := renderRootFrame(t, r, l); out != "" || len(unlocked) != 0 {
+		t.Fatalf("unchanged toast frame emitted image data: %q", out)
+	}
+	r.Toast = nil
+	if out := renderRootFrame(t, r, l); !strings.Contains(out, "a=p,q=2,i=2,") {
+		t.Fatalf("covered image did not return on dismissal: %q", out)
 	}
 }

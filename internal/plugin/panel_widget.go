@@ -21,8 +21,16 @@ type PluginPanelWidget struct {
 	autofocus bool
 	// OnClose runs once, when the editor tab holding the panel closes.
 	OnClose func()
-	sel     panelSelection
+	sel     widgets.TextSelection
 	fileKey string
+	// childSelectionOwner is the self-selecting child (e.g. a markdown widget)
+	// under the most recent press. Copy prefers it so a stale selection in
+	// another child cannot be copied in panels with several markdown widgets.
+	childSelectionOwner widgets.Widget
+	// treeCurrent reports whether the latest Render reconciled pw.state.root
+	// from the current render callback. A widget-less or failed render keeps
+	// the previous tree in place, which must not be used for copy delegation.
+	treeCurrent bool
 }
 
 func NewPluginPanelWidget(p *Plugin, renderFunc, eventFunc *lua.LFunction) *PluginPanelWidget {
@@ -44,18 +52,23 @@ func (pw *PluginPanelWidget) Render(surface widgets.Surface) {
 	}
 
 	surface.Fill(term.Cell{Ch: ' ', Style: term.StyleDefault})
+	// The render may fail or emit no widgets, in which case Reconcile is
+	// skipped and state.root keeps the previous tree. Mark it stale so copy
+	// delegation never reads a selection that is no longer rendered.
+	pw.treeCurrent = false
 
 	proxy := NewPanelProxy(surface, pw.plugin)
 	if err := pw.plugin.CallRenderWith(pw.renderFunc, proxy); err != nil {
 		msg := "Plugin error: " + err.Error()
 		surface.DrawText(0, 0, msg, w, term.StyleDanger)
-		pw.sel.snapshot(surface)
-		pw.sel.highlight(surface)
+		pw.sel.Snapshot(surface)
+		pw.sel.Highlight(surface, term.StylePluginSelection)
 		return
 	}
 
 	if proxy.UsedWidgets() {
 		root := pw.state.Reconcile(proxy.Descriptors(), pw.plugin)
+		pw.treeCurrent = true
 		if pw.autofocus {
 			pw.autofocus = false
 			if pw.focused {
@@ -68,8 +81,8 @@ func (pw *PluginPanelWidget) Render(surface widgets.Surface) {
 		usePluginSelection(surface)
 	}
 
-	pw.sel.snapshot(surface)
-	pw.sel.highlight(surface)
+	pw.sel.Snapshot(surface)
+	pw.sel.Highlight(surface, term.StylePluginSelection)
 }
 
 // The shared widgets draw selections in the editor's style; a plugin panel
@@ -103,16 +116,22 @@ func (pw *PluginPanelWidget) HandleEvent(ev tcell.Event) widgets.EventResult {
 	switch e := ev.(type) {
 	case *tcell.EventMouse:
 		mx, my := e.Position()
-		if e.Buttons()&tcell.Button1 != 0 && !pw.sel.pressed {
+		if e.Buttons()&tcell.Button1 != 0 && !pw.sel.Pressed() {
 			pw.clearTableCells()
+			// Only move the owner onto a self-selecting child. A press on a
+			// label, button, or blank area must not forget the previous one, or
+			// the tree-order fallback could copy a stale selection.
+			if owner := pw.textSelectionCopierAt(mx, my); owner != nil {
+				pw.childSelectionOwner = owner
+			}
 		}
-		owns := pw.state != nil && pw.state.root != nil && ownsDragAt(pw.state.root, mx, my)
-		if result, ok := pw.sel.track(e, pw.GetRect(), owns); ok {
+		owns := pw.state != nil && pw.state.root != nil && widgets.OwnsDragAt(pw.state.root, mx, my)
+		if result, ok := pw.sel.Track(e, pw.GetRect(), owns); ok {
 			return result
 		}
 		result := pw.dispatch(ev)
 		if result == widgets.EventCaptured {
-			pw.sel.blocked = true
+			pw.sel.Block()
 		}
 		return result
 	case *tcell.EventKey:
@@ -120,7 +139,7 @@ func (pw *PluginPanelWidget) HandleEvent(ev tcell.Event) widgets.EventResult {
 			return widgets.EventConsumed
 		}
 		if e.Key() == tcell.KeyEscape {
-			cleared := pw.sel.clear()
+			cleared := pw.sel.Clear()
 			if pw.clearTableCells() || cleared {
 				return widgets.EventConsumed
 			}
@@ -131,7 +150,9 @@ func (pw *PluginPanelWidget) HandleEvent(ev tcell.Event) widgets.EventResult {
 
 // CopyTextSelection copies the selected text and reports whether there was any.
 // A focused input with its own selection wins, so the copy goes to it; then a
-// table cell, whose full value is copied rather than its truncated text.
+// table cell, whose full value is copied rather than its truncated text; then
+// the panel cell selection; and finally a child that keeps its own selection
+// (the markdown widget, whose drag OwnsDragAt leaves to the widget).
 func (pw *PluginPanelWidget) CopyTextSelection() bool {
 	if inp := pw.FocusedInput(); inp != nil && inp.HasSelection() {
 		return false
@@ -140,12 +161,114 @@ func (pw *PluginPanelWidget) CopyTextSelection() bool {
 		clipboard.Set(text)
 		return true
 	}
-	if !pw.sel.active {
+	if pw.sel.Active() {
+		clipboard.Set(pw.sel.Text())
+		pw.sel.Clear()
+		return true
+	}
+	return pw.copyChildTextSelection()
+}
+
+// textSelectionCopier is implemented by widgets that own and copy a text
+// selection of their own, e.g. *widgets.MarkdownWidget.
+type textSelectionCopier interface {
+	CopyTextSelection() bool
+}
+
+// copyChildTextSelection delegates to a child that owns a text selection and
+// copies it. The most recently pressed child wins, then the focused one, then
+// the first child with an active selection. It returns false when no child
+// handles the copy.
+func (pw *PluginPanelWidget) copyChildTextSelection() bool {
+	if pw.state == nil || pw.state.root == nil || !pw.treeCurrent {
 		return false
 	}
-	clipboard.Set(pw.sel.text())
-	pw.sel.clear()
-	return true
+	if owner := pw.childSelectionOwner; owner != nil && widgetTreeContains(pw.state.root, owner) {
+		if copier, ok := owner.(textSelectionCopier); ok && copier.CopyTextSelection() {
+			return true
+		}
+	}
+	if pw.state.focus != nil {
+		if fw := pw.state.focus.Focused(); fw != nil {
+			if copier, ok := fw.(textSelectionCopier); ok && copier.CopyTextSelection() {
+				return true
+			}
+		}
+	}
+	// Tree-order fallback for a self-selecting child reached without a press
+	// owner (e.g. a programmatic selection). Plugin UI selections are only made
+	// by drag, so the owner path above is the normal one.
+	return firstChildTextSelection(pw.state.root)
+}
+
+// textSelectionCopierAt returns the innermost self-selecting child under the
+// absolute point, mirroring the geometry walk in widgets.OwnsDragAt.
+func (pw *PluginPanelWidget) textSelectionCopierAt(x, y int) widgets.Widget {
+	if pw.state == nil || pw.state.root == nil {
+		return nil
+	}
+	return textSelectionCopierAt(pw.state.root, x, y)
+}
+
+func textSelectionCopierAt(w widgets.Widget, x, y int) widgets.Widget {
+	if w == nil {
+		return nil
+	}
+	r := w.GetRect()
+	if x < r.X || x >= r.X+r.W || y < r.Y || y >= r.Y+r.H {
+		return nil
+	}
+	if container, ok := w.(widgets.ContainerWidget); ok {
+		for _, child := range container.WidgetChildren() {
+			if hit := textSelectionCopierAt(child, x, y); hit != nil {
+				return hit
+			}
+		}
+	}
+	if _, ok := w.(textSelectionCopier); ok {
+		return w
+	}
+	return nil
+}
+
+// widgetTreeContains reports whether target is the same widget instance as a
+// node in root's tree.
+func widgetTreeContains(root, target widgets.Widget) bool {
+	found := false
+	var walk func(widgets.Widget)
+	walk = func(w widgets.Widget) {
+		if found || w == nil {
+			return
+		}
+		if w == target {
+			found = true
+			return
+		}
+		if container, ok := w.(widgets.ContainerWidget); ok {
+			for _, child := range container.WidgetChildren() {
+				walk(child)
+			}
+		}
+	}
+	walk(root)
+	return found
+}
+
+func firstChildTextSelection(w widgets.Widget) bool {
+	if w == nil {
+		return false
+	}
+	if copier, ok := w.(textSelectionCopier); ok && copier.CopyTextSelection() {
+		return true
+	}
+	if container, ok := w.(widgets.ContainerWidget); ok {
+		for _, child := range container.WidgetChildren() {
+			if firstChildTextSelection(child) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // SelectAllText selects the focused input's text, or else the panel's.
@@ -155,7 +278,7 @@ func (pw *PluginPanelWidget) SelectAllText() {
 		inp.SelectAll()
 		return
 	}
-	pw.sel.selectAll()
+	pw.sel.SelectAll()
 }
 
 func (pw *PluginPanelWidget) tableCellText() (string, bool) {
@@ -198,7 +321,7 @@ func eachTable(w widgets.Widget, fn func(*widgets.TableWidget)) {
 }
 
 func (pw *PluginPanelWidget) CancelPointerCapture() bool {
-	canceled := pw.sel.release()
+	canceled := pw.sel.Release()
 	if pw.state != nil && pw.state.root != nil {
 		canceled = widgets.CancelPointerCapture(pw.state.root) || canceled
 	}
@@ -254,7 +377,7 @@ func (pw *PluginPanelWidget) SetFocused(focused bool) {
 	pw.focused = focused
 	if !focused {
 		pw.autofocus = false
-		pw.sel.release()
+		pw.sel.Release()
 	}
 	if pw.state != nil && pw.state.focus != nil {
 		pw.state.focus.SetActive(focused)

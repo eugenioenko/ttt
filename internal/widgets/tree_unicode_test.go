@@ -57,6 +57,29 @@ func TestTreeUnicodeFilenameCells(t *testing.T) {
 	}
 }
 
+func TestTreeMutedLabelRange(t *testing.T) {
+	node := &TreeNode{Label: "値=x = a=b", MutedLabelRange: [2]int{len("値=x "), len("値=x =")}}
+	tree := NewTreeWidget(TreeConfig{Items: []*TreeNode{node}})
+	for _, tc := range []struct {
+		width, mutedColumn int
+		left, focused      bool
+	}{
+		{16, 5, false, false},
+		{9, 2, true, false},
+		{8, -1, false, false}, // the ellipsis replaces the separator
+		{16, -1, false, true},
+	} {
+		tree.Config.TruncateLeft = tc.left
+		tree.SetFocused(tc.focused)
+		row := renderWidget(tree, 0, 0, tc.width, 1).cells[0]
+		for x, cell := range row {
+			if (cell.Style == term.StyleMuted) != (x == tc.mutedColumn) || (x == tc.mutedColumn && cell.Ch != '=') {
+				t.Fatalf("case %+v column %d: %+v", tc, x, cell)
+			}
+		}
+	}
+}
+
 func TestTreeUnicodeFilenameRightBadge(t *testing.T) {
 	nodes := []*TreeNode{
 		{ID: "nfc", Label: "café.txt", Badge: "M"},

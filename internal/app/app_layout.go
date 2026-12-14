@@ -7,6 +7,7 @@ import (
 )
 
 func (a *App) ShowSidebar() {
+	a.SplitPanel.AnimateLeft(true, a.animationDuration())
 	a.showSidebar()
 	a.persistSidebarLayout()
 }
@@ -22,6 +23,7 @@ func (a *App) showSidebar() {
 }
 
 func (a *App) HideSidebar() {
+	a.SplitPanel.AnimateLeft(false, a.animationDuration())
 	a.hideSidebar()
 	a.persistSidebarLayout()
 }
@@ -46,7 +48,7 @@ func (a *App) applySearchHighlights() {
 		matches, _ := ui.FindInLines(a.EditorGroup.Editor.Buf.Lines, a.Search.Input.Text(), a.Search.Options)
 		a.EditorGroup.SetSearch(a.Search.Input.Text(), a.Search.Options, matches)
 	} else {
-		a.EditorGroup.Editor.RefreshSearch()
+		a.EditorGroup.RefreshSearch()
 	}
 }
 
@@ -72,6 +74,7 @@ func (a *App) SetSidebarWidth(w int) {
 }
 
 func (a *App) resizeSidebar(w int) {
+	a.SplitPanel.StopAnimation()
 	if w <= 0 {
 		a.hideSidebar()
 		return
@@ -114,6 +117,7 @@ func (a *App) SetPanelPosition(pos ui.SplitPosition) {
 	if a.ContentSplit.Position == pos {
 		return
 	}
+	a.ContentSplit.StopAnimation()
 	a.ContentSplit.Position = pos
 
 	name := "bottom"
@@ -138,6 +142,7 @@ func (a *App) ensureUsablePanelSize() {
 }
 
 func (a *App) resizePanel(size int) {
+	a.ContentSplit.StopAnimation()
 	if !a.panelResizing {
 		a.panelResizing = true
 		a.panelResizeFromClosed = !a.ContentSplit.ShowBottom
@@ -164,18 +169,21 @@ func (a *App) finishPanelResize() {
 	if fromClosed && a.ContentSplit.ShowBottom && len(a.Terminals) == 0 {
 		a.SpawnTerminal()
 	}
-	a.persistPanelSize()
+	a.persistPanelLayout()
 }
 
-func (a *App) persistPanelSize() {
+// Visibility is saved even while panel.restoreVisibility is off, so turning
+// the setting on restores the panel at the next launch.
+func (a *App) persistPanelLayout() {
 	next := a.State
+	next.PanelVisible = a.ContentSplit.ShowBottom
 	if h := a.ContentSplit.BottomH; h >= ui.MinPanelHeight {
 		next.PanelHeight = h
 	}
 	if w := a.ContentSplit.RightW; w >= ui.MinPanelWidth {
 		next.PanelWidth = w
 	}
-	if next.PanelHeight == a.State.PanelHeight && next.PanelWidth == a.State.PanelWidth {
+	if next.PanelHeight == a.State.PanelHeight && next.PanelWidth == a.State.PanelWidth && next.PanelVisible == a.State.PanelVisible {
 		return
 	}
 	a.State = next
@@ -184,12 +192,35 @@ func (a *App) persistPanelSize() {
 	}
 }
 
+func (a *App) setBottomPanelVisible(visible bool) {
+	a.ContentSplit.AnimateBottom(visible, a.animationDuration())
+	if a.State.PanelVisible == visible {
+		return
+	}
+	a.State.PanelVisible = visible
+	if err := config.SaveState(a.State); err != nil {
+		a.StatusError(i18n.Format("status.failedToSavePanelVisibility", i18n.Args{"error": err.Error()}))
+	}
+}
+
+// Runs once commands are registered and the layout exists, because a shell
+// cannot start while the widgets are still being built.
+func (a *App) restorePanelOnStartup() {
+	if !a.ContentSplit.ShowBottom {
+		return
+	}
+	if a.BottomPanel.ActivePanel == "terminal" && len(a.Terminals) == 0 {
+		a.SpawnTerminal()
+	}
+	a.FocusEditor()
+}
+
 func (a *App) ShowBottomPanel() {
-	a.ContentSplit.ShowBottom = true
+	a.setBottomPanelVisible(true)
 }
 
 func (a *App) showTerminalPanel() {
-	a.ContentSplit.ShowBottom = true
+	a.setBottomPanelVisible(true)
 	if len(a.Terminals) == 0 {
 		a.SpawnTerminal()
 	} else {
@@ -199,7 +230,7 @@ func (a *App) showTerminalPanel() {
 }
 
 func (a *App) HideBottomPanel() {
-	a.ContentSplit.ShowBottom = false
+	a.setBottomPanelVisible(false)
 	a.FocusEditor()
 }
 

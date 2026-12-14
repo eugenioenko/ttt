@@ -5,6 +5,7 @@ import (
 
 	"github.com/eugenioenko/ttt/internal/command"
 	"github.com/eugenioenko/ttt/internal/i18n"
+	"github.com/eugenioenko/ttt/internal/lsp"
 	"github.com/eugenioenko/ttt/internal/ui"
 
 	"github.com/gdamore/tcell/v3"
@@ -33,6 +34,7 @@ func initMenuText() {
 			ui.MenuSep(),
 			{Label: i18n.Text("general.save"), Command: "file.save"},
 			{Label: i18n.Text("menu.saveAs"), Command: "file.saveAs"},
+			{Label: i18n.Text("general.saveAll"), Command: "file.saveAll"},
 			ui.MenuSep(),
 			{Label: i18n.Text("general.openFile"), Command: "file.open"},
 			{Label: i18n.Text("general.openFolder"), Command: "workspace.openFolder"},
@@ -84,6 +86,8 @@ func initMenuText() {
 			{Label: i18n.Text("menu.newTerminal"), Command: "terminal.new"},
 			{Label: i18n.Text("menu.newEditorTerminal"), Command: "terminal.newInEditor"},
 			ui.MenuSep(),
+			{Label: i18n.Text("general.borderAnimation"), Command: "view.borderAnimation"},
+			{Label: i18n.Text("menu.languageTools"), Command: "languageTools.show"},
 			{Label: i18n.Text("menu.keybindings"), Command: "view.keybindings"},
 			{Label: i18n.Text("general.settings"), Command: "settings.openUI"},
 		},
@@ -267,10 +271,11 @@ func openContextMenu(app *App, items []ui.ContextMenuItem, x, y int) {
 	menu := ui.NewContextMenuWidget(resolveShortcuts(reg, items), x, y)
 	menu.Borders = app.Borders
 	menu.Icons = app.Settings.Appearance.Icons
+	app.unrollMenu(menu)
 	menu.OnExec = func(cmd string) {
 		app.Root.PopOverlay()
 		app.restoreMenuFocus()
-		reg.Execute(cmd)
+		reg.ExecuteWithSource(cmd, command.ExecutionSourceMenu)
 		app.ExplorerContextNode = nil
 	}
 	menu.OnDismiss = func() {
@@ -305,11 +310,12 @@ func openMenuBarDropdown(app *App, index int) {
 	menu := ui.NewContextMenuWidget(resolveShortcuts(reg, items), anchorX, anchorY)
 	menu.Borders = app.Borders
 	menu.Icons = app.Settings.Appearance.Icons
+	app.unrollMenu(menu)
 	menu.OnExec = func(cmd string) {
 		app.Root.PopOverlay()
 		app.MenuBar.Selected = -1
 		app.restoreMenuFocus()
-		reg.Execute(cmd)
+		reg.ExecuteWithSource(cmd, command.ExecutionSourceMenu)
 	}
 	menu.OnDismiss = func() {
 		app.Root.PopOverlay()
@@ -434,6 +440,50 @@ func (a *App) terminalStripContains(mx, my int) bool {
 	return a.TerminalPanel.TabBar.GetRect().Contains(mx, my)
 }
 
+var lspContextMenuCommands = map[string]bool{
+	"editor.goToDefinition":     true,
+	"editor.goToTypeDefinition": true,
+	"editor.goToImplementation": true,
+	"editor.findReferences":     true,
+	"editor.rename":             true,
+	"editor.codeActions":        true,
+	"editor.formatDocument":     true,
+	"editor.formatSelection":    true,
+}
+
+func editorContextMenuItems(hasServer, hasFormatter bool, client *lsp.Client) []ui.ContextMenuItem {
+	items := make([]ui.ContextMenuItem, 0, len(editorContextMenu))
+	for _, item := range editorContextMenu {
+		if !hasServer && lspContextMenuCommands[item.Command] {
+			continue
+		}
+		if !hasFormatter && item.Command == "editor.formatExternal" {
+			continue
+		}
+		// Until initialization finishes, keep actions that can lazily start the server.
+		if client != nil {
+			if item.Command == "editor.formatDocument" && !client.SupportsFormatting() {
+				continue
+			}
+			if item.Command == "editor.formatSelection" && !client.SupportsRangeFormatting() {
+				continue
+			}
+		}
+		items = append(items, item)
+	}
+	cleaned := items[:0]
+	for _, item := range items {
+		if item.IsSep && (len(cleaned) == 0 || cleaned[len(cleaned)-1].IsSep) {
+			continue
+		}
+		cleaned = append(cleaned, item)
+	}
+	if n := len(cleaned); n > 0 && cleaned[n-1].IsSep {
+		cleaned = cleaned[:n-1]
+	}
+	return cleaned
+}
+
 // openEditorContextMenu shows the editor right-click menu, appending any items
 // contributed by enabled plugins. Plugin item selections are dispatched through
 // their own OnSelect callbacks (not the global command registry) using
@@ -441,10 +491,26 @@ func (a *App) terminalStripContains(mx, my int) bool {
 func openEditorContextMenu(app *App, mx, my int) {
 	line, col, word, ok := app.EditorGroup.PositionAt(mx, my)
 
-	items := make([]ui.ContextMenuItem, len(editorContextMenu))
-	copy(items, editorContextMenu)
+	path, lang := app.editorPathLang()
+	serverKey, _, hasServer := app.lspResolve(path, lang)
+	var client *lsp.Client
+	if hasServer {
+		client = app.LspManager.ReadyClient(serverKey, app.lspWorkDirFor(path, lang))
+	}
+	items := editorContextMenuItems(hasServer, app.formatterForFile(path) != "", client)
+	if app.EditorGroup.HasTextMerge() && app.EditorGroup.CanSwitchMergeView() {
+		items = append(items, ui.ContextMenuItem{Label: i18n.Text("merge.open"), Command: "merge.openEditor"})
+	}
 
 	callbacks := map[string]func(){}
+	if ok && app.debugExpressionPeer() != nil {
+		expr := app.EditorGroup.SelectedText()
+		if expr == "" {
+			expr = word
+		}
+		items = append(items, ui.ContextMenuItem{Label: i18n.Text("debug.evaluateExpression"), Command: "debug.evaluate"})
+		callbacks["debug.evaluate"] = func() { app.showDebugEvaluation(expr) }
+	}
 	if ok && app.PluginManager != nil {
 		for _, p := range app.PluginManager.Plugins() {
 			if !p.Enabled {
@@ -472,6 +538,7 @@ func openEditorContextMenu(app *App, mx, my int) {
 	menu := ui.NewContextMenuWidget(resolveShortcuts(reg, items), mx, my)
 	menu.Borders = app.Borders
 	menu.Icons = app.Settings.Appearance.Icons
+	app.unrollMenu(menu)
 	menu.OnExec = func(cmd string) {
 		app.Root.PopOverlay()
 		app.restoreMenuFocus()
@@ -481,7 +548,7 @@ func openEditorContextMenu(app *App, mx, my int) {
 			}
 			return
 		}
-		reg.Execute(cmd)
+		reg.ExecuteWithSource(cmd, command.ExecutionSourceMenu)
 	}
 	menu.OnDismiss = func() {
 		app.Root.PopOverlay()

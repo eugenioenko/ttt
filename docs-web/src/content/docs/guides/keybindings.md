@@ -13,6 +13,8 @@ TTT can accept Cmd in place of Ctrl, or accept either modifier. Your terminal mu
 
 ## Default Keybindings
 
+[Download the one-page keyboard shortcuts reference (PDF)](/keyboard-shortcuts.pdf)
+
 ### General
 
 | Shortcut | Action |
@@ -83,6 +85,9 @@ TTT can accept Cmd in place of Ctrl, or accept either modifier. Your terminal mu
 | Ctrl+K L | Select all occurrences |
 | Alt+Shift+Up | Add cursor above |
 | Alt+Shift+Down | Add cursor below |
+| Alt+Shift+Left | Select one character left at each cursor |
+| Alt+Shift+Right | Select one character right at each cursor |
+| Alt+Shift+I | Split a multiline selection into line-end cursors |
 | Alt+Click | Add cursor at click position |
 | Ctrl+K U | Undo last cursor addition |
 | Escape | Collapse to single cursor |
@@ -108,8 +113,6 @@ TTT can accept Cmd in place of Ctrl, or accept either modifier. Your terminal mu
 | Ctrl+K C | Show changes |
 | Ctrl+0 | Focus sidebar |
 | Ctrl+K Y | Open keyboard shortcuts |
-| Alt+Shift+Left | Sidebar narrower |
-| Alt+Shift+Right | Sidebar wider |
 
 Panel taller and Panel shorter remain available in the command palette and can be assigned custom shortcuts.
 
@@ -124,13 +127,13 @@ Panel taller and Panel shorter remain available in the command palette and can b
 
 | Shortcut | Action |
 |----------|--------|
-| Ctrl+U | Autocomplete |
+| Ctrl+Space or Ctrl+U | Autocomplete |
 | F12 | Go to definition |
 | Shift+F12 | Go to implementation |
 | F2 | Rename symbol |
 | Ctrl+K I | Hover info |
-| Ctrl+L F | Format document (LSP) |
-| Ctrl+L E | Format document (external formatter) |
+| Ctrl+L E | Format document (LSP) |
+| Ctrl+L F | Format document (external formatter) |
 | Ctrl+L S | Format selection |
 | Ctrl+L O | Organize imports |
 | Ctrl+L X | Fix all |
@@ -160,7 +163,12 @@ Panel taller and Panel shorter remain available in the command palette and can b
 
 | Shortcut | Action |
 |----------|--------|
-| F10 / Alt+F | File menu |
+| F5 | Start debugging or continue |
+| Shift+F5 | Stop debugging |
+| F10 | Debug step over |
+| F11 | Debug step into |
+| Shift+F11 | Debug step out |
+| Alt+F | File menu |
 | Alt+E | Edit menu |
 | Alt+S | Selection menu |
 | Alt+V | View menu |

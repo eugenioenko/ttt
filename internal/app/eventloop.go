@@ -42,16 +42,25 @@ func RunEventLoop(
 		defer app.Repository.Close()
 	}
 	defer app.CloseTasks()
+	defer app.stopBorderTracer()
 	defer app.persistEditorSession()
 
 	lastGutterFile := ""
 	lastGutterRepo := ""
-	lastTabFile := ""
+	lastTabKey := ui.TabEventKey{}
 	lastOutlineFile := ""
 	lastOutlineLine := -1
 	lastCursorLine := -1
 	lastCursorCol := -1
-	lastCursorFile := ""
+	lastCursorKey := ui.TabEventKey{}
+
+	cursorPosition := func() (int, int) {
+		if app.EditorGroup.IsEditorActive() {
+			cur := app.EditorGroup.SearchPane().Cursor
+			return cur.Line, cur.Col
+		}
+		return app.EditorGroup.ActiveCursor()
+	}
 
 	syncStatus := func() {
 		app.syncRepositoryObservation()
@@ -59,7 +68,8 @@ func RunEventLoop(
 		filePath := app.EditorGroup.ActiveFilePath()
 		cursorCount := app.EditorGroup.MultiCursorCount()
 
-		posText := i18n.Format("status.lnCol", i18n.Args{"line": line + 1, "column": col + 1})
+		positionLine, positionCol := cursorPosition()
+		posText := i18n.Format("status.lnCol", i18n.Args{"line": positionLine + 1, "column": positionCol + 1})
 		if cursorCount > 1 {
 			posText += i18n.Format("status.cursors", i18n.Args{"cursorCount": cursorCount})
 		}
@@ -106,14 +116,13 @@ func RunEventLoop(
 			app.RequestGitGutterForActiveFile()
 		}
 
-		// tab.change fires whenever the active file changes — including files
-		// opened from the CLI (which never go through file.open) and tab
-		// switches — giving plugins a reliable hook to (re)scan the active file.
-		if filePath != lastTabFile {
-			lastTabFile = filePath
+		tabKey := app.EditorGroup.ActiveTabEventKey()
+		if tabKey != lastTabKey {
+			lastTabKey = tabKey
+			app.CloseAutocomplete()
 			app.DismissSignatureHelp()
-			if app.PluginManager != nil && filePath != "" {
-				app.PluginManager.DispatchEvent("tab.change", filePath)
+			if app.PluginManager != nil && tabKey.Value != "" {
+				app.PluginManager.DispatchEvent("tab.change", tabKey.Value)
 			}
 			app.autoRevealActiveFile()
 		}
@@ -123,6 +132,7 @@ func RunEventLoop(
 			lastOutlineLine = line
 			app.EnsureLSPOpen(filePath)
 			app.ScheduleDiagnosticPull(true)
+			app.inlayHints.Schedule(true)
 			app.RefreshSymbols()
 		} else if line != lastOutlineLine {
 			lastOutlineLine = line
@@ -131,12 +141,12 @@ func RunEventLoop(
 			}
 		}
 
-		if filePath != lastCursorFile || line != lastCursorLine || col != lastCursorCol {
-			lastCursorFile = filePath
+		if tabKey != lastCursorKey || line != lastCursorLine || col != lastCursorCol {
+			lastCursorKey = tabKey
 			lastCursorLine = line
 			lastCursorCol = col
 			if app.PluginManager != nil {
-				app.PluginManager.DispatchEvent("cursor.change", filePath)
+				app.PluginManager.DispatchEvent("cursor.change", tabKey.Value)
 			}
 		}
 	}
@@ -148,15 +158,25 @@ func RunEventLoop(
 
 	redraw := func() {
 		// Every event path ends here, including scripted commands.
+		app.referenceSearch.cancelStale()
+		if r := app.navigation; r != nil && !r.current(app) {
+			app.cancelNavigation()
+		}
 		app.SyncFileHandlerTabs()
+		app.syncActiveTerminal()
 		app.SyncEmptyState()
 		app.SyncBlame()
 		app.SyncReloadSegment()
+		app.ackTerminalUpdates()
 		cells := renderer.NextFrame(app.Root.Width, app.Root.Height)
 		if app.ImageLayer != nil {
 			app.ImageLayer.Begin()
 		}
+		app.beginAnimationFrame()
 		app.Root.Render(cells)
+		if app.borderTracer != nil {
+			app.borderTracer.paintFrame(cells)
+		}
 		if cx, cy, visible := app.Root.CursorPosition(); visible {
 			screen.ShowCursor(cx, cy)
 		} else {
@@ -168,10 +188,13 @@ func RunEventLoop(
 		}
 		// Must run after Render/CursorPosition, else content and cursor read different Term states mid-frame.
 		resizeTerminals(app)
+		app.endAnimationFrame()
 		if app.Screen != nil && mouseX >= 0 && app.Screen.PointerShapesEnabled() {
 			app.Screen.SetPointerShape(app.Root.PointerShapeAt(mouseX, mouseY))
 		}
 	}
+
+	app.enableAnimationFrames()
 
 	// Populate the status bar and register file watches for any files opened at
 	// launch, before the first user interaction.
@@ -191,6 +214,10 @@ func RunEventLoop(
 	app.ShowPendingPluginApprovals()
 
 	handleKey := func(tev *tcell.EventKey) {
+		app.completion.flushAccepted()
+		if app.hover.button != nil || app.hover.mergeHint.W != 0 {
+			app.DismissHover()
+		}
 		app.stopHoverTask()
 		switch tev.Key() {
 		case tcell.KeyUp, tcell.KeyDown, tcell.KeyLeft, tcell.KeyRight,
@@ -211,6 +238,7 @@ func RunEventLoop(
 		mouseX, mouseY = mx, my
 		btn := tev.Buttons()
 		if btn != 0 {
+			app.completion.flushAccepted()
 			app.stopHoverTask()
 			app.DismissSignatureHelp()
 		}
@@ -226,11 +254,17 @@ func RunEventLoop(
 		onStartupComplete()
 	}
 
+	var pending tcell.Event
 	for *running {
-		ev := screen.PollEvent()
+		ev := pending
+		pending = nil
+		if ev == nil {
+			ev = screen.PollEvent()
+		}
 		switch tev := ev.(type) {
 		case *tcell.EventPaste:
 			if tev.Start() {
+				app.completion.flushAccepted()
 				var pasteKeys []*tcell.EventKey
 				for {
 					pev := screen.PollEvent()
@@ -238,9 +272,17 @@ func RunEventLoop(
 						break
 					}
 					if interrupt, ok := pev.(*tcell.EventInterrupt); ok {
-						if _, shutdown := interrupt.Data().(eventLoopShutdown); shutdown {
+						switch interrupt.Data().(type) {
+						case eventLoopShutdown:
 							*running = false
 							return
+						case *animFrame:
+							// Else the frame timer counts as pending forever and no
+							// animation gets another frame.
+							app.handleAnimFrame()
+						}
+						if tick, ok := interrupt.Data().(*borderTracerTick); ok && tick.tracer == app.borderTracer {
+							tick.tracer.schedule(screen)
 						}
 					}
 					if pe, ok := pev.(*tcell.EventPaste); ok && !pe.Start() {
@@ -255,8 +297,9 @@ func RunEventLoop(
 					app.PasteText(text)
 					app.FlushEditorOnChange()
 					syncStatus()
-					redraw()
 				}
+				// Even an empty paste redraws: a frame it swallowed must be replaced.
+				redraw()
 			}
 
 		case *tcell.EventKey:
@@ -265,6 +308,9 @@ func RunEventLoop(
 
 		case *tcell.EventMouse:
 			handleMouse(tev)
+			if isWheelOnly(tev) {
+				pending = drainWheelEvents(screen.TryPollEvent, handleMouse)
+			}
 			redraw()
 		case *tcell.EventFocus:
 			app.Root.HandleEvent(tev)
@@ -287,8 +333,20 @@ func RunEventLoop(
 			case eventLoopShutdown:
 				*running = false
 				return
+			case *animFrame:
+				app.handleAnimFrame()
 			case *taskDelivery:
+				line, col := cursorPosition()
 				v.run()
+				if l, c := cursorPosition(); l != line || c != col {
+					syncStatus()
+				}
+			case *borderTracerTick:
+				if v.tracer == app.borderTracer {
+					v.tracer.tick(renderer, screen)
+					v.tracer.schedule(screen)
+				}
+				skipRedraw = true
 			case *highlightStep:
 				// Short steps keep input responsive while a large file catches up;
 				// the frame is redrawn once the deferred lines are ready.
@@ -348,24 +406,12 @@ func RunEventLoop(
 					execRequest = v.Lifecycle
 				}
 			case *LocationResult:
-				if len(v.Locations) > 0 {
-					loc := v.Locations[0]
-					path := URIToPath(loc.URI)
-					if err := app.EditorGroup.OpenFile(path); err != nil {
-						app.StatusWarn(err.Error())
-						break
-					}
-					pos := lsp.PositionToRunes(app.lspLines(path), loc.Range.Start)
-					app.EditorGroup.GoToLineCol(pos.Line+1, pos.Character+1)
-					app.Root.SetFocus(app.EditorGroup)
-					syncStatus()
-				}
+				app.handleLocations(v)
+				syncStatus()
 			case *RenameResult:
-				app.ApplyWorkspaceEdit(v.Edit)
+				app.applyRenameResult(v)
 			case *CodeActionResult:
-				app.applyCodeActionEdit(v.Path, v.Edit)
-			case *CodeActionsResult:
-				app.HandleCodeActionsResult(v)
+				app.applyCodeActionResult(v)
 			case *CodeActionCommandResult:
 				if v.Err != nil {
 					app.StatusWarn(v.Err.Error())
@@ -386,12 +432,6 @@ func RunEventLoop(
 					result.FailureReason = i18n.Text("status.workspaceEditNotApplied")
 				}
 				v.Result <- result
-			case *ReferencesResult:
-				if len(v.Locations) > 0 {
-					app.ShowReferences(v.Locations)
-				} else {
-					app.StatusNotify(i18n.Text("status.noReferencesFound"))
-				}
 			case *FormattingResult:
 				app.applyFormattingResult(v)
 			case *DiagnosticsResult:
@@ -399,7 +439,9 @@ func RunEventLoop(
 			case *LSPRootStopped:
 				app.handleLSPRootStopped(v)
 			case *LSPDiagnosticRefresh:
-				app.handleDiagnosticRefresh(v.Server)
+				app.pulls.refresh(v.Server)
+			case *LSPInlayHintRefresh:
+				app.inlayHints.Refresh(v.Server)
 			case *LSPServerStopped:
 				app.handleLSPServerStopped(v)
 			case *LSPServerRestarted:
@@ -446,6 +488,12 @@ func RunEventLoop(
 				app.applyDiffContent(v)
 			case *plugin.PluginAsyncResult:
 				if v.Callback != nil {
+					// A timer can read a line and write it back. Run both against
+					// the accepted text, without interrupting resolve for a read.
+					if app.completion.fallback != nil {
+						app.completion.callbacks = append(app.completion.callbacks, v.Callback)
+						continue
+					}
 					v.Callback()
 				}
 			case *pluginInstallResult:
@@ -482,6 +530,10 @@ func RunEventLoop(
 			if execRequest != nil {
 				execRequest.complete(execErr)
 			}
+		}
+		if app.completion.fallback == nil && len(app.completion.callbacks) > 0 {
+			app.completion.runDeferredPlugins()
+			redraw()
 		}
 	}
 }

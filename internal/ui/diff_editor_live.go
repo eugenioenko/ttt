@@ -32,7 +32,7 @@ func NewEditableDiffWidget(filePath string, base []string, lines []diff.DiffLine
 		signs:           false,
 		signsColor:      true,
 		gutterHighlight: true,
-		left:            newDiffPane(),
+		left:            newReadOnlyPane(),
 		liveCursor:      -1,
 		liveActive:      -1,
 	}

@@ -29,6 +29,8 @@ bin/ttt --workspace project.ttt
 bin/ttt ~/projectA ~/projectB file.go
 ```
 
+`make lint` downloads and caches the official golangci-lint binary pinned in `.golangci-version`; both CI lint passes read the same file. The first local run needs `curl` and network access. Use `GOOS=windows make lint` to check Windows-only code from another host.
+
 ## Architecture
 
 [`ARCHITECTURE.md`](ARCHITECTURE.md) is the source of truth for package ownership and known boundary violations. The codebase uses dependency zones rather than a strict linear layer chain: domain, shared foundations, services, presentation kernel, product presentation, application, plugin host, and platform.
@@ -67,10 +69,11 @@ Packages are grouped by the dependency zones in [`ARCHITECTURE.md`](ARCHITECTURE
 
 - **`internal/term/`**: `Screen` interface. `TcellScreen` is the real implementation; `MockScreen` supports unit-level `Screen` and renderer tests; `SimScreen` implements tcell's screen contract for composed E2E and chaos tests. Also defines `DirectColor` and `CellAttr` for direct RGB rendering (used by the integrated terminal to bypass the style map for 256-color output).
 - **`internal/render/`**: diff-based renderer that compares prev/curr cell grids and emits minimal updates.
+- **`internal/anim/`**: tweening engine. `Engine` runs `Animation`s from a `Spec` (from/to, duration, delay, easing, repeat, alternate) on an injected clock; named easings (`EasingByName`) and `CubicBezier`/`Steps` are the vocabulary the plugin API will expose. UI goroutine only.
 - **`internal/textwidth/`**: display-width measurement (`Rune`, `String`, `Runes`), the single source of truth for how many terminal columns text occupies. Wraps `clipperhouse/displaywidth` with the same options tcell v3 uses internally, including the `RUNEWIDTH_EASTASIAN` toggle, so layout always matches what tcell draws.
 - **`internal/highlight/`**: presentation-owned syntax highlighting via [textmate-go](https://github.com/eugenioenko/textmate-go) (VS Code's TextMate engine, 125 embedded grammars). Owns grammar selection, the incremental document, caching, and mapping TextMate scopes to `term.Style` (the engine's token category, refined by the token's innermost scope). Full-buffer re-tokenizing is a known performance trap; the engine's `Document` avoids it. Lines far below what is tokenized are deferred: `HighlightLineAt` draws them with their last spans, or on their own, and the event loop runs `highlight.Step` between events until they catch up. Highlighters run only on the UI goroutine; there is no background worker.
 - **`internal/view/`**: viewport (scrolling, cursor-to-screen mapping) and the segment-based status bar.
-- **`internal/widgets/`**: reusable widget primitives backing both the Plugin Widget API and core panels (tree, table, list, input, dialog, dropdown, tabs, stacks, scrollview, markdown, and so on). `surface.go`/`virtual_surface.go` provide the drawing surface abstraction; `focus.go` handles focus traversal.
+- **`internal/widgets/`**: reusable widget primitives backing both the Plugin Widget API and core panels (tree, table, list, input, dialog, dropdown, tabs, stacks, scrollview, markdown, and so on). `surface.go`/`virtual_surface.go`/`window_surface.go` provide the drawing surface abstraction; `focus.go` handles focus traversal. Scroll view children draw onto a window surface that drops writes outside the viewport; a widget whose content can be long should draw only the rows in `VisibleRect()` (see `MarkdownWidget.Render`).
 - **`internal/markdown/`**: goldmark-based markdown to styled lines.
 - **`internal/image/`**: image decoding and Kitty graphics protocol placement.
 - **`internal/icons/`**: named UI glyphs in Nerd Font or plain form. **`internal/fileicons/`**: file name to Nerd Font glyph mapping (generated from nvim-web-devicons).
@@ -136,7 +139,7 @@ Keybindings are defined in `internal/config/keybindings.go` (`DefaultKeybindings
 
 ### LSP Integration
 
-Language server support lives in `internal/lsp/`: a client over stdio built on `internal/jsonrpc`, with no external dependencies, one client per language, lazy-started on first use. Servers are configured under `lsp.servers` in settings (`LSPSettings` in `internal/config/settings.go`); `internal/app/app_lsp.go` wires the client into the editor.
+Language server support lives in `internal/lsp/`: a client over stdio built on `internal/jsonrpc`, with no external dependencies, one client per language, lazy-started on first use. Servers are configured under `lsp.servers` in settings (`LSPSettings` in `internal/config/settings.go`); application integration is grouped by feature in `internal/app/lsp_*.go`, with shared helpers and diagnostic application in `app_lsp.go` and outline handling in `symbols.go`.
 
 Async LSP results (completions, signature help, hover, and so on) wake the event loop with the same `PostEvent(EventInterrupt)` pattern as git blame. Document sync is full-document, not incremental.
 

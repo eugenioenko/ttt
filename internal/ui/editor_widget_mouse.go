@@ -8,7 +8,17 @@ import (
 )
 
 func (e *EditorPaneWidget) OwnsPointerCapture() bool {
-	return e.mouseDown || e.scrollbar.IsDragging() || e.hscrollbar.IsDragging()
+	return e.mouseDown || e.conflictPress || e.scrollbar.IsDragging() || e.hscrollbar.IsDragging()
+}
+
+func (e *EditorPaneWidget) CancelPointerCapture() bool {
+	if !e.OwnsPointerCapture() {
+		return false
+	}
+	e.mouseDown, e.conflictPress = false, false
+	e.scrollbar.dragging, e.hscrollbar.dragging = false, false
+	e.cancelDragAutoScroll()
+	return true
 }
 
 func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
@@ -17,6 +27,14 @@ func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 		return EventConsumed
 	}
 	btn := mev.Buttons()
+
+	if e.conflictPress {
+		if btn == tcell.ButtonNone {
+			e.conflictPress = false
+		} else {
+			return EventConsumed
+		}
+	}
 
 	if !e.mouseDown {
 		if result, handled := e.handleScrollbarMouse(mev); handled {
@@ -59,23 +77,47 @@ func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 	gutterW := e.GutterWidth()
 	inGutter := gutterW > 0 && mx >= r.X && mx < r.X+gutterW
 
+	bookmarkSide, bookmarkAction := false, false
+	if inGutter {
+		row := e.rowAt(my - r.Y)
+		bookmarkSide = mx-r.X < row.bookmarkWidth
+		bookmarkAction = bookmarkSide && row.bookmarkAction
+	}
+
 	if btn == tcell.ButtonNone && !e.mouseDown {
 		prevHover := e.gutterHover
 		prevLine := e.gutterHoverLine
-		if inGutter {
+		prevConflict := e.conflictHover
+		e.conflictHover = [2]int{-1, -1}
+		if inGutter && !bookmarkSide {
 			screenY := my - r.Y
 			bufLine := e.screenToBufferLine(screenY)
 			e.gutterHover = true
 			e.gutterHoverLine = bufLine
 		} else {
 			e.gutterHover = false
+			if row := e.rowAt(my - r.Y); row.conflict {
+				if action := e.conflictActionAt(row, mx-r.X-gutterW); action >= 0 {
+					e.conflictHover = [2]int{row.bufLine, action}
+				}
+			}
 		}
-		if e.gutterHover != prevHover || e.gutterHoverLine != prevLine {
+		if e.gutterHover != prevHover || e.gutterHoverLine != prevLine || e.conflictHover != prevConflict {
 			return EventConsumed
 		}
 	}
 
 	if btn&tcell.Button1 != 0 {
+		if !e.mouseDown {
+			if row := e.rowAt(my - r.Y); row.conflict {
+				if action := e.conflictActionAt(row, mx-r.X-gutterW); action >= 0 {
+					if e.resolveConflict(row.bufLine, action) {
+						e.conflictPress = true
+					}
+				}
+				return EventConsumed
+			}
+		}
 		e.ResetCursorGoal()
 		if e.Undo != nil {
 			e.Undo.BreakGroup()
@@ -134,13 +176,15 @@ func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 			e.extendDragSelection(mx, my)
 			return EventCaptured
 		}
-		e.scrollViewport()
+		if !bookmarkAction {
+			e.scrollViewport()
+		}
 		return EventCaptured
 	}
 	if btn == tcell.ButtonNone && e.mouseDown {
 		e.mouseDown = false
 		e.cancelDragAutoScroll()
-		if mx == e.mouseDownX && my == e.mouseDownY && inGutter && mx-r.X <= e.bookmarkColumn() && e.OnGutterClick != nil {
+		if mx == e.mouseDownX && my == e.mouseDownY && inGutter && bookmarkSide && e.OnGutterClick != nil {
 			if line, ok := e.gutterLineAt(my - r.Y); ok && e.OnGutterClick(line) {
 				if e.Selection != nil {
 					e.Selection.Clear()
@@ -148,7 +192,7 @@ func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 				return EventConsumed
 			}
 		}
-		if mx == e.mouseDownX && my == e.mouseDownY && inGutter {
+		if mx == e.mouseDownX && my == e.mouseDownY && inGutter && !bookmarkSide {
 			row := e.rowAt(my - r.Y)
 			bufLine := row.bufLine
 			if !row.isPhantom() && e.Folds != nil && e.Folds.FoldAt(bufLine) != nil {
@@ -196,6 +240,48 @@ func (e *EditorPaneWidget) gutterLineAt(screenY int) (int, bool) {
 	return row.bufLine, !row.isPhantom() && row.startCol == 0 && row.bufLine >= 0 && row.bufLine < len(e.Buf.Lines)
 }
 
+// PreviewAt reports the inline preview under a screen point, the column the
+// preview is anchored to, and the offset inside the preview's text at that
+// column: a preview has no buffer column of its own.
+func (e *EditorPaneWidget) PreviewAt(mx, my int) (line, col, offset int, ok bool) {
+	r := e.GetRect()
+	gutterW := e.GutterWidth()
+	// The text viewport ends before the vertical scrollbar column, so a point
+	// on the scrollbar is never a preview hit.
+	if mx < r.X+gutterW || mx >= r.X+gutterW+e.Viewport.Width || my < r.Y || my >= r.Y+e.Viewport.Height {
+		return 0, 0, 0, false
+	}
+	row := e.rowAt(my - r.Y)
+	if row.isPhantom() || row.bufLine < 0 || row.bufLine >= len(e.Buf.Lines) {
+		return 0, 0, 0, false
+	}
+	ghosts := e.ghostTextsAt(row, e.Viewport.Width)
+	if len(ghosts) == 0 {
+		return 0, 0, 0, false
+	}
+	tabW := e.resolveTabSize()
+	line = row.bufLine
+	leftCol := 0
+	if !e.WordWrap {
+		leftCol = e.Viewport.LeftCol
+	}
+	segment := e.Buf.Lines[line][runeByteOffset(e.Buf.Lines[line], row.startCol):]
+	x := mx - r.X - gutterW
+	shift := 0
+	for _, ghost := range ghosts {
+		start, end := ghost.screenRange(segment, row.startCol, tabW, leftCol)
+		start, end = start+shift, end+shift
+		if x < start {
+			break
+		}
+		if x < end {
+			return line, ghost.col, x - start, true
+		}
+		shift += end - start
+	}
+	return 0, 0, 0, false
+}
+
 func (e *EditorPaneWidget) TextPosAt(mx, my int) (line, col int, ok bool) {
 	r := e.GetRect()
 	if mx < r.X+e.GutterWidth() || mx >= r.X+r.W || my < r.Y || my >= r.Y+r.H {
@@ -205,15 +291,14 @@ func (e *EditorPaneWidget) TextPosAt(mx, my int) (line, col int, ok bool) {
 	if row.isPhantom() || row.bufLine < 0 || row.bufLine >= len(e.Buf.Lines) {
 		return 0, 0, false
 	}
-	rawX := mx - r.X - e.GutterWidth()
-	x, ghostCol, onGhost := e.textXAt(row, rawX)
+	x, ghostCol, onGhost := e.textXAt(row, mx-r.X-e.GutterWidth())
 	if onGhost {
 		return row.bufLine, ghostCol, false
 	}
 	line, col = e.mouseToPos(r, mx, my)
 	if e.WordWrap {
 		runes := []rune(e.Buf.Lines[line])
-		if rawX >= e.Viewport.Width || col >= len(runes) {
+		if x >= e.Viewport.Width || col >= len(runes) {
 			return line, col, false
 		}
 		segment := string(runes[row.startCol : col+1])
@@ -250,7 +335,7 @@ func (e *EditorPaneWidget) mouseToPos(r Rect, mx, my int) (line, col int) {
 		}
 		col = visualColToBufCol(e.Buf.Lines[line], segVisCol, tabW)
 	} else {
-		visCol := x + e.Viewport.LeftCol
+		visCol := x + e.rowLeftCol(line)
 		if visCol < 0 {
 			visCol = 0
 		}
@@ -263,9 +348,12 @@ func (e *EditorPaneWidget) mouseToPos(r Rect, mx, my int) (line, col int) {
 	return
 }
 
+// textXAt maps a screen column inside the text area to the column the buffer
+// text at that position starts at. A point on an inline preview reports the
+// column the preview is anchored to, since the preview has no buffer column.
 func (e *EditorPaneWidget) textXAt(row editorRow, x int) (int, int, bool) {
-	ghost := e.visibleGhostAt(row, e.ghostPaneWidth())
-	if ghost.text == "" {
+	ghosts := e.ghostTextsAt(row, e.Viewport.Width)
+	if len(ghosts) == 0 {
 		return x, 0, false
 	}
 	tabW := e.resolveTabSize()
@@ -274,12 +362,18 @@ func (e *EditorPaneWidget) textXAt(row editorRow, x int) (int, int, bool) {
 	if !e.WordWrap {
 		leftCol = e.Viewport.LeftCol
 	}
-	start, end := ghost.screenRange(line[runeByteOffset(line, row.startCol):], row.startCol, tabW, leftCol)
-	if x < start {
-		return x, 0, false
+	segment := line[runeByteOffset(line, row.startCol):]
+	shift := 0
+	for _, ghost := range ghosts {
+		start, end := ghost.screenRange(segment, row.startCol, tabW, leftCol)
+		start, end = start+shift, end+shift
+		if x < start {
+			return x - shift, ghost.col, false
+		}
+		if x < end {
+			return start - shift, ghost.col, true
+		}
+		shift += end - start
 	}
-	if x < end {
-		return start, ghost.col, true
-	}
-	return x - (end - start), 0, false
+	return x - shift, 0, false
 }

@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "release/**"]
   pull_request:
-    branches: [main]
+    branches: [main, "release/**"]
     types: [opened, synchronize, reopened, labeled, unlabeled]
 
 permissions:
@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GO_VERSION: "1.25"
+  GO_VERSION: "1.26"
   PNPM_VERSION: "11"
 
 jobs:
@@ -54,7 +54,7 @@ jobs:
             runtime=true
             docs_web=true
             native_trash=true
-            reason="pushes to main run the full contract"
+            reason="pushes to main and release branches run the full contract"
           else
             git diff --no-renames --name-only -z --diff-filter=ACMRD "$BASE_SHA...$HEAD_SHA" > "$changed_files"
 
@@ -159,10 +159,21 @@ jobs:
       - name: gofmt
         run: make fmt-check
 
+      - name: Read golangci-lint version
+        id: lint-version
+        run: echo "version=$(cat .golangci-version)" >> "$GITHUB_OUTPUT"
+
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
-          version: latest
+          version: ${{ steps.lint-version.outputs.version }}
+
+      - name: golangci-lint (Windows)
+        uses: golangci/golangci-lint-action@v9
+        env:
+          GOOS: windows
+        with:
+          version: ${{ steps.lint-version.outputs.version }}
 
   test:
     needs: classify

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/eugenioenko/ttt/internal/config"
+	"github.com/eugenioenko/ttt/internal/config/langtools"
 	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/eugenioenko/ttt/internal/textwidth"
@@ -30,6 +31,7 @@ const (
 	// settingSection is a heading row that groups the fields below it.
 	settingSection
 	settingShortcut
+	settingDisplayLanguage
 )
 
 type settingField struct {
@@ -56,6 +58,7 @@ type settingField struct {
 type settingsCategory struct {
 	Title  string
 	Fields []settingField
+	Pane   func(v *settingsView) widgets.Widget
 }
 
 func boolPtr(b bool) *bool { return &b }
@@ -66,8 +69,6 @@ func fixedOptions(items func() []widgets.SelectItem) func(*config.Settings) []wi
 
 func section(title string) settingField { return settingField{Label: title, Kind: settingSection} }
 
-// LSP servers and the formatters map are deliberately absent: both are
-// structured config that a form handles badly, and stay JSON-only.
 func settingsCategories() []settingsCategory {
 	return []settingsCategory{
 		{Title: i18n.Text("settings.general"), Fields: []settingField{
@@ -75,13 +76,16 @@ func settingsCategories() []settingsCategory {
 			{Label: i18n.Text("session.restoreTabs"), Kind: settingBool,
 				GetBool: func(s *config.Settings) bool { return s.Editor.RestoreTabs },
 				SetBool: func(s *config.Settings, v bool) { s.Editor.RestoreTabs = v }},
+			{Label: i18n.Text("settings.reopenPanelOnStartup"), Kind: settingBool,
+				GetBool: func(s *config.Settings) bool { return s.Panel.RestoreVisibility },
+				SetBool: func(s *config.Settings, v bool) { s.Panel.RestoreVisibility = v }},
 			{Label: i18n.Text("settings.checkForUpdatesOnStartup"), Kind: settingBool,
 				GetBool: func(s *config.Settings) bool { return s.Update.StartupCheck },
 				SetBool: func(s *config.Settings, v bool) { s.Update.StartupCheck = v }},
 			{Label: i18n.Text("settings.updateCheckFrequency"), Kind: settingEnum, Options: fixedOptions(updateCheckFrequencyItems),
 				GetString: func(s *config.Settings) string { return s.Update.Interval() },
 				SetString: func(s *config.Settings, v string) { s.Update.StartupCheckInterval = v }},
-			{Label: i18n.Text("settings.displayLanguage"), Kind: settingEnum, Restart: true, Options: languageItems,
+			{Label: i18n.Text("settings.displayLanguage"), Kind: settingDisplayLanguage, Restart: true, Options: languageItems,
 				GetString: func(s *config.Settings) string {
 					if s.Language.Locale == "" {
 						return "en"
@@ -186,6 +190,9 @@ func settingsCategories() []settingsCategory {
 			{Label: i18n.Text("settings.indentGuides"), Kind: settingBool,
 				GetBool: func(s *config.Settings) bool { return s.Editor.IndentGuides },
 				SetBool: func(s *config.Settings, v bool) { s.Editor.IndentGuides = v }},
+			{Label: i18n.Text("settings.highlightFirstIndentGuide"), Kind: settingBool,
+				GetBool: func(s *config.Settings) bool { return s.Editor.IsHighlightFirstIndentGuideEnabled() },
+				SetBool: func(s *config.Settings, v bool) { s.Editor.HighlightFirstIndentGuide = boolPtr(v) }},
 			{Label: i18n.Text("settings.showTrailingNewline"), Kind: settingBool,
 				GetBool: func(s *config.Settings) bool { return s.Editor.IsShowTrailingNewlineEnabled() },
 				SetBool: func(s *config.Settings, v bool) { s.Editor.ShowTrailingNewline = boolPtr(v) }},
@@ -230,7 +237,11 @@ func settingsCategories() []settingsCategory {
 				GetBool: func(s *config.Settings) bool { return s.Editor.FocusOnOpen },
 				SetBool: func(s *config.Settings, v bool) { s.Editor.FocusOnOpen = v }},
 		}},
+		{Title: i18n.Text("settings.languages"), Pane: (*settingsView).languageToolsPane},
 		{Title: i18n.Text("settings.markdown"), Fields: []settingField{
+			{Label: i18n.Text("markdown.rememberViewState"), Kind: settingBool,
+				GetBool: func(s *config.Settings) bool { return s.Markdown.RememberViewState },
+				SetBool: func(s *config.Settings, v bool) { s.Markdown.RememberViewState = v }},
 			{Label: i18n.Text("settings.wordWrap"), Kind: settingEnum, Options: fixedOptions(markdownWordWrapItems),
 				GetString: markdownWordWrap, SetString: setMarkdownWordWrap},
 			{Label: i18n.Text("settings.wrapWidth"), Kind: settingMarkdownWrapWidth,
@@ -244,6 +255,9 @@ func settingsCategories() []settingsCategory {
 			{Label: i18n.Text("settings.transparentBackground"), Kind: settingBool,
 				GetBool: func(s *config.Settings) bool { return s.Editor.TransparentBackground },
 				SetBool: func(s *config.Settings, v bool) { s.Editor.TransparentBackground = v }},
+			{Label: i18n.Text("settings.colorDepth"), Kind: settingEnum, Restart: true, Options: fixedOptions(colorDepthItems),
+				GetString: func(s *config.Settings) string { return s.Appearance.ColorDepth },
+				SetString: func(s *config.Settings, v string) { s.Appearance.ColorDepth = v }},
 			section(i18n.Text("settings.window")),
 			{Label: i18n.Text("settings.menuBar"), Kind: settingBool,
 				GetBool: func(s *config.Settings) bool { return s.Editor.IsMenuBarVisible() },
@@ -260,6 +274,15 @@ func settingsCategories() []settingsCategory {
 			{Label: i18n.Text("settings.highlightActiveGroupBorder"), Kind: settingBool,
 				GetBool: func(s *config.Settings) bool { return s.Appearance.HighlightActiveGroupBorder },
 				SetBool: func(s *config.Settings, v bool) { s.Appearance.HighlightActiveGroupBorder = v }},
+			{Label: i18n.Text("settings.highlightDividers"), Kind: settingBool,
+				GetBool: func(s *config.Settings) bool { return s.Appearance.HighlightDividers },
+				SetBool: func(s *config.Settings, v bool) { s.Appearance.HighlightDividers = v }},
+			{Label: i18n.Text("settings.animations"), Kind: settingBool,
+				GetBool: func(s *config.Settings) bool { return s.Appearance.IsAnimationsEnabled() },
+				SetBool: func(s *config.Settings, v bool) { s.Appearance.Animations = boolPtr(v) }},
+			{Label: i18n.Text("settings.animationDuration"), Kind: settingInt, Min: 1,
+				GetInt: func(s *config.Settings) int { return s.Appearance.AnimationDurationMs() },
+				SetInt: func(s *config.Settings, v int) { s.Appearance.AnimationDuration = v }},
 			section(i18n.Text("settings.code")),
 			{Label: i18n.Text("settings.syntaxHighlight"), Kind: settingBool, Restart: true,
 				GetBool: func(s *config.Settings) bool { return s.Editor.IsSyntaxHighlightEnabled() },
@@ -336,6 +359,9 @@ func settingsCategories() []settingsCategory {
 			{Label: i18n.Text("settings.fileView"), Kind: settingEnum, Options: fixedOptions(gitFileViewItems),
 				GetString: func(s *config.Settings) string { return s.Git.FileView },
 				SetString: func(s *config.Settings, v string) { s.Git.FileView = v }},
+			{Label: i18n.Text("settings.gitPollInterval"), Kind: settingInt, Min: 1,
+				GetInt: func(s *config.Settings) int { return s.Git.PollInterval },
+				SetInt: func(s *config.Settings, v int) { s.Git.PollInterval = v }},
 			section(i18n.Text("settings.quickOpen")),
 			{Label: i18n.Text("settings.hiddenFiles"), Kind: settingBool,
 				GetBool: func(s *config.Settings) bool { return s.QuickOpen.ShowHidden },
@@ -369,6 +395,7 @@ func settingsCategories() []settingsCategory {
 				SetString: func(s *config.Settings, v string) { s.Terminal.SelectionStyle = v }},
 		}},
 		{Title: i18n.Text("settings.diff"), Fields: []settingField{
+			{Label: i18n.Text("merge.setting"), Kind: settingEnum, Options: fixedOptions(mergeViewItems), GetString: func(s *config.Settings) string { return s.Editor.MergeConflictView }, SetString: func(s *config.Settings, v string) { s.Editor.MergeConflictView = v }},
 			{Label: i18n.Text("settings.diffMode"), Kind: settingEnum, Options: fixedOptions(diffModeItems),
 				GetString: func(s *config.Settings) string { return s.Editor.DiffMode },
 				SetString: func(s *config.Settings, v string) { s.Editor.DiffMode = v }},
@@ -400,6 +427,7 @@ func settingsCategories() []settingsCategory {
 				GetBool: func(s *config.Settings) bool { return s.Editor.DiffScrollbarGitMarks },
 				SetBool: func(s *config.Settings, v bool) { s.Editor.DiffScrollbarGitMarks = v }},
 		}},
+		{Title: i18n.Text("settings.languagePacks"), Pane: (*settingsView).languagePacksPane},
 	}
 }
 
@@ -447,6 +475,14 @@ func scrollbarGlyphItems() []widgets.SelectItem {
 	}
 }
 
+func colorDepthItems() []widgets.SelectItem {
+	return []widgets.SelectItem{
+		{ID: config.ColorDepthAuto, Label: i18n.Text("settings.colorDepthAuto")},
+		{ID: config.ColorDepthTruecolor, Label: i18n.Text("settings.colorDepthTruecolor")},
+		{ID: config.ColorDepth256, Label: i18n.Text("settings.colorDepth256")},
+	}
+}
+
 func themeItems() []widgets.SelectItem {
 	names := config.ListThemes()
 	items := make([]widgets.SelectItem, 0, len(names)+1)
@@ -472,21 +508,86 @@ func cursorStyleItems() []widgets.SelectItem {
 }
 
 type settingsView struct {
-	app        *App
-	working    config.Settings
-	baseline   config.Settings
-	categories []settingsCategory
-	adapter    *ui.WidgetAdapter
-	status     *widgets.LabelWidget
-	inputs     []func() string
-	selects    []*widgets.SelectWidget
-	shortcuts  []func()
-	refresh    []func()
+	app                *App
+	working            config.Settings
+	baseline           config.Settings
+	categories         []settingsCategory
+	adapter            *ui.WidgetAdapter
+	status             *widgets.LabelWidget
+	inputs             []func() string
+	selects            []*widgets.SelectWidget
+	shortcuts          []func()
+	refresh            []func()
+	tools              *languageToolsView
+	tabbed             *widgets.TabbedWidget
+	languages          *widgets.VStackWidget
+	languageSelect     *widgets.SelectWidget
+	languagePackSelect *widgets.SelectWidget
+	languageTable      *widgets.TableWidget
+	languageRows       []languagePackRow
+	languageRegistry   *widgets.VStackWidget
+}
+
+func (v *settingsView) languageToolsPane() widgets.Widget {
+	v.tools = v.app.newLanguageToolsView(func() *config.Settings { return &v.working }, func() {})
+	v.tools.checkEnabled()
+	v.refresh = append(v.refresh, v.tools.refresh)
+	return v.tools.root
+}
+
+// detachToolMaps gives working and baseline their own servers and adapters
+// maps. The struct copies share them with the live settings, so a toggle in
+// the pane would apply before Apply, and a change made from the Language Tools
+// drawer would read as a pane edit and be reverted on Apply.
+func (v *settingsView) detachToolMaps() {
+	for _, s := range []*config.Settings{&v.working, &v.baseline} {
+		s.LSP.Servers = maps.Clone(s.LSP.Servers)
+		s.Debug.Adapters = maps.Clone(s.Debug.Adapters)
+		s.Formatters = maps.Clone(s.Formatters)
+	}
+}
+
+func (v *settingsView) commitLanguageTools(s *config.Settings) {
+	if v.tools == nil {
+		return
+	}
+	for _, t := range v.tools.tools {
+		if t.Kind == langtools.KindFormatter {
+			continue
+		}
+		switch enabled := langtools.Enabled(&v.working, t); {
+		case enabled == langtools.Enabled(&v.baseline, t):
+		case enabled:
+			langtools.Enable(s, t)
+		default:
+			langtools.Disable(s, t)
+		}
+	}
+	for ext, command := range v.working.Formatters {
+		if old, ok := v.baseline.Formatters[ext]; !ok || old != command {
+			if s.Formatters == nil {
+				s.Formatters = map[string]string{}
+			}
+			s.Formatters[ext] = command
+		}
+	}
+	for ext := range v.baseline.Formatters {
+		if _, ok := v.working.Formatters[ext]; !ok {
+			delete(s.Formatters, ext)
+		}
+	}
+}
+
+func (v *settingsView) closeLanguageTools() {
+	if v.tools != nil {
+		v.tools.close()
+	}
 }
 
 // Only changed form values override live settings; untouched fields may have
 // changed through an Options toggle, theme selection, or settings reload.
 func (v *settingsView) commitTo(s *config.Settings) {
+	v.commitLanguageTools(s)
 	for _, cat := range v.categories {
 		for _, f := range cat.Fields {
 			switch f.Kind {
@@ -528,6 +629,7 @@ func (a *App) ShowSettings() {
 	}
 
 	v := &settingsView{app: a, working: *a.Settings, baseline: *a.Settings, categories: settingsCategories()}
+	v.detachToolMaps()
 	a.settingsView = v
 
 	tabItems := make([]widgets.TabItem, 0, len(v.categories))
@@ -539,6 +641,15 @@ func (a *App) ShowSettings() {
 	tabs := widgets.NewTabsWidget(widgets.TabsConfig{Items: tabItems, Align: "left"})
 	tabbed := widgets.NewTabbedWidget(tabs, panes)
 	tabbed.Fill = true
+	v.tabbed = tabbed
+	tabs.Config.OnOverflow = func(x, y int) {
+		var entries []widgets.MenuEntry
+		for _, i := range tabs.HiddenTabs() {
+			title := v.categories[i].Title
+			entries = append(entries, widgets.MenuEntry{Label: title, Command: title})
+		}
+		a.showWidgetMenu(entries, x, y, v.showCategory)
+	}
 
 	v.status = widgets.NewLabelWidget(widgets.LabelConfig{Style: term.StyleMuted})
 	cancelBtn := widgets.NewButtonWidget(widgets.ButtonConfig{Label: i18n.Text("general.cancel"), OnClick: v.cancel})
@@ -558,6 +669,14 @@ func (a *App) ShowSettings() {
 	// NewWidgetAdapter wires TabbedWidget.OnChange to rebuild focus on tab change.
 	v.adapter = ui.NewWidgetAdapter(root)
 	v.adapter.EnableScrollIntoView()
+	tabbed.OnChange = func(i int) {
+		if v.categories[i].Title == i18n.Text("settings.languagePacks") {
+			a.requestLanguageRegistry()
+			a.refreshLanguagePacksPane()
+		} else {
+			v.adapter.RebuildFocus()
+		}
+	}
 
 	a.EditorGroup.OpenPluginTab(settingsTabID, i18n.Text("general.settings"), v.adapter)
 	a.FocusEditor()
@@ -565,6 +684,9 @@ func (a *App) ShowSettings() {
 }
 
 func (v *settingsView) buildPane(cat settingsCategory) widgets.Widget {
+	if cat.Pane != nil {
+		return widgets.NewVStackWidget(widgets.NewDividerWidget(widgets.DividerConfig{}), cat.Pane(v))
+	}
 	rows := make([]widgets.Widget, 0, len(cat.Fields))
 	indent := 0
 	for i, f := range cat.Fields {
@@ -618,7 +740,7 @@ func (v *settingsView) buildRow(category string, f settingField) *widgets.HStack
 	switch f.Kind {
 	case settingBool:
 		control = v.boolControl(f)
-	case settingEnum:
+	case settingEnum, settingDisplayLanguage:
 		control = v.enumControl(f)
 	case settingMarkdownWrapWidth:
 		control = v.markdownWrapWidthControl(category, f)
@@ -670,11 +792,19 @@ func (v *settingsView) enumControl(f settingField) widgets.Widget {
 		Collapsible: true,
 		OnOpen:      func() { v.closeSelectsExcept(sel) },
 		OnSelect: func(id string) {
+			if f.Kind == settingDisplayLanguage && id == moreLanguagesID {
+				sel.SetSelectedID(f.GetString(&v.working))
+				v.app.ShowLanguagesSettings()
+				return
+			}
 			f.SetString(&v.working, id)
 			sel.SetSelectedID(id)
 		},
 	})
 	v.selects = append(v.selects, sel)
+	if f.Kind == settingDisplayLanguage {
+		v.languageSelect = sel
+	}
 	sel.FixedWidth = settingsControlCols
 	sel.SetSelectedID(f.GetString(&v.working))
 	v.refresh = append(v.refresh, func() { sel.SetSelectedID(f.GetString(&v.working)) })
@@ -741,6 +871,7 @@ func (v *settingsView) apply() {
 	}
 	v.working = *v.app.Settings
 	v.baseline = v.working
+	v.detachToolMaps()
 	for _, refresh := range v.refresh {
 		refresh()
 	}
@@ -751,6 +882,7 @@ func (v *settingsView) apply() {
 // wait on OnContentTabClose: that hook only exists once App.Init has run, and
 // clearing it here is idempotent with it.
 func (v *settingsView) cancel() {
+	v.closeLanguageTools()
 	v.app.settingsView = nil
 	v.app.EditorGroup.ClosePluginTab(settingsTabID)
 }
@@ -778,7 +910,8 @@ func (a *App) CancelSettingsView() {
 }
 
 func (a *App) cleanupSettingsTab(id string) {
-	if id == settingsTabID {
+	if id == settingsTabID && a.settingsView != nil {
+		a.settingsView.closeLanguageTools()
 		a.settingsView = nil
 	}
 }

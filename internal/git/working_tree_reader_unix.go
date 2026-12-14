@@ -13,7 +13,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func readWorkingTreeFilePlatform(ctx context.Context, root, path string) (workingTreeFile, error) {
+func readWorkingTreeFilePlatform(ctx context.Context, root, path string, visit func([]byte) bool) (workingTreeFile, error) {
 	dirfd, err := openDirectoryPathNoFollow(ctx, root)
 	if err != nil {
 		return workingTreeFile{}, err
@@ -45,7 +45,7 @@ func readWorkingTreeFilePlatform(ctx context.Context, root, path string) (workin
 		dirfd = next
 	}
 
-	return readWorkingTreeFinalAt(ctx, dirfd, parts[len(parts)-1], filepath.Join(root, path))
+	return readWorkingTreeFinalAt(ctx, dirfd, parts[len(parts)-1], filepath.Join(root, path), visit)
 }
 
 func openDirectoryPathNoFollow(ctx context.Context, path string) (int, error) {
@@ -103,7 +103,7 @@ func openAbsoluteDirectoryNoFollow(ctx context.Context, abs, reportedPath string
 	return fd, nil
 }
 
-func readWorkingTreeFinalAt(ctx context.Context, dirfd int, name, path string) (workingTreeFile, error) {
+func readWorkingTreeFinalAt(ctx context.Context, dirfd int, name, path string, visit func([]byte) bool) (workingTreeFile, error) {
 	for range 4 {
 		if err := ctx.Err(); err != nil {
 			return workingTreeFile{}, err
@@ -133,7 +133,7 @@ func readWorkingTreeFinalAt(ctx context.Context, dirfd int, name, path string) (
 			if err != nil {
 				return workingTreeFile{}, err
 			}
-			content, readErr := readRegularFileContext(ctx, fd, path)
+			content, readErr := readRegularFileContext(ctx, fd, path, visit)
 			closeErr := unix.Close(fd)
 			if readErr != nil {
 				return workingTreeFile{}, readErr
@@ -157,7 +157,7 @@ func readWorkingTreeFinalAt(ctx context.Context, dirfd int, name, path string) (
 	return workingTreeFile{}, &workingTreePathError{Path: path, Kind: workingTreePathUnverified, Err: errors.New("path identity changed during read")}
 }
 
-func readRegularFileContext(ctx context.Context, fd int, path string) ([]byte, error) {
+func readRegularFileContext(ctx context.Context, fd int, path string, visit func([]byte) bool) ([]byte, error) {
 	var stat unix.Stat_t
 	if err := unix.Fstat(fd, &stat); err != nil {
 		return nil, err
@@ -166,7 +166,7 @@ func readRegularFileContext(ctx context.Context, fd int, path string) ([]byte, e
 		return nil, &workingTreePathError{Path: path, Kind: workingTreePathSpecial, Err: errors.New("opened object is not a regular file")}
 	}
 	var content bytes.Buffer
-	if stat.Size > 0 && stat.Size <= 8<<20 {
+	if visit == nil && stat.Size > 0 && stat.Size <= 8<<20 {
 		content.Grow(int(stat.Size))
 	}
 	buf := make([]byte, workingTreeReadChunk)
@@ -176,7 +176,11 @@ func readRegularFileContext(ctx context.Context, fd int, path string) ([]byte, e
 		}
 		n, err := unix.Read(fd, buf)
 		if n > 0 {
-			_, _ = content.Write(buf[:n])
+			if visit == nil {
+				_, _ = content.Write(buf[:n])
+			} else if visit(buf[:n]) {
+				return nil, nil
+			}
 		}
 		if n == 0 && err == nil {
 			return content.Bytes(), nil

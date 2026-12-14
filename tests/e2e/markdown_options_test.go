@@ -187,3 +187,32 @@ func TestMarkdownSettingsDraftAndCustomWidth(t *testing.T) {
 		t.Fatalf("restoring defaults changed the break override: %+v", o)
 	}
 }
+
+func TestMarkdownRememberViewStateControls(t *testing.T) {
+	h := newTestHarness(t, 120, 40)
+	h.exec("settings.openUI")
+	clickRowControl(t, h, "Markdown", "Markdown")
+	clickRowControl(t, h, "Remember View State", checkedBox)
+	if !h.app.Settings.Markdown.RememberViewState {
+		t.Fatal("unapplied draft changed the live setting")
+	}
+	h.exec("settings.cancel")
+	h.exec("settings.openUI")
+	clickRowControl(t, h, "Markdown", "Markdown")
+	if !rowHas(h, "Remember View State", checkedBox) {
+		t.Fatal("Cancel did not discard the draft")
+	}
+	clickRowControl(t, h, "Remember View State", checkedBox)
+	h.exec("settings.apply")
+	if h.app.Settings.Markdown.RememberViewState || config.LoadSettings().Markdown.RememberViewState {
+		t.Fatal("Apply did not save the disabled setting")
+	}
+	h.exec("options.toggleMarkdownRememberViewState")
+	if !h.app.Settings.Markdown.RememberViewState || !config.LoadSettings().Markdown.RememberViewState {
+		t.Fatal("Options toggle did not save the enabled setting")
+	}
+	item, ok := findMenuCommand(h.app.BuildOptionsMenu()[6].Submenu, "options.toggleMarkdownRememberViewState")
+	if !ok || item.Checked != ui.MenuChecked {
+		t.Fatal("Markdown menu did not show the enabled setting")
+	}
+}

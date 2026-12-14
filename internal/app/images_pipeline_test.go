@@ -25,9 +25,17 @@ func newTerminalSim(w, h int) *terminalSim {
 	s.buf.Resize(w, h)
 	s.visible = make([][]string, h)
 	for y := range s.visible {
-		s.visible[y] = make([]string, w)
+		s.visible[y] = blankRow(w)
 	}
 	return s
+}
+
+func blankRow(w int) []string {
+	row := make([]string, w)
+	for i := range row {
+		row[i] = " "
+	}
+	return row
 }
 
 func (s *terminalSim) lockRegion(x, y, w, h int, lock bool) {
@@ -59,7 +67,7 @@ func (s *terminalSim) resize(w, h int) {
 	s.w, s.h = w, h
 	visible := make([][]string, h)
 	for y := range visible {
-		visible[y] = make([]string, w)
+		visible[y] = blankRow(w)
 		if y < len(s.visible) {
 			copy(visible[y], s.visible[y])
 		}
@@ -203,6 +211,9 @@ func TestImagePipelineScrollHealsInOneFrame(t *testing.T) {
 	d.frame(grid, placeAt(5))
 	d.frame(grid, placeAt(5))
 	assertVisibleExcept(t, d.sim, grid, rectSet(20, 5, 16, 8), "settled image frame")
+	for cell := range rectSet(20, 5, 16, 8) {
+		d.sim.visible[cell[1]][cell[0]] = "\x00"
+	}
 
 	d.frame(grid, placeAt(7))
 	assertVisibleExcept(t, d.sim, grid, rectSet(20, 7, 16, 8), "scroll frame")

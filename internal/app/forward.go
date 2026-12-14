@@ -233,6 +233,7 @@ func (a *App) openForwarded(files []FileTarget, folders []string) error {
 	if len(files) == 0 {
 		return folderErr
 	}
+	a.completion.flushAccepted()
 	opened, err := openFileTargets(a.EditorGroup, files)
 	a.ApplyFileTargets(opened)
 	a.FocusEditorIfEnabled()

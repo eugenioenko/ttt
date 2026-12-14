@@ -9,6 +9,7 @@ import (
 
 func TestMarkdownWidgetWrapWidthInheritanceAndOverride(t *testing.T) {
 	p := &Plugin{
+		Enabled: true,
 		Name:    "mdtest",
 		Granted: PermissionSet{PanelBottom: true},
 	}
@@ -120,6 +121,7 @@ func TestMarkdownWidgetWrapWidthValidation(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			p := &Plugin{
+				Enabled: true,
 				Name:    "valtest",
 				Granted: PermissionSet{PanelBottom: true},
 			}
@@ -155,6 +157,7 @@ func TestMarkdownWidgetWrapWidthLayout(t *testing.T) {
 	// Verify that wrap_width limits prose line width, adapts to smaller widths,
 	// and preserves non-wrapping blocks like code blocks.
 	p := &Plugin{
+		Enabled: true,
 		Name:    "layouttest",
 		Granted: PermissionSet{PanelBottom: true},
 	}

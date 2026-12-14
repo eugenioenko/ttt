@@ -21,6 +21,10 @@ type Repository interface {
 	Revision(context.Context) (string, error)
 }
 
+type ChangesWithWarnings interface {
+	ChangesWithWarnings(context.Context) ([]Change, string, error)
+}
+
 // Staging is optional: repositories without an index need not implement it.
 // Paths are literal, repository-relative paths; an empty list is a no-op.
 type Staging interface {
@@ -59,6 +63,14 @@ type Baseline struct {
 // literal repository-relative paths. Missing endpoints are not read errors.
 type ChangeReader interface {
 	ReadChange(context.Context, Change) (ChangeDiff, error)
+}
+
+// MetadataWatch optionally reports filesystem paths whose modification means the
+// repository changed outside this process, such as a commit, stage, checkout, or
+// fetch. Paths are absolute and may not exist yet, so consumers watch the parent
+// directory and a creation must count as a change too.
+type MetadataWatch interface {
+	WatchPaths() []string
 }
 
 type FileContent struct {

@@ -18,13 +18,17 @@ TTT ships with a collection of built-in themes:
 - High Contrast Light
 - Hotline
 - Monokai
+- Neon Dark
 - Nord
 - One Dark
+- Patagonia
 - Rainy Day
 - Rainy Day Dark
 - Solarized Dark
 - Solarized Light
 - Turbo Vision
+- Ukiyo-e
+- Vermeer
 - Virtru Dark
 - Zenith
 
@@ -310,6 +314,8 @@ When a theme has `tokenColors`, they decide every token's color the way VS Code 
 | `success`, `danger`, `warning` | Semantic colors used for status indicators and messages |
 | `conflict` | Color for merge-conflicted files, e.g. in the explorer's git status decoration |
 | `border` | Color for UI borders and dividers |
+| `borderActive` | Border of the active editor group when editors are split. Defaults to the `default` foreground |
+| `borderHover` | Divider under the pointer or being dragged, when `appearance.highlightDividers` is on. Defaults to the `borderActive` color |
 | `statusBar` | Status bar at the bottom of the editor |
 | `tabs` | Active and inactive editor tab colors |
 | `sidebar` | File explorer sidebar: section headers, items, and selected item |
@@ -322,4 +328,4 @@ When a theme has `tokenColors`, they decide every token's color the way VS Code 
 | `tokenColors` | Optional VS Code token color rules. See [VS Code token colors](#vs-code-token-colors). |
 | `fileIcons` | File icon colors in the Explorer and Changes panel, by hue family (`red`, `yellow`, `green`, `cyan`, `blue`, `magenta`). Each entry defaults to the matching `terminal` color, so most themes need no `fileIcons` section. Neutral icons use the row's normal text color |
 | `terminal` | ANSI color palette for the integrated terminal (16 colors), plus `selection`, the highlight background for selected terminal text. `selection` inherits `editor.selection.bg` when omitted. |
-| `borders` | Unicode characters used for drawing box borders. Overridden when `borderStyle` in settings is set to a named preset (e.g. `"rounded"`, `"double"`). Use `"default"` or `"theme"` to respect the theme's borders. |
+| `borders` | Unicode characters used for drawing box borders. The editor uses rounded borders by default. Set `editor.borderStyle` to `"default"` or `"theme"` to use the theme's borders. |

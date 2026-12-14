@@ -32,6 +32,7 @@ type termSelPos struct {
 
 type TerminalWidget struct {
 	BaseWidget
+	ID      string
 	Term    *terminal.Terminal
 	Palette *TerminalColorPalette
 	// Nil inherits the terminal panel's padding.
@@ -260,6 +261,13 @@ func (tw *TerminalWidget) IsScrolledUp() bool {
 
 func (tw *TerminalWidget) ScrollbarVisible() bool {
 	return tw.Term != nil && tw.Term.ScrollbackLen() > 0
+}
+
+// ScrollbarReserved reports whether the PTY width leaves out the scrollbar
+// column. It must not follow the scrollback: a program that clears it when
+// resized (ESC[3J) would toggle the scrollbar and resize the PTY in a loop.
+func (tw *TerminalWidget) ScrollbarReserved() bool {
+	return tw.Term == nil || !tw.Term.IsAltBufferActive()
 }
 
 func (tw *TerminalWidget) Render(surface Surface) {
@@ -526,13 +534,15 @@ func (tw *TerminalWidget) HandleEvent(ev tcell.Event) EventResult {
 		isPaste := (tev.Key() == tcell.KeyCtrlV) ||
 			(tev.Key() == tcell.KeyRune && (r == 'v' || r == 'V') && (tev.Modifiers()&tcell.ModCtrl != 0 || super))
 		if isPaste && (super || tw.CtrlVPastes || tev.Modifiers()&tcell.ModShift != 0) {
-			text := clipboard.Get()
-			if text != "" {
+			if text := clipboard.Get(); text != "" {
 				tw.PasteText(text)
-			} else {
-				tw.ClearSelection()
+				return EventConsumed
 			}
-			return EventConsumed
+			if super {
+				tw.ClearSelection()
+				return EventConsumed
+			}
+			// Forward Ctrl+V so the program can read an image itself.
 		}
 
 		tw.ClearSelection()

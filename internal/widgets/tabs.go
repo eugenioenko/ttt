@@ -26,6 +26,7 @@ type TabsConfig struct {
 	Actions                 []TabAction `json:"-"`
 	Style                   term.Style  `json:"-"`
 	Align                   string      `json:"align,omitempty"`
+	ForegroundOnly          bool        `json:"-"`
 	Reorderable             bool        `json:"-"`
 	PointerInteractionValid func() bool `json:"-"`
 	OnTabClick              func(index int)
@@ -90,6 +91,32 @@ func (t *TabsWidget) ActiveID() string {
 		}
 	}
 	return ""
+}
+
+func (t *TabsWidget) tabStyle(index int, item TabItem) term.Style {
+	if item.Active {
+		if t.Config.ForegroundOnly {
+			return term.StylePanelTabActive
+		}
+		if t.focused && index == t.selected {
+			return term.StyleSelectedTab
+		}
+		return term.StyleActiveTab
+	}
+	return t.inactiveStyle(t.focused && index == t.selected)
+}
+
+func (t *TabsWidget) inactiveStyle(focused bool) term.Style {
+	if t.Config.ForegroundOnly {
+		if focused {
+			return term.StylePanelTabFocus
+		}
+		return term.StylePanelTabInactive
+	}
+	if focused {
+		return term.StyleSelectedTab
+	}
+	return term.StyleInactiveTab
 }
 
 func (t *TabsWidget) Render(surface Surface) {
@@ -170,13 +197,7 @@ func (t *TabsWidget) Render(surface Surface) {
 			if !visible[i] {
 				continue
 			}
-			style := term.StyleInactiveTab
-			if item.Active {
-				style = term.StyleActiveTab
-			}
-			if t.focused && i == t.selected {
-				style = term.StyleSelectedTab
-			}
+			style := t.tabStyle(i, item)
 			startX := x
 			inner.SetCell(x, 0, term.Cell{Ch: ' ', Style: style})
 			x++
@@ -201,13 +222,7 @@ func (t *TabsWidget) Render(surface Surface) {
 			}
 		}
 		for i, item := range t.Config.Items {
-			style := term.StyleInactiveTab
-			if item.Active {
-				style = term.StyleActiveTab
-			}
-			if t.focused && i == t.selected {
-				style = term.StyleSelectedTab
-			}
+			style := t.tabStyle(i, item)
 			startX := x
 			inner.SetCell(x, 0, term.Cell{Ch: ' ', Style: style})
 			x++
@@ -230,10 +245,7 @@ func (t *TabsWidget) Render(surface Surface) {
 	if hasOverflow {
 		ox := tabAreaW
 		t.overSpan = [2]int{ox, ox + overflowW}
-		style := term.StyleInactiveTab
-		if t.focused && t.isHidden(t.selected) {
-			style = term.StyleSelectedTab
-		}
+		style := t.inactiveStyle(t.focused && t.isHidden(t.selected))
 		mark := term.Cell{Ch: ' ', Style: style}
 		for _, h := range t.hiddenTabs {
 			if h < len(t.Config.Items) && t.Config.Items[h].Flagged {
@@ -248,12 +260,13 @@ func (t *TabsWidget) Render(surface Surface) {
 
 	t.actionSpans = t.actionSpans[:0]
 	ax := w - actionsW
+	actionStyle := t.inactiveStyle(false)
 	for _, action := range t.Config.Actions {
 		startX := ax
-		inner.SetCell(ax, 0, term.Cell{Ch: ' ', Style: term.StyleInactiveTab})
+		inner.SetCell(ax, 0, term.Cell{Ch: ' ', Style: actionStyle})
 		ax++
-		ax = inner.DrawText(ax, 0, action.Icon, w, term.StyleInactiveTab)
-		inner.SetCell(ax, 0, term.Cell{Ch: ' ', Style: term.StyleInactiveTab})
+		ax = inner.DrawText(ax, 0, action.Icon, w, actionStyle)
+		inner.SetCell(ax, 0, term.Cell{Ch: ' ', Style: actionStyle})
 		ax++
 		t.actionSpans = append(t.actionSpans, [2]int{startX, ax})
 	}

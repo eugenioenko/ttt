@@ -15,10 +15,12 @@ import (
 )
 
 type TerminalTab struct {
-	ID     string
-	Label  string
-	Term   *terminal.Terminal
-	Widget *ui.TerminalWidget
+	ID                string
+	Label             string
+	Term              *terminal.Terminal
+	Widget            *ui.TerminalWidget
+	editorTitle       string
+	detachedEditorTab *ui.TerminalTabWidget
 	// Tab is set when the terminal lives in an editor tab instead of the panel.
 	Tab *ui.TerminalTabWidget
 }
@@ -67,7 +69,7 @@ func (a *App) SpawnTerminalSpec(spec TerminalSpec) (string, error) {
 		content = tab.ContentRect()
 	} else {
 		r := a.ContentSplit.BottomRect()
-		content = a.TerminalPanel.ContentRectFor(tw, ui.Rect{W: r.W, H: r.H - 2}, false)
+		content = a.TerminalPanel.ContentRectFor(tw, ui.Rect{W: r.W, H: r.H - 2}, tw.ScrollbarReserved())
 	}
 	cols, rows := content.W, content.H
 	if cols <= 0 {
@@ -108,6 +110,7 @@ func (a *App) SpawnTerminalSpec(spec TerminalSpec) (string, error) {
 
 	panelID := fmt.Sprintf("terminal-%d", a.TerminalSeq)
 	a.TerminalSeq++
+	tw.ID = panelID
 	entry := TerminalTab{ID: panelID, Label: spec.Label, Term: t, Widget: tw, Tab: tab}
 	if tab != nil {
 		a.openEditorTerminal(entry, spec)
@@ -117,14 +120,12 @@ func (a *App) SpawnTerminalSpec(spec TerminalSpec) (string, error) {
 		a.BottomPanel.SetActivePanel("terminal")
 
 		if !a.ContentSplit.ShowBottom {
-			a.ContentSplit.ShowBottom = true
+			a.ShowBottomPanel()
 		}
 		a.Root.SetFocus(a.TerminalPanel)
 	}
 
-	t.OnUpdate = func() {
-		_ = a.Screen.PostEvent(tcell.NewEventInterrupt(nil))
-	}
+	t.OnUpdate = a.postTerminalWake
 	t.OnExit = func() {
 		if spec.KeepOpen {
 			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(nil))
@@ -190,7 +191,7 @@ func (a *App) FocusTerminal(id string) error {
 		return fmt.Errorf("no terminal %q", id)
 	}
 	if !a.ContentSplit.ShowBottom {
-		a.ContentSplit.ShowBottom = true
+		a.ShowBottomPanel()
 	}
 	a.TerminalPanel.SetActive(idx)
 	a.BottomPanel.SetActivePanel("terminal")
@@ -281,18 +282,41 @@ func (a *App) focusedTerminalWidget() *ui.TerminalWidget {
 	if a.Root == nil {
 		return nil
 	}
-	if tp, ok := a.Root.Focused.(*ui.TerminalPanelWidget); ok {
+	return terminalIn(a.Root.Focused)
+}
+
+func terminalIn(w ui.Widget) *ui.TerminalWidget {
+	if tp, ok := w.(*ui.TerminalPanelWidget); ok {
 		if tw, ok := tp.ActiveWidget().(*ui.TerminalWidget); ok {
 			return tw
 		}
-	} else if tw, ok := a.Root.Focused.(*ui.TerminalWidget); ok {
+	} else if tw, ok := w.(*ui.TerminalWidget); ok {
 		return tw
-	} else if g, ok := a.Root.Focused.(*ui.EditorGroupWidget); ok {
+	} else if g, ok := w.(*ui.EditorGroupWidget); ok {
 		if tab := g.ActiveTerminalTab(); tab != nil {
 			return tab.Terminal
 		}
 	}
 	return nil
+}
+
+func (a *App) postTerminalWake() {
+	if a.terminalWake.CompareAndSwap(false, true) {
+		_ = a.Screen.PostEvent(tcell.NewEventInterrupt(nil))
+	}
+}
+
+// ackTerminalUpdates must run once per frame, before Render. Terminals share
+// one pending wakeup: more than one per frame outpaces the event loop, and
+// the backlog starves input.
+func (a *App) ackTerminalUpdates() {
+	a.terminalWake.Store(false)
+	for _, tt := range a.Terminals {
+		tt.Term.AckUpdate()
+	}
+	for _, tt := range a.EditorTerminals {
+		tt.Term.AckUpdate()
+	}
 }
 
 func resizeTerminals(app *App) {
@@ -302,8 +326,7 @@ func resizeTerminals(app *App) {
 	}
 	r := app.ContentSplit.BottomRect()
 	for _, tt := range app.Terminals {
-		tt.Term.AckUpdate()
-		content := app.TerminalPanel.ContentRectFor(tt.Widget, ui.Rect{W: r.W, H: r.H - 2}, tt.Widget.ScrollbarVisible())
+		content := app.TerminalPanel.ContentRectFor(tt.Widget, ui.Rect{W: r.W, H: r.H - 2}, tt.Widget.ScrollbarReserved())
 		if content.W > 0 && content.H > 0 {
 			tt.Term.Resize(content.W, content.H)
 		}
