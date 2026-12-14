@@ -107,8 +107,9 @@ func (a *App) ShowThemePicker() {
 		a.Renderer.Clear()
 		a.invalidateImageLayer()
 		// Semantic token colors are resolved against the theme when they are
-		// applied, so a theme change has to ask for them again.
-		a.semanticTokens.Schedule(false)
+		// applied, so the tokens on every open document are stale.
+		a.semanticTokens.ClearAll()
+		a.semanticTokens.RefreshAll()
 	}
 	sel := widgets.NewSelectWidget(widgets.SelectConfig{
 		Items:       items,
@@ -135,7 +136,7 @@ func (a *App) ShowThemePicker() {
 			a.Screen.SetStyleMap(originalStyleMap)
 			highlight.SetTokenTheme(originalTokenTheme)
 			a.semanticTokens.ClearAll()
-			a.semanticTokens.Schedule(false)
+			a.semanticTokens.RefreshAll()
 			*a.Palette = originalPalette
 			*a.Borders = originalBorders
 			a.Renderer.Clear()
