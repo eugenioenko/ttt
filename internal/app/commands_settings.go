@@ -314,6 +314,7 @@ func (a *App) ApplySettings(s config.Settings) {
 			a.invalidateImageLayer()
 			// Semantic token colors are resolved against the theme when they
 			// are applied, so the tokens on screen must be recomputed.
+			a.semanticTokens.ClearAll()
 			a.semanticTokens.Schedule(true)
 		}
 	} else if a.Palette != nil {
