@@ -32,7 +32,11 @@ func (a *App) documentRead(path, lang string) documentRead {
 }
 
 func (r documentRead) bufferCurrent(a *App) bool {
-	return len(r.targets) > 0 && a.LspManager == r.manager && a.Settings.LSP.IsEnabled() && a.EditorGroup.IsEditorActive() &&
+	return a.EditorGroup.IsEditorActive() && r.matchesBuffer(a)
+}
+
+func (r documentRead) matchesBuffer(a *App) bool {
+	return len(r.targets) > 0 && a.LspManager == r.manager && a.Settings.LSP.IsEnabled() &&
 		a.EditorGroup.ActiveFilePath() == r.targets[0].path && a.editorBuffer() == r.buf &&
 		a.editorBufferVersion() == r.version
 }

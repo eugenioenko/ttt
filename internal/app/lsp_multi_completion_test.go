@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -51,6 +52,9 @@ func runFakeCompletionServer(server string) {
 				len(change.ContentChanges) == 1 && change.ContentChanges[0].Text == "s"
 			if opened && len(change.ContentChanges) == 1 {
 				lastText = change.ContentChanges[0].Text
+				if server == "edit" {
+					lastText = strings.TrimSuffix(lastText, "\n")
+				}
 			}
 		case "textDocument/signatureHelp":
 			var params lsp.SignatureHelpParams
@@ -81,8 +85,24 @@ func runFakeCompletionServer(server string) {
 				return
 			}
 			result = map[string]string{"contents": "  " + server + "  "}
+		case "textDocument/formatting", "textDocument/rangeFormatting":
+			result = []lsp.TextEdit{utf16Edit(0, 0, len(lastText), server+"("+lastText+")")}
+		case "textDocument/rename":
+			var req lsp.RenameParams
+			if json.Unmarshal(msg.Params, &req) != nil {
+				return
+			}
+			result = lsp.WorkspaceEdit{Changes: map[string][]lsp.TextEdit{req.TextDocument.URI: {utf16Edit(0, 0, len(lastText), req.NewName)}}}
 		case "textDocument/codeAction":
 			var req lsp.CodeActionParams
+			if server == "edit" {
+				if json.Unmarshal(msg.Params, &req) != nil {
+					return
+				}
+				edit := &lsp.WorkspaceEdit{Changes: map[string][]lsp.TextEdit{req.TextDocument.URI: {utf16Edit(0, 0, len(lastText), "imports("+lastText+")")}}}
+				result = []lsp.CodeAction{{Title: "Imports", Edit: edit}}
+				break
+			}
 			if !changed || json.Unmarshal(msg.Params, &req) != nil || len(req.Context.Diagnostics) != 1 || req.Context.Diagnostics[0].Message != server {
 				return
 			}

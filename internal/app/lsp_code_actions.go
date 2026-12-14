@@ -19,18 +19,15 @@ func (a *App) RunCodeActionsOnSave(path, lang string) {
 	if len(a.Settings.LSP.CodeActionsOnSave) == 0 {
 		return
 	}
-	serverKey, _, ok := a.lspResolve(path, lang)
+	source, ok := a.primaryEdit(path, lang, true)
 	if !ok {
 		return
 	}
-	client := a.LspManager.ReadyClient(serverKey, a.lspWorkDirFor(path, lang))
+	client := source.editClient(a)
 	if client == nil {
 		return
 	}
-	lineCount := 0
-	if a.EditorGroup.Editor != nil {
-		lineCount = len(a.EditorGroup.Editor.Buf.Lines)
-	}
+	lineCount := len(source.buf.Lines)
 	fullRange := lsp.Range{
 		Start: lsp.Position{Line: 0, Character: 0},
 		End:   lsp.Position{Line: lineCount, Character: 0},
@@ -40,10 +37,19 @@ func (a *App) RunCodeActionsOnSave(path, lang string) {
 		slog.Error("lsp codeActionsOnSave", "err", err)
 		return
 	}
+	if !source.editCurrent(a) {
+		return
+	}
 	for _, action := range actions {
 		if action.Edit != nil {
 			a.applyCodeActionEdit(path, action.Edit)
 		}
+	}
+}
+
+func (a *App) applyCodeActionResult(v *CodeActionResult) {
+	if v.source.editCurrent(a) {
+		a.applyCodeActionEdit(v.source.targets[0].path, v.Edit)
 	}
 }
 
@@ -60,22 +66,15 @@ func (a *App) applyCodeActionEdit(path string, edit *lsp.WorkspaceEdit) {
 }
 
 func (a *App) RequestCodeAction(path, lang, kind string) {
-	serverKey, _, ok := a.lspResolve(path, lang)
+	source, ok := a.primaryEdit(path, lang, false)
 	if !ok {
-		if lang != "" {
-			a.StatusWarn(i18n.Format("status.languageServerIsNotConfigured", i18n.Args{"lang": lang}))
-		}
 		return
 	}
-	workDir := a.lspWorkDirFor(path, lang)
-	lineCount := 0
-	if a.EditorGroup.Editor != nil {
-		lineCount = len(a.EditorGroup.Editor.Buf.Lines)
-	}
+
+	lineCount := len(source.buf.Lines)
 	go func() {
-		client, err := a.LspManager.ClientForLanguage(serverKey, workDir)
-		if err != nil {
-			slog.Error("lsp client", "err", err)
+		client := source.editClient(a)
+		if client == nil {
 			return
 		}
 		fullRange := lsp.Range{
@@ -88,7 +87,7 @@ func (a *App) RequestCodeAction(path, lang, kind string) {
 			return
 		}
 		if edit := pickCodeActionEdit(actions); edit != nil {
-			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeActionResult{Path: path, Edit: edit}))
+			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeActionResult{source: source, Edit: edit}))
 		}
 	}()
 }
@@ -124,17 +123,24 @@ func (a *App) applyInteractiveCodeActionEdit(path string, edit *lsp.WorkspaceEdi
 	if len(batches) == 0 {
 		return false, true
 	}
+	if !a.editBuffersCurrent(batches, openBuffers) {
+		return false, false
+	}
+	filesCount, allApplied := a.applyWorkspaceEditBatches(batches, false)
+	return filesCount > 0 && allApplied, allApplied
+}
+
+func (a *App) editBuffersCurrent(batches []lsp.FileEdits, openBuffers map[string]codeActionBufferSnapshot) bool {
 	for _, batch := range batches {
 		batchPath := URIToPath(batch.URI)
 		captured, wasOpen := openBuffers[batchPath]
 		current := a.editorBufferForPath(batchPath)
 		if (!wasOpen && current != nil) ||
 			(wasOpen && (current != captured.Buffer || current == nil || current.Version() != captured.Version)) {
-			return false, false
+			return false
 		}
 	}
-	filesCount, allApplied := a.applyWorkspaceEditBatches(batches, false)
-	return filesCount > 0 && allApplied, allApplied
+	return true
 }
 
 func (a *App) snapshotCodeActionBuffers() map[string]codeActionBufferSnapshot {

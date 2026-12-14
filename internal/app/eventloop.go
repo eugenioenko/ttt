@@ -409,9 +409,9 @@ func RunEventLoop(
 				app.handleLocations(v)
 				syncStatus()
 			case *RenameResult:
-				app.ApplyWorkspaceEdit(v.Edit)
+				app.applyRenameResult(v)
 			case *CodeActionResult:
-				app.applyCodeActionEdit(v.Path, v.Edit)
+				app.applyCodeActionResult(v)
 			case *CodeActionCommandResult:
 				if v.Err != nil {
 					app.StatusWarn(v.Err.Error())

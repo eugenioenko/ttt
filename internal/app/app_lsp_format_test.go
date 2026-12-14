@@ -38,6 +38,14 @@ func formatTestApp(t *testing.T) (*App, string, string) {
 	}
 	a := buildTestApp(t, config.DefaultSettings())
 	requireNoError(t, a.EditorGroup.OpenFile(first))
+	exe, err := os.Executable()
+	requireNoError(t, err)
+	a.LspManager = lsp.NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{
+		"go": {Command: []string{exe, "fake-completion:primary"}, Languages: map[string]string{".go": "go"}},
+	}})
+	t.Cleanup(a.LspManager.Shutdown)
+	a.NotifyLSPOpen(first, "go", a.editorBuffer().Lines)
+	<-a.lspDocs.target(first, "go").sent
 	t.Cleanup(func() {
 		a.CloseTasks()
 		a.EditorGroup.CloseAllTabs()
@@ -49,17 +57,14 @@ func formatTestApp(t *testing.T) (*App, string, string) {
 // the file the user is looking at (#876).
 func TestFormattingResultForAnotherFileIsDropped(t *testing.T) {
 	a, first, second := formatTestApp(t)
-	buf := a.EditorGroup.Editor.Buf
-	version := buf.Version()
+	source := a.documentRead(first, "go")
 
 	// The user switches to the other file while the server formats.
 	requireNoError(t, a.EditorGroup.OpenFile(second))
 
 	a.applyFormattingResult(&FormattingResult{
-		Path:    first,
-		Version: version,
-		Buffer:  buf,
-		Edits:   formattingEdits(),
+		source: source,
+		Edits:  formattingEdits(),
 	})
 
 	if got := strings.Join(a.EditorGroup.Editor.Buf.Lines, "\n"); got != "package second\n" {
@@ -71,17 +76,14 @@ func TestFormattingResultForAnotherFileIsDropped(t *testing.T) {
 // formatting must not be applied either (#876).
 func TestFormattingResultForAChangedBufferIsDropped(t *testing.T) {
 	a, first, _ := formatTestApp(t)
-	buf := a.EditorGroup.Editor.Buf
-	version := buf.Version()
+	source := a.documentRead(first, "go")
 
 	// The user types while the server formats.
 	a.EditorGroup.Editor.ExecCommand(&undo.InsertStringCommand{Line: 0, Col: 13, Text: "X"})
 
 	a.applyFormattingResult(&FormattingResult{
-		Path:    first,
-		Version: version,
-		Buffer:  buf,
-		Edits:   formattingEdits(),
+		source: source,
+		Edits:  formattingEdits(),
 	})
 
 	if got := strings.Join(a.EditorGroup.Editor.Buf.Lines, "\n"); got != "package firstX\n" {
@@ -94,8 +96,8 @@ func TestFormattingResultForAChangedBufferIsDropped(t *testing.T) {
 // (#1084).
 func TestFormattingResultForAReopenedBufferIsDropped(t *testing.T) {
 	a, first, _ := formatTestApp(t)
-	old := a.EditorGroup.Editor.Buf
-	version := old.Version()
+	source := a.documentRead(first, "go")
+	old, version := source.buf, source.version
 
 	a.EditorGroup.CloseTab()
 	if err := os.WriteFile(first, []byte("package reopened\n"), 0o644); err != nil {
@@ -110,10 +112,8 @@ func TestFormattingResultForAReopenedBufferIsDropped(t *testing.T) {
 	}
 
 	a.applyFormattingResult(&FormattingResult{
-		Path:    first,
-		Version: version,
-		Buffer:  old,
-		Edits:   formattingEdits(),
+		source: source,
+		Edits:  formattingEdits(),
 	})
 
 	if got := strings.Join(a.EditorGroup.Editor.Buf.Lines, "\n"); got != "package reopened\n" {
@@ -124,14 +124,11 @@ func TestFormattingResultForAReopenedBufferIsDropped(t *testing.T) {
 // A formatting result for the file that is open and unchanged is applied.
 func TestFormattingResultForTheOpenFileIsApplied(t *testing.T) {
 	a, first, _ := formatTestApp(t)
-	buf := a.EditorGroup.Editor.Buf
-	version := buf.Version()
+	source := a.documentRead(first, "go")
 
 	a.applyFormattingResult(&FormattingResult{
-		Path:    first,
-		Version: version,
-		Buffer:  buf,
-		Edits:   formattingEdits(),
+		source: source,
+		Edits:  formattingEdits(),
 	})
 
 	if got := strings.Join(a.EditorGroup.Editor.Buf.Lines, "\n"); got != "BROKEN first\n" {
