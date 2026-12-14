@@ -100,6 +100,8 @@ func TestParseErrors(t *testing.T) {
 	tests := []string{
 		"",
 		"ctrl+",
+		"++",
+		"ctrl+++",
 		"ctrl+abc",
 		"foo+b",
 	}
@@ -108,6 +110,29 @@ func TestParseErrors(t *testing.T) {
 		_, err := ParseKeyString(input)
 		if err == nil {
 			t.Fatalf("ParseKeyString(%q): expected error", input)
+		}
+	}
+}
+
+func TestParsePlusKey(t *testing.T) {
+	tests := []struct {
+		input string
+		want  []KeyCombo
+	}{
+		{"+", []KeyCombo{{Rune: '+'}}},
+		{"ctrl++", []KeyCombo{{Ctrl: true, Rune: '+'}}},
+		{"alt++", []KeyCombo{{Alt: true, Rune: '+'}}},
+		{"ctrl+shift++", []KeyCombo{{Ctrl: true, Shift: true, Rune: '+'}}},
+		{"ctrl+k +", []KeyCombo{{Ctrl: true, Rune: 'k'}, {Rune: '+'}}},
+	}
+
+	for _, tt := range tests {
+		steps, err := ParseKeyString(tt.input)
+		if err != nil {
+			t.Fatalf("ParseKeyString(%q): %v", tt.input, err)
+		}
+		if !reflect.DeepEqual(steps, tt.want) {
+			t.Fatalf("ParseKeyString(%q) = %+v, want %+v", tt.input, steps, tt.want)
 		}
 	}
 }
