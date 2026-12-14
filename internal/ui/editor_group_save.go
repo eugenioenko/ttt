@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"syscall"
-	"unicode"
 
 	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/core/buffer"
@@ -86,9 +85,7 @@ func (g *EditorGroupWidget) Save() bool {
 
 func (g *EditorGroupWidget) finishSave(t *editorTab, err error) bool {
 	if err != nil {
-		g.reportError(formatSaveFailure(t.FilePath, err, func(path, reason string) string {
-			return i18n.Format("editorGroup.failedToSave", i18n.Args{"filePath": path, "error": reason})
-		}))
+		g.reportError(i18n.Format("editorGroup.failedToSave", i18n.Args{"filePath": t.FilePath, "error": saveErrorText(err)}))
 		return false
 	}
 	if t.Undo != nil {
@@ -113,110 +110,18 @@ func (g *EditorGroupWidget) applySaveSettings(buf *buffer.Buffer, path string) c
 	return ec
 }
 
-func truncateRunes(s string, limit int) string {
-	r := []rune(s)
-	if len(r) <= limit {
-		return s
-	}
-	if limit <= 0 {
-		return ""
-	}
-	if limit == 1 {
-		return "…"
-	}
-	return string(r[:limit-1]) + "…"
-}
-
-// truncatePathHead shortens a path to at most limit runes by eliding the
-// directory portion, preserving the final element — e.g. the generated
-// .ttt-recovery-* filename — so a notice still identifies the file it
-// names even when the containing directory is very long. The recovery
-// notice passes 127 rather than 128: boundLongTokens would otherwise
-// truncate the token formed by the path plus the template's closing
-// parenthesis and eat the filename's last rune.
-func truncatePathHead(s string, limit int) string {
-	if len([]rune(s)) <= limit {
-		return s
-	}
-	if limit <= 0 {
-		return ""
-	}
-	dir, base := filepath.Split(s)
-	baseRunes := []rune(base)
-	if len(baseRunes) >= limit {
-		return truncateRunes(s, limit)
-	}
-	dirBudget := limit - len(baseRunes) // includes the ellipsis rune
-	dirRunes := []rune(dir)
-	if len(dirRunes) <= dirBudget {
-		return string(dirRunes) + base
-	}
-	if dirBudget <= 1 {
-		return "…" + base
-	}
-	return string(dirRunes[:dirBudget-1]) + "…" + base
-}
-
 // saveErrorText is the user-facing text of a save error, with the buffer's
-// recovery and replacement errors translated. Paths embedded in the error
-// itself are bounded here, before any caller-side summary cap, so a long
-// path (including one containing spaces, which token-wise bounding cannot
-// shrink) cannot crowd the trailing reason out of the emitted message.
+// recovery and replacement errors translated.
 func saveErrorText(err error) string {
 	var recovery *buffer.RecoveryError
 	if errors.As(err, &recovery) {
-		return i18n.Format("editorGroup.saveRecoveryKept", i18n.Args{"error": saveErrorText(recovery.Err), "path": truncatePathHead(recovery.Path, 127)})
+		return i18n.Format("editorGroup.saveRecoveryKept", i18n.Args{"error": saveErrorText(recovery.Err), "path": recovery.Path})
 	}
 	var replaced *buffer.ReplacedError
 	if errors.As(err, &replaced) {
-		return i18n.Format("editorGroup.saveTargetReplaced", i18n.Args{"path": truncateRunes(replaced.Path, 128)})
-	}
-	var pathErr *os.PathError
-	if errors.As(err, &pathErr) {
-		return pathErr.Op + " " + truncateRunes(pathErr.Path, 128) + ": " + pathErr.Err.Error()
+		return i18n.Format("editorGroup.saveTargetReplaced", i18n.Args{"path": replaced.Path})
 	}
 	return err.Error()
-}
-
-// boundLongTokens truncates each whitespace-separated token longer than
-// limit runes. A path inside an *os.PathError reason is one such token;
-// bounding it keeps the trailing reason words (for example
-// "permission denied") inside the budget formatSaveFailure reserves.
-func boundLongTokens(s string, limit int) string {
-	runes := []rune(s)
-	var b strings.Builder
-	start := 0
-	flush := func(end int) {
-		tok := runes[start:end]
-		if len(tok) > limit {
-			tok = append(tok[:limit-1], '…')
-		}
-		b.WriteString(string(tok))
-	}
-	for i, r := range runes {
-		if unicode.IsSpace(r) {
-			flush(i)
-			b.WriteRune(r)
-			start = i + 1
-		}
-	}
-	flush(len(runes))
-	return b.String()
-}
-
-// formatSaveFailure builds a save-failure summary that fits the
-// maxEditorErrorRunes cap reportError applies at emission. The path gets
-// at most half the remaining budget and the reason the rest, so a very
-// long path cannot push the failure reason (or a recovery notice inside
-// it) past the cap and out of the emitted message. format renders the
-// localized summary from the bounded path and reason.
-func formatSaveFailure(path string, err error, format func(path, reason string) string) string {
-	reason := boundLongTokens(saveErrorText(err), 128)
-	overhead := len([]rune(format("", "")))
-	budget := max(maxEditorErrorRunes-overhead, 0)
-	path = truncateRunes(path, budget/2)
-	reason = truncateRunes(reason, budget-len([]rune(path)))
-	return format(path, reason)
 }
 
 func (g *EditorGroupWidget) SaveAs(path string) bool {
@@ -235,9 +140,7 @@ func (g *EditorGroupWidget) SaveAs(path string) bool {
 	g.applySaveSettings(t.Buf, path)
 	g.applySaveCleanups(t)
 	if err := t.Buf.SaveLines(path, t.Buf.Lines); err != nil {
-		g.reportError(formatSaveFailure(path, err, func(path, reason string) string {
-			return i18n.Format("editorGroup.savePathFailed", i18n.Args{"path": path, "error": reason})
-		}))
+		g.reportError(i18n.Format("editorGroup.savePathFailed", i18n.Args{"path": path, "error": saveErrorText(err)}))
 		return false
 	}
 	if t.Undo != nil {

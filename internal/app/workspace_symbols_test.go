@@ -293,10 +293,6 @@ func TestApplyLocationResultAtUsesValidatedDestination(t *testing.T) {
 // notice would still leak the full path into the log.
 func TestWorkspaceSymbolSelectionFailureNoticeBounded(t *testing.T) {
 	a := prepareListenTestApp(t)
-	// Mirror the production Init wiring of the editor open-error callback
-	// so the failure is emitted to both the Output panel and its slog
-	// mirror, not only to the reportError slog fallback.
-	a.EditorGroup.OnError = a.StatusError
 	var slogBuf bytes.Buffer
 	prevSlog := slog.Default()
 	slog.SetDefault(slog.New(slog.NewJSONHandler(&slogBuf, nil)))
@@ -309,12 +305,15 @@ func TestWorkspaceSymbolSelectionFailureNoticeBounded(t *testing.T) {
 	if err := os.MkdirAll(longPath, 0755); err != nil {
 		t.Fatal(err)
 	}
-	ok := a.applyLocationResult(lsp.Location{
-		URI:   lsp.FileURI(longPath),
+	path, ok := lsp.FilePathFromURI(lsp.FileURI(longPath))
+	if !ok {
+		t.Fatalf("fixture path could not be converted from its URI: %q", longPath)
+	}
+	ok = a.applyLocationResultAt(path, lsp.Location{
 		Range: lsp.Range{Start: lsp.Position{Line: 0, Character: 0}, End: lsp.Position{Line: 0, Character: 0}},
 	})
 	if ok {
-		t.Fatal("selection of a missing long path unexpectedly succeeded")
+		t.Fatal("opening a directory as a file unexpectedly succeeded")
 	}
 	notice := a.Status.Notification
 	t.Logf("selection-failure notice: runes=%d cap=%d prefix=%q", len([]rune(notice)), maxWorkspaceSymbolErrorRunes, notice[:min(60, len(notice))])

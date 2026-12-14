@@ -44,12 +44,16 @@ func (g *EditorGroupWidget) OpenFileForNavigation(path string) error {
 }
 
 func (g *EditorGroupWidget) OpenFile(path string) error {
+	return g.OpenFileWithErrorHandler(path, g.reportError)
+}
+
+func (g *EditorGroupWidget) OpenFileWithErrorHandler(path string, reportError func(string)) error {
 	if g.OpenFileElsewhere != nil && g.workingFileTabIndex(path) < 0 && g.OpenFileElsewhere(path) {
 		return nil
 	}
 	if isSpecialFile(path) {
 		err := errors.New(i18n.Format("files.cannotOpenSpecialFile", i18n.Args{"path": path}))
-		g.reportError(err.Error())
+		reportError(err.Error())
 		return err
 	}
 	for i := range g.tabs {
@@ -66,7 +70,7 @@ func (g *EditorGroupWidget) OpenFile(path string) error {
 			if g.tabs[i].Buf != nil && !g.tabs[i].Buf.Dirty {
 				if err := g.tabs[i].Buf.LoadFile(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 					err = fmt.Errorf("%s: %w", i18n.Format("editorGroup.reloadFileFailed", i18n.Args{"path": path}), err)
-					g.reportError(err.Error())
+					reportError(err.Error())
 					g.tabs[i].Preview = false
 					g.SwitchTab(i)
 					return err
@@ -99,7 +103,7 @@ func (g *EditorGroupWidget) OpenFile(path string) error {
 	if err := newBuf.LoadFile(path); err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
 			err = fmt.Errorf("%s: %w", i18n.Format("editorGroup.openFileFailed", i18n.Args{"path": path}), err)
-			g.reportError(err.Error())
+			reportError(err.Error())
 			return err
 		}
 		g.notify(i18n.Format("editorGroup.newFile", i18n.Args{"filename": filepath.Base(path)}))

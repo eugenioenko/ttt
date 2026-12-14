@@ -61,7 +61,7 @@ function startCase(name, serverArgs = [], extraFiles = []) {
   tui.type("2");
   tui.press("enter");
 
-  return { file, trace };
+  return trace;
 }
 
 function readTrace(path) {
@@ -81,10 +81,12 @@ function messagesFor(trace, method) {
 
 describe("symbol navigation (issue 73)", () => {
   it("jumps to a workspace symbol in an unopened file", () => {
-    const { trace: tracePath } = startCase("workspace-symbol", ["--workspace-symbols"], [
+    const tracePath = startCase("workspace-symbol", ["--workspace-symbols"], [
       ["other.js", "// other file\n// second line\nfunction fakeWorkspaceTarget() {}\n"],
     ]);
-    tui.pressChord("ctrl+k", "w");
+    tui.press("ctrl+p");
+    tui.type("Go to Workspace Symbol");
+    tui.press("enter");
     tui.type("fakeWorkspace");
     tui.press("enter");
     tui.waitFor("FAKE_WORKSPACE_SYMBOL");
@@ -104,51 +106,5 @@ describe("symbol navigation (issue 73)", () => {
     expect(requests[0].params).toEqual({ query: "fakeWorkspace" });
     expect(initialize).toHaveLength(1);
     expect(initialize[0].params.capabilities.workspace).not.toHaveProperty("symbol");
-  });
-
-  it("opens the LSP outline via ctrl+k g and jumps on activate", () => {
-    const { file, trace: tracePath } = startCase("outline-lsp-jump", ["--symbols"]);
-    tui.pressChord("ctrl+k", "g");
-    tui.waitFor("FAKE_SYMBOL_1");
-    const listed = tui.snapshot();
-    tui.press("enter");
-    tui.type("JUMPED");
-    const after = tui.snapshot();
-    const { snapshots } = tui.run();
-    const requests = messagesFor(readTrace(tracePath), "textDocument/documentSymbol");
-
-    expect(snapshots[listed]).toContain("FAKE_SYMBOL_1");
-    expect(requests.length).toBeGreaterThan(0);
-    for (const request of requests) {
-      expect(request.params).toEqual({ textDocument: { uri: `file://${file}` } });
-    }
-    expect(snapshots[after]).toContain("JUMPED// fake protocol");
-  });
-
-  it("keeps the fallback outline via ctrl+k g without LSP", () => {
-    dir = createTempDir();
-    const file = createTempFile(
-      dir,
-      "doc.md",
-      "# Intro\n\ntext\n\n## Setup\n\nmore\n\n## Usage\n",
-    );
-    tui.start(dir, file);
-    tui.waitFor("Explore");
-
-    tui.pressChord("ctrl+k", "g");
-    tui.waitFor("§ Intro");
-    const s0 = tui.snapshot();
-    tui.press("down");
-    tui.press("down");
-    tui.press("enter");
-    tui.type("JUMPED");
-    const s1 = tui.snapshot();
-
-    const { snapshots } = tui.run();
-    expect(snapshots[s0]).toContain("Outline");
-    expect(snapshots[s0]).toContain("§ Intro");
-    expect(snapshots[s0]).toContain("§ Setup");
-    expect(snapshots[s0]).toContain("§ Usage");
-    expect(snapshots[s1]).toContain("JUMPED## Usage");
   });
 });

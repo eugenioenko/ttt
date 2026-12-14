@@ -68,22 +68,13 @@ func (a *App) ShowReferences(locs []lsp.Location) {
 	}
 }
 
-// applyLocationResult jumps to the first location of a completed
-// definition/implementation/type-definition request and records the jump.
-// It reports false when the target file cannot be opened.
-func (a *App) applyLocationResult(loc lsp.Location) bool {
-	return a.applyLocationResultAt(URIToPath(loc.URI), loc)
-}
-
-// applyLocationResultAt is applyLocationResult with an already-validated
-// destination path: the caller (workspace-symbol selection) validates the
-// URI once and passes the resulting path through, so selection never
-// reparses the URI into a possibly different target. A failure notice can
-// carry a long server-derived path, so it is sanitized and capped before
-// display.
+// The caller passes the path validated by FilePathFromURI. Re-parsing loc.URI
+// with URIToPath could select a different destination.
 func (a *App) applyLocationResultAt(path string, loc lsp.Location) bool {
 	before, ok := a.currentNavPosition()
-	if err := a.EditorGroup.OpenFile(path); err != nil {
+	if err := a.EditorGroup.OpenFileWithErrorHandler(path, func(msg string) {
+		a.StatusError(lsp.SanitizeLSPText(msg, maxWorkspaceSymbolErrorRunes))
+	}); err != nil {
 		a.StatusWarn(lsp.SanitizeLSPText(err.Error(), maxWorkspaceSymbolErrorRunes))
 		return false
 	}

@@ -11,53 +11,6 @@ import (
 	"github.com/gdamore/tcell/v3"
 )
 
-func TestOutlineChordOpensOutline(t *testing.T) {
-	h := newTestHarness(t, 100, 30)
-	defer h.stop()
-
-	path := writeOutlineFile(t, h)
-	h.openFile(path)
-
-	h.pressCtrl(tcell.KeyCtrlK)
-	h.pressRune('g')
-
-	if h.app.Sidebar.ActivePanel != "outline" {
-		t.Fatalf("expected active panel 'outline' after ctrl+k g, got %q", h.app.Sidebar.ActivePanel)
-	}
-	h.assertContains("Section One")
-}
-
-// Without an LSP server for the file, ctrl+k g opens the fallback outline
-// and activating a symbol still jumps to its line (SYM-73-1 fallback branch).
-func TestOutlineChordFallbackJumpsOnActivate(t *testing.T) {
-	h := newTestHarness(t, 100, 30)
-	defer h.stop()
-
-	path := writeOutlineFile(t, h)
-	h.openFile(path)
-
-	h.pressCtrl(tcell.KeyCtrlK)
-	h.pressRune('g')
-
-	if h.app.Sidebar.ActivePanel != "outline" {
-		t.Fatalf("expected active panel 'outline' after ctrl+k g, got %q", h.app.Sidebar.ActivePanel)
-	}
-	if h.app.Root.Focused != h.app.Symbols.Adapter {
-		t.Fatal("expected outline panel focused after ctrl+k g")
-	}
-
-	h.pressKey(tcell.KeyDown, tcell.ModNone)
-	h.pressKey(tcell.KeyDown, tcell.ModNone)
-	h.pressKey(tcell.KeyDown, tcell.ModNone)
-	h.pressKey(tcell.KeyEnter, tcell.ModNone)
-	if got := h.app.EditorGroup.Editor.Cursor.Line; got != 6 {
-		t.Fatalf("expected cursor at line 6 (Section Two) after activating fallback symbol, got %d", got)
-	}
-	if h.app.Root.Focused != h.app.EditorGroup {
-		t.Error("expected editor focused after activating a symbol")
-	}
-}
-
 func TestWorkspaceSymbolInvalidTargetsFilteredAndCancelOpensNothing(t *testing.T) {
 	h := newTestHarness(t, 120, 30)
 	defer h.stop()

@@ -326,7 +326,7 @@ See [Settings reference](docs-web/src/content/docs/reference/settings.md) for ev
 
 [Printable keyboard shortcuts (PDF)](docs-web/public/keyboard-shortcuts.pdf) · Regenerate with `make shortcuts` (requires [uv](https://docs.astral.sh/uv/)).
 
-All keybindings are customizable via [`keybindings.json`](config/keybindings.json). Chord sequences (e.g. `ctrl+k e`) are supported. Open your keybindings file with **Ctrl+K Y**, or press **Ctrl+P** and type `?` to browse shortcuts in-app. **Ctrl+K G** (`sidebar.outline`) opens the active file's outline and **Ctrl+K W** (`editor.goToWorkspaceSymbol`) searches symbols across the project via the language server, jumping to the selected symbol.
+All keybindings are customizable via [`keybindings.json`](config/keybindings.json). Chord sequences (e.g. `ctrl+k e`) are supported. Open your keybindings file with **Ctrl+K Y**, or press **Ctrl+P** and type `?` to browse shortcuts in-app.
 
 Set [`keyboard.modifierKey`](docs-web/src/content/docs/reference/settings.md#keyboard) to `"control+super"` to also accept Super/Cmd for Ctrl shortcuts, or `"super"` to use Super/Cmd instead. The default is `"control"`. Binding definitions stay unchanged, and the terminal must forward the shortcuts.
 
