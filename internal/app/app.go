@@ -414,6 +414,7 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 		_ = screen.PostEvent(tcell.NewEventInterrupt(&LSPInlayHintRefresh{Server: server}))
 	}
 
+	lspManager.LanguageOf = highlight.LanguageForFilename
 	lspManager.OnDiagnostics = func(server, root string, client *lsp.Client, params lsp.PublishDiagnosticsParams) {
 		path := URIToPath(params.URI)
 		diags := params.Diagnostics
