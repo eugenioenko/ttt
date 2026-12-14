@@ -228,10 +228,11 @@ func (h *inlayHintOwner) ShowTooltip(path string, anchor [2]int, hint lsp.InlayH
 	h.hover = &inlayTooltipHover{path: path, anchor: anchor, start: start,
 		offset: offset, anchorX: anchorX, anchorY: anchorY}
 	server, key, generation := cached.server, cached.key, cached.generation
+	target, manager := h.app.lspDocs.target(path, server), h.app.LspManager
 	h.tooltip.ScheduleKey(inlayTooltipKey{path: path, anchor: anchor, version: key.version, epoch: key.epoch, anchorX: anchorX, anchorY: anchorY},
 		func(ctx context.Context) (inlayTooltipReply, error) {
-			client, err := h.app.LspManager.ClientForLanguage(server, key.root)
-			if err != nil {
+			client, err := h.app.lspDocumentClient(ctx, manager, target)
+			if err != nil || client == nil {
 				return inlayTooltipReply{}, err
 			}
 			if !client.SupportsInlayHintResolve() {
@@ -509,9 +510,10 @@ func (a *App) continueInlayHintResolution(key inlayKey, serverKey string, reply 
 		h.resolves[key.path] = task
 	}
 	hints := reply.hints
+	target, manager := a.lspDocs.target(key.path, serverKey), a.LspManager
 	task.Schedule(func(ctx context.Context) (inlayHintsReply, error) {
-		client, err := a.LspManager.ClientForLanguage(serverKey, key.root)
-		if err != nil {
+		client, err := a.lspDocumentClient(ctx, manager, target)
+		if err != nil || client == nil {
 			return inlayHintsReply{}, err
 		}
 		return inlayHintsReply{hints: resolveInlayHintLabels(ctx, client, hints), continuation: true}, nil
