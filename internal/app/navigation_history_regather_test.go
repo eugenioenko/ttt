@@ -326,12 +326,14 @@ func TestNavigationHistoryLSPRoutesFakeServer(t *testing.T) {
 
 	t.Setenv(fakePullServerEnv, "intrafile")
 	t.Setenv(fakeNavTargetEnv, FileURI(target))
+	t.Setenv(fakePullCapabilitiesEnv, `{"definitionProvider":true,"implementationProvider":true,"typeDefinitionProvider":true,"referencesProvider":true}`)
 	exe, err := os.Executable()
 	requireNoError(t, err)
 	a.LspManager = lsp.NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{
 		"go": {Command: []string{exe}, Languages: map[string]string{".go": "go"}},
 	}})
 	t.Cleanup(a.LspManager.Shutdown)
+	a.EnsureLSPOpen(start)
 
 	startListenTestEventLoop(t, a)
 
