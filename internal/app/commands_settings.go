@@ -313,8 +313,11 @@ func (a *App) ApplySettings(s config.Settings) {
 			}
 			a.invalidateImageLayer()
 			// Semantic token colors are resolved against the theme when they
-			// are applied, so the tokens on screen must be recomputed.
-			if s.Theme != prev.Theme {
+			// are applied, so the tokens on screen must be recomputed. The name
+			// alone is not enough: a theme file can change under the same name.
+			themeChanged := s.Theme != prev.Theme || !reflect.DeepEqual(theme, a.appliedTheme)
+			a.appliedTheme = theme
+			if themeChanged {
 				a.semanticTokens.ClearAll()
 				a.semanticTokens.Schedule(true)
 			}

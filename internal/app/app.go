@@ -55,6 +55,9 @@ type App struct {
 	loadedGrammars []config.GrammarSetting
 	// Last applied snapshot. Callers may mutate Settings before ApplySettings.
 	appliedSettings config.Settings
+	// Theme whose colors are on screen. Compared by contents, so editing a
+	// theme file under the same name still rebuilds the semantic token colors.
+	appliedTheme config.ThemeConfig
 
 	Sidebar               *ui.SidebarWidget
 	SplitPanel            *ui.SplitPanelWidget
