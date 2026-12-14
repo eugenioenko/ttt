@@ -27,6 +27,9 @@ type semanticTokensKey struct {
 	root       string
 	server     string
 	languageID string
+	// client is the publishing client, recorded on apply, so a delayed stop
+	// from an old client cannot clear a replacement client's tokens.
+	client *lsp.Client
 }
 
 type semanticTokensReply struct {
@@ -51,8 +54,8 @@ type semanticTokenOwner struct {
 	// open document. Sending them all through active would cancel all but the
 	// last, because active is debounced and replaced on each request.
 	refreshes map[string]*asynctask.Task[semanticTokensReply]
-	// applied records the server and root that colored each document, so a
-	// stopped root clears only its own tokens.
+	// applied records the server, root, and client that colored each document,
+	// so a stopped root clears only its own tokens.
 	applied map[string]semanticTokensKey
 }
 
@@ -182,14 +185,19 @@ func (o *semanticTokenOwner) Clear(path string) {
 	}
 }
 
-// ClearRoot drops the tokens one server root applied. Tokens from the same
-// server's other live roots stay on screen.
+// ClearRoot drops the tokens one server root applied, unless a newer client
+// took that root over: a delayed stop from the old client must not remove the
+// replacement client's tokens. Tokens from the same server's other live roots
+// stay on screen.
 func (o *semanticTokenOwner) ClearRoot(server, root string) {
 	if o == nil {
 		return
 	}
 	for path, key := range o.applied {
 		if key.server != server || key.root != root {
+			continue
+		}
+		if o.app.LspManager != nil && o.app.LspManager.IsCurrentClient(server, root, key.client) {
 			continue
 		}
 		delete(o.applied, path)
@@ -247,6 +255,7 @@ func (a *App) applySemanticTokens(key semanticTokensKey, reply semanticTokensRep
 		return
 	}
 	decos := semanticTokenDecorations(reply.tokens)
+	key.client = reply.client
 	a.semanticTokens.applied[key.path] = key
 	for _, group := range a.editorGroups() {
 		group.SetDecorations(semanticTokensSource, key.path, decos)

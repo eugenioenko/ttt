@@ -56,6 +56,14 @@ func TestSemanticTokensClearRootIsScoped(t *testing.T) {
 		t.Fatal("another root's tokens were cleared")
 	}
 	a.semanticTokens.ClearRoot(key.server, key.root)
+	if a.EditorGroup.Editor.DiffOverlay == nil {
+		t.Fatal("the current client's tokens were cleared")
+	}
+	// A stop from a client the manager no longer runs must not clear the
+	// tokens its replacement published.
+	key.client = &lsp.Client{}
+	a.semanticTokens.applied[paths[0]] = key
+	a.semanticTokens.ClearRoot(key.server, key.root)
 	if a.EditorGroup.Editor.DiffOverlay != nil {
 		t.Fatal("stopped root's tokens were kept")
 	}
