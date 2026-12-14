@@ -10,10 +10,11 @@ Full documentation lives in [`docs-web/src/content/docs/`](docs-web/src/content/
 
 ### Optional dependencies
 
-Neither tool is required to install or use ttt for basic editing. They enable additional functionality:
+Basic editing works without these tools.
 
 - [Git](https://git-scm.com/): enables source control features
 - [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`): enables workspace search
+- A [debug adapter](docs-web/src/content/docs/guides/debugging.md) for your language, such as Delve for Go or debugpy for Python
 
 ### Quick Install MacOS (brew)
 ```sh
@@ -274,6 +275,11 @@ The language segment in the status bar shows server state for the current file: 
 
 See the [LSP guide](docs-web/src/content/docs/guides/lsp.md) and [LSP feature reference](docs-web/src/content/docs/reference/lsp-features.md) for keybindings, configuration, and per-feature detail.
 
+### DAP Debugger
+
+TTT uses the Debug Adapter Protocol (DAP) to launch programs or attach to running processes. Set breakpoints in the gutter, step through code, and inspect variables and watch expressions in the selected stack frame.
+
+Enable your adapter in **View → Language Tools**, then press **Ctrl+P** and choose **Show Debug**. See the [Debugging guide](docs-web/src/content/docs/guides/debugging.md) for a first session and workspace launch configurations.
 
 ### Theming
 
@@ -327,7 +333,7 @@ Use the editor tab bar’s **More** menu to split right or down (up to 16 groups
 
 Choose **Extended**, **Hidden**, or **Auto-hide** tab bars in **Settings > Appearance > Window** or **Options > Appearance > Tab Bar Style**. Hidden keeps a one-row divider; tab commands remain available. Auto-hide reveals the strip when the pointer reaches the editor’s top edge.
 
-Use **F5** to start debugging or continue a paused session and **Shift+F5** to stop. While paused in the Debug sidebar, use **F10** to step over, **F11** to step into, or **Shift+F11** to step out.
+Use **F5** to start a [workspace debug target](docs-web/src/content/docs/guides/debugging.md#launch-a-program) or continue a paused session and **Shift+F5** to stop. While paused, use **F10** to step over, **F11** to step in, or **Shift+F11** to step out.
 
 The full default keybinding list is in [`docs-web/src/content/docs/reference/keybindings.md`](docs-web/src/content/docs/reference/keybindings.md).
 
