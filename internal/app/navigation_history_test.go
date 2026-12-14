@@ -33,12 +33,10 @@ func TestNavigationHistoryBackForwardAcrossFiles(t *testing.T) {
 	if got, want := navTestPosition(a), (navPosition{Path: bPath, Line: 2, Col: 3}); got != want {
 		t.Fatalf("location jump = %+v, want %+v", got, want)
 	}
-	if !a.applyLocationResult(lsp.Location{
+	a.jumpToLocation(lsp.Location{
 		URI:   FileURI(cPath),
 		Range: lsp.Range{Start: lsp.Position{Line: 1, Character: 2}},
-	}) {
-		t.Fatal("definition jump failed")
-	}
+	})
 	if got, want := navTestPosition(a), (navPosition{Path: cPath, Line: 1, Col: 2}); got != want {
 		t.Fatalf("definition jump = %+v, want %+v", got, want)
 	}
@@ -103,11 +101,12 @@ func TestNavigationHistoryFailedAndUnchangedJumpsKeepForward(t *testing.T) {
 	if got := navTestPosition(a); got.Path != start {
 		t.Fatalf("failed jump moved position: %+v", got)
 	}
-	if a.applyLocationResult(lsp.Location{
+	a.jumpToLocation(lsp.Location{
 		URI:   FileURI(t.TempDir()),
 		Range: lsp.Range{Start: lsp.Position{Line: 0, Character: 0}},
-	}) {
-		t.Fatal("definition jump to a directory unexpectedly succeeded")
+	})
+	if got := navTestPosition(a); got.Path != start {
+		t.Fatalf("failed definition jump moved position: %+v", got)
 	}
 	// An unchanged jump (to the current position) also keeps forward.
 	a.navigateToLocation(start, 1, 1)
