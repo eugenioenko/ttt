@@ -130,7 +130,10 @@ func truncateRunes(s string, limit int) string {
 // truncatePathHead shortens a path to at most limit runes by eliding the
 // directory portion, preserving the final element — e.g. the generated
 // .ttt-recovery-* filename — so a notice still identifies the file it
-// names even when the containing directory is very long.
+// names even when the containing directory is very long. The recovery
+// notice passes 127 rather than 128: boundLongTokens would otherwise
+// truncate the token formed by the path plus the template's closing
+// parenthesis and eat the filename's last rune.
 func truncatePathHead(s string, limit int) string {
 	if len([]rune(s)) <= limit {
 		return s
@@ -162,7 +165,7 @@ func truncatePathHead(s string, limit int) string {
 func saveErrorText(err error) string {
 	var recovery *buffer.RecoveryError
 	if errors.As(err, &recovery) {
-		return i18n.Format("editorGroup.saveRecoveryKept", i18n.Args{"error": saveErrorText(recovery.Err), "path": truncatePathHead(recovery.Path, 128)})
+		return i18n.Format("editorGroup.saveRecoveryKept", i18n.Args{"error": saveErrorText(recovery.Err), "path": truncatePathHead(recovery.Path, 127)})
 	}
 	var replaced *buffer.ReplacedError
 	if errors.As(err, &replaced) {

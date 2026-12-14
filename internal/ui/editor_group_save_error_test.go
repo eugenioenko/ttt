@@ -136,4 +136,17 @@ func TestFormatSaveFailureLongPathInsideReason(t *testing.T) {
 	if !strings.Contains(msg, "permission denied") {
 		t.Fatalf("recovery reason lost: %q", msg)
 	}
+	// Through formatSaveFailure too: its token bounding must not eat the
+	// filename's last rune (path plus the template's closing paren).
+	msg = formatSaveFailure("/"+strings.Repeat("d", 120)+"/file.txt",
+		&buffer.RecoveryError{Path: recoveryPath, Err: os.ErrPermission}, format)
+	if !strings.Contains(msg, ".file.txt.ttt-recovery-123456789") {
+		t.Fatalf("recovery filename lost through formatSaveFailure: %q", msg)
+	}
+	if !strings.Contains(msg, "permission denied") {
+		t.Fatalf("recovery reason lost through formatSaveFailure: %q", msg)
+	}
+	if n := len([]rune(msg)); n > maxEditorErrorRunes {
+		t.Fatalf("formatted failure = %d runes, want cap %d: %q", n, maxEditorErrorRunes, msg)
+	}
 }
