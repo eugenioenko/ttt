@@ -95,6 +95,14 @@ func TestSemanticTokensServerRefreshColorsEveryDocument(t *testing.T) {
 	}
 }
 
+func TestSemanticTokensRefreshKeepsOtherServersActiveRequest(t *testing.T) {
+	a, paths := fakePullServersApp(t, false, "a.go")
+	a.semanticTokens.Refresh("other-server")
+	if _, ok := a.semanticTokens.applied[paths[0]]; !ok {
+		t.Fatal("the active document's request was cancelled without replacement")
+	}
+}
+
 func TestSemanticTokensDisabledDoNotRequest(t *testing.T) {
 	logPath := filepath.Join(t.TempDir(), "semantic.log")
 	t.Setenv(fakeSemanticLogEnv, logPath)
