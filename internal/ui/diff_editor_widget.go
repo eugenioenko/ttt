@@ -616,6 +616,11 @@ func (d *DiffEditorWidget) expandContextGap(gap int) {
 	d.expandedGaps[gap] = true
 	d.rebuild()
 	d.restoreAnchor(anchor)
+	// The rebuild cleared search matches indexed by the old projection
+	// rows; let an open find bar recompute against the expanded rows.
+	if d.OnRecompute != nil {
+		d.OnRecompute()
+	}
 }
 
 func (d *DiffEditorWidget) rebuild() {
