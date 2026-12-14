@@ -50,11 +50,12 @@ type ClientCapabilities struct {
 }
 
 type WorkspaceClientCapabilities struct {
-	ApplyEdit      bool                                   `json:"applyEdit,omitempty"`
-	Configuration  bool                                   `json:"configuration,omitempty"`
-	ExecuteCommand *ExecuteCommandClientCapabilities      `json:"executeCommand,omitempty"`
-	Diagnostics    *DiagnosticWorkspaceClientCapabilities `json:"diagnostics,omitempty"`
-	InlayHint      *InlayHintWorkspaceClientCapabilities  `json:"inlayHint,omitempty"`
+	ApplyEdit      bool                                       `json:"applyEdit,omitempty"`
+	Configuration  bool                                       `json:"configuration,omitempty"`
+	ExecuteCommand *ExecuteCommandClientCapabilities          `json:"executeCommand,omitempty"`
+	Diagnostics    *DiagnosticWorkspaceClientCapabilities     `json:"diagnostics,omitempty"`
+	InlayHint      *InlayHintWorkspaceClientCapabilities      `json:"inlayHint,omitempty"`
+	SemanticTokens *SemanticTokensWorkspaceClientCapabilities `json:"semanticTokens,omitempty"`
 }
 
 type ExecuteCommandClientCapabilities struct {
@@ -66,6 +67,10 @@ type DiagnosticWorkspaceClientCapabilities struct {
 }
 
 type InlayHintWorkspaceClientCapabilities struct {
+	RefreshSupport bool `json:"refreshSupport"`
+}
+
+type SemanticTokensWorkspaceClientCapabilities struct {
 	RefreshSupport bool `json:"refreshSupport"`
 }
 

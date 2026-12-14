@@ -80,6 +80,9 @@ func TestInitializeAdvertisesSemanticTokens(t *testing.T) {
 			TextDocument struct {
 				SemanticTokens *SemanticTokensClientCapabilities `json:"semanticTokens"`
 			} `json:"textDocument"`
+			Workspace struct {
+				SemanticTokens *SemanticTokensWorkspaceClientCapabilities `json:"semanticTokens"`
+			} `json:"workspace"`
 		} `json:"capabilities"`
 	}
 	if err := json.Unmarshal(params, &p); err != nil {
@@ -97,6 +100,10 @@ func TestInitializeAdvertisesSemanticTokens(t *testing.T) {
 	}
 	if !slices.Contains(st.TokenTypes, "function") || len(st.TokenModifiers) != 0 {
 		t.Errorf("advertised token types = %v, modifiers = %v", st.TokenTypes, st.TokenModifiers)
+	}
+	wst := p.Capabilities.Workspace.SemanticTokens
+	if wst == nil || !wst.RefreshSupport {
+		t.Fatalf("workspace.semanticTokens.refreshSupport not advertised: %s", params)
 	}
 	// Strict servers (phpantom) reject a null where the spec says sequence.
 	var raw struct {
