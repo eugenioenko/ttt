@@ -88,23 +88,39 @@ func TestNavigationHistoryAltArrowPrecedenceContexts(t *testing.T) {
 		}
 	})
 
-	t.Run("search input owns alt+arrows", func(t *testing.T) {
-		a, _, _ := navDispatchApp(t)
-		a.FocusEditor()
-		// Move back first so Alt+Right from the search input has a
-		// movable history position it could leak to.
-		a.Root.HandleEvent(tcell.NewEventKey(tcell.KeyLeft, "", tcell.ModAlt))
-		backPos := navTestPosition(a)
-		a.Search.Input.SetText("three")
-		a.Root.SetFocus(a.Search)
-		hist := append([]navPosition(nil), a.navHistory...)
-		idx := a.navIndex
-		want := backPos
-		// Assert after EACH key: a leak of the first key would move and
-		// refocus, and the second key alone could otherwise restore the
-		// position and mask it.
-		for _, key := range []tcell.Key{tcell.KeyRight, tcell.KeyLeft} {
-			a.Root.HandleEvent(tcell.NewEventKey(key, "", tcell.ModAlt))
+	// Each direction gets its own setup at a history position where a
+	// leaked key could actually move, with assertions immediately after
+	// the keypress.
+	for _, tc := range []struct {
+		name  string
+		key   tcell.Key
+		setup func(a *App)
+	}{
+		{
+			name: "search input owns alt+left",
+			key:  tcell.KeyLeft,
+			setup: func(a *App) {
+				// At the end of history: a leaked Back could move.
+			},
+		},
+		{
+			name: "search input owns alt+right",
+			key:  tcell.KeyRight,
+			setup: func(a *App) {
+				a.FocusEditor()
+				a.Root.HandleEvent(tcell.NewEventKey(tcell.KeyLeft, "", tcell.ModAlt))
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, _, _ := navDispatchApp(t)
+			tc.setup(a)
+			a.Search.Input.SetText("three")
+			a.Root.SetFocus(a.Search)
+			hist := append([]navPosition(nil), a.navHistory...)
+			idx := a.navIndex
+			want := navTestPosition(a)
+			a.Root.HandleEvent(tcell.NewEventKey(tc.key, "", tcell.ModAlt))
 			if got := navTestPosition(a); got != want {
 				t.Fatalf("alt+arrow in search input navigated: %+v, want %+v", got, want)
 			}
@@ -114,8 +130,8 @@ func TestNavigationHistoryAltArrowPrecedenceContexts(t *testing.T) {
 			if !slices.Equal(a.navHistory, hist) || a.navIndex != idx {
 				t.Fatalf("alt+arrow in search input changed history: %+v idx %d", a.navHistory, a.navIndex)
 			}
-		}
-	})
+		})
+	}
 
 	t.Run("terminal owns alt+left", func(t *testing.T) {
 		a, _, _ := navDispatchApp(t)
