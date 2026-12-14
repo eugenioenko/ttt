@@ -353,6 +353,8 @@ TTT combines the answers received so far in server order and removes duplicate d
 
 **Code Actions** sends each server only its own diagnostics for the selected range. When several servers match, the picker prefixes actions with the server name. The selected server resolves the action and runs its command. TTT checks edit ownership before listing actions and again after resolution. For files with configured providers, only the primary for each edited file can change it. Organize Imports, Fix All and actions on save still use the primary.
 
+**Signature Help** asks one server at a time in priority order. A server must support signature help and recognize the typed character. If it lists no triggers, TTT uses `(` and `,`. When a request fails or returns no usable signature, TTT tries the next eligible server. The first usable signature appears immediately. The navigation grace period has no effect on signature help.
+
 ### Inlay hints
 
 Inlay hints are **off by default**: TTT sends no hint requests until you opt in, even if the server advertises support. Enable them for a whole server with `inlayHints`, or choose individual LSP language IDs with `inlayHintsByLanguage`:
@@ -510,7 +512,7 @@ You can also run **LSP: Show Server Log** from the command palette. It opens the
 | Feature | Keybinding | Description |
 |---------|-----------|-------------|
 | Autocomplete | Ctrl+Space or Ctrl+U | Trigger completion at cursor position |
-| Signature Help | *(automatic)* | Parameter hints shown on `(` and `,` |
+| Signature Help | *(automatic)* | Parameter hints on server trigger characters such as `(` and `,` |
 | Go to Definition | F12 | Jump to the definition of the symbol under the cursor |
 | Go to Implementation | Shift+F12 | Jump to the implementation |
 | Go to Type Definition | Ctrl+L T | Jump to the type definition |
