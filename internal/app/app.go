@@ -172,6 +172,7 @@ type App struct {
 	Problems               *ui.ProblemsWidget
 	pulls                  diagnosticPulls
 	inlayHints             *inlayHintOwner
+	semanticTokens         *semanticTokenOwner
 	// Publishing clients for diagnostic cleanup. UI goroutine only.
 	lspDiagPublishers map[lspDiagKey]lspDiagPublisher
 
@@ -331,6 +332,7 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 	}
 	a.EditorGroup.OnFileClose = func(path, lang string) {
 		a.inlayHints.Clear(path)
+		a.semanticTokens.Clear(path)
 		a.NotifyLSPClose(path, lang)
 		if a.PluginManager != nil {
 			a.PluginManager.DispatchEvent("file.close", path)
@@ -362,6 +364,7 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 		a.ScheduleAutocomplete()
 		a.CheckSignatureHelpTrigger()
 		a.inlayHints.Schedule(false)
+		a.semanticTokens.Schedule(false)
 		a.ScheduleGitGutter()
 		a.scheduleFindRefresh()
 		if a.PluginManager != nil {
@@ -412,6 +415,9 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 	}
 	lspManager.OnInlayHintRefresh = func(server string) {
 		_ = screen.PostEvent(tcell.NewEventInterrupt(&LSPInlayHintRefresh{Server: server}))
+	}
+	lspManager.OnSemanticTokensRefresh = func(server string) {
+		_ = screen.PostEvent(tcell.NewEventInterrupt(&LSPSemanticTokensRefresh{Server: server}))
 	}
 
 	lspManager.OnDiagnostics = func(server, root string, client *lsp.Client, params lsp.PublishDiagnosticsParams) {

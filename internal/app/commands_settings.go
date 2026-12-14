@@ -229,6 +229,12 @@ func (a *App) ApplySettings(s config.Settings) {
 		a.inlayHints.Shutdown()
 		a.inlayHints.ClearAll()
 	}
+	semanticTokensChanged := s.LSP.IsSemanticTokensEnabled() != prev.LSP.IsSemanticTokensEnabled() ||
+		s.LSP.IsEnabled() != prev.LSP.IsEnabled() || len(changedServers) > 0
+	if semanticTokensChanged {
+		a.semanticTokens.Shutdown()
+		a.semanticTokens.ClearAll()
+	}
 	for _, key := range changedServers {
 		a.reloadLSPServer(key)
 	}
@@ -244,6 +250,9 @@ func (a *App) ApplySettings(s config.Settings) {
 	}
 	if inlayChanged {
 		a.inlayHints.Schedule(true)
+	}
+	if semanticTokensChanged {
+		a.semanticTokens.Schedule(true)
 	}
 
 	if s.Editor.IsGitGutterEnabled() != prev.Editor.IsGitGutterEnabled() {
@@ -295,6 +304,9 @@ func (a *App) ApplySettings(s config.Settings) {
 				a.Renderer.Clear()
 			}
 			a.invalidateImageLayer()
+			// Semantic token colors are resolved against the theme when they
+			// are applied, so the tokens on screen must be recomputed.
+			a.semanticTokens.Schedule(true)
 		}
 	} else if a.Palette != nil {
 		theme, ok := config.DefaultTheme(), s.Theme == ""

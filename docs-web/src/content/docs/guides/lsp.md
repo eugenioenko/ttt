@@ -402,6 +402,24 @@ These settings control TTT's requests and display. The server's own hint prefere
 
 TTT requests hints for the whole document after the active file settles, so hints appear without scrolling. When the server advertises `resolveProvider`, hovering a hint shows its tooltip (or the tooltip of the label part under the pointer), resolving it on first hover when the tooltip was left out. TTT advertises `tooltip` and `label.tooltip` as resolvable, so a hint keeps its label parts and their tooltips when it is sent back to the server; a part's `location` and `command` are preserved but not used, as hints have no click target. Hints that carry `textEdits` are not drawn, and a server asking for a refresh with `workspace/inlayHint/refresh` re-requests hints for every open file it serves.
 
+### Semantic tokens
+
+Semantic tokens are **on by default**. When a server advertises `semanticTokensProvider`, TTT requests the full token list for the active document after edits settle and on tab switches, and colors identifiers from the server's semantic analysis on top of the grammar's highlighting. Names the grammar treats as plain text — a variable, parameter or property — then take their real role's color.
+
+Each token type is colored with the active theme's TextMate equivalent, so semantic tokens follow the same theme rules as the grammar's own tokens. A token type the theme leaves at the plain foreground, or one TTT does not map, keeps the grammar's color. TTT advertises full-document requests in the `relative` format and asks for standard token types only; it does not request multiline or overlapping tokens.
+
+Turn semantic tokens off for every server with:
+
+```json
+{
+  "lsp": {
+    "semanticTokens": false
+  }
+}
+```
+
+Disabled, TTT sends no semantic token requests and clears the tokens already on screen. Tokens are also dropped when a file closes or its server stops, and requested again on the next edit or tab switch. A server asking for a refresh with `workspace/semanticTokens/refresh` re-requests the active document's tokens and drops the ones on its other open documents; each is requested again when its tab becomes active.
+
 ### Project roots: the `rootMarkers` field
 
 By default a server starts in the workspace folder that contains the file. In a multi-folder workspace, each folder gets its own server.
@@ -636,6 +654,7 @@ All LSP settings are nested under `lsp.*` in `settings.json`. Autocomplete setti
 | `lsp.providerGracePeriod` | int | `100` | Milliseconds to wait for the primary after another server finds a navigation target. Set to `0` to use the first useful reply immediately. |
 | `lsp.hoverDelay` | number | `500` | Delay in milliseconds before showing hover info |
 | `lsp.inlayHints` | boolean or null | `null` | Global override for inlay hints. `true` or `false` overrides per-server and per-language settings; omitted or `null` uses those settings, with hints off when none enable them. See [Inlay hints](#inlay-hints). |
+| `lsp.semanticTokens` | boolean | `true` | Color identifiers from the language server's semantic tokens. A `false` value sends no requests and clears tokens already shown. See [Semantic tokens](#semantic-tokens). |
 | `lsp.saveOnRename` | boolean | `false` | Auto-save files affected by a rename |
 | `lsp.codeActionsOnSave` | string[] | `[]` | Code actions to run before each save |
 | `lsp.notifyAvailability` | boolean | `true` | Suggest setting up a language server when one is available |
