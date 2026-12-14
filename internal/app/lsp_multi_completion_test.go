@@ -58,6 +58,10 @@ func runFakeCompletionServer(server string) {
 				return
 			}
 			switch server {
+			case "held":
+				pending = msg.ID
+				_, _ = os.Stderr.WriteString("signature pending\n")
+				continue
 			case "empty":
 				result = lsp.SignatureHelp{}
 			case "null":
@@ -138,7 +142,9 @@ func runFakeCompletionServer(server string) {
 		case "textDocument/didSave":
 			ready = ready || pending != nil
 			msg.ID, pending = pending, nil
-			result = items
+			if server != "held" {
+				result = items
+			}
 		case "completionItem/resolve":
 			var item lsp.CompletionItem
 			if json.Unmarshal(msg.Params, &item) != nil || item.Label == "shared" {
@@ -166,7 +172,7 @@ func multiCompletionApp(t *testing.T, primary string) (*App, string, <-chan stru
 	}})
 	pending := make(chan struct{})
 	a.LspManager.OnLog = func(server, _, message string) {
-		if server == "go" && message == "completion pending" {
+		if server == "go" && (message == "completion pending" || message == "signature pending") {
 			close(pending)
 		}
 	}

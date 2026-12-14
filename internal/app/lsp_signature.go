@@ -34,9 +34,9 @@ func (a *App) CheckSignatureHelpTrigger() {
 	}
 	path, lang := a.editorPathLang()
 	active := a.EditorGroup.SignatureHelp != nil
-	targets := a.lspDocumentTargets(path, lang)
-	eligible := targets[:0]
-	for _, d := range targets {
+	source := a.documentRead(path, lang)
+	eligible := source.targets[:0]
+	for _, d := range source.targets {
 		if d.doc == nil {
 			continue
 		}
@@ -47,13 +47,13 @@ func (a *App) CheckSignatureHelpTrigger() {
 		}
 	}
 	if len(eligible) > 0 {
-		a.requestSignatureHelp(eligible, line, col, ch, active)
+		source.targets = eligible
+		a.requestSignatureHelp(source, line, col, ch, active)
 	}
 }
 
-func (a *App) requestSignatureHelp(targets []lspDocumentTarget, line, col int, ch string, active bool) {
-	path := targets[0].path
-	manager, buf := a.LspManager, a.EditorGroup.ActiveBuffer()
+func (a *App) requestSignatureHelp(source documentRead, line, col int, ch string, active bool) {
+	path := source.targets[0].path
 	uri, wireCol := FileURI(path), a.lspColumn(path, line, col)
 	if a.completion.signature == nil {
 		a.completion.signature = NewTask[*SignatureHelpResult](a, asynctask.TaskOptions{})
@@ -61,15 +61,18 @@ func (a *App) requestSignatureHelp(targets []lspDocumentTarget, line, col int, c
 	read := func(ctx context.Context, d lspDocumentTarget) (*lsp.SignatureHelp, error) {
 		attempt, cancel := lsp.WithRequestTimeout(ctx)
 		defer cancel()
-		client, err := a.lspDocumentClient(attempt, manager, d)
+		client, err := a.lspDocumentClient(attempt, source.manager, d)
 		if err != nil || client == nil || !client.TriggersSignatureHelp(ch, active) {
 			return nil, err
+		}
+		if !a.lspDocs.targetsCurrent([]lspDocumentTarget{d}) {
+			return nil, nil
 		}
 		return client.SignatureHelp(attempt, uri, line, wireCol)
 	}
 	var chosen lspDocumentTarget
 	a.completion.signature.Schedule(func(ctx context.Context) (*SignatureHelpResult, error) {
-		for _, d := range targets {
+		for _, d := range source.targets {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
@@ -85,7 +88,7 @@ func (a *App) requestSignatureHelp(targets []lspDocumentTarget, line, col int, c
 				continue
 			}
 			result := LspToSignatureHelpResult(sig)
-			if strings.TrimSpace(result.Label) == "" || a.lspDocs.target(path, d.Server).doc != d.doc {
+			if strings.TrimSpace(result.Label) == "" || !a.lspDocs.targetsCurrent([]lspDocumentTarget{d}) {
 				continue
 			}
 			chosen = d
@@ -94,15 +97,14 @@ func (a *App) requestSignatureHelp(targets []lspDocumentTarget, line, col int, c
 		}
 		return nil, nil
 	}, func(result *SignatureHelpResult, err error) {
-		if err != nil || a.LspManager != manager || !a.Settings.LSP.IsEnabled() || !a.Settings.Autocomplete.Enabled ||
-			!a.Settings.Autocomplete.SignatureHelp || a.EditorGroup.ActiveFilePath() != path {
+		if err != nil || !source.bufferCurrent(a) || !a.Settings.Autocomplete.Enabled || !a.Settings.Autocomplete.SignatureHelp {
 			return
 		}
-		if result != nil && (a.lspDocs.target(path, chosen.Server).doc != chosen.doc ||
-			!manager.IsCurrentClient(chosen.Server, chosen.root, chosen.doc.client)) {
+		if result != nil && (!a.lspDocs.targetsCurrent([]lspDocumentTarget{chosen}) ||
+			!source.manager.IsCurrentClient(chosen.Server, chosen.root, chosen.doc.client)) {
 			return
 		}
-		a.applySignatureHelp(buf, line, col, result)
+		a.applySignatureHelp(source.buf, line, col, result)
 	})
 }
 

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eugenioenko/ttt/internal/core/undo"
 	"github.com/eugenioenko/ttt/internal/lsp"
@@ -21,11 +22,11 @@ func recordSignatureRequest(server, text string, pos lsp.Position) bool {
 	return f.Close() == nil && err == nil
 }
 
-func signatureTestApp(t *testing.T, primary string) (*App, func(rune), func() string) {
+func signatureTestApp(t *testing.T, primary string) (*App, func(rune), func() string, <-chan struct{}) {
 	t.Helper()
 	trace := filepath.Join(t.TempDir(), "requests")
 	t.Setenv("TTT_APP_SIGNATURE_TRACE", trace)
-	a, path, _ := multiCompletionApp(t, primary)
+	a, path, pending := multiCompletionApp(t, primary)
 	for _, d := range a.lspDocumentTargets(path, "go") {
 		<-d.sent
 	}
@@ -42,7 +43,7 @@ func signatureTestApp(t *testing.T, primary string) (*App, func(rune), func() st
 		requireNoError(t, err)
 		return string(b)
 	}
-	return a, typeRune, requests
+	return a, typeRune, requests, pending
 }
 
 func TestMultiLSPSignatureHelpFallback(t *testing.T) {
@@ -54,7 +55,7 @@ func TestMultiLSPSignatureHelpFallback(t *testing.T) {
 		{"error", "extra", true}, {"broken", "extra", false}, {"unsupported", "extra", false},
 	} {
 		t.Run(tc.primary, func(t *testing.T) {
-			a, typeRune, requests := signatureTestApp(t, tc.primary)
+			a, typeRune, requests, _ := signatureTestApp(t, tc.primary)
 			drain := queueTaskDelivery(t, a)
 			typeRune('😀')
 			typeRune('(')
@@ -77,7 +78,7 @@ func TestMultiLSPSignatureHelpFallback(t *testing.T) {
 }
 
 func TestMultiLSPSignatureHelpTriggersAndSupersession(t *testing.T) {
-	a, typeRune, requests := signatureTestApp(t, "go")
+	a, typeRune, requests, _ := signatureTestApp(t, "go")
 	sim := term.NewSimScreen()
 	requireNoError(t, sim.Init())
 	t.Cleanup(sim.Fini)
@@ -107,7 +108,7 @@ func TestMultiLSPSignatureHelpTriggersAndSupersession(t *testing.T) {
 }
 
 func TestMultiLSPSignatureHelpRestartAndEmptyReply(t *testing.T) {
-	a, typeRune, _ := signatureTestApp(t, "empty")
+	a, typeRune, _, _ := signatureTestApp(t, "empty")
 	sim := term.NewSimScreen()
 	requireNoError(t, sim.Init())
 	t.Cleanup(sim.Fini)
@@ -124,5 +125,49 @@ func TestMultiLSPSignatureHelpRestartAndEmptyReply(t *testing.T) {
 	syncFailureEvent(t, sim).(*taskDelivery).run()
 	if a.EditorGroup.SignatureHelp != nil {
 		t.Fatal("empty reply left the old parameter visible")
+	}
+}
+
+func TestMultiLSPSignatureHelpPasteIntoAnotherCall(t *testing.T) {
+	for _, when := range []string{"before fallback", "before delivery"} {
+		t.Run(when, func(t *testing.T) {
+			primary := "held"
+			if when == "before delivery" {
+				primary = "empty"
+			}
+			a, typeRune, requests, pending := signatureTestApp(t, primary)
+			sim := term.NewSimScreen()
+			requireNoError(t, sim.Init())
+			t.Cleanup(sim.Fini)
+			a.initTaskDelivery(term.NewTcellScreenFrom(sim))
+			typeRune('(')
+			var deliver func()
+			if when == "before delivery" {
+				deliver = syncFailureEvent(t, sim).(*taskDelivery).run
+			} else {
+				select {
+				case <-pending:
+				case <-time.After(5 * time.Second):
+					t.Fatal("primary never received the request")
+				}
+			}
+			path := a.EditorGroup.ActiveFilePath()
+			const paste = "1); bar(x"
+			a.EditorGroup.Editor.ExecCommand(&undo.PasteCommand{Line: 0, Col: 2, Text: paste})
+			moveCursor(a, 0, 2+len(paste))
+			a.NotifyLSPChange(path, "go", a.editorBuffer().Lines)
+			a.CheckSignatureHelpTrigger()
+			if deliver == nil {
+				a.NotifyLSPSave(path, "go", a.editorBuffer().Lines)
+				deliver = syncFailureEvent(t, sim).(*taskDelivery).run
+				if got := requests(); got != "held s( 0:2\n" {
+					t.Errorf("requested a signature at an obsolete position: %q", got)
+				}
+			}
+			deliver()
+			if a.EditorGroup.SignatureHelp != nil {
+				t.Fatal("showed the previous call's signature after paste")
+			}
+		})
 	}
 }
