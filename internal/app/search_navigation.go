@@ -70,17 +70,44 @@ func (a *App) NavigateToSearchMatch(path string, line, col int) {
 			return
 		}
 		if dv := a.EditorGroup.ActiveDiffWidget(); dv != nil {
+			if dv.Loading {
+				// Coordinates are not readable yet; activating the tab is
+				// all this selection can honestly do — recording the
+				// zero values would fabricate a destination.
+				a.Root.SetFocus(a.EditorGroup)
+				return
+			}
 			row := line - 1
-			sideRight, paneCol, changed := false, col, false
-			if lefts, rights := dv.LeftLines(), dv.RightLines(); row >= 0 && row < len(lefts) && row < len(rights) {
-				sideRight, paneCol, changed = diffSearchPaneTarget(lefts[row], rights[row], col)
+			landed := false
+			// The stored row indexes the unexpanded search projection.
+			// Resolve it to its source line first so a gap expanded
+			// since the search cannot shift the landing row.
+			lefts, rights, leftNums, rightNums := dv.CompactSearchLines()
+			if row >= 0 && row < len(lefts) {
+				sideRight, paneCol, _ := diffSearchPaneTarget(lefts[row], rights[row], col)
+				num := leftNums[row]
+				if sideRight {
+					num = rightNums[row]
+				}
+				if num > 0 {
+					if _, ok := dv.ScrollToSourceLine(num, sideRight); ok {
+						placeDiffCursorCol(dv, paneCol)
+						landed = true
+					}
+				}
 			}
-			if changed {
-				dv.ScrollToLineOnSide(row, sideRight)
-			} else {
-				dv.ScrollToLine(row)
+			if !landed {
+				sideRight, paneCol, changed := false, col, false
+				if curLefts, curRights := dv.LeftLines(), dv.RightLines(); row >= 0 && row < len(curLefts) && row < len(curRights) {
+					sideRight, paneCol, changed = diffSearchPaneTarget(curLefts[row], curRights[row], col)
+				}
+				if changed {
+					dv.ScrollToLineOnSide(row, sideRight)
+				} else {
+					dv.ScrollToLine(row)
+				}
+				placeDiffCursorCol(dv, paneCol)
 			}
-			placeDiffCursorCol(dv, paneCol)
 			dv.ApplySearchHighlight(a.Search.Input.Text(), a.Search.Options)
 			landedRow, landedRight := dv.CursorRowSide()
 			landedSrcLine, _ := dv.CursorSourceLine()

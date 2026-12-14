@@ -94,13 +94,21 @@ func TestNavigationHistoryAltArrowPrecedenceContexts(t *testing.T) {
 		a.Root.SetFocus(a.Search)
 		hist := append([]navPosition(nil), a.navHistory...)
 		idx := a.navIndex
-		a.Root.HandleEvent(tcell.NewEventKey(tcell.KeyLeft, "", tcell.ModAlt))
-		a.Root.HandleEvent(tcell.NewEventKey(tcell.KeyRight, "", tcell.ModAlt))
-		if got, want := navTestPosition(a), (navPosition{Path: bPath, Line: 2, Col: 3}); got != want {
-			t.Fatalf("alt+arrows in search input navigated: %+v, want %+v", got, want)
-		}
-		if !slices.Equal(a.navHistory, hist) || a.navIndex != idx {
-			t.Fatalf("alt+arrows in search input changed history: %+v idx %d", a.navHistory, a.navIndex)
+		// Assert after EACH key: a leak of the first key would move and
+		// refocus, and the second key alone could otherwise restore the
+		// position and mask it.
+		want := navPosition{Path: bPath, Line: 2, Col: 3}
+		for _, key := range []tcell.Key{tcell.KeyLeft, tcell.KeyRight} {
+			a.Root.HandleEvent(tcell.NewEventKey(key, "", tcell.ModAlt))
+			if got := navTestPosition(a); got != want {
+				t.Fatalf("alt+arrow in search input navigated: %+v, want %+v", got, want)
+			}
+			if a.Root.Focused != a.Search {
+				t.Fatalf("alt+arrow in search input stole focus: %T, want search input", a.Root.Focused)
+			}
+			if !slices.Equal(a.navHistory, hist) || a.navIndex != idx {
+				t.Fatalf("alt+arrow in search input changed history: %+v idx %d", a.navHistory, a.navIndex)
+			}
 		}
 	})
 
@@ -290,6 +298,7 @@ func TestNavigationHistoryDiffSearchApplicability(t *testing.T) {
 	}
 	last := a.navHistory[len(a.navHistory)-1]
 	prev := a.navHistory[len(a.navHistory)-2]
+	last.Group = nil // the recorded split view is not part of this assertion
 	if last != wantB {
 		t.Fatalf("jump from diff recorded last entry %+v, want %+v", last, wantB)
 	}

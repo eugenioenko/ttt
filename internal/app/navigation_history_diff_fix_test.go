@@ -24,6 +24,7 @@ func TestNavigationHistoryDiffSearchBackForward(t *testing.T) {
 	if got := navTestPosition(a); got != p1 {
 		t.Fatalf("setup position = %+v, want %+v", got, p1)
 	}
+	p0.Group, p1.Group = a.EditorGroup, a.EditorGroup
 	if len(a.navHistory) != 2 || a.navHistory[0] != p0 || a.navHistory[1] != p1 || a.navIndex != 1 {
 		t.Fatalf("setup history = %+v idx %d, want [%+v %+v] idx 1", a.navHistory, a.navIndex, p0, p1)
 	}
@@ -45,8 +46,12 @@ func TestNavigationHistoryDiffSearchBackForward(t *testing.T) {
 	if a.EditorGroup.ActiveDiffWidget() != nil {
 		t.Fatal("editor tab did not reactivate before selection")
 	}
-	if got := navTestPosition(a); got != p1 {
-		t.Fatalf("pre-selection position = %+v, want %+v", got, p1)
+	p1NoGroup := p1
+	p1NoGroup.Group = nil
+	p0NoGroup := p0
+	p0NoGroup.Group = nil
+	if got := navTestPosition(a); got != p1NoGroup {
+		t.Fatalf("pre-selection position = %+v, want %+v", got, p1NoGroup)
 	}
 
 	a.Search.Input.SetText("needle")
@@ -75,8 +80,8 @@ func TestNavigationHistoryDiffSearchBackForward(t *testing.T) {
 	if res := a.Root.HandleEvent(altLeft); res != ui.EventConsumed {
 		t.Fatalf("alt+left from diff: result = %v, want consumed", res)
 	}
-	if got := navTestPosition(a); got != p1 {
-		t.Fatalf("alt+left from diff = %+v, want %+v (immediately preceding position)", got, p1)
+	if got := navTestPosition(a); got != p1NoGroup {
+		t.Fatalf("alt+left from diff = %+v, want %+v (immediately preceding position)", got, p1NoGroup)
 	}
 	if a.EditorGroup.ActiveDiffWidget() != nil {
 		t.Fatal("editor tab not active after alt+left from diff")
@@ -97,19 +102,19 @@ func TestNavigationHistoryDiffSearchBackForward(t *testing.T) {
 	if res := a.Root.HandleEvent(altLeft); res != ui.EventConsumed {
 		t.Fatalf("second alt+left: result = %v, want consumed", res)
 	}
-	if got := navTestPosition(a); got != p1 {
-		t.Fatalf("second alt+left = %+v, want %+v", got, p1)
+	if got := navTestPosition(a); got != p1NoGroup {
+		t.Fatalf("second alt+left = %+v, want %+v", got, p1NoGroup)
 	}
 	if res := a.Root.HandleEvent(altLeft); res != ui.EventConsumed {
 		t.Fatalf("third alt+left: result = %v, want consumed", res)
 	}
-	if got := navTestPosition(a); got != p0 {
-		t.Fatalf("third alt+left = %+v, want %+v", got, p0)
+	if got := navTestPosition(a); got != p0NoGroup {
+		t.Fatalf("third alt+left = %+v, want %+v", got, p0NoGroup)
 	}
 	if res := a.Root.HandleEvent(altRight); res != ui.EventConsumed {
 		t.Fatalf("alt+right again: result = %v, want consumed", res)
 	}
-	if got := navTestPosition(a); got != p1 {
-		t.Fatalf("alt+right again = %+v, want %+v", got, p1)
+	if got := navTestPosition(a); got != p1NoGroup {
+		t.Fatalf("alt+right again = %+v, want %+v", got, p1NoGroup)
 	}
 }

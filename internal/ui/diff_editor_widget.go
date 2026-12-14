@@ -1348,6 +1348,24 @@ func (d *DiffEditorWidget) RightLines() []string {
 	return lines
 }
 
+// CompactSearchLines returns the left/right texts and 1-based source
+// line numbers of the unexpanded changes-only projection — the same
+// rows global search indexes for a diff. The widget's live projection
+// shifts rows when a gap expands, so a stored search row must be
+// resolved through these numbers to land on its own source line.
+func (d *DiffEditorWidget) CompactSearchLines() (left, right []string, leftNums, rightNums []int) {
+	rows, _ := compactDiffLinesWithEdges(d.fileDiff, nil, nil, nil)
+	left = make([]string, len(rows))
+	right = make([]string, len(rows))
+	leftNums = make([]int, len(rows))
+	rightNums = make([]int, len(rows))
+	for i, dl := range rows {
+		left[i], right[i] = dl.Left.Text, dl.Right.Text
+		leftNums[i], rightNums[i] = dl.Left.Num, dl.Right.Num
+	}
+	return left, right, leftNums, rightNums
+}
+
 func (d *DiffEditorWidget) CombinedLines() []string {
 	lines := make([]string, len(d.Lines))
 	for i, dl := range d.Lines {
