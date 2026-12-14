@@ -44,6 +44,23 @@ func TestSemanticTokensClearRemovesSpans(t *testing.T) {
 	}
 }
 
+func TestSemanticTokensClearRootIsScoped(t *testing.T) {
+	a, paths := fakePullServersApp(t, false, "a.go")
+	a.semanticTokens.Schedule(true)
+	key, ok := a.semanticTokens.applied[paths[0]]
+	if !ok || a.EditorGroup.Editor.DiffOverlay == nil {
+		t.Fatal("semantic tokens were not applied")
+	}
+	a.semanticTokens.ClearRoot(key.server, filepath.Join(key.root, "other"))
+	if a.EditorGroup.Editor.DiffOverlay == nil {
+		t.Fatal("another root's tokens were cleared")
+	}
+	a.semanticTokens.ClearRoot(key.server, key.root)
+	if a.EditorGroup.Editor.DiffOverlay != nil {
+		t.Fatal("stopped root's tokens were kept")
+	}
+}
+
 func TestSemanticTokensDisabledDoNotRequest(t *testing.T) {
 	logPath := filepath.Join(t.TempDir(), "semantic.log")
 	t.Setenv(fakeSemanticLogEnv, logPath)

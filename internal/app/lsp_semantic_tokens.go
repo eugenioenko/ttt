@@ -31,6 +31,7 @@ type semanticTokensKey struct {
 
 type semanticTokensReply struct {
 	tokens []lsp.SemanticToken
+	client *lsp.Client
 }
 
 // LSPSemanticTokensRefresh reports that a server asked for its semantic tokens
@@ -46,12 +47,16 @@ type LSPSemanticTokensRefresh struct {
 type semanticTokenOwner struct {
 	app    *App
 	active *asynctask.Task[semanticTokensReply]
+	// applied records the server and root that colored each document, so a
+	// stopped root clears only its own tokens.
+	applied map[string]semanticTokensKey
 }
 
 func newSemanticTokenOwner(a *App) *semanticTokenOwner {
 	return &semanticTokenOwner{
-		app:    a,
-		active: NewTask[semanticTokensReply](a, asynctask.TaskOptions{Delay: semanticTokensDelay}),
+		app:     a,
+		active:  NewTask[semanticTokensReply](a, asynctask.TaskOptions{Delay: semanticTokensDelay}),
+		applied: make(map[string]semanticTokensKey),
 	}
 }
 
@@ -90,13 +95,13 @@ func (o *semanticTokenOwner) schedule(path, lang string, immediate bool) {
 			return semanticTokensReply{}, err
 		}
 		if !client.SupportsSemanticTokens() {
-			return semanticTokensReply{}, nil
+			return semanticTokensReply{client: client}, nil
 		}
 		result, err := client.SemanticTokens(ctx, FileURI(path))
 		if err != nil {
-			return semanticTokensReply{}, err
+			return semanticTokensReply{client: client}, err
 		}
-		return semanticTokensReply{tokens: lsp.DecodeSemanticTokens(result.Data, client.SemanticTokenLegend(), lines)}, nil
+		return semanticTokensReply{tokens: lsp.DecodeSemanticTokens(result.Data, client.SemanticTokenLegend(), lines), client: client}, nil
 	}, func(reply semanticTokensReply, err error) {
 		o.app.applySemanticTokens(key, reply, err)
 	})
@@ -126,8 +131,26 @@ func (o *semanticTokenOwner) Clear(path string) {
 	if o == nil {
 		return
 	}
+	delete(o.applied, path)
 	for _, group := range o.app.editorGroups() {
 		group.SetDecorations(semanticTokensSource, path, nil)
+	}
+}
+
+// ClearRoot drops the tokens one server root applied. Tokens from the same
+// server's other live roots stay on screen.
+func (o *semanticTokenOwner) ClearRoot(server, root string) {
+	if o == nil {
+		return
+	}
+	for path, key := range o.applied {
+		if key.server != server || key.root != root {
+			continue
+		}
+		delete(o.applied, path)
+		for _, group := range o.app.editorGroups() {
+			group.SetDecorations(semanticTokensSource, path, nil)
+		}
 	}
 }
 
@@ -136,6 +159,7 @@ func (o *semanticTokenOwner) ClearAll() {
 	if o == nil {
 		return
 	}
+	clear(o.applied)
 	for _, group := range o.app.editorGroups() {
 		group.ClearDecorationsSource(semanticTokensSource)
 	}
@@ -167,7 +191,14 @@ func (a *App) applySemanticTokens(key semanticTokensKey, reply semanticTokensRep
 	if !a.semanticTokenKeyCurrent(key) {
 		return
 	}
+	// A result still in flight when its server stopped must not recolor the
+	// document over the cleanup that follows.
+	if reply.client == nil || a.LspManager == nil ||
+		!a.LspManager.IsCurrentClient(key.server, key.root, reply.client) {
+		return
+	}
 	decos := semanticTokenDecorations(reply.tokens)
+	a.semanticTokens.applied[key.path] = key
 	for _, group := range a.editorGroups() {
 		group.SetDecorations(semanticTokensSource, key.path, decos)
 	}
