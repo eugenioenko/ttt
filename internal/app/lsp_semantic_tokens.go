@@ -117,11 +117,15 @@ func (o *semanticTokenOwner) Refresh(server string) {
 	if o == nil || o.app.EditorGroup == nil || o.app.LspManager == nil {
 		return
 	}
+	// A request in flight was built for the old configuration, so its reply
+	// must not land after the clear and restore the old colors.
+	o.active.Stop()
 	for _, d := range o.app.openEditorFiles() {
 		if key, _, ok := o.app.lspResolve(d.Path, d.Language); ok && key == server {
 			o.Clear(d.Path)
 		}
 	}
+	// The active document is requested again with the new configuration.
 	o.Schedule(true)
 }
 
