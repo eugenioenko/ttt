@@ -72,6 +72,7 @@ type App struct {
 	EditorGroup     *ui.EditorGroupWidget // Tracks the active group for editor commands.
 	navHistory      []navPosition         // Back/Forward history over completed jumps; navIndex is the current entry (-1 = none).
 	navIndex        int
+	pendingNavDir   int // Direction of a nav step deferred while a diff tab fetches its file contents (0 = none).
 	EditorSplit     *ui.EditorLayoutWidget
 	largeFiles      largeFileState
 	fileLinks       *asynctask.Task[map[string]string]

@@ -117,6 +117,8 @@ func (a *App) renameNavHistoryPath(oldPath, newPath string) {
 }
 
 func (a *App) recordNavTransition(before navPosition, beforeOK bool, after navPosition) {
+	// A completed jump supersedes any nav step deferred on a diff fetch.
+	a.pendingNavDir = 0
 	if beforeOK && before == after {
 		return
 	}
@@ -147,6 +149,9 @@ func (a *App) navStep(dir int) {
 	if a.EditorGroup == nil {
 		return
 	}
+	// A fresh step supersedes one deferred on a pending diff fetch; the
+	// retry path in applyDiffContent clears this again before calling in.
+	a.pendingNavDir = 0
 	skippedWarning := ""
 	drop := func(idx int) {
 		a.navHistory = append(a.navHistory[:idx], a.navHistory[idx+1:]...)
@@ -177,6 +182,14 @@ func (a *App) navStep(dir int) {
 				restored := false
 				if target.SrcLine > 0 {
 					_, restored = dv.ScrollToSourceLine(target.SrcLine, target.Right)
+				}
+				if !restored && dv.Loading {
+					// Restoring the source line started a context fetch.
+					// Defer the step instead of committing the fallback
+					// row: applyDiffContent retries it once loaded.
+					a.pendingNavDir = dir
+					a.Root.SetFocus(a.EditorGroup)
+					return
 				}
 				if !restored {
 					dv.ScrollToLineOnSide(target.Line, target.Right)

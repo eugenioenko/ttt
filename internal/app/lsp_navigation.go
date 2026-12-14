@@ -81,7 +81,6 @@ func (a *App) RequestTypeDefinition(path, lang string, line, col int) {
 }
 
 func (a *App) jumpToLocation(loc lsp.Location) {
-	before, beforeOK := a.currentNavPosition()
 	path := URIToPath(loc.URI)
 	// A queued plugin can switch tabs while acceptance finishes.
 	buf := a.editorBufferForPath(path)
@@ -90,6 +89,10 @@ func (a *App) jumpToLocation(loc lsp.Location) {
 		version = buf.Version()
 	}
 	a.completion.flushAccepted()
+	// Capture after the flush: accepting a completion inserts text and
+	// moves the cursor, and the recorded source position must be the
+	// post-insert one that Back later restores.
+	before, beforeOK := a.currentNavPosition()
 	if buf != a.editorBufferForPath(path) || (buf != nil && !buf.Dirty && buf.DiskChanged(path)) {
 		return
 	}

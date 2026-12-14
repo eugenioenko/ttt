@@ -307,9 +307,75 @@ func TestNavigationHistoryDiffRestoresHiddenSourceLine(t *testing.T) {
 
 	a.navigateToLocation(bPath, 1, 1)
 	dv.SetContextMode(ui.DiffContextChangesOnly)
+	recomputes := 0
+	dv.OnRecompute = func() { recomputes++ }
 	a.NavigateBack()
 	pos, ok := a.currentNavPosition()
 	if !ok || !pos.Diff || pos.SrcLine != 40 || !pos.Right {
 		t.Fatalf("restored position = %+v ok=%v, want hidden source line 40 revealed on the right side", pos, ok)
+	}
+	if recomputes == 0 {
+		t.Fatal("expanding the gap to restore the hidden line did not notify the find bar (OnRecompute)")
+	}
+}
+
+// TestNavigationHistoryDiffRestoresAfterAsyncFetch: when restoring a
+// hidden source line needs the diff's file contents fetched first, the
+// Back step is deferred (not committed against the fallback row) and
+// completes once the fetch lands.
+func TestNavigationHistoryDiffRestoresAfterAsyncFetch(t *testing.T) {
+	a, _, bPath := navDispatchApp(t)
+	a.FocusEditor()
+	oldLines := make([]string, 100)
+	newLines := make([]string, 100)
+	for i := range oldLines {
+		oldLines[i] = fmt.Sprintf("line-%03d", i+1)
+		newLines[i] = oldLines[i]
+	}
+	newLines[79] = "changed eighty"
+	var sb strings.Builder
+	sb.WriteString("--- a/file.txt\n+++ b/file.txt\n@@ -77,7 +77,7 @@\n")
+	for i := 76; i < 79; i++ {
+		sb.WriteString(" " + oldLines[i] + "\n")
+	}
+	sb.WriteString("-" + oldLines[79] + "\n+" + newLines[79] + "\n")
+	for i := 80; i < 83; i++ {
+		sb.WriteString(" " + oldLines[i] + "\n")
+	}
+	a.EditorGroup.OpenDiff("file.txt", diff.Parse(sb.String()), oldLines, newLines, true)
+	dv := a.EditorGroup.ActiveDiffWidget()
+	if dv == nil {
+		t.Fatal("diff tab did not activate")
+	}
+	dv.ScrollToLineOnSide(39, true)
+	placeDiffCursorCol(dv, 0)
+
+	a.navigateToLocation(bPath, 1, 1)
+	// Reopen the same diff tab with a fresh widget that has no loaded
+	// contents, as after a restart or a content refetch.
+	a.EditorGroup.OpenDiff("file.txt", diff.Parse(sb.String()), nil, nil, false)
+	dv = a.EditorGroup.ActiveDiffWidget()
+	if dv == nil {
+		t.Fatal("reopened diff tab did not activate")
+	}
+	dv.SetContextMode(ui.DiffContextChangesOnly)
+	fetched := false
+	dv.OnFetchExtended = func(*ui.DiffEditorWidget) { fetched = true }
+
+	a.NavigateBack()
+	if !fetched {
+		t.Fatal("restoring the hidden line did not start the context fetch")
+	}
+	if a.pendingNavDir != -1 {
+		t.Fatalf("pendingNavDir = %d, want -1 (step deferred until fetch lands)", a.pendingNavDir)
+	}
+
+	a.applyDiffContent(&DiffContentResult{Widget: dv, OldLines: oldLines, NewLines: newLines})
+	pos, ok := a.currentNavPosition()
+	if !ok || !pos.Diff || pos.SrcLine != 40 || !pos.Right {
+		t.Fatalf("restored position = %+v ok=%v, want source line 40 on the right side after fetch", pos, ok)
+	}
+	if a.pendingNavDir != 0 {
+		t.Fatalf("pendingNavDir = %d after completed step, want 0", a.pendingNavDir)
 	}
 }
