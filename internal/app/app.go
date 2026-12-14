@@ -75,6 +75,7 @@ type App struct {
 	navHistory            []navPosition         // Back/Forward history over completed jumps; navIndex is the current entry (-1 = none).
 	navIndex              int
 	pendingNavDir         int // Direction of a nav step deferred while a diff tab fetches its file contents (0 = none).
+	pendingNavWidget      *ui.DiffEditorWidget
 	workspaceSymbolGen    uint64
 	workspaceSymbolCancel context.CancelFunc
 	EditorSplit           *ui.EditorLayoutWidget

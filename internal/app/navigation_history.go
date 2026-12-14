@@ -1,6 +1,9 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
+
 	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/ui"
 )
@@ -20,6 +23,10 @@ type navPosition struct {
 	Diff    bool
 	Right   bool
 	SrcLine int
+	// Group is the editor group (split view) the position was recorded
+	// in, so Back restores the coordinates in that view when it still
+	// exists instead of whichever split happens to be active.
+	Group *ui.EditorGroupWidget
 }
 
 const maxNavHistory = 512
@@ -38,7 +45,7 @@ func (a *App) currentNavPosition() (navPosition, bool) {
 		}
 		row, right := dv.CursorRowSide()
 		srcLine, _ := dv.CursorSourceLine()
-		return navPosition{Path: path, Line: row, Col: diffCursorCol(dv), Diff: true, Right: right, SrcLine: srcLine}, true
+		return navPosition{Path: path, Line: row, Col: diffCursorCol(dv), Diff: true, Right: right, SrcLine: srcLine, Group: a.EditorGroup}, true
 	}
 	if !a.EditorGroup.IsEditorActive() {
 		return navPosition{}, false
@@ -48,7 +55,7 @@ func (a *App) currentNavPosition() (navPosition, bool) {
 		return navPosition{}, false
 	}
 	line, col := a.EditorGroup.ActiveCursor()
-	return navPosition{Path: path, Line: line, Col: col}, true
+	return navPosition{Path: path, Line: line, Col: col, Group: a.EditorGroup}, true
 }
 
 func diffCursorCol(dv *ui.DiffEditorWidget) int {
@@ -68,6 +75,9 @@ func placeDiffCursorCol(dv *ui.DiffEditorWidget, col int) {
 		return
 	}
 	pane.Cursor.Col = min(max(col, 0), len([]rune(pane.Buf.Lines[pane.Cursor.Line])))
+	// Setting the column alone leaves a wide line's match off-screen when
+	// wrapping is off; reveal it horizontally too.
+	pane.EnsureCursorVisible()
 }
 
 func (a *App) normalizeNavIndex() {
@@ -96,7 +106,7 @@ func (a *App) recordNavigationJump(before navPosition, beforeOK bool) {
 // be an editor position or the actual diff position occupied immediately
 // before the jump.
 func (a *App) recordDiffNavigationJump(before navPosition, beforeOK bool, tabName string, line int, right bool, srcLine int, col int) {
-	a.recordNavTransition(before, beforeOK, navPosition{Path: tabName, Line: line, Col: col, Diff: true, Right: right, SrcLine: srcLine})
+	a.recordNavTransition(before, beforeOK, navPosition{Path: tabName, Line: line, Col: col, Diff: true, Right: right, SrcLine: srcLine, Group: a.EditorGroup})
 }
 
 // renameNavHistoryPath rewrites recorded editor positions from one path to
@@ -119,6 +129,7 @@ func (a *App) renameNavHistoryPath(oldPath, newPath string) {
 func (a *App) recordNavTransition(before navPosition, beforeOK bool, after navPosition) {
 	// A completed jump supersedes any nav step deferred on a diff fetch.
 	a.pendingNavDir = 0
+	a.pendingNavWidget = nil
 	if beforeOK && before == after {
 		return
 	}
@@ -145,6 +156,21 @@ func (a *App) NavigateBack() { a.navStep(-1) }
 // direction the position does not change.
 func (a *App) NavigateForward() { a.navStep(1) }
 
+// navTabOpen reports whether any editor group already has a tab for path
+// (including untitled buffers with no file on disk). Switching to it is
+// the restoration path for such entries, so the caller activates groups
+// itself afterwards via OpenFile.
+func (a *App) navTabOpen(path string) bool {
+	for _, g := range a.editorGroups() {
+		for i := 0; i < g.TabCount(); i++ {
+			if tabPath, _ := g.TabInfo(i); tabPath == path {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (a *App) navStep(dir int) {
 	if a.EditorGroup == nil {
 		return
@@ -152,6 +178,7 @@ func (a *App) navStep(dir int) {
 	// A fresh step supersedes one deferred on a pending diff fetch; the
 	// retry path in applyDiffContent clears this again before calling in.
 	a.pendingNavDir = 0
+	a.pendingNavWidget = nil
 	skippedWarning := ""
 	drop := func(idx int) {
 		a.navHistory = append(a.navHistory[:idx], a.navHistory[idx+1:]...)
@@ -184,10 +211,12 @@ func (a *App) navStep(dir int) {
 					_, restored = dv.ScrollToSourceLine(target.SrcLine, target.Right)
 				}
 				if !restored && dv.Loading {
-					// Restoring the source line started a context fetch.
-					// Defer the step instead of committing the fallback
-					// row: applyDiffContent retries it once loaded.
+					// Restoring the source line started (or found) a context
+					// fetch. Defer the step, bound to this widget, instead of
+					// committing the fallback row: its content result retries
+					// it once loaded.
 					a.pendingNavDir = dir
+					a.pendingNavWidget = dv
 					a.Root.SetFocus(a.EditorGroup)
 					return
 				}
@@ -203,9 +232,35 @@ func (a *App) navStep(dir int) {
 			}
 			return
 		}
+		if target.Group != nil {
+			for _, g := range a.editorGroups() {
+				if g == target.Group {
+					a.activateEditorGroup(g)
+					break
+				}
+			}
+		}
+		if filepath.IsAbs(target.Path) && !a.navTabOpen(target.Path) {
+			// A closed disk-backed file deleted since recording would
+			// reopen as a new empty tab and strand Back there; skip it.
+			// Bare untitled names still restore through OpenFile below.
+			if _, statErr := os.Stat(target.Path); statErr != nil {
+				drop(targetIdx)
+				skippedWarning = i18n.Text("editor.navEntryUnavailable")
+				continue
+			}
+		}
 		if err := a.EditorGroup.OpenFile(target.Path); err != nil {
 			drop(targetIdx)
 			skippedWarning = err.Error()
+			continue
+		}
+		if a.EditorGroup.ActiveBuffer() == nil {
+			// The path now opens as a content viewer (image, plugin tab),
+			// not an editor: no source cursor can be placed, so the entry
+			// is unreachable rather than restorable.
+			drop(targetIdx)
+			skippedWarning = i18n.Text("editor.navEntryUnavailable")
 			continue
 		}
 		a.EditorGroup.GoToLineCol(target.Line+1, target.Col+1)
