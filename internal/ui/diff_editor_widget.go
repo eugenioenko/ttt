@@ -1354,7 +1354,13 @@ func (d *DiffEditorWidget) RightLines() []string {
 // shifts rows when a gap expands, so a stored search row must be
 // resolved through these numbers to land on its own source line.
 func (d *DiffEditorWidget) CompactSearchLines() (left, right []string, leftNums, rightNums []int) {
-	rows, _ := compactDiffLinesWithEdges(d.fileDiff, nil, nil, nil)
+	var rows []diff.DiffLine
+	if !d.editable {
+		rows, _ = compactDiffLinesWithEdges(d.fileDiff, d.oldLines, d.newLines, nil)
+	}
+	if len(rows) == 0 {
+		rows = d.Lines
+	}
 	left = make([]string, len(rows))
 	right = make([]string, len(rows))
 	leftNums = make([]int, len(rows))
@@ -1364,6 +1370,21 @@ func (d *DiffEditorWidget) CompactSearchLines() (left, right []string, leftNums,
 		leftNums[i], rightNums[i] = dl.Left.Num, dl.Right.Num
 	}
 	return left, right, leftNums, rightNums
+}
+
+// CompactCombinedLines is CombinedLines over the unexpanded search
+// projection, so diff search indexing stays stable when gaps expand.
+func (d *DiffEditorWidget) CompactCombinedLines() []string {
+	left, right, _, _ := d.CompactSearchLines()
+	lines := make([]string, len(left))
+	for i := range left {
+		if left[i] == right[i] {
+			lines[i] = left[i]
+		} else {
+			lines[i] = left[i] + " " + right[i]
+		}
+	}
+	return lines
 }
 
 func (d *DiffEditorWidget) CombinedLines() []string {

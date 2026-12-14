@@ -366,8 +366,8 @@ func TestNavigationHistoryDiffRestoresAfterAsyncFetch(t *testing.T) {
 	if !fetched {
 		t.Fatal("restoring the hidden line did not start the context fetch")
 	}
-	if a.pendingNavDir != -1 {
-		t.Fatalf("pendingNavDir = %d, want -1 (step deferred until fetch lands)", a.pendingNavDir)
+	if a.pendingNav == nil || a.pendingNav.dir != -1 || a.pendingNav.widget != dv {
+		t.Fatalf("pendingNav = %+v, want deferred -1 step bound to the fetched widget", a.pendingNav)
 	}
 
 	a.applyDiffContent(&DiffContentResult{Widget: dv, OldLines: oldLines, NewLines: newLines})
@@ -375,7 +375,61 @@ func TestNavigationHistoryDiffRestoresAfterAsyncFetch(t *testing.T) {
 	if !ok || !pos.Diff || pos.SrcLine != 40 || !pos.Right {
 		t.Fatalf("restored position = %+v ok=%v, want source line 40 on the right side after fetch", pos, ok)
 	}
-	if a.pendingNavDir != 0 {
-		t.Fatalf("pendingNavDir = %d after completed step, want 0", a.pendingNavDir)
+	if a.pendingNav != nil {
+		t.Fatalf("pendingNav = %+v after completed step, want nil", a.pendingNav)
+	}
+}
+
+// TestNavigationHistoryDiffSearchAfterGapExpansion: searching after a
+// gap was expanded indexes the same unexpanded projection navigation
+// resolves through, so the selected hit lands on its own source line.
+func TestNavigationHistoryDiffSearchAfterGapExpansion(t *testing.T) {
+	a, _, _ := navDispatchApp(t)
+	a.FocusEditor()
+	oldLines := make([]string, 100)
+	newLines := make([]string, 100)
+	for i := range oldLines {
+		oldLines[i] = fmt.Sprintf("line-%03d", i+1)
+		newLines[i] = oldLines[i]
+	}
+	newLines[79] = "changed eighty"
+	var sb strings.Builder
+	sb.WriteString("--- a/file.txt\n+++ b/file.txt\n@@ -77,7 +77,7 @@\n")
+	for i := 76; i < 79; i++ {
+		sb.WriteString(" " + oldLines[i] + "\n")
+	}
+	sb.WriteString("-" + oldLines[79] + "\n+" + newLines[79] + "\n")
+	for i := 80; i < 83; i++ {
+		sb.WriteString(" " + oldLines[i] + "\n")
+	}
+	a.EditorGroup.OpenDiff("file.txt", diff.Parse(sb.String()), oldLines, newLines, true)
+	dv := a.EditorGroup.ActiveDiffWidget()
+	if dv == nil {
+		t.Fatal("diff tab did not activate")
+	}
+	dv.SetContextMode(ui.DiffContextChangesOnly)
+	if _, ok := dv.ScrollToSourceLine(40, true); !ok {
+		t.Fatal("expanding the prefix gap to line 40 failed")
+	}
+
+	var source *ui.DiffSearchSource
+	for i, src := range a.DiffSearchSources() {
+		if src.TabName == "file.txt (diff)" {
+			source = &a.DiffSearchSources()[i]
+			break
+		}
+	}
+	if source == nil {
+		t.Fatal("no diff search source for file.txt (diff)")
+	}
+	matches, err := ui.FindInLines(source.Lines, "changed eighty", ui.SearchOptions{})
+	if err != nil || len(matches) != 1 {
+		t.Fatalf("search matches = %+v err=%v, want one hit", matches, err)
+	}
+	a.FocusEditor()
+	a.NavigateToSearchMatch("file.txt (diff)", matches[0].Line+1, matches[0].Col)
+	pos, ok := a.currentNavPosition()
+	if !ok || !pos.Diff || pos.SrcLine != 80 {
+		t.Fatalf("landed position = %+v ok=%v, want the changed line at source line 80", pos, ok)
 	}
 }
