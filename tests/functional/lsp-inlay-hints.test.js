@@ -56,7 +56,7 @@ function clientMessages(trace) {
 }
 
 describe("inlay hints", () => {
-  it("draws the server's hints inline, resolving the labels it leaves out", () => {
+  it("draws the server's hints inline without resolving them", () => {
     const { trace } = startCase(true);
     tui.waitFor("value int := 1 (unused)");
     const shown = tui.snapshot();
@@ -67,12 +67,7 @@ describe("inlay hints", () => {
 
     expect(snapshots[shown]).toContain("value int := 1 (unused)");
     expect(snapshots[hidden]).not.toContain("int :=");
-    expect(resolved).toHaveLength(1);
-    expect(resolved[0].params).toMatchObject({
-      position: { line: 0, character: 5 },
-      label: "",
-      data: "inlay-1",
-    });
+    expect(resolved).toHaveLength(0);
   });
 
   it("shows the label part tooltip a server fills in when the hint is resolved", () => {

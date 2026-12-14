@@ -14,9 +14,8 @@ import (
 )
 
 const (
-	inlayHintsDelay     = 350 * time.Millisecond
-	inlayTooltipWait    = 200 * time.Millisecond
-	inlayResolveTimeout = 500 * time.Millisecond
+	inlayHintsDelay  = 350 * time.Millisecond
+	inlayTooltipWait = 200 * time.Millisecond
 )
 
 // inlayHintsSource keeps hints apart from plugin decorations on the same
@@ -35,12 +34,6 @@ type inlayKey struct {
 
 type inlayHintsReply struct {
 	hints []lsp.InlayHint
-	// resolvePending marks hints left unresolved when the display deadline
-	// expired, so a continuation can finish them and apply them later.
-	resolvePending bool
-	// continuation marks a reply that finishes the same fetched hint set, so
-	// hints a tooltip already resolved keep their answer when it is re-applied.
-	continuation bool
 }
 
 // LSPInlayHintRefresh reports that a server asked for its hints to be
@@ -57,10 +50,7 @@ type inlayHintOwner struct {
 	app       *App
 	active    *asynctask.Task[inlayHintsReply]
 	refreshes map[string]*asynctask.Task[inlayHintsReply]
-	// resolves continues label resolution past the display deadline, one task
-	// per document so a slow server cannot delay hints that are ready to draw.
-	resolves map[string]*asynctask.Task[inlayHintsReply]
-	tooltip  *asynctask.Task[inlayTooltipReply]
+	tooltip   *asynctask.Task[inlayTooltipReply]
 	// hover is the hint whose tooltip is showing or still resolving, so pointer
 	// motion within that hint keeps the resolve instead of restarting it.
 	hover *inlayTooltipHover
@@ -89,10 +79,6 @@ type inlayHintSpan struct {
 	start int
 	width int
 	hint  lsp.InlayHint
-	// origin is the hint's index in the fetched set, so a continuation can
-	// match the same hint even when another hint at the anchor draws the same
-	// label.
-	origin int
 	// resolved records that the server answered inlayHint/resolve for this
 	// hint, even when the answer carried no tooltip to display.
 	resolved bool
@@ -150,7 +136,6 @@ func newInlayHintOwner(a *App) *inlayHintOwner {
 		app:       a,
 		active:    NewTask[inlayHintsReply](a, asynctask.TaskOptions{Delay: inlayHintsDelay}),
 		refreshes: map[string]*asynctask.Task[inlayHintsReply]{},
-		resolves:  map[string]*asynctask.Task[inlayHintsReply]{},
 		tooltip:   NewTask[inlayTooltipReply](a, asynctask.TaskOptions{Delay: inlayTooltipWait}),
 		byFile:    map[string]inlayHintCache{},
 	}
@@ -343,10 +328,6 @@ func (h *inlayHintOwner) Clear(path string) {
 		delete(h.refreshes, path)
 		h.app.releaseTask(task)
 	}
-	if task, ok := h.resolves[path]; ok {
-		delete(h.resolves, path)
-		h.app.releaseTask(task)
-	}
 	delete(h.byFile, path)
 	h.DismissHover()
 	for _, group := range h.app.editorGroups() {
@@ -377,10 +358,6 @@ func (h *inlayHintOwner) Shutdown() {
 	clear(h.byFile)
 	for path, task := range h.refreshes {
 		delete(h.refreshes, path)
-		h.app.releaseTask(task)
-	}
-	for path, task := range h.resolves {
-		delete(h.resolves, path)
 		h.app.releaseTask(task)
 	}
 }
@@ -417,24 +394,9 @@ func (a *App) scheduleInlayHints(task *asynctask.Task[inlayHintsReply], path, la
 			return inlayHintsReply{}, err
 		}
 		hints, err := client.InlayHints(ctx, FileURI(path), docRange)
-		if err != nil {
-			return inlayHintsReply{}, err
-		}
-		if ctx.Err() != nil {
-			return inlayHintsReply{}, ctx.Err()
-		}
-		// Bound label resolution so hints the server returned ready to draw are
-		// not held back by a server that is slow to resolve the rest. The rest
-		// continue in continueInlayHintResolution and apply when they finish.
-		resolveCtx, cancel := context.WithTimeout(ctx, inlayResolveTimeout)
-		resolved := resolveInlayHintLabels(resolveCtx, client, hints)
-		pending := resolveCtx.Err() != nil && client.SupportsInlayHintResolve() && hasUnresolvedInlayLabel(resolved)
-		cancel()
-		return inlayHintsReply{hints: resolved, resolvePending: pending}, nil
+		return inlayHintsReply{hints: hints}, err
 	}, func(reply inlayHintsReply, err error) {
-		if _, ok := a.applyInlayHints(key, serverKey, reply, err); ok && reply.resolvePending {
-			a.continueInlayHintResolution(key, serverKey, reply)
-		}
+		a.applyInlayHints(key, serverKey, reply, err)
 	})
 	if immediate {
 		task.Flush()
@@ -463,95 +425,20 @@ func (a *App) inlayKeyCurrent(key inlayKey, server string) bool {
 		d.doc != nil && d.version == key.version && d.epoch == key.epoch && d.root == key.root
 }
 
-// resolveInlayHintLabels asks the server to finish hints it returned without a
-// label, which it leaves for inlayHint/resolve. A hint still without one is
-// not drawable and the decoration builder drops it.
-func resolveInlayHintLabels(ctx context.Context, client *lsp.Client, hints []lsp.InlayHint) []lsp.InlayHint {
-	if !client.SupportsInlayHintResolve() {
-		return hints
-	}
-	for i := range hints {
-		if hints[i].Label.Value != "" || len(hints[i].Data) == 0 {
-			continue
-		}
-		resolved, err := client.ResolveInlayHint(ctx, hints[i])
-		if err != nil || resolved == nil {
-			if ctx.Err() != nil {
-				return hints
-			}
-			continue
-		}
-		hints[i] = *resolved
-	}
-	return hints
-}
-
-func hasUnresolvedInlayLabel(hints []lsp.InlayHint) bool {
-	for _, hint := range hints {
-		if hint.Label.Value == "" && len(hint.Data) > 0 {
-			return true
-		}
-	}
-	return false
-}
-
-// continueInlayHintResolution finishes the label resolves that outlived the
-// display deadline. The reply goes through applyInlayHints like any other pull,
-// so a hint resolved for document state that has since changed is dropped.
-func (a *App) continueInlayHintResolution(key inlayKey, serverKey string, reply inlayHintsReply) {
-	h := a.inlayHints
-	if h == nil || !hasUnresolvedInlayLabel(reply.hints) {
-		return
-	}
-	generation := h.byFile[key.path].generation
-	task := h.resolves[key.path]
-	if task == nil {
-		task = NewTask[inlayHintsReply](a, asynctask.TaskOptions{})
-		h.resolves[key.path] = task
-	}
-	hints := reply.hints
-	target, manager := a.lspDocs.target(key.path, serverKey), a.LspManager
-	task.Schedule(func(ctx context.Context) (inlayHintsReply, error) {
-		client, err := a.lspDocumentClient(ctx, manager, target)
-		if err != nil || client == nil {
-			return inlayHintsReply{}, err
-		}
-		return inlayHintsReply{hints: resolveInlayHintLabels(ctx, client, hints), continuation: true}, nil
-	}, func(reply inlayHintsReply, err error) {
-		// A newer hint set has already been applied, so these labels are for a
-		// preview that is no longer on screen.
-		if err != nil || h.byFile[key.path].generation != generation {
-			return
-		}
-		a.applyInlayHints(key, serverKey, reply, nil)
-	})
-	task.Flush()
-}
-
-// applyInlayHints applies a pull, and reports the generation stamped on it so a
-// late resolution can tell whether its hint set is still the one on screen.
-func (a *App) applyInlayHints(key inlayKey, serverKey string, reply inlayHintsReply, err error) (uint64, bool) {
+func (a *App) applyInlayHints(key inlayKey, serverKey string, reply inlayHintsReply, err error) {
 	if err != nil {
 		slog.Debug("lsp inlay hints failed", "path", key.path, "err", err)
-		return 0, false
+		return
 	}
 	if !a.inlayKeyCurrent(key, serverKey) {
-		return 0, false
+		return
 	}
 	decos, spans := inlayHintDecorations(reply.hints, a.lspLines(key.path))
-	var generation uint64
 	if a.inlayHints != nil {
 		h := a.inlayHints
 		previous := h.byFile[key.path]
-		// Only a continuation of the same fetched set inherits resolved
-		// tooltips. A fresh pull is authoritative, and answers for another
-		// document version must not follow the hints into the new one.
-		if reply.continuation && previous.key == key {
-			keepResolvedInlaySpans(previous.spans, spans)
-		}
 		h.generation++
-		generation = h.generation
-		h.byFile[key.path] = inlayHintCache{key: key, server: serverKey, generation: generation, spans: spans}
+		h.byFile[key.path] = inlayHintCache{key: key, server: serverKey, generation: h.generation, spans: spans}
 		// keepInlayHover compares only a part's identity, so an unchanged
 		// anchor and offset would otherwise keep a popup for a replaced hint.
 		if shown := h.shown; shown != nil && shown.path == key.path &&
@@ -567,7 +454,6 @@ func (a *App) applyInlayHints(key inlayKey, serverKey string, reply inlayHintsRe
 	if a.EditorGroup != nil && a.EditorGroup.ActiveFilePath() == key.path {
 		a.EditorGroup.RevealCursorIfNeeded()
 	}
-	return generation, true
 }
 
 // inlayHintDecorations turns a server's hints into inline previews. A hint
@@ -581,7 +467,7 @@ func inlayHintDecorations(hints []lsp.InlayHint, lines []string) ([]ui.Decoratio
 	var decos []ui.Decoration
 	spans := map[[2]int][]inlayHintSpan{}
 	at := map[[2]int]int{}
-	for index, hint := range hints {
+	for _, hint := range hints {
 		text := hint.Label.Value
 		if text == "" || len(hint.TextEdits) > 0 ||
 			hint.Position.Line < 0 || hint.Position.Line >= len(lines) ||
@@ -602,7 +488,7 @@ func inlayHintDecorations(hints []lsp.InlayHint, lines []string) ([]ui.Decoratio
 			last := prev[len(prev)-1]
 			start = last.start + last.width
 		}
-		spans[anchor] = append(spans[anchor], inlayHintSpan{start: start, width: textwidth.String(text), hint: hint, origin: index})
+		spans[anchor] = append(spans[anchor], inlayHintSpan{start: start, width: textwidth.String(text), hint: hint})
 		if i, ok := at[anchor]; ok {
 			decos[i].GhostText += text
 			continue
@@ -617,58 +503,6 @@ func inlayHintDecorations(hints []lsp.InlayHint, lines []string) ([]ui.Decoratio
 		})
 	}
 	return decos, spans
-}
-
-// keepResolvedInlaySpans carries each already-resolved hint's tooltip and
-// resolved state onto the same hint in a continuation. Hints are matched by
-// their place in the fetched set, never by label: two hints at one anchor can
-// draw the same label, and transferring an answer between them would show the
-// wrong tooltip. The reply only finishes the hints that were left unresolved,
-// so the others must keep the answer a tooltip resolve already gave:
-// rebuilding them from the reply would drop that answer and, with it, an open
-// tooltip for a hint that did not change.
-func keepResolvedInlaySpans(previous, next map[[2]int][]inlayHintSpan) {
-	for anchor, spans := range next {
-		old := previous[anchor]
-		used := make([]bool, len(old))
-		for i := range spans {
-			for j := range old {
-				if used[j] || !old[j].resolved || old[j].origin != spans[i].origin ||
-					!sameInlayLabel(old[j].hint, spans[i].hint) {
-					continue
-				}
-				used[j] = true
-				keepInlayTooltips(&spans[i].hint, old[j].hint)
-				spans[i].resolved = true
-				break
-			}
-		}
-	}
-}
-
-// keepInlayTooltips fills in tooltip answers a resolve gave the cached hint that
-// this reply does not carry. The reply stays authoritative for its label and
-// label parts, including any tooltip they now have of their own. A label that
-// was once resolved can be drawn only as a string, with no parts, so the parts
-// resolved earlier are kept when the reply has none: a cached part is carried
-// over when the reply has no part there, or when it kept the cached value, and
-// the part's own tooltip still wins when it has one.
-func keepInlayTooltips(next *lsp.InlayHint, cached lsp.InlayHint) {
-	if next.Tooltip == nil {
-		next.Tooltip = cached.Tooltip
-	}
-	if len(next.Label.Parts) == 0 {
-		next.Label.Parts = append([]lsp.InlayHintLabelPart(nil), cached.Label.Parts...)
-		return
-	}
-	for i := range next.Label.Parts {
-		if i >= len(cached.Label.Parts) || next.Label.Parts[i].Value != cached.Label.Parts[i].Value {
-			continue
-		}
-		if next.Label.Parts[i].Tooltip == nil {
-			next.Label.Parts[i].Tooltip = cached.Label.Parts[i].Tooltip
-		}
-	}
 }
 
 // sameInlayLabel reports whether a resolved hint draws the same preview text,

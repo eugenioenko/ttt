@@ -93,7 +93,7 @@ func TestInitializeAdvertisesInlayHints(t *testing.T) {
 		t.Fatalf("initialize params carry no textDocument.inlayHint: %s", params)
 	}
 	if rs := p.Capabilities.TextDocument.InlayHint.ResolveSupport; rs == nil ||
-		!slices.Equal(rs.Properties, []string{"label", "tooltip", "label.tooltip"}) {
+		!slices.Equal(rs.Properties, []string{"tooltip", "label.tooltip"}) {
 		t.Fatalf("initialize params carry no inlayHint resolve support: %s", params)
 	}
 	if ws := p.Capabilities.Workspace.InlayHint; ws == nil || !ws.RefreshSupport {

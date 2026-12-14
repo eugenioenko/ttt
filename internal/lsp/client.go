@@ -361,7 +361,7 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 				},
 				Diagnostic: &DiagnosticClientCapabilities{},
 				InlayHint: &InlayHintClientCapabilities{
-					ResolveSupport: &InlayHintResolveSupport{Properties: []string{"label", "tooltip", "label.tooltip"}},
+					ResolveSupport: &InlayHintResolveSupport{Properties: []string{"tooltip", "label.tooltip"}},
 				},
 			},
 			Workspace: &WorkspaceClientCapabilities{

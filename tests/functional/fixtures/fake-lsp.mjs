@@ -148,7 +148,7 @@ function handle(message) {
       break;
     case "textDocument/inlayHint":
       respond(message.id, [
-        { position: { line: 0, character: 5 }, label: "", kind: 1, paddingLeft: true, data: "inlay-1" },
+        { position: { line: 0, character: 5 }, label: "int", kind: 1, paddingLeft: true, data: "inlay-1" },
         { position: { line: 0, character: 10 }, label: [{ value: "(unused)" }], kind: 1, paddingLeft: true, data: "inlay-2" },
       ]);
       break;
@@ -163,7 +163,6 @@ function handle(message) {
       }
       respond(message.id, {
         ...message.params,
-        label: message.params.label || "int",
         tooltip: { kind: "markdown", value: "FAKE_INLAY_TOOLTIP" },
       });
       break;
