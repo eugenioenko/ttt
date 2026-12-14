@@ -59,7 +59,7 @@ If an adapter supports hover evaluation without advertising it, set `"overrides"
 
 ## Launch a program
 
-Open a project folder and choose **Configure** in the Debug sidebar to create `.ttt/launch.json`. If the sidebar already shows **Run & Debug**, use **Configure** from the command palette to edit the existing file. TTT reads `.vscode/launch.json` when there is no `.ttt/launch.json`.
+Open a project folder and choose **Configure** in the Debug sidebar to create `.ttt/launch.json`. If the sidebar already shows **Run & Debug**, use **Configure** from the command palette to edit the existing file. TTT reads `.vscode/launch.json` when there is no `.ttt/launch.json`. See the [`launch.json` reference](/reference/launch/) for field names, types, defaults, and [VS Code compatibility](/reference/launch/#vs-code-compatibility).
 
 1. Choose an adapter. TTT lists matches for the active file’s language first, followed by adapters whose `markers` match files in the workspace folder. Both groups are labelled *detected*, and TTT preselects the first match.
 2. Select **Launch** and enter the program path. You can also set arguments, the working directory, environment variables (`KEY=value`), the console, and whether to stop on entry. Quote arguments as you would on a shell command line.
@@ -135,8 +135,8 @@ Delve starts a fresh launch for prebuilt binaries (`mode: "exec"`) and programs 
 
 Choose **Attach** when creating a configuration or add a target with `"request": "attach"` to the launch file. Start it with **F5** and choose **Detach** when you want to leave the program running.
 
-- **By process ID** — Use the process picker to select a running program. GDB uses `"pid": "${command:pickProcess}"`. Other adapters use `processId`. You can also enter a numeric PID if your operating system permits debugging that process.
-- **By address** — Enter the host and port. The form writes them under `connect` for debugpy or `address` and `port` for js-debug. See the [settings reference](/reference/settings/#debug-adapters) for a GDB attach example and remote connections.
+- **By process ID** — Use the process picker to select a running program. GDB, CodeLLDB, and lldb-dap use `"pid": "${command:pickProcess}"`. Delve, debugpy, js-debug, and NetCoreDbg use `processId`. You can also enter a numeric PID if your operating system permits debugging that process.
+- **By address** — The form writes the host and port as `host` and `port` for Delve, inside `connect` for debugpy, or as `address` and `port` for js-debug. For gdbserver, replace the form’s `host` and `port` with `target` and set `program` to the local binary with debug symbols. See [attach fields](/reference/launch/#attach-fields) for examples.
 
 ## Debug TTT itself
 

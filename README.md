@@ -279,7 +279,7 @@ See the [LSP guide](docs-web/src/content/docs/guides/lsp.md) and [LSP feature re
 
 TTT uses the Debug Adapter Protocol (DAP) to launch programs or attach to running processes. Set breakpoints in the gutter, step through code, and inspect variables and watch expressions in the selected stack frame.
 
-Enable your adapter in **View → Language Tools**, then press **Ctrl+P** and choose **Show Debug**. See the [Debugging guide](docs-web/src/content/docs/guides/debugging.md) for a first session and workspace launch configurations.
+Enable your adapter in **View → Language Tools**, then press **Ctrl+P** and choose **Show Debug**. See the [Debugging guide](docs-web/src/content/docs/guides/debugging.md) for a first session and the [`launch.json` reference](docs-web/src/content/docs/reference/launch.md) for workspace targets.
 
 ### Theming
 

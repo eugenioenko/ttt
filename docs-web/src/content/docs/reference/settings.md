@@ -370,7 +370,7 @@ The last attempt is stored as `lastUpdateCheckAt` in `state.json`, not in `setti
 
 ## Debug adapters
 
-`debug.adapters` defaults to `{}`. Use [Language Tools](/guides/debugging/#set-up-an-adapter) to add an adapter or configure one manually. Each key names a `type` in a workspace launch configuration. For example, this entry describes a GDB adapter for C and C++:
+`debug.adapters` defaults to `{}`. Use [Language Tools](/guides/debugging/#set-up-an-adapter) to add an adapter or configure one manually. Each key names a `type` in a [workspace launch configuration](/reference/launch/). For example, this entry describes a GDB adapter for C and C++:
 
 ```json
 {
