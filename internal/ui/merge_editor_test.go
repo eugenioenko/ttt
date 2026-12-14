@@ -742,3 +742,30 @@ func TestSaveCleanupAroundMergeBlocks(t *testing.T) {
 		t.Fatal(m.preview.Buf.Lines)
 	}
 }
+
+func TestUnsupportedConflictHidesToolbarWithoutHidingMarkers(t *testing.T) {
+	g, _, path := openTestMerge(t)
+	g.EndMerge()
+	if !g.HasTextMerge() {
+		t.Fatal("unverified text markers should be detected")
+	}
+	g.BeginFileConflictCheck()(0)
+	if view, _, _ := g.MergeToolbarState(); view != "" {
+		t.Fatal("unsupported conflict offered merge controls")
+	}
+	if len(g.Editor.conflictBlocks()) != 2 {
+		t.Fatal("unsupported conflict lost inline markers")
+	}
+	g.SetFileConflicted(path, true, 7)
+	if !g.HasTextMerge() || !g.CanSwitchMergeView() {
+		t.Fatal("supported conflict did not restore merge controls")
+	}
+	g.SetFileConflicted(path, true, 0)
+	if g.HasTextMerge() {
+		t.Fatal("unsupported gutter result restored merge controls")
+	}
+	g.SetFileConflicted(path, false, 0)
+	if !g.HasTextMerge() {
+		t.Fatal("clearing repository conflict state suppressed ordinary text detection")
+	}
+}

@@ -108,7 +108,6 @@ func (e *EditorPaneWidget) moveHorizontal(right, extend bool) {
 	e.scrollViewport()
 }
 
-// With multiple cursors Home and End clear the selections.
 func (e *EditorPaneWidget) MoveToLineEdge(end, shift bool) {
 	if e.Buf == nil || len(e.Buf.Lines) == 0 {
 		return
@@ -116,7 +115,7 @@ func (e *EditorPaneWidget) MoveToLineEdge(end, shift bool) {
 	e.ResetCursorGoal()
 	e.Cursor.Line = e.Buf.ClampLine(e.Cursor.Line)
 	if e.isMultiActive() {
-		e.multiMoveAll(false, func(cs *multicursor.CursorState) {
+		e.multiMoveAll(shift, func(cs *multicursor.CursorState) {
 			runes := []rune(e.Buf.Lines[cs.Line])
 			if end {
 				cs.Col = len(runes)
@@ -144,10 +143,72 @@ func (e *EditorPaneWidget) MoveToLineEdge(end, shift bool) {
 	e.scrollViewport()
 }
 
+func (e *EditorPaneWidget) SelectLine() {
+	if e.Buf == nil || len(e.Buf.Lines) == 0 {
+		return
+	}
+	e.ResetCursorGoal()
+
+	last := len(e.Buf.Lines) - 1
+
+	if e.isMultiActive() {
+		// multiMoveAll activates inactive selections at the cursor column,
+		// so anchor them at column 0 first. Mirror the primary back into
+		// e.Selection so multiMoveAll's syncToMulti does not overwrite it.
+		e.syncToMulti()
+		for i := range e.Multi.Cursors {
+			c := &e.Multi.Cursors[i]
+			c.Line = e.Buf.ClampLine(c.Line)
+			if !c.Sel.Active {
+				c.Sel.Start(c.Line, 0)
+			}
+		}
+		if e.Selection != nil {
+			*e.Selection = e.Multi.Cursors[e.Multi.Primary].Sel
+		}
+		e.multiMoveAll(true, func(cs *multicursor.CursorState) {
+			// Expand existing selections to whole-line bounds using the
+			// ordered selection range.
+			start, end := cs.Sel.Range(cs.Line, cs.Col)
+			cs.Sel.Start(start.Line, 0)
+			target := end.Line + 1
+			if target > last {
+				cs.Line = last
+				cs.Col = len([]rune(e.Buf.Lines[last]))
+			} else {
+				cs.Line = target
+				cs.Col = 0
+			}
+		})
+	} else {
+		var top, bottom int
+		if e.Selection.Active {
+			start, end := e.Selection.Range(e.Cursor.Line, e.Cursor.Col)
+			top = start.Line
+			bottom = end.Line
+			e.Selection.Start(top, 0)
+		} else {
+			top = e.Cursor.Line
+			bottom = e.Cursor.Line
+			e.Selection.Start(top, 0)
+		}
+		target := bottom + 1
+		if target > last {
+			e.Cursor.Line = last
+			e.Cursor.Col = len([]rune(e.Buf.Lines[last]))
+		} else {
+			e.Cursor.Line = target
+			e.Cursor.Col = 0
+		}
+	}
+	e.clampCursor()
+	e.scrollViewport()
+}
+
 func (e *EditorPaneWidget) MoveWordLeft(shift bool) {
 	e.ResetCursorGoal()
-	if e.isMultiActive() && !shift {
-		e.multiMoveAll(false, func(cs *multicursor.CursorState) {
+	if e.isMultiActive() {
+		e.multiMoveAll(shift, func(cs *multicursor.CursorState) {
 			if cs.Col == 0 {
 				if cs.Line > 0 {
 					cs.Line--
@@ -178,8 +239,8 @@ func (e *EditorPaneWidget) MoveWordLeft(shift bool) {
 
 func (e *EditorPaneWidget) MoveWordRight(shift bool) {
 	e.ResetCursorGoal()
-	if e.isMultiActive() && !shift {
-		e.multiMoveAll(false, func(cs *multicursor.CursorState) {
+	if e.isMultiActive() {
+		e.multiMoveAll(shift, func(cs *multicursor.CursorState) {
 			runes := []rune(e.Buf.Lines[cs.Line])
 			if cs.Col >= len(runes) {
 				if cs.Line < len(e.Buf.Lines)-1 {

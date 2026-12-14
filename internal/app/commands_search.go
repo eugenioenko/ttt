@@ -161,6 +161,7 @@ func (a *App) refreshFind() {
 type findBar interface {
 	Query() string
 	Refresh()
+	RefreshNearLine(line int)
 	CurrentMatch() int
 	NavigateMatch(delta int)
 }
@@ -171,6 +172,7 @@ func (a *App) findBar() findBar {
 }
 
 func (a *App) closeFindBarOnGroupChange() {
+	a.cancelFindPreview()
 	for _, overlay := range a.Root.Overlays {
 		var dismiss func()
 		switch bar := overlay.Widget.(type) {

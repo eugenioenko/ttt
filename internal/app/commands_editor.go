@@ -277,10 +277,8 @@ func (a *App) saveFileAs(path string, onSaved func()) {
 	}
 	if a.EditorGroup.SaveAs(path) {
 		path, lang := a.editorPathLang()
-		a.DocVersionsMu.Lock()
-		_, opened := a.DocVersions[path]
-		a.DocVersionsMu.Unlock()
-		if len(targets) > 0 || opened {
+		server, _, ok := a.lspResolve(path, lang)
+		if len(targets) > 0 || (ok && a.lspDocs.target(path, server).doc != nil) {
 			a.NotifyLSPChange(path, lang, a.EditorGroup.ActiveBuffer().Lines)
 		}
 		a.afterFileSave(path, lang)
@@ -404,6 +402,7 @@ func (a *App) doSaveFile(onSaved func()) {
 }
 
 func (a *App) afterFileSave(path, lang string) {
+	a.saveDebugSource(path, a.editorBufferForPath(path))
 	if filepath.Base(path) == "launch.json" {
 		a.refreshDebugConfiguration()
 	}
@@ -484,7 +483,16 @@ func (a *App) SaveAll() {
 	if a.Root.HasModalOverlay() {
 		return
 	}
-	a.saveAll(nil, a.Root.TopOverlayWidget())
+	group := a.EditorGroup
+	tabID, path := group.ActiveTabID(), group.ActiveFilePath()
+	a.saveAll(func() {
+		a.activateEditorGroup(group)
+		if !group.SwitchToTabByID(tabID) {
+			// Save As can replace the starting tab; follow its saved replacement.
+			group.SwitchToTabByPath(path)
+		}
+		a.FocusEditor()
+	}, a.Root.TopOverlayWidget())
 }
 
 func (a *App) saveAll(onDone func(), previousOverlay ui.Widget) {
@@ -1075,6 +1083,11 @@ func registerEditorCommands(app *App) {
 		ID: "editor.selectToLineEnd", Title: i18n.Text("command.selectToEndOfLine"),
 		Keywords: []string{"editor", "selection", "end"},
 		Handler:  func() { app.EditorGroup.MoveToLineEdge(true, true) },
+	})
+	reg.Register(command.Command{
+		ID: "editor.selectLine", Title: i18n.Text("command.selectLine"),
+		Keywords: []string{"editor", "selection", "line"},
+		Handler:  func() { app.EditorGroup.SelectLine() },
 	})
 	reg.Register(command.Command{
 		ID: "editor.selectCharLeft", Title: i18n.Text("command.selectCharLeft"),

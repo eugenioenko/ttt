@@ -22,7 +22,7 @@ func fuzzyMatch(query, candidate string) (bool, int) {
 			score += 100
 		}
 		// Bonus for matching at start of a word.
-		if idx > 0 && isWordBoundary(candidate[idx-1]) {
+		if idx > 0 && isWordBoundary(lowerCandidate[idx-1]) {
 			score += 50
 		}
 		return true, score
@@ -51,7 +51,7 @@ func fuzzyMatch(query, candidate string) (bool, int) {
 			// Word boundary bonus: match at start of word.
 			if ci == 0 {
 				score += 20
-			} else if isWordBoundaryRune(origRunes[ci-1]) {
+			} else if isWordBoundaryRune(candidateRunes[ci-1]) {
 				score += 15
 			}
 

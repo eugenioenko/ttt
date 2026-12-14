@@ -30,6 +30,15 @@ func TestLanguagesResolveDisplayedGrammars(t *testing.T) {
 		}
 		h.Close()
 	}
+	var php []string
+	for _, language := range Languages() {
+		if language.Name == "PHP" {
+			php = append(php, language.ID)
+		}
+	}
+	if len(php) != 1 || php[0] != "text.html.php" {
+		t.Errorf("PHP entries = %v, want only the file-level text.html.php", php)
+	}
 	for _, id := range []string{"source.shell", "source.go", "source.foo", "source.other"} {
 		if !seen[id] {
 			t.Errorf("missing %q", id)

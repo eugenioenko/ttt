@@ -12,6 +12,7 @@ import (
 
 	"github.com/eugenioenko/ttt/internal/asynctask"
 	"github.com/eugenioenko/ttt/internal/command"
+	"github.com/eugenioenko/ttt/internal/core/buffer"
 	"github.com/eugenioenko/ttt/internal/dap"
 	"github.com/eugenioenko/ttt/internal/dap/providers"
 	"github.com/eugenioenko/ttt/internal/highlight"
@@ -25,11 +26,13 @@ import (
 type debuggerState struct {
 	assemblyFraction       float64
 	toolbarCorner          ui.ToolbarCorner
+	viewLabelShown         bool
 	lastFolder, lastTarget string
 	picker                 *asynctask.Task[[]dap.Process]
 	panel                  debugSidebar
-	points                 map[string]map[int]*debugBreakpoint
+	points                 map[string]debugPoints
 	sources                map[string]debugSourceVersion
+	runtimeEdits           map[string][]buffer.Change
 	closedSources          map[string]os.FileInfo
 	edited                 map[string]bool
 	workspaceKey           string
@@ -38,6 +41,7 @@ type debuggerState struct {
 	peers                  []*debugRun
 	file                   string
 	line                   int
+	displayLine            int
 }
 
 func registerDebuggerCommands(a *App) {
@@ -73,6 +77,7 @@ func registerDebuggerCommands(a *App) {
 }
 
 func (a *App) wireDebuggerGutter(g *ui.EditorGroupWidget) {
+	g.OnFileTabClose = a.rememberClosedDebugSource
 	g.OnGutterClick = func(path string, line int) bool {
 		plugin := a.PluginManager != nil && a.PluginManager.HasEventListeners("gutter.click")
 		if (!plugin || a.debugger.run != nil || a.Sidebar.Visible && a.Sidebar.ActivePanel == "debug") && a.toggleEditorBreakpoint(g, line+1) {
@@ -85,10 +90,10 @@ func (a *App) wireDebuggerGutter(g *ui.EditorGroupWidget) {
 	}
 	g.Editor.BookmarkOverlay = func(line int) (ui.Bookmark, bool) {
 		path := g.ActiveFilePath()
-		if path != "" && path == a.debugger.file && line+1 == a.debugger.line {
+		if path != "" && path == a.debugger.file && line+1 == a.debugger.displayLine {
 			return ui.Bookmark{Icon: icons.Rune(icons.DebugExecution), Style: term.StyleDebugExecution}, true
 		}
-		if pt := a.debugger.points[path][line+1]; pt != nil {
+		if pt := a.debugger.points[path].at(line + 1); pt != nil {
 			return ui.Bookmark{Icon: icons.Rune(a.breakpointIcon(path, pt)), Style: term.StyleDebugBreakpoint}, true
 		}
 		return ui.Bookmark{}, false
@@ -112,27 +117,20 @@ func (a *App) toggleEditorBreakpoint(g *ui.EditorGroupWidget, line int) bool {
 		}
 		a.updateDebugSource(path, buf)
 		if a.debugger.points == nil {
-			a.debugger.points = make(map[string]map[int]*debugBreakpoint)
+			a.debugger.points = make(map[string]debugPoints)
 		}
 		points := a.debugger.points[path]
 		if points == nil {
-			points = make(map[int]*debugBreakpoint)
+			points = make(debugPoints)
 			a.debugger.points[path] = points
 		}
-		if p := points[line]; p != nil && !p.confirm {
-			delete(points, line)
-		} else {
-			runtime := line
-			if a.debugger.edited[path] {
-				runtime = 0
-			}
-			points[line] = &debugBreakpoint{runtimeLine: runtime}
+		runtime := line
+		if a.debugger.edited[path] {
+			runtime = 0
 		}
+		points.toggle(line, a.debugSavedLine(path, line), runtime)
 		if len(points) == 0 {
 			delete(a.debugger.points, path)
-			delete(a.debugger.sources, path)
-		} else {
-			a.trackDebugSource(path, buf)
 		}
 		a.persistBreakpoints()
 
@@ -160,7 +158,7 @@ func (a *App) queueDebugPoints(r *debugRun) {
 			}
 		}
 		if slices.Contains(r.languages, lang) {
-			for line, p := range lines {
+			for line, p := range lines.each() {
 				if a.debugger.edited[path] {
 					line = p.runtimeLine
 				}
@@ -169,6 +167,7 @@ func (a *App) queueDebugPoints(r *debugRun) {
 				}
 			}
 			slices.Sort(points[path])
+			points[path] = slices.Compact(points[path])
 		}
 	}
 	for _, peer := range append([]*debugRun{r}, a.debugger.peers...) {
@@ -300,11 +299,12 @@ func (a *App) prepareDebugTarget(t dap.Target) {
 	r := &debugRun{target: t, ctx: ctx, cancel: cancel, attached: t.Request == "attach", folder: t.Folder, file: t.File, languages: adapter.Languages, points: make(chan map[string][]int, 1), closed: make(chan struct{})}
 	for path, points := range a.debugger.points {
 		a.checkDebugSource(path)
-		for line, pt := range points {
-			pt.runtimeLine = line
+		for _, pt := range points.each() {
+			pt.runtimeLine = pt.savedLine
 		}
 	}
 	a.debugger.edited = make(map[string]bool)
+	a.debugger.runtimeEdits = nil
 	a.debugger.run = r
 	a.debugger.lastFolder, a.debugger.lastTarget = t.Folder, t.Name
 	a.toggleDebugToolbar()
@@ -352,6 +352,7 @@ func (a *App) prepareDebugTarget(t dap.Target) {
 			a.closeDebugTerminals(r)
 			a.Root.DebugToolbar = nil
 			a.debugger.edited = nil
+			a.debugger.runtimeEdits = nil
 			a.debugger.run = nil
 			a.debugger.selected = nil
 			a.debugger.peers = nil
@@ -386,7 +387,6 @@ func (a *App) saveDirtyDebugSource(folder, file string, retry func()) bool {
 
 func (a *App) clearDebugBreakpoints() {
 	clear(a.debugger.points)
-	clear(a.debugger.sources)
 	clear(a.debugger.closedSources)
 	a.persistBreakpoints()
 	if r := a.debugger.run; r != nil {

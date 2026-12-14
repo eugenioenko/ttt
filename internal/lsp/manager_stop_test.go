@@ -41,6 +41,12 @@ func runFakeServer(mode string) error {
 		}
 		switch msg.Method {
 		case "initialize":
+			if mode == "publish-and-exit" {
+				return codec.Send(map[string]any{
+					"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics",
+					"params": PublishDiagnosticsParams{URI: FileURI("/w/app.tsx"), Diagnostics: []Diagnostic{{Message: "early"}}},
+				})
+			}
 			if mode == "initialize-hang" {
 				fmt.Fprintln(os.Stderr, "initializing")
 				continue

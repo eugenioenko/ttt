@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -30,14 +31,20 @@ type Client struct {
 	initializationOptions any
 	settings              any
 
-	completionTriggers  []string
-	signatureTriggers   []string
-	signatureRetriggers []string
-	diagnosticProvider  *DiagnosticOptions
-	inlayHints          bool
-	inlayHintResolve    bool
-	formatting          bool
-	rangeFormatting     bool
+	initializationTimeout time.Duration
+
+	hover              bool
+	codeActions        CodeActionOptions
+	locationProviders  map[string]BoolOrObject
+	references         bool
+	documentSymbols    bool
+	completionProvider *CompletionOptions
+	signatureHelp      *SignatureHelpOptions
+	diagnosticProvider *DiagnosticOptions
+	inlayHints         bool
+	inlayHintResolve   bool
+	formatting         bool
+	rangeFormatting    bool
 
 	hooks ClientHooks
 
@@ -84,19 +91,54 @@ func NewClient(command []string, workDir string, hooks ClientHooks) (*Client, er
 		return nil, fmt.Errorf("start %s: %w", command[0], err)
 	}
 
-	c := newClient(stdout, stdin, hooks)
-	c.cmd = cmd
+	c := &Client{cmd: cmd, hooks: hooks}
+	c.connect(stdout, stdin)
 	go c.drainStderr(stderr)
 	return c, nil
 }
 
 func newClient(r io.Reader, w io.Writer, hooks ClientHooks) *Client {
 	c := &Client{hooks: hooks}
+	c.connect(r, w)
+	return c
+}
+
+// Time only the write, so waiting for a slow reply never kills the server.
+type serverInput struct {
+	io.Writer
+	client  *Client
+	timeout time.Duration
+}
+
+func (w serverInput) Write(p []byte) (int, error) {
+	timer := time.AfterFunc(w.timeout, w.abort)
+	n, err := w.Writer.Write(p)
+	if !timer.Stop() {
+		return n, os.ErrDeadlineExceeded
+	}
+	if err != nil {
+		w.abort()
+	}
+	return n, err
+}
+
+func (w serverInput) abort() {
+	// A broken pipe can leave stdout open. Make the manager observe the exit.
+	if c := w.client; c.cmd != nil {
+		_ = c.cmd.Process.Kill()
+		c.wait()
+	} else {
+		w.client.Close()
+	}
+}
+
+func (c *Client) connect(r io.Reader, w io.Writer) {
 	c.configure(nil, nil)
 	// Closing stdin is the only way to release a write blocked on a server
 	// that stopped reading, so keep it when the transport supports it.
 	if closer, ok := w.(io.Closer); ok {
 		c.stdin = closer
+		w = serverInput{w, c, requestTimeout}
 	}
 	c.conn = jsonrpc.NewConn(r, w, jsonrpc.Options{
 		OnNotification: c.handleNotification,
@@ -104,7 +146,6 @@ func newClient(r io.Reader, w io.Writer, hooks ClientHooks) *Client {
 		OnCancel:       c.cancelRequest,
 		OnClose:        c.handleClose,
 	})
-	return c
 }
 
 func (c *Client) log(level, message string) {
@@ -199,7 +240,14 @@ func (c *Client) call(method string, params any) (json.RawMessage, error) {
 }
 
 func (c *Client) callContext(ctx context.Context, method string, params any) (json.RawMessage, error) {
-	timeoutCtx, cancel := context.WithTimeoutCause(ctx, requestTimeout, errRequestTimeout)
+	timeout := requestTimeout
+	if method == "initialize" {
+		timeout = defaultInitializationTimeout
+		if c.initializationTimeout > 0 {
+			timeout = c.initializationTimeout
+		}
+	}
+	timeoutCtx, cancel := context.WithTimeoutCause(ctx, timeout, errRequestTimeout)
 	defer cancel()
 	result, err := c.conn.Call(timeoutCtx, method, params)
 	if err != nil && ctx.Err() == nil && errors.Is(context.Cause(timeoutCtx), errRequestTimeout) {
@@ -209,6 +257,12 @@ func (c *Client) callContext(ctx context.Context, method string, params any) (js
 }
 
 var requestTimeout = 10 * time.Second
+
+func WithRequestTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, requestTimeout)
+}
+
+var defaultInitializationTimeout = 30 * time.Second
 
 var errRequestTimeout = errors.New("lsp request timeout")
 
@@ -282,6 +336,9 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 		InitializationOptions: c.initializationOptions,
 		Capabilities: ClientCapabilities{
 			TextDocument: &TextDocumentClientCapabilities{
+				Definition:     LocationClientCapabilities{LinkSupport: true},
+				Implementation: LocationClientCapabilities{LinkSupport: true},
+				TypeDefinition: LocationClientCapabilities{LinkSupport: true},
 				Completion: &CompletionClientCapabilities{
 					CompletionItem: &CompletionItemClientCapabilities{
 						SnippetSupport: false,
@@ -328,13 +385,17 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 	slog.Debug("lsp initialized", "capabilities", initResult.Capabilities)
 
 	caps := initResult.Capabilities
-	if caps.CompletionProvider != nil {
-		c.completionTriggers = caps.CompletionProvider.TriggerCharacters
+	c.locationProviders = map[string]BoolOrObject{
+		"textDocument/definition":     caps.DefinitionProvider,
+		"textDocument/implementation": caps.ImplementationProvider,
+		"textDocument/typeDefinition": caps.TypeDefinitionProvider,
 	}
-	if caps.SignatureHelpProvider != nil {
-		c.signatureTriggers = caps.SignatureHelpProvider.TriggerCharacters
-		c.signatureRetriggers = caps.SignatureHelpProvider.RetriggerCharacters
-	}
+	c.hover = bool(caps.HoverProvider)
+	c.codeActions = caps.CodeActionProvider
+	c.references = bool(caps.ReferencesProvider)
+	c.documentSymbols = bool(caps.DocumentSymbolProvider)
+	c.completionProvider = caps.CompletionProvider
+	c.signatureHelp = caps.SignatureHelpProvider
 	c.diagnosticProvider = caps.DiagnosticProvider
 	c.inlayHints = caps.InlayHintProvider.Supported
 	c.inlayHintResolve = caps.InlayHintProvider.ResolveProvider
@@ -386,16 +447,26 @@ func (c *Client) DidClose(uri string) error {
 	})
 }
 
+func (c *Client) SupportsCompletion() bool {
+	return c.completionProvider != nil
+}
+
 func (c *Client) CompletionTriggerCharacters() []string {
-	return c.completionTriggers
+	if c.completionProvider == nil {
+		return nil
+	}
+	return c.completionProvider.TriggerCharacters
 }
 
-func (c *Client) SignatureHelpTriggerCharacters() []string {
-	return c.signatureTriggers
-}
-
-func (c *Client) SignatureHelpRetriggerCharacters() []string {
-	return c.signatureRetriggers
+func (c *Client) TriggersSignatureHelp(ch string, active bool) bool {
+	opts := c.signatureHelp
+	if opts == nil {
+		return false
+	}
+	if len(opts.TriggerCharacters) == 0 && (ch == "(" || ch == ",") {
+		return true
+	}
+	return slices.Contains(opts.TriggerCharacters, ch) || active && slices.Contains(opts.RetriggerCharacters, ch)
 }
 
 func (c *Client) SupportsPullDiagnostics() bool {
@@ -413,6 +484,13 @@ func (c *Client) SupportsInlayHints() bool {
 func (c *Client) SupportsInlayHintResolve() bool {
 	return c.inlayHints && c.inlayHintResolve
 }
+
+func (c *Client) SupportsHover() bool             { return c.hover }
+func (c *Client) SupportsCodeActions() bool       { return c.codeActions.Enabled }
+func (c *Client) SupportsCodeActionResolve() bool { return c.codeActions.ResolveProvider }
+
+func (c *Client) SupportsReferences() bool      { return c.references }
+func (c *Client) SupportsDocumentSymbols() bool { return c.documentSymbols }
 
 func (c *Client) SupportsFormatting() bool {
 	return c.formatting
@@ -525,8 +603,14 @@ func (c *Client) Completion(ctx context.Context, uri string, line, col int, trig
 	return list.Items, nil
 }
 
-func (c *Client) ResolveCompletion(item CompletionItem) (*CompletionItem, error) {
-	result, err := c.call("completionItem/resolve", item)
+func (c *Client) SupportsCompletionResolve() bool {
+	// Older servers can handle resolve without advertising the optional flag.
+	opts := c.completionProvider
+	return opts != nil && (opts.ResolveProvider == nil || *opts.ResolveProvider)
+}
+
+func (c *Client) ResolveCompletion(ctx context.Context, item CompletionItem) (*CompletionItem, error) {
+	result, err := c.callContext(ctx, "completionItem/resolve", item)
 	if err != nil {
 		return nil, err
 	}
@@ -577,46 +661,29 @@ func (c *Client) HoverContext(ctx context.Context, uri string, line, col int) (*
 	return &hover, nil
 }
 
-func (c *Client) Definition(uri string, line, col int) ([]Location, error) {
-	return c.locationRequest("textDocument/definition", uri, line, col)
-}
-
-func (c *Client) Implementation(uri string, line, col int) ([]Location, error) {
-	return c.locationRequest("textDocument/implementation", uri, line, col)
-}
-
-func (c *Client) TypeDefinition(uri string, line, col int) ([]Location, error) {
-	return c.locationRequest("textDocument/typeDefinition", uri, line, col)
-}
-
-func (c *Client) locationRequest(method, uri string, line, col int) ([]Location, error) {
-	result, err := c.call(method, TextDocumentPositionParams{
+func (c *Client) Locations(ctx context.Context, method, uri string, line, col int) ([]Location, error) {
+	if !c.locationProviders[method] {
+		return nil, nil
+	}
+	result, err := c.callContext(ctx, method, TextDocumentPositionParams{
 		TextDocument: TextDocumentIdentifier{URI: uri},
 		Position:     Position{Line: line, Character: col},
 	})
-	if err != nil {
+	if err != nil || isNullResult(result) {
 		return nil, err
 	}
-	var locs []Location
-	if err := json.Unmarshal(result, &locs); err != nil {
-		var single Location
-		if err2 := json.Unmarshal(result, &single); err2 != nil {
-			return nil, fmt.Errorf("parse %s result: %w", method, err)
-		}
-		return []Location{single}, nil
-	}
-	return locs, nil
+	return decodeLocations(result)
 }
 
 func (c *Client) CodeAction(uri string, r Range, kinds []string) ([]CodeAction, error) {
-	return c.CodeActionWithDiagnostics(uri, r, kinds, nil)
+	return c.CodeActionWithDiagnostics(context.Background(), uri, r, kinds, nil)
 }
 
-func (c *Client) CodeActionWithDiagnostics(uri string, r Range, kinds []string, diagnostics []Diagnostic) ([]CodeAction, error) {
+func (c *Client) CodeActionWithDiagnostics(ctx context.Context, uri string, r Range, kinds []string, diagnostics []Diagnostic) ([]CodeAction, error) {
 	if diagnostics == nil {
 		diagnostics = []Diagnostic{}
 	}
-	result, err := c.call("textDocument/codeAction", CodeActionParams{
+	result, err := c.callContext(ctx, "textDocument/codeAction", CodeActionParams{
 		TextDocument: TextDocumentIdentifier{URI: uri},
 		Range:        r,
 		Context: CodeActionContext{
@@ -702,23 +769,16 @@ func (c *Client) Rename(uri string, line, col int, newName string) (*WorkspaceEd
 	return &edit, nil
 }
 
-func (c *Client) References(uri string, line, col int, includeDeclaration bool) ([]Location, error) {
-	result, err := c.call("textDocument/references", ReferenceParams{
+func (c *Client) References(ctx context.Context, uri string, line, col int, includeDeclaration bool) ([]Location, error) {
+	result, err := c.callContext(ctx, "textDocument/references", ReferenceParams{
 		TextDocument: TextDocumentIdentifier{URI: uri},
 		Position:     Position{Line: line, Character: col},
 		Context:      ReferenceContext{IncludeDeclaration: includeDeclaration},
 	})
-	if err != nil {
+	if err != nil || isNullResult(result) {
 		return nil, err
 	}
-	if isNullResult(result) {
-		return nil, nil
-	}
-	var locs []Location
-	if err := json.Unmarshal(result, &locs); err != nil {
-		return nil, fmt.Errorf("parse references result: %w", err)
-	}
-	return locs, nil
+	return decodeLocations(result)
 }
 
 // DocumentSymbols returns the symbol tree for a document. Servers reply with

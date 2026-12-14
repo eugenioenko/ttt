@@ -106,3 +106,47 @@ func TestMarkdownPreviewFind(t *testing.T) {
 		t.Fatal("search did not return to preview")
 	}
 }
+
+func TestMarkdownViewToggleRefreshesOpenFindAtVisiblePosition(t *testing.T) {
+	previous := config.OverrideConfigDir
+	config.OverrideConfigDir = t.TempDir()
+	t.Cleanup(func() { config.OverrideConfigDir = previous })
+	h := newSearchRefreshHarness(t)
+	a := h.app
+	path := filepath.Join(t.TempDir(), "doc.md")
+	source := "# Heading alpha\n\nSome **bold alpha** text.\n\n[x](http://alpha.com) <!-- alpha hidden -->\n\nlast alpha"
+	requireNoError(t, os.WriteFile(path, []byte(source), 0644))
+	requireNoError(t, a.EditorGroup.OpenFile(path))
+	a.Root.Render(a.Renderer.NextFrame(80, 24))
+	a.EditorGroup.Editor.Viewport.TopLine = 6
+	h.exec("editor.toggleMarkdownPreview")
+	h.exec("search.find")
+	bar := a.Root.TopOverlayWidget().(*ui.FindBarWidget)
+	bar.Input.SetText("alpha")
+	h.exec("search.findNext")
+	if len(bar.Matches) != 3 || bar.Current != 1 {
+		t.Fatalf("preview count=%d active=%d", len(bar.Matches), bar.Current)
+	}
+	a.EditorGroup.TabBar.PreviewButton.OnClick(0, 0)
+	if len(bar.Matches) != 5 || bar.Current != 4 || len(a.EditorGroup.Editor.SearchMatches) != 5 {
+		t.Fatalf("source count=%d active=%d highlights=%d", len(bar.Matches), bar.Current, len(a.EditorGroup.Editor.SearchMatches))
+	}
+	if a.EditorGroup.Editor.Cursor.Line != 6 {
+		t.Fatalf("source used old preview index: cursor=%+v", a.EditorGroup.Editor.Cursor)
+	}
+	h.exec("editor.toggleMarkdownPreview")
+	if len(bar.Matches) != 3 || bar.Current != 0 {
+		t.Fatalf("returned preview count=%d active=%d", len(bar.Matches), bar.Current)
+	}
+	grid := a.Renderer.NextFrame(80, 24)
+	a.Root.Render(grid)
+	found := false
+	for _, row := range grid {
+		for _, cell := range row {
+			found = found || cell.Style == term.StyleSearchActive
+		}
+	}
+	if !found {
+		t.Fatal("preview did not redraw its active match")
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eugenioenko/ttt/internal/asynctask"
 	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/lsp"
 	"github.com/eugenioenko/ttt/internal/ui"
@@ -27,22 +28,22 @@ func TestApplyPulledDiagnosticsDropsSupersededResults(t *testing.T) {
 		{name: "empty full report clears", res: pulledDiagnostics{replace: true}, want: ""},
 		{name: "unchanged report keeps existing", res: pulledDiagnostics{}, want: "existing"},
 		{name: "error keeps existing", res: pulled, err: errors.New("boom"), want: "existing"},
-		{name: "edited since the request", setup: func(a *App) { a.DocVersions[path] = 4 }, res: pulled, want: "existing"},
-		{name: "closed since the request", setup: func(a *App) { delete(a.DocVersions, path) }, res: pulled, want: "existing"},
-		{name: "server restarted since the request", setup: func(a *App) { a.lspEpochs["typescript"]++ }, res: pulled, want: "existing"},
+		{name: "edited since the request", setup: func(a *App) { setTestLSPDocument(a, path, "typescript", &lspDocument{version: 4}) }, res: pulled, want: "existing"},
+		{name: "closed since the request", setup: func(a *App) { a.NotifyLSPClose(path, "typescript") }, res: pulled, want: "existing"},
+		{name: "server restarted since the request", setup: func(a *App) { a.lspDocs.beginRestart("typescript", false) }, res: pulled, want: "existing"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			a := buildTestApp(t, config.DefaultSettings())
-			a.DocVersions[path] = 3
+			setTestLSPDocument(a, path, "typescript", &lspDocument{version: 3})
 			source := lspPullDiagnosticsSource("typescript")
 			a.EditorGroup.SetDiagnosticsSource(source, path, existing)
-			key := pullKey{path: path, version: 3, epoch: a.lspEpochs["typescript"]}
+			key := a.lspDocs.target(path, "typescript").pullKey()
 			if tt.setup != nil {
 				tt.setup(a)
 			}
 
-			a.applyPulledDiagnostics("typescript", key, tt.res, tt.err)
+			a.pulls.apply("typescript", key, tt.res, tt.err)
 
 			got := a.EditorGroup.DiagnosticsByPath()[path]
 			var msg string
@@ -59,13 +60,15 @@ func TestApplyPulledDiagnosticsDropsSupersededResults(t *testing.T) {
 func TestFailedDiagnosticPullCanBeRetried(t *testing.T) {
 	a := buildTestApp(t, config.DefaultSettings())
 	key := pullKey{path: "/tmp/a.ts", version: 1}
+	task := NewTask[pulledDiagnostics](a, asynctask.TaskOptions{})
+	a.pulls.active["typescript"] = task
 	runs := 0
 	schedule := func(err error) {
-		a.diagPull.ScheduleKey(key, func(context.Context) (pulledDiagnostics, error) {
+		task.ScheduleKey(key, func(context.Context) (pulledDiagnostics, error) {
 			runs++
 			return pulledDiagnostics{}, err
 		}, func(res pulledDiagnostics, err error) {
-			a.applyPulledDiagnostics("typescript", key, res, err)
+			a.pulls.apply("typescript", key, res, err)
 		})
 	}
 
@@ -74,7 +77,7 @@ func TestFailedDiagnosticPullCanBeRetried(t *testing.T) {
 	if runs != 1 {
 		t.Fatalf("same key after success ran %d times, want 1", runs)
 	}
-	a.diagPull.Invalidate()
+	task.Invalidate()
 	schedule(errors.New("timed out"))
 	schedule(nil)
 	if runs != 3 {
@@ -89,8 +92,7 @@ func TestDidChangeWaitsForThePreviousSend(t *testing.T) {
 	}})
 	const path = "/tmp/a.go"
 	previous := make(chan struct{})
-	a.DocVersions[path] = 1
-	a.lspSent[path] = previous
+	setTestLSPDocument(a, path, "go", &lspDocument{version: 1, tail: previous})
 
 	done := a.NotifyLSPChange(path, "go", []string{"x"})
 	select {
@@ -109,11 +111,9 @@ func TestDidChangeWaitsForThePreviousSend(t *testing.T) {
 func TestDidSaveWaitsForThePreviousSend(t *testing.T) {
 	a, path := missingGoServerApp(t)
 	previous := make(chan struct{})
-	a.lspSent[path] = previous
+	setTestLSPDocument(a, path, "go", &lspDocument{version: 1, tail: previous})
 	a.NotifyLSPSave(path, "go", []string{"package a"})
-	a.DocVersionsMu.Lock()
-	sent := a.lspSent[path]
-	a.DocVersionsMu.Unlock()
+	sent := a.lspDocs.target(path, "go").sent
 	if sent == previous {
 		close(previous)
 		t.Fatal("save was not added to the document's notification queue")

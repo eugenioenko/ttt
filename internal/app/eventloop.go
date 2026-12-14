@@ -47,12 +47,12 @@ func RunEventLoop(
 
 	lastGutterFile := ""
 	lastGutterRepo := ""
-	lastTabFile := ""
+	lastTabKey := ui.TabEventKey{}
 	lastOutlineFile := ""
 	lastOutlineLine := -1
 	lastCursorLine := -1
 	lastCursorCol := -1
-	lastCursorFile := ""
+	lastCursorKey := ui.TabEventKey{}
 
 	cursorPosition := func() (int, int) {
 		if app.EditorGroup.IsEditorActive() {
@@ -116,14 +116,13 @@ func RunEventLoop(
 			app.RequestGitGutterForActiveFile()
 		}
 
-		// tab.change fires whenever the active file changes — including files
-		// opened from the CLI (which never go through file.open) and tab
-		// switches — giving plugins a reliable hook to (re)scan the active file.
-		if filePath != lastTabFile {
-			lastTabFile = filePath
+		tabKey := app.EditorGroup.ActiveTabEventKey()
+		if tabKey != lastTabKey {
+			lastTabKey = tabKey
+			app.CloseAutocomplete()
 			app.DismissSignatureHelp()
-			if app.PluginManager != nil && filePath != "" {
-				app.PluginManager.DispatchEvent("tab.change", filePath)
+			if app.PluginManager != nil && tabKey.Value != "" {
+				app.PluginManager.DispatchEvent("tab.change", tabKey.Value)
 			}
 			app.autoRevealActiveFile()
 		}
@@ -142,12 +141,12 @@ func RunEventLoop(
 			}
 		}
 
-		if filePath != lastCursorFile || line != lastCursorLine || col != lastCursorCol {
-			lastCursorFile = filePath
+		if tabKey != lastCursorKey || line != lastCursorLine || col != lastCursorCol {
+			lastCursorKey = tabKey
 			lastCursorLine = line
 			lastCursorCol = col
 			if app.PluginManager != nil {
-				app.PluginManager.DispatchEvent("cursor.change", filePath)
+				app.PluginManager.DispatchEvent("cursor.change", tabKey.Value)
 			}
 		}
 	}
@@ -159,6 +158,10 @@ func RunEventLoop(
 
 	redraw := func() {
 		// Every event path ends here, including scripted commands.
+		app.referenceSearch.cancelStale()
+		if r := app.navigation; r != nil && !r.current(app) {
+			app.cancelNavigation()
+		}
 		app.SyncFileHandlerTabs()
 		app.syncActiveTerminal()
 		app.SyncEmptyState()
@@ -211,6 +214,7 @@ func RunEventLoop(
 	app.ShowPendingPluginApprovals()
 
 	handleKey := func(tev *tcell.EventKey) {
+		app.completion.flushAccepted()
 		if app.hover.button != nil || app.hover.mergeHint.W != 0 {
 			app.DismissHover()
 		}
@@ -234,6 +238,7 @@ func RunEventLoop(
 		mouseX, mouseY = mx, my
 		btn := tev.Buttons()
 		if btn != 0 {
+			app.completion.flushAccepted()
 			app.stopHoverTask()
 			app.DismissSignatureHelp()
 		}
@@ -249,11 +254,17 @@ func RunEventLoop(
 		onStartupComplete()
 	}
 
+	var pending tcell.Event
 	for *running {
-		ev := screen.PollEvent()
+		ev := pending
+		pending = nil
+		if ev == nil {
+			ev = screen.PollEvent()
+		}
 		switch tev := ev.(type) {
 		case *tcell.EventPaste:
 			if tev.Start() {
+				app.completion.flushAccepted()
 				var pasteKeys []*tcell.EventKey
 				for {
 					pev := screen.PollEvent()
@@ -297,6 +308,9 @@ func RunEventLoop(
 
 		case *tcell.EventMouse:
 			handleMouse(tev)
+			if isWheelOnly(tev) {
+				pending = drainWheelEvents(screen.TryPollEvent, handleMouse)
+			}
 			redraw()
 		case *tcell.EventFocus:
 			app.Root.HandleEvent(tev)
@@ -392,24 +406,12 @@ func RunEventLoop(
 					execRequest = v.Lifecycle
 				}
 			case *LocationResult:
-				if len(v.Locations) > 0 {
-					loc := v.Locations[0]
-					path := URIToPath(loc.URI)
-					if err := app.EditorGroup.OpenFile(path); err != nil {
-						app.StatusWarn(err.Error())
-						break
-					}
-					pos := lsp.PositionToRunes(app.lspLines(path), loc.Range.Start)
-					app.EditorGroup.GoToLineCol(pos.Line+1, pos.Character+1)
-					app.Root.SetFocus(app.EditorGroup)
-					syncStatus()
-				}
+				app.handleLocations(v)
+				syncStatus()
 			case *RenameResult:
-				app.ApplyWorkspaceEdit(v.Edit)
+				app.applyRenameResult(v)
 			case *CodeActionResult:
-				app.applyCodeActionEdit(v.Path, v.Edit)
-			case *CodeActionsResult:
-				app.HandleCodeActionsResult(v)
+				app.applyCodeActionResult(v)
 			case *CodeActionCommandResult:
 				if v.Err != nil {
 					app.StatusWarn(v.Err.Error())
@@ -430,12 +432,6 @@ func RunEventLoop(
 					result.FailureReason = i18n.Text("status.workspaceEditNotApplied")
 				}
 				v.Result <- result
-			case *ReferencesResult:
-				if len(v.Locations) > 0 {
-					app.ShowReferences(v.Locations)
-				} else {
-					app.StatusNotify(i18n.Text("status.noReferencesFound"))
-				}
 			case *FormattingResult:
 				app.applyFormattingResult(v)
 			case *DiagnosticsResult:
@@ -443,7 +439,7 @@ func RunEventLoop(
 			case *LSPRootStopped:
 				app.handleLSPRootStopped(v)
 			case *LSPDiagnosticRefresh:
-				app.handleDiagnosticRefresh(v.Server)
+				app.pulls.refresh(v.Server)
 			case *LSPInlayHintRefresh:
 				app.inlayHints.Refresh(v.Server)
 			case *LSPServerStopped:
@@ -492,6 +488,12 @@ func RunEventLoop(
 				app.applyDiffContent(v)
 			case *plugin.PluginAsyncResult:
 				if v.Callback != nil {
+					// A timer can read a line and write it back. Run both against
+					// the accepted text, without interrupting resolve for a read.
+					if app.completion.fallback != nil {
+						app.completion.callbacks = append(app.completion.callbacks, v.Callback)
+						continue
+					}
 					v.Callback()
 				}
 			case *pluginInstallResult:
@@ -528,6 +530,10 @@ func RunEventLoop(
 			if execRequest != nil {
 				execRequest.complete(execErr)
 			}
+		}
+		if app.completion.fallback == nil && len(app.completion.callbacks) > 0 {
+			app.completion.runDeferredPlugins()
+			redraw()
 		}
 	}
 }

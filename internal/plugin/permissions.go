@@ -388,6 +388,7 @@ type PermissionSet struct {
 	NetworkRPC        NetworkRPC  `json:"network.rpc,omitzero"`
 	EventsFile        bool        `json:"events.file,omitempty"`
 	EventsEditor      bool        `json:"events.editor,omitempty"`
+	EventsCommand     bool        `json:"events.command,omitempty"`
 	Settings          bool        `json:"settings,omitempty"`
 	SettingsKeys      []string    `json:"settings_keys,omitempty"`
 	Storage           bool        `json:"storage,omitempty"`
@@ -441,6 +442,7 @@ func DiffPermissions(granted, requested PermissionSet) PermissionDiff {
 	check("terminal.palette", granted.TerminalPalette, requested.TerminalPalette)
 	check("events.file", granted.EventsFile, requested.EventsFile)
 	check("events.editor", granted.EventsEditor, requested.EventsEditor)
+	check("events.command", granted.EventsCommand, requested.EventsCommand)
 	check("settings", granted.Settings, requested.Settings)
 	check("storage", granted.Storage, requested.Storage)
 	check("clipboard.read", granted.ClipboardRead, requested.ClipboardRead)
@@ -537,6 +539,8 @@ func (ps PermissionSet) Check(perm string) error {
 		allowed = ps.EventsFile
 	case "events.editor":
 		allowed = ps.EventsEditor
+	case "events.command":
+		allowed = ps.EventsCommand
 	case "settings":
 		allowed = ps.Settings
 	case "storage":
@@ -670,6 +674,7 @@ func (ps PermissionSet) DisplayEntries() []PermissionDiffEntry {
 	add(i18n.Text("permissions.environment"), ps.SystemEnv)
 	add(i18n.Text("permissions.fileEvents"), ps.EventsFile)
 	add(i18n.Text("permissions.editorEvents"), ps.EventsEditor)
+	add(i18n.Text("permissions.commandEvents"), ps.EventsCommand)
 	add(i18n.Text("permissions.pluginStorage"), ps.Storage)
 	add(i18n.Text("permissions.clipboardRead"), ps.ClipboardRead)
 	add(i18n.Text("permissions.simulateInput"), ps.Input)
@@ -729,6 +734,7 @@ func IntersectPermissions(granted, declared PermissionSet) PermissionSet {
 		NetworkRPC:        intersectRPC(granted.NetworkRPC, declared.NetworkRPC),
 		EventsFile:        granted.EventsFile && declared.EventsFile,
 		EventsEditor:      granted.EventsEditor && declared.EventsEditor,
+		EventsCommand:     granted.EventsCommand && declared.EventsCommand,
 		Settings:          granted.Settings && declared.Settings,
 		SettingsKeys:      intersectStrings(granted.SettingsKeys, declared.SettingsKeys),
 		Storage:           granted.Storage && declared.Storage,

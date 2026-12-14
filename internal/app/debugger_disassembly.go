@@ -69,8 +69,14 @@ func (a *App) debugViewLabel() string {
 	if a.State.DebugToolbarViewHidden {
 		return ""
 	}
-	mode := groupDebugMode(a.EditorGroup)
-	if mode == debugSourceOnly && !a.canDisassemble() {
+	r := a.activeDebugPeer()
+	stepping := r != nil && (r.stepping || r.thread != nil && a.debugger.panel.stale)
+	if groupDebugMode(a.EditorGroup) != debugSourceOnly {
+		a.debugger.viewLabelShown = true
+	} else if !stepping {
+		a.debugger.viewLabelShown = a.canDisassemble()
+	}
+	if !a.debugger.viewLabelShown {
 		return ""
 	}
 	return i18n.Text("debug.view")
@@ -118,7 +124,7 @@ func (a *App) showDebugFrameSource(f debugFrame) {
 		if group.ActiveDisassemblyPane() == pane && f.Line > 0 {
 			if group.SwitchToTabByPath(path) || group.OpenFile(path) == nil {
 				group.SetDisassemblyPane(pane)
-				group.GoToLine(f.Line)
+				group.GoToLine(a.debugRuntimeBufferLine(path, f.Line))
 				continue
 			}
 		}
@@ -126,7 +132,7 @@ func (a *App) showDebugFrameSource(f debugFrame) {
 		pane.Close()
 	}
 	if f.Line > 0 && groupDebugMode(g) != debugAssemblyOnly {
-		a.revealDebugLocation(path, f.Line)
+		a.revealDebugLocation(path, a.debugRuntimeBufferLine(path, f.Line))
 	}
 }
 

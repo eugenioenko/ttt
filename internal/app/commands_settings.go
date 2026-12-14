@@ -144,6 +144,9 @@ func (a *App) ApplySettings(s config.Settings) {
 		a.language.updates.Stop()
 	}
 	*a.Settings = s
+	if prev.Language.Locale != s.Language.Locale || !slices.Equal(prev.Language.Packs, s.Language.Packs) {
+		a.refreshLanguagePacksPane()
+	}
 	a.refreshDebugControls()
 	a.Root.SetControlModifiers(controlModifiers(s.Keyboard.ModifierKey))
 	a.Root.HighlightDividers = s.Appearance.HighlightDividers
@@ -229,6 +232,16 @@ func (a *App) ApplySettings(s config.Settings) {
 	for _, key := range changedServers {
 		a.reloadLSPServer(key)
 	}
+	if s.LSP.IsEnabled() != prev.LSP.IsEnabled() {
+		a.CloseAutocomplete()
+		for _, d := range a.openEditorDocuments() {
+			if !s.LSP.IsEnabled() {
+				a.NotifyLSPClose(d.Path, d.Language)
+			} else if _, _, ok := a.lspResolve(d.Path, d.Language); ok {
+				a.NotifyLSPOpen(d.Path, d.Language, []string{d.Text})
+			}
+		}
+	}
 	if inlayChanged {
 		a.inlayHints.Schedule(true)
 	}
@@ -258,6 +271,7 @@ func (a *App) ApplySettings(s config.Settings) {
 		a.Changes.SetFileView(s.Git.FileView)
 		a.Changes.SetIcons(s.Appearance.Icons)
 	}
+	a.Repository.SetPollInterval(s.Git.PollDuration())
 	if a.Symbols != nil {
 		a.Symbols.SetIcons(s.Appearance.Icons)
 	}
@@ -317,6 +331,7 @@ func applyEditorGroupSettings(group *ui.EditorGroupWidget, s, prev config.Settin
 	group.InsertSpaces = s.Editor.InsertSpaces
 	group.LineNumbers = s.Editor.LineNumbers
 	group.SetIndentGuides(s.Editor.IndentGuides)
+	group.SetHighlightFirstIndentGuide(s.Editor.IsHighlightFirstIndentGuideEnabled())
 	group.SetFullLineSelection(s.Editor.FullLineSelection)
 	group.GutterStyle = s.Editor.GutterStyle
 	group.InsertFinalNewline = s.Editor.InsertFinalNewline

@@ -404,28 +404,15 @@ func (a *App) scheduleInlayHints(task *asynctask.Task[inlayHintsReply], path, la
 	if !ok || !a.Settings.LSP.IsInlayHintsEnabled(serverKey, languageID) {
 		return
 	}
-	a.DocVersionsMu.Lock()
-	version, opened := a.DocVersions[path]
-	sent := a.lspSent[path]
-	epoch := a.lspEpochs[serverKey]
-	a.DocVersionsMu.Unlock()
-	if !opened {
+	target := a.lspDocs.target(path, serverKey)
+	if target.doc == nil {
 		return
 	}
-	workDir := a.lspWorkDirFor(path, lang)
 	docRange := a.documentRange(path)
-	key := inlayKey{path: path, version: version, epoch: epoch, root: workDir, languageID: languageID}
+	key := inlayKey{path: path, version: target.version, epoch: target.epoch, root: target.root, languageID: languageID}
 	task.Schedule(func(ctx context.Context) (inlayHintsReply, error) {
-		// The server must have this version before it is asked about it.
-		if sent != nil {
-			select {
-			case <-sent:
-			case <-ctx.Done():
-				return inlayHintsReply{}, ctx.Err()
-			}
-		}
-		client, err := a.LspManager.ClientForLanguage(serverKey, workDir)
-		if err != nil {
+		client, err := a.lspDocumentClient(ctx, a.LspManager, target)
+		if err != nil || client == nil {
 			return inlayHintsReply{}, err
 		}
 		hints, err := client.InlayHints(ctx, FileURI(path), docRange)
@@ -470,12 +457,9 @@ func (a *App) documentRange(path string) lsp.Range {
 
 // inlayKeyCurrent reports whether a hint request's document state still holds.
 func (a *App) inlayKeyCurrent(key inlayKey, server string) bool {
-	a.DocVersionsMu.Lock()
-	version, open := a.DocVersions[key.path]
-	a.DocVersionsMu.Unlock()
+	d := a.lspDocs.target(key.path, server)
 	return a.Settings.LSP.IsEnabled() && a.Settings.LSP.IsInlayHintsEnabled(server, key.languageID) &&
-		open && version == key.version && a.lspEpochIsCurrent(server, key.epoch) &&
-		a.lspDiagnosticsStillCurrent(key.path, key.root)
+		d.doc != nil && d.version == key.version && d.epoch == key.epoch && d.root == key.root
 }
 
 // resolveInlayHintLabels asks the server to finish hints it returned without a

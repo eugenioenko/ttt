@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -49,6 +50,7 @@ func (p *testEventPoster) await(t *testing.T) any {
 
 type fakeRepositoryTimer struct {
 	fn      func()
+	wait    time.Duration
 	stopped bool
 }
 
@@ -70,8 +72,8 @@ type fakeRepositoryScheduler struct {
 	timers []*fakeRepositoryTimer
 }
 
-func (s *fakeRepositoryScheduler) AfterFunc(_ time.Duration, fn func()) repositoryTimer {
-	timer := &fakeRepositoryTimer{fn: fn}
+func (s *fakeRepositoryScheduler) AfterFunc(wait time.Duration, fn func()) repositoryTimer {
+	timer := &fakeRepositoryTimer{fn: fn, wait: wait}
 	s.timers = append(s.timers, timer)
 	return timer
 }
@@ -88,6 +90,38 @@ func repositoryResult(seq uint64, dir, revision string, files ...git.FileStatus)
 	group := changesGroup{Dir: dir, Name: filepath.Base(dir)}
 	group.Changes = git.ToChanges(files)
 	return &RepositoryStatusResult{Seq: seq, Entries: []repositoryStatusEntry{{Group: group, Revision: revision}}}
+}
+
+func TestRepositoryWarningReportsAgainAfterClearing(t *testing.T) {
+	dir := t.TempDir()
+	state := NewRepositoryState(nil, []string{dir})
+	const warning = "Refused to snapshot large.dat"
+	var reported []string
+	state.onStatusWarning = func(root, message string) {
+		if root != dir {
+			t.Errorf("warning from %q, want %q", root, dir)
+		}
+		reported = append(reported, message)
+	}
+	for _, status := range []struct {
+		message   string
+		wantCount int
+	}{
+		{warning, 1},
+		{warning, 1},
+		{"", 1},
+		{warning, 2},
+	} {
+		result := repositoryResult(0, dir, "revision")
+		result.Entries[0].Group.statusWarning = status.message
+		state.HandleStatus(result)
+		if len(reported) != status.wantCount {
+			t.Fatalf("report count after %q = %d, want %d", status.message, len(reported), status.wantCount)
+		}
+	}
+	if !slices.Equal(reported, []string{warning, warning}) {
+		t.Errorf("reported warnings = %v", reported)
+	}
 }
 
 func testRepositoryState(changes *ChangesPanel, dir string) (*RepositoryState, *fakeRepositoryScheduler, *testEventPoster) {
@@ -583,19 +617,56 @@ func TestRepositoryVisibilityPollRearmAndGenerationLifecycle(t *testing.T) {
 	if firstPoll.stopped || s.pollTimer == nil {
 		t.Fatal("visible repository did not arm polling")
 	}
-	s.SetVisible(false)
-	if !firstPoll.stopped || s.pollTimer != nil {
-		t.Fatal("hiding Changes did not invalidate its queued poll")
+	if want := config.DefaultGitSettings().PollDuration(); firstPoll.wait != want {
+		t.Fatalf("default poll wait = %s, want %s", firstPoll.wait, want)
+	}
+	s.SetPollInterval(30 * time.Second)
+	replacement := scheduler.latest(t)
+	if !firstPoll.stopped || replacement == firstPoll || replacement.wait != 30*time.Second {
+		t.Fatalf("poll interval change did not replace the timer with a 30s timer: %+v", replacement)
 	}
 	firstPoll.fireLate()
+	s.HandlePoll(poster.await(t).(*repositoryPollTick))
+	if s.inFlight || s.pollTimer != replacement {
+		t.Fatal("old tick started a refresh or displaced the replacement timer")
+	}
+	s.SetPollInterval(30 * time.Second)
+	if replacement != scheduler.latest(t) || replacement.stopped {
+		t.Fatal("unchanged poll interval replaced its timer")
+	}
+	s.RefreshNow(RepositoryWorktree)
+	s.HandleStatus(poster.await(t).(*RepositoryStatusResult))
+	if replacement != scheduler.latest(t) {
+		t.Fatal("an explicit refresh changed the fallback schedule")
+	}
+	s.InvalidateAll(RepositoryWorktree)
+	debounce := scheduler.latest(t)
+	if debounce == replacement || debounce.wait != repositoryRefreshDebounce {
+		t.Fatal("event-driven refresh did not keep its own debounce")
+	}
+	debounce.fire()
+	s.HandleDebounce(poster.await(t).(*repositoryDebounceTick))
+	s.HandleStatus(poster.await(t).(*RepositoryStatusResult))
+	if s.pollTimer != replacement {
+		t.Fatal("event-driven refresh changed the fallback schedule")
+	}
+	s.SetVisible(false)
+	if !replacement.stopped || s.pollTimer != nil {
+		t.Fatal("hiding Changes did not invalidate its queued poll")
+	}
+	replacement.fireLate()
 	s.HandlePoll(poster.await(t).(*repositoryPollTick))
 	if s.inFlight {
 		t.Fatal("late hidden poll started a status read")
 	}
 
 	s.SetVisible(true)
+	if !s.inFlight {
+		t.Fatal("re-entering visible state did not refresh status")
+	}
+	s.HandleStatus(poster.await(t).(*RepositoryStatusResult))
 	secondPoll := scheduler.latest(t)
-	if secondPoll == firstPoll || secondPoll.stopped {
+	if secondPoll == replacement || secondPoll.stopped || secondPoll.wait != 30*time.Second {
 		t.Fatal("re-entering visible state did not rearm polling")
 	}
 	s.Close()

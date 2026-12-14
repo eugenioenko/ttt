@@ -30,7 +30,9 @@ For adapters that accept hover evaluation but do not advertise it, such as NetCo
 
 ## Launch a program
 
-Choose **Configure** in the sidebar to create and open `.ttt/launch.json`. TTT asks which configured adapter to use. Adapters whose `languages` include the active file's language come first, then adapters whose `markers` match a file in the workspace folder; both are labelled *detected*, and the first is preselected. The new file holds the adapter's `configurations`, or a launch entry for the active file from its `fileLaunch` recipe. For a C program built with debug symbols as `bin/example`, use:
+Choose **Configure** in the sidebar to create and open `.ttt/launch.json`. A dialog asks for the adapter and the first configuration's fields. Adapters whose `languages` include the active file's language come first, then adapters whose `markers` match a file in the workspace folder; both are labelled *detected*, and the first is preselected.
+
+The fields are prefilled from the adapter's first `configurations` entry for the chosen request, or for a launch from the active file's `fileLaunch` recipe; an attach defaults to picking a process. Changing the adapter or request refills only the fields you have not edited. Launch shows program, arguments (quoted like a shell command line), working directory, environment (`KEY=value` pairs), console and stop on entry; attach shows process ID, host and port, written as `connect` for debugpy and `address` for js-debug. Empty fields are left out, keys the form does not show are kept from the template, and the adapter's other `configurations` follow the new entry. For a C program built with debug symbols as `bin/example`, use:
 
 ```json
 {
@@ -52,7 +54,7 @@ Choose **Run & Debug** to run a workspace target. If several are configured, TTT
 
 ## Breakpoints and session controls
 
-Click the left half of the line-number gutter to toggle a breakpoint, or use **Toggle Breakpoint** from the command palette. Breakpoints apply to the adapter’s configured languages. TTT remembers breakpoint lines per workspace. A hollow marker indicates that a breakpoint needs confirmation or the adapter has yet to verify it. The Breakpoints section shows any location or explanation returned by the adapter. When the program stops, the execution marker shows the current line.
+Click the left half of the line-number gutter to toggle a breakpoint, or use **Toggle Breakpoint** from the command palette. Breakpoints apply to the adapter’s configured languages. TTT remembers breakpoint lines per workspace. A hollow marker indicates that a breakpoint needs confirmation or the adapter has yet to verify it. The Breakpoints section shows any location or explanation returned by the adapter. When the program stops, the execution marker shows the current line. Breakpoint and execution markers follow unsaved line edits. Saving updates the remembered breakpoint positions; discarding local edits restores their saved positions. Reloading externally changed content requires breakpoint confirmation and keeps markers within the file. Saving during a debug session preserves the execution marker and frame-navigation mapping to the running executable until the next run. Deleting a breakpoint line leaves it needing confirmation. When markers overlap, each toggle confirms one pending marker first, or removes one confirmed marker; the other markers keep their saved positions. Call Stack and stop notifications keep the adapter’s original line number.
 
 Use **F5** to start debugging or continue a paused session and **Shift+F5** to stop. Select a frame in **Call Stack** to inspect its **Variables**. Expand a value to see its children, or right-click it to copy its name or value. Drag the dividers to resize the sidebar sections. Select the Watch, Call Stack, or Breakpoints heading to collapse or expand it. Use **F10** to step over, **F11** to step in, and **Shift+F11** to step out. The sidebar also provides pause, continue, and stop controls.
 
@@ -76,4 +78,4 @@ Add a target with `"request": "attach"`. GDB accepts `"pid": "${command:pickProc
 
 ## Debug TTT itself
 
-Install Delve and configure the `go` adapter with the `delve` provider. Open this repository and choose **Run & Debug → Launch ttt**. The checked-in target starts a separate interactive editor in an external terminal, using `.config/ttt-debug` in the workspace for its settings.
+Install Delve and configure the `go` adapter with the `delve` provider. Open this repository and choose **Run & Debug → Launch ttt**. The checked-in target starts a separate interactive editor in an external terminal, using `.config/ttt-debug` in the workspace for its settings. To run that editor in ttt’s integrated terminal, set `"console": "integratedTerminal"` in the launch configuration.

@@ -160,37 +160,24 @@ type App struct {
 	Symbols            *SymbolsPanel
 	symbolsTask        *asynctask.Task[symbolsReply]
 	CompletionItems    []ui.CompletionItem
-	LspCompletionItems []lsp.CompletionItem
+	LspCompletionItems []CompletionSource
 	completion         completionState
 	hover              hoverState
 
 	LspManager             *lsp.Manager
 	LspNotified            map[string]bool
-	lookupCodeActionClient func(string, string) (codeActionCommandClient, error)
+	interactiveCodeActions *asynctask.Task[[]*CodeActionsResult]
 	roslynResolve          *asynctask.Task[*lsp.CodeAction]
 	References             *ui.ReferencesWidget
 	Problems               *ui.ProblemsWidget
-	diagPull               *asynctask.Task[pulledDiagnostics]
-	diagBackground         map[string]*asynctask.Task[[]backgroundPull] // One task per server.
+	pulls                  diagnosticPulls
 	inlayHints             *inlayHintOwner
-	// State of the last applied pull per path. UI goroutine only.
-	lastPulled map[string]pullKey
-	// Publishing roots for idle diagnostic cleanup. UI goroutine only.
-	lspDiagRoots map[lspDiagKey]string
+	// Publishing clients for diagnostic cleanup. UI goroutine only.
+	lspDiagPublishers map[lspDiagKey]lspDiagPublisher
 
-	DocVersionsMu sync.Mutex // Protects DocVersions, lspSent, and lspEpochs.
-	DocVersions   map[string]int
-	// Per-document channel closes after the latest queued send attempt.
-	lspSent map[string]<-chan struct{}
-	// Per-server restart counts. UI goroutine writes only.
-	lspEpochs map[string]int
-
-	lspDocRootsMu sync.Mutex // Protects document pins and idle generations.
-	// Pins open documents to their LSP roots across marker changes.
-	// Released on document close or explicit server restart.
-	lspDocRoots map[string]lspPin
-	// Bumped on pin or idle scheduling. Only the current generation can stop the server.
-	lspIdleGens map[lspPin]uint64
+	lspDocs         lspDocumentState
+	navigation      *navigationRequest
+	referenceSearch referenceSearch
 
 	Running            *bool
 	quitPending        bool
@@ -335,6 +322,7 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 	}
 	a.EditorGroup.FlushNotifications()
 	a.EditorGroup.OnFileOpen = func(path, lang string, lines []string) {
+		a.updateDebugSource(path, a.editorBufferForPath(path))
 		a.NotifyLSPOpen(path, lang, lines)
 		a.RequestGitGutterForActiveFile()
 		if a.PluginManager != nil {
@@ -342,7 +330,6 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 		}
 	}
 	a.EditorGroup.OnFileClose = func(path, lang string) {
-		a.rememberClosedDebugSource(path)
 		a.inlayHints.Clear(path)
 		a.NotifyLSPClose(path, lang)
 		if a.PluginManager != nil {
@@ -356,6 +343,7 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 		a.closeFileHandlerTab(id)
 	}
 	if path := a.EditorGroup.ActiveFilePath(); path != "" {
+		a.updateDebugSource(path, a.EditorGroup.ActiveBuffer())
 		if lang := a.EditorGroup.ActiveLanguage(); lang != "" {
 			a.NotifyLSPOpen(path, lang, a.EditorGroup.Editor.Buf.Lines)
 		}
@@ -368,11 +356,11 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 			a.debugger.edited[path] = true
 		}
 		a.updateDebugSource(path, a.EditorGroup.ActiveBuffer())
-		changeDone := a.NotifyLSPChange(path, lang, a.EditorGroup.Editor.Buf.Lines)
-		a.cancelBackgroundPull(path, lang)
+		a.NotifyLSPChange(path, lang, a.EditorGroup.Editor.Buf.Lines)
+		a.pulls.cancelBackground(path, lang)
 		a.ScheduleDiagnosticPull(false)
 		a.ScheduleAutocomplete()
-		a.CheckSignatureHelpTrigger(changeDone)
+		a.CheckSignatureHelpTrigger()
 		a.inlayHints.Schedule(false)
 		a.ScheduleGitGutter()
 		a.scheduleFindRefresh()
@@ -415,6 +403,10 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 		_ = screen.PostEvent(tcell.NewEventInterrupt(&LSPStateChanged{}))
 	}
 
+	lspManager.OnRootFailed = func(server, root string) {
+		_ = screen.PostEvent(tcell.NewEventInterrupt(&LSPRootStopped{Server: server, Root: root}))
+	}
+
 	lspManager.OnDiagnosticRefresh = func(server string) {
 		_ = screen.PostEvent(tcell.NewEventInterrupt(&LSPDiagnosticRefresh{Server: server}))
 	}
@@ -422,7 +414,7 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 		_ = screen.PostEvent(tcell.NewEventInterrupt(&LSPInlayHintRefresh{Server: server}))
 	}
 
-	lspManager.OnDiagnostics = func(server, root string, params lsp.PublishDiagnosticsParams) {
+	lspManager.OnDiagnostics = func(server, root string, client *lsp.Client, params lsp.PublishDiagnosticsParams) {
 		path := URIToPath(params.URI)
 		diags := params.Diagnostics
 		slog.Debug("lsp diagnostics", "path", path, "count", len(diags))
@@ -430,6 +422,9 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 			Server:      server,
 			Path:        path,
 			Root:        root,
+			Version:     params.Version,
+			client:      client,
+			doc:         a.lspDocs.target(path, server).doc,
 			Diagnostics: diags,
 		}))
 	}

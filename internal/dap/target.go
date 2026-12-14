@@ -132,35 +132,20 @@ func RankAdapters(adapters map[string]debugadapter.Config, folder, language stri
 }
 
 func CreateLaunchFile(folder, source, adapter string, settings Adapter) (string, error) {
+	form, err := NewLaunchForm(folder, source, adapter, settings, "")
+	if err != nil {
+		return "", err
+	}
+	configs, err := form.Configurations()
+	if err != nil {
+		return "", err
+	}
+	return WriteLaunchFile(folder, configs)
+}
+
+// WriteLaunchFile creates .ttt/launch.json and leaves an existing file as it is.
+func WriteLaunchFile(folder string, configs []map[string]any) (string, error) {
 	path := filepath.Join(folder, ".ttt", "launch.json")
-	configs := []map[string]any{}
-	for _, template := range settings.Configurations {
-		config := make(map[string]any, len(template))
-		maps.Copy(config, template)
-		config["type"] = adapter
-		if name, _ := config["name"].(string); name == "" {
-			config["name"] = adapter
-		}
-		if request, _ := config["request"].(string); request == "" {
-			config["request"] = "launch"
-		}
-		configs = append(configs, config)
-	}
-	if program, err := filepath.Rel(folder, source); len(configs) == 0 && source != "" && adapter != "" && err == nil && filepath.IsLocal(program) {
-		config := map[string]any{"program": filepath.ToSlash(program)}
-		if t, ok := settings.FileTarget("${workspaceFolder}", "${workspaceFolder}/"+filepath.ToSlash(program), adapter); ok {
-			expanded, err := t.Expand(t.Arguments)
-			if err != nil {
-				return "", err
-			}
-			config = expanded.(map[string]any)
-		}
-		config["name"], config["type"], config["request"] = filepath.Base(source), adapter, "launch"
-		configs = append(configs, config)
-	}
-	if len(configs) == 0 && adapter != "" {
-		configs = append(configs, map[string]any{"name": adapter, "type": adapter, "request": "launch"})
-	}
 	data, err := json.MarshalIndent(map[string]any{"version": "0.2.0", "configurations": configs}, "", "  ")
 	if err != nil {
 		return "", err

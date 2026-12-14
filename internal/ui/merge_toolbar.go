@@ -40,7 +40,7 @@ func (g *EditorGroupWidget) BeginFileConflictCheck() func(int) {
 		}
 		t := &g.tabs[i]
 		if t.Buf == buf && t.Undo == history && t.conflictCheck == request {
-			t.setConflicted(markerSize > 0, markerSize)
+			t.setConflicted(true, markerSize)
 		}
 	}
 }
@@ -48,8 +48,9 @@ func (g *EditorGroupWidget) BeginFileConflictCheck() func(int) {
 func (t *editorTab) setConflicted(conflicted bool, markerSize int) {
 	t.conflictCheck++
 	t.conflictMarkerSize = markerSize
+	t.conflictUnsupported = conflicted && markerSize == 0
 	t.conflictPath = ""
-	if conflicted {
+	if conflicted && markerSize > 0 {
 		t.conflictPath = t.FilePath
 	}
 }

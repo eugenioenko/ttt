@@ -214,6 +214,11 @@ func TestCompletionComplexEditFailsWhenRangeDoesNotFit(t *testing.T) {
 	}
 }
 
+func testActionSource(a *App, path string, client codeActionCommandClient) *CodeActionsResult {
+	buf := a.editorBufferForPath(path)
+	return &CodeActionsResult{Path: path, Buffer: buf, Version: buf.Version(), OpenBuffers: a.snapshotCodeActionBuffers(), client: client}
+}
+
 func TestRoslynFixAllCodeActionResolvesSelectedScope(t *testing.T) {
 	a, dir := workspaceEditTestApp(t, map[string]string{"main.cs": "call();\n"})
 	mainPath := filepath.Join(dir, "main.cs")
@@ -225,9 +230,6 @@ func TestRoslynFixAllCodeActionResolvesSelectedScope(t *testing.T) {
 			FileURI(mainPath): {utf16Edit(0, 0, 4, "run")},
 		}},
 	}}
-	a.lookupCodeActionClient = func(string, string) (codeActionCommandClient, error) {
-		return client, nil
-	}
 	data := lsp.RoslynCodeActionResolveData{
 		UniqueIdentifier: "Simplify call",
 		FixAllFlavors:    []string{"Document", "Project"},
@@ -238,7 +240,7 @@ func TestRoslynFixAllCodeActionResolvesSelectedScope(t *testing.T) {
 		Arguments: []json.RawMessage{roslynArgument(t, data)},
 	}
 
-	a.executeCodeActionCommand("test-server", mainPath, command, true)
+	a.executeCodeActionCommand(testActionSource(a, mainPath, client), command, true)
 	selectWidget := roslynSelectWidget(t, a)
 	if len(selectWidget.Config.Items) != 2 ||
 		selectWidget.Config.Items[0].Label != "Document" || selectWidget.Config.Items[1].Label != "Project" {
@@ -275,9 +277,6 @@ func TestRoslynNestedCodeActionResolvesSelectedAction(t *testing.T) {
 			FileURI(mainPath): {utf16Edit(0, 0, 4, "run")},
 		}},
 	}}
-	a.lookupCodeActionClient = func(string, string) (codeActionCommandClient, error) {
-		return client, nil
-	}
 	data := lsp.RoslynCodeActionResolveData{
 		UniqueIdentifier:  "Refactor call",
 		NestedCodeActions: []lsp.CodeAction{first, second},
@@ -288,7 +287,7 @@ func TestRoslynNestedCodeActionResolvesSelectedAction(t *testing.T) {
 		Arguments: []json.RawMessage{roslynArgument(t, data)},
 	}
 
-	a.executeCodeActionCommand("test-server", mainPath, command, true)
+	a.executeCodeActionCommand(testActionSource(a, mainPath, client), command, true)
 	selectWidget := roslynSelectWidget(t, a)
 	if len(selectWidget.Config.Items) != 2 || selectWidget.Config.Items[1].Label != "Second" {
 		t.Fatalf("nested items = %+v, want both nested actions", selectWidget.Config.Items)
@@ -309,12 +308,8 @@ func TestRoslynResolvedCommandDroppedForInactivePath(t *testing.T) {
 	first := filepath.Join(dir, "first.cs")
 	second := filepath.Join(dir, "second.cs")
 	requireNoError(t, a.EditorGroup.OpenFile(first))
+	source := testActionSource(a, first, &roslynCodeActionClient{})
 	requireNoError(t, a.EditorGroup.OpenFile(second))
-	client := &roslynCodeActionClient{}
-	a.lookupCodeActionClient = func(string, string) (codeActionCommandClient, error) {
-		return client, nil
-	}
-	openBuffers := a.snapshotCodeActionBuffers()
 
 	command := lsp.Command{
 		Title:   "Refactor call",
@@ -324,7 +319,7 @@ func TestRoslynResolvedCommandDroppedForInactivePath(t *testing.T) {
 			NestedCodeActions: []lsp.CodeAction{{Title: "First"}, {Title: "Second"}},
 		})},
 	}
-	a.applyResolvedCodeAction("test-server", first, lsp.CodeAction{Command: &command}, openBuffers, true)
+	a.applyResolvedCodeAction(source, lsp.CodeAction{Command: &command}, true)
 
 	if a.Root.HasModalOverlay() {
 		t.Fatal("a resolved command for a file that is no longer active opened its UI")
@@ -352,11 +347,8 @@ func TestRoslynResolveCancelsDeliveryAfterShutdown(t *testing.T) {
 			FileURI(mainPath): {utf16Edit(0, 0, 4, "run")},
 		}},
 	}}
-	a.lookupCodeActionClient = func(string, string) (codeActionCommandClient, error) {
-		return client, nil
-	}
 
-	a.resolveRoslynCodeAction("test-server", mainPath, lsp.CodeAction{Title: "Second", Data: json.RawMessage(`{"UniqueIdentifier":"Second"}`)}, true)
+	a.resolveCodeAction(testActionSource(a, mainPath, client), lsp.CodeAction{Title: "Second", Data: json.RawMessage(`{"UniqueIdentifier":"Second"}`)}, true)
 	if work == nil {
 		t.Fatal("resolve did not schedule work through the app's task owner")
 	}

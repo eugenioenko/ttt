@@ -12,7 +12,7 @@ Open **View > Language Tools** or **Options > Code Assist > Language Tools**, or
 - Check a tool to add it to `lsp.servers`, `debug.adapters`, or `formatters`. TTT then looks for its executable and shows **Installed** or **Not found**. A missing tool stays configured and starts once you install it. Below the count of missing tools, the tab links each one's official install page; click a link to open it in your browser.
 - Type in the search field above the table to filter by language, tool name, or type (for example, `python formatter`). Clear it to show all tools. Auto-detect still scans the whole catalog.
 - Formatter choices include gofmt, Black, Ruff, clang-format, shfmt, StyLua, and Prettier. Checking one configures its listed language’s extensions; unchecking it removes only commands for that formatter. Settings changes take effect on **Apply**.
-- A language uses one server, so checking an alternative such as `ruff` replaces `pyright`.
+- Language Tools selects one primary server per language. Use [additional completion providers](#additional-completion-providers) for extra suggestions and diagnostics.
 - **Auto-detect** looks up every tool and configures available tools only where their settings are unconfigured. If multiple formatters claim an extension, the first available catalog choice wins. It never replaces a server, debug adapter, or formatter command you already configured.
 - TTT only looks tools up while this list is open, starting with the tools you already checked. A progress bar shows while lookups run. Tools found by an earlier lookup but not checked show as **Available**.
 - If a server failed to start because its executable was missing, opening the list after you install it restarts the server.
@@ -305,7 +305,7 @@ To add file extensions to an existing server, override the full entry with the a
 
 ### The `languages` field
 
-The optional `languages` field is for servers that handle multiple file types requiring different `languageId` values. It maps file extensions to language IDs. Without the `languages` field, the server key is used as the language ID and files are matched by their syntax highlighter name.
+The optional `languages` field is for servers that handle multiple file types requiring different `languageId` values. It maps file extensions to language IDs. Without either language mapping, the server key is used as the language ID and files are matched by their syntax highlighter name.
 
 Matching by highlighter name depends on which grammar highlights the file, and that can change: `.el` files show as `Common Lisp` unless the `lang-emacs-lisp` grammar plugin is installed. List the server's file extensions in `languages` so it starts regardless of the grammar:
 
@@ -321,6 +321,39 @@ Matching by highlighter name depends on which grammar highlights the file, and t
   }
 }
 ```
+
+### Additional completion providers
+
+Keep your primary server configured in Language Tools. To add Tailwind CSS suggestions alongside TypeScript, install both servers and add this entry under `lsp.servers` in `settings.json`.
+
+```json
+{
+  "tailwind": {
+    "command": ["tailwindcss-language-server", "--stdio"],
+    "languages": { ".tsx": "typescriptreact", ".jsx": "javascriptreact" },
+    "order": 1,
+    "rootMarkers": ["tailwind.config.js", "package.json"]
+  }
+}
+```
+
+Every server whose `languages` lists a file's extension attaches to that file, and each opens the document under its own project root. Servers are ranked by `order` (default `0`, lower first), then by server key. The first server is the primary. All matching servers contribute completions, diagnostics, navigation targets, references, document symbols, hover information and interactive code actions. Without `"order": 1` above, `tailwind` would sort before `typescript` and become the primary for TSX files.
+
+Try **Ctrl+U** inside a TSX `className` string. Results appear as servers respond. For identical labels and insertions, the higher-ranked server wins.
+
+The originating server resolves the selected item. If you keep typing or resolution takes over 500 ms, TTT uses the original item, which may lack extra edits such as an import. The primary handles formatting and workspace edits. **LSP: Show Server Log** lists each server's status.
+
+**Go to Definition**, **Go to Implementation** and **Go to Type Definition** ask all matching servers in parallel. A primary result takes effect immediately. If another server finds a target first, TTT waits up to `lsp.providerGracePeriod` milliseconds (default `100`) for the primary. This global setting applies only to these three commands. Set it to `0` to skip the wait. An empty, unavailable or failed primary ends the wait early.
+
+TTT combines the answers received so far in server order and removes duplicate destinations. A single destination opens directly. For multiple destinations, use Up and Down in the dropdown and press Enter, or click a row. Escape cancels the jump. Late replies never change the list or move the cursor again.
+
+**Find All References** and **Outline** ask every matching server that supports the command. They wait for all replies or a shared 10-second deadline, keeping successful results if another server fails or times out. References appear in server order with each destination listed once. Outline combines symbols with the same name, kind and selection position, keeps their children and sorts siblings in source order.
+
+**Show Hover** displays debugger values and diagnostics first, then adds distinct answers as servers respond. The popup keeps the servers in priority order even when a lower-ranked server answers first. Mouse hover uses the same popup after the usual `lsp.hoverDelay`.
+
+**Code Actions** sends each server only its own diagnostics for the selected range. When several servers match, the picker prefixes actions with the server name. The selected server resolves the action and runs its command. TTT checks edit ownership before listing actions and again after resolution. For files with configured providers, only the primary for each edited file can change it. Organize Imports, Fix All and actions on save still use the primary.
+
+**Signature Help** asks one server at a time in priority order. A server must support signature help and recognize the typed character. If it lists no triggers, TTT uses `(` and `,`. When a request fails or returns no usable signature, TTT tries the next eligible server. The first usable signature appears immediately. The navigation grace period has no effect on signature help.
 
 ### Inlay hints
 
@@ -363,7 +396,7 @@ Precedence, from highest to lowest:
 
 A language-specific `false` disables hints even if its server has `inlayHints: true`. **Options → Code Assist → Inlay Hints** and **Toggle Inlay Hints** in the command palette show/toggle the active file's effective setting and save an explicit **global** override. Global off immediately clears hints from all files and cancels pending requests; late replies cannot restore them. Existing saved global values keep their meaning.
 
-To return to per-language behavior, remove the top-level `inlayHints` field inside `lsp` from `settings.json` (or set it to `null`), then save it in TTT or run **Reload Settings**. Keep the fields inside `lsp.servers`.
+To return to per-language behavior, remove the top-level `inlayHints` field inside `lsp` from `settings.json` (or set it to `null`), then save the file and run **Reload Settings**. Keep the fields inside `lsp.servers`.
 
 These settings control TTT's requests and display. The server's own hint preferences still determine which annotations it returns.
 
@@ -433,9 +466,33 @@ This turns on parameter-name inlay hints in `typescript-language-server`, which 
 }
 ```
 
-A `workspace/configuration` request for a section such as `typescript.inlayHints` is answered with that part of `settings`; a section that is not configured is answered with `null`, so the server keeps its own default. Both fields are read when the server starts: after changing them, run **LSP: Server Restart**, or edit `settings.json` in TTT, which restarts the affected server.
+A `workspace/configuration` request for a section such as `typescript.inlayHints` is answered with that part of `settings`; a section that is not configured is answered with `null`, so the server keeps its own default. Both fields are read when the server starts. After editing `settings.json`, save the file and run **Reload Settings** to apply it and restart affected servers. Saving the file alone does not apply the changes.
 
-The server is started lazily on first use. It shuts down when the editor exits, or one minute after the last open file it handles in its folder or project closes, which also clears its diagnostics. Initialization runs in the background without blocking typing. While a server is starting, save-time LSP formatting and code actions are skipped. A failed server stays failed until you explicitly restart it, so each keystroke does not trigger another startup attempt. Run **LSP: Server Restart** from the command palette to restart the server for the current file, for example after it hangs or after installing a dependency it caches. Its diagnostics are cleared and every open file it handles is reopened in the new server.
+The server is started lazily on first use. It shuts down when the editor exits, or five minutes after the last open file it handles in its folder or project closes, which also clears its diagnostics. A server can keep a different grace period with the `idleTimeout` field in milliseconds under `lsp.servers.<name>`, following the same pattern as `initializationTimeout`. Initialization runs in the background without blocking typing. While a server is starting, save-time LSP formatting and code actions are skipped. A failed server stays failed until you explicitly restart it, so each keystroke does not trigger another startup attempt. Run **LSP: Server Restart** from the command palette to restart the server for the current file, for example after it hangs or after installing a dependency it caches. Its diagnostics are cleared and every open file it handles is reopened in the new server.
+
+## Initialization timeout
+
+A server has 30 seconds to answer its `initialize` request; ordinary requests
+time out after 10 seconds. Each server can set `initializationTimeout` in
+milliseconds to change its own `initialize` timeout; other requests and other
+servers are unaffected. Omitted, zero, negative, or unrepresentable durations use
+the 30-second default. After editing `settings.json`, run **Reload Settings** to apply
+the change and restart affected servers.
+
+For example, give Eclipse JDT LS 60 seconds to initialize a large project:
+
+```json
+{
+  "lsp": {
+    "servers": {
+      "java": {
+        "command": ["jdtls"],
+        "initializationTimeout": 60000
+      }
+    }
+  }
+}
+```
 
 ## Server Status
 
@@ -456,8 +513,8 @@ You can also run **LSP: Show Server Log** from the command palette. It opens the
 
 | Feature | Keybinding | Description |
 |---------|-----------|-------------|
-| Autocomplete | Ctrl+U | Trigger completion at cursor position |
-| Signature Help | *(automatic)* | Parameter hints shown on `(` and `,` |
+| Autocomplete | Ctrl+Space or Ctrl+U | Trigger completion at cursor position |
+| Signature Help | *(automatic)* | Parameter hints on server trigger characters such as `(` and `,` |
 | Go to Definition | F12 | Jump to the definition of the symbol under the cursor |
 | Go to Implementation | Shift+F12 | Jump to the implementation |
 | Go to Type Definition | Ctrl+L T | Jump to the type definition |
@@ -476,7 +533,7 @@ You can also run **LSP: Show Server Log** from the command palette. It opens the
 
 Completions trigger automatically as you type with a configurable debounce (default 150ms). The completion list filters live as you continue typing, and supports `completionItem/resolve` for additional details and auto-imports.
 
-**Ctrl+U** also works as a manual trigger.
+**Ctrl+Space** (or **Ctrl+U**) also works as a manual trigger.
 
 ### Configuration
 
@@ -500,11 +557,31 @@ Diagnostics (errors, warnings, hints) show up as:
 - **Hover popup** over a squiggle to see the diagnostic message
 - **Status bar** error/warning counts
 
+When several servers match a file, the editor and Diagnostics panel show their reports together. Each server updates its own results independently. Restarting one server or losing its connection clears only its reports. Closing a file clears its current reports. Servers can still publish workspace diagnostics for unopened files.
+
 Some servers, such as TypeScript 7, send diagnostics only when asked. TTT asks for the current file when you open or switch to it, when you stop typing, and when you save, and then asks for the other open files that server handles. When a server says diagnostics are out of date, TTT asks again for every open file.
 
 ## Formatting
 
 Formatting support depends on the language server. Once the server initializes, the editor right-click menu hides document and selection formatting independently when the server does not support them. Before initialization, these actions remain available to start the configured server.
+
+For `vscode-json-language-server`, `vscode-css-language-server`, and `vscode-html-language-server`, set `initializationOptions.provideFormatter` to `true` so the server advertises formatting during initialization. Language Tools includes this option when enabling these servers. For an existing or hand-written `lsp.servers` entry, add it yourself, keeping any other initialization options:
+
+```json
+{
+  "lsp": {
+    "servers": {
+      "json": {
+        "command": ["vscode-json-language-server", "--stdio"],
+        "languages": {".json": "json", ".jsonc": "jsonc"},
+        "initializationOptions": {"provideFormatter": true}
+      }
+    }
+  }
+}
+```
+
+Run **Reload Settings** after editing `settings.json` to apply the change. The same option applies to CSS and HTML server entries.
 
 - **Format Document** (Ctrl+L E) formats the entire file
 - **Format Selection** (Ctrl+L S) formats only the selected range
@@ -556,9 +633,11 @@ All LSP settings are nested under `lsp.*` in `settings.json`. Autocomplete setti
 |---------|------|---------|-------------|
 | `lsp.enabled` | boolean | `true` | Enable or disable LSP support entirely |
 | `lsp.hover` | boolean | `true` | Show hover information when the mouse rests over code (toggle from **Options > Code Assist > Hover Information**). Ctrl+K I works either way |
+| `lsp.providerGracePeriod` | int | `100` | Milliseconds to wait for the primary after another server finds a navigation target. Set to `0` to use the first useful reply immediately. |
 | `lsp.hoverDelay` | number | `500` | Delay in milliseconds before showing hover info |
+| `lsp.inlayHints` | boolean or null | `null` | Global override for inlay hints. `true` or `false` overrides per-server and per-language settings; omitted or `null` uses those settings, with hints off when none enable them. See [Inlay hints](#inlay-hints). |
 | `lsp.saveOnRename` | boolean | `false` | Auto-save files affected by a rename |
 | `lsp.codeActionsOnSave` | string[] | `[]` | Code actions to run before each save |
 | `lsp.notifyAvailability` | boolean | `true` | Suggest setting up a language server when one is available |
 | `lsp.notifyMissingServer` | boolean | `true` | Warn when a configured language server executable is missing |
-| `lsp.servers` | object | *(25 built-in)* | Custom or overridden language server configurations |
+| `lsp.servers` | object | `{}` | Configured language servers. The built-in Language Tools catalog provides configurations to enable; it does not enable servers by default. |

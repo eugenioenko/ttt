@@ -165,9 +165,7 @@ func TestInlayHintSharedServerLanguageIsolation(t *testing.T) {
 	t.Setenv(fakeInlayLogEnv, logPath)
 	a, paths := fakePullServersApp(t, false, "a.js", "b.ts")
 	for _, path := range paths {
-		a.DocVersionsMu.Lock()
-		sent := a.lspSent[path]
-		a.DocVersionsMu.Unlock()
+		sent := a.lspDocumentTargets(path, "")[0].sent
 		select {
 		case <-sent:
 		case <-time.After(10 * time.Second):
@@ -210,7 +208,7 @@ func TestInlayHintContinuationKeepsResolvedTooltip(t *testing.T) {
 	enabled := true
 	a.Settings.LSP.InlayHints = &enabled
 	path := paths[0]
-	key := inlayKey{path: path, version: a.DocVersions[path], epoch: a.lspEpochs["go"], root: a.lspWorkDirFor(path, "go"), languageID: "go"}
+	key := currentInlayKey(a, path)
 	aHint := lsp.InlayHint{Position: lsp.Position{Line: 0, Character: 0}, Label: lsp.InlayHintLabel{Value: "A"}}
 	// B came back without a label, so the bounded resolve left it for later.
 	bHint := lsp.InlayHint{Position: lsp.Position{Line: 0, Character: 7}, Label: lsp.InlayHintLabel{Value: ""}}
@@ -258,7 +256,7 @@ func TestInlayHintResolvedTooltipNotCarriedAcrossPullsOrVersions(t *testing.T) {
 	enabled := true
 	a.Settings.LSP.InlayHints = &enabled
 	path := paths[0]
-	key := inlayKey{path: path, version: a.DocVersions[path], epoch: a.lspEpochs["go"], root: a.lspWorkDirFor(path, "go"), languageID: "go"}
+	key := currentInlayKey(a, path)
 	label := lsp.InlayHintLabel{Value: "A", Parts: []lsp.InlayHintLabelPart{{Value: "A"}}}
 	hint := lsp.InlayHint{Position: lsp.Position{Line: 0, Character: 0}, Label: label}
 	anchor := [2]int{0, 0}
@@ -287,11 +285,10 @@ func TestInlayHintResolvedTooltipNotCarriedAcrossPullsOrVersions(t *testing.T) {
 	openTooltip(inlayHintsReply{hints: []lsp.InlayHint{hint}, resolvePending: true})
 	// A continuation for a newer document version must not carry the answer
 	// into text it was not resolved for.
-	a.DocVersionsMu.Lock()
-	a.DocVersions[path]++
-	newKey := key
-	newKey.version = a.DocVersions[path]
-	a.DocVersionsMu.Unlock()
+	a.lspDocs.mu.Lock()
+	a.lspDocs.docs[lspDocumentKey{path, "go"}].version++
+	a.lspDocs.mu.Unlock()
+	newKey := currentInlayKey(a, path)
 	if _, ok := a.applyInlayHints(newKey, "go", inlayHintsReply{hints: []lsp.InlayHint{hint}, continuation: true}, nil); !ok {
 		t.Fatal("continuation for the new version was not applied")
 	}
@@ -307,7 +304,7 @@ func TestInlayHintContinuationKeepsReplyLabelPartTooltips(t *testing.T) {
 	enabled := true
 	a.Settings.LSP.InlayHints = &enabled
 	path := paths[0]
-	key := inlayKey{path: path, version: a.DocVersions[path], epoch: a.lspEpochs["go"], root: a.lspWorkDirFor(path, "go"), languageID: "go"}
+	key := currentInlayKey(a, path)
 	anchor := [2]int{0, 0}
 	label := lsp.InlayHintLabel{Value: "A", Parts: []lsp.InlayHintLabelPart{{Value: "A"}}}
 	hint := lsp.InlayHint{Position: lsp.Position{Line: 0, Character: 0}, Label: label}
@@ -342,7 +339,7 @@ func TestInlayHintContinuationKeepsResolvedPartsWhenReplyHasNoParts(t *testing.T
 	enabled := true
 	a.Settings.LSP.InlayHints = &enabled
 	path := paths[0]
-	key := inlayKey{path: path, version: a.DocVersions[path], epoch: a.lspEpochs["go"], root: a.lspWorkDirFor(path, "go"), languageID: "go"}
+	key := currentInlayKey(a, path)
 	anchor := [2]int{0, 0}
 	partsLabel := lsp.InlayHintLabel{Value: "n: int", Parts: []lsp.InlayHintLabelPart{
 		{Value: "n"},
@@ -386,7 +383,7 @@ func TestInlayHintContinuationMatchesHintIdentity(t *testing.T) {
 	enabled := true
 	a.Settings.LSP.InlayHints = &enabled
 	path := paths[0]
-	key := inlayKey{path: path, version: a.DocVersions[path], epoch: a.lspEpochs["go"], root: a.lspWorkDirFor(path, "go"), languageID: "go"}
+	key := currentInlayKey(a, path)
 	anchor := [2]int{0, 0}
 	first := lsp.InlayHint{Position: lsp.Position{Line: 0, Character: 0}, Label: lsp.InlayHintLabel{Value: "x"}}
 	second := lsp.InlayHint{Position: lsp.Position{Line: 0, Character: 0}, Label: lsp.InlayHintLabel{Value: "x"}}
@@ -426,7 +423,8 @@ func TestInlayHintDisableDropsQueuedRepliesAndClearsAllFiles(t *testing.T) {
 	a.ApplySettings(s)
 	reply := inlayHintsReply{hints: []lsp.InlayHint{{Label: lsp.InlayHintLabel{Value: "HINT"}}}}
 	for _, path := range paths {
-		key := inlayKey{path: path, version: a.DocVersions[path], epoch: a.lspEpochs["go"], root: a.lspWorkDirFor(path, "go"), languageID: "go"}
+		d := a.lspDocs.target(path, "go")
+		key := inlayKey{path: path, version: d.version, epoch: d.epoch, root: d.root, languageID: "go"}
 		a.applyInlayHints(key, "go", reply, nil)
 	}
 	if a.EditorGroup.Editor.DiffOverlay == nil {
@@ -447,7 +445,8 @@ func TestInlayHintDisableDropsQueuedRepliesAndClearsAllFiles(t *testing.T) {
 	}
 	deliver()
 	for _, path := range paths {
-		key := inlayKey{path: path, version: a.DocVersions[path], epoch: a.lspEpochs["go"], root: a.lspWorkDirFor(path, "go"), languageID: "go"}
+		d := a.lspDocs.target(path, "go")
+		key := inlayKey{path: path, version: d.version, epoch: d.epoch, root: d.root, languageID: "go"}
 		a.applyInlayHints(key, "go", reply, nil)
 		requireNoError(t, a.EditorGroup.OpenFile(path))
 		if a.EditorGroup.Editor.DiffOverlay != nil {
@@ -485,4 +484,9 @@ func TestInlayHintGlobalToggleWithoutServer(t *testing.T) {
 			t.Fatalf("global override = %v, want %v", a.Settings.LSP.InlayHints, want)
 		}
 	}
+}
+
+func currentInlayKey(a *App, path string) inlayKey {
+	d := a.lspDocs.target(path, "go")
+	return inlayKey{path: path, version: d.version, epoch: d.epoch, root: d.root, languageID: "go"}
 }

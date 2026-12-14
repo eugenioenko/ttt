@@ -290,3 +290,61 @@ func TestWatcherNotifiesWhileADirectoryKeepsChanging(t *testing.T) {
 		t.Fatal("no notification while entries were created continuously")
 	}
 }
+
+func TestUnwatchMissingLifecycle(t *testing.T) {
+	w, _ := newTestWatcher(t)
+	path := filepath.Join(t.TempDir(), "deleted.txt")
+	write := func() {
+		t.Helper()
+		if err := os.WriteFile(path, []byte("original"), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tracked := func() bool {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		_, ok := w.files[path]
+		return ok
+	}
+	write()
+	w.Sync([]string{path})
+	if !tracked() {
+		t.Fatal("file was not tracked")
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	w.UnwatchMissing(path)
+	w.Sync([]string{path})
+	w.mu.Lock()
+	_, timer := w.timers[path]
+	refs := w.dirRefs[filepath.Dir(path)]
+	w.mu.Unlock()
+	if tracked() || timer || refs != 0 {
+		t.Fatal("deleted file retained a watch or pending notification")
+	}
+	write()
+	w.Sync([]string{path})
+	if !tracked() {
+		t.Fatal("recreated file was not tracked")
+	}
+	w.UnwatchMissing(path)
+	w.Sync(nil)
+	w.mu.Lock()
+	missing := len(w.missing)
+	w.mu.Unlock()
+	if missing != 0 {
+		t.Fatal("closed file retained missing-file state")
+	}
+}
+
+func TestMissingMetadataRemainsWatchable(t *testing.T) {
+	w, _ := newTestWatcher(t)
+	path := filepath.Join(t.TempDir(), "index")
+	w.Sync([]string{path})
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if _, ok := w.files[path]; !ok {
+		t.Fatal("never-created metadata must remain watchable")
+	}
+}

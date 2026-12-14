@@ -31,103 +31,104 @@ type Bookmark struct {
 
 type EditorPaneWidget struct {
 	BaseWidget
-	lineScratch             []screenCell
-	Buf                     *buffer.Buffer
-	Cursor                  *cursor.Cursor
-	Viewport                *view.Viewport
-	hScrollPending          bool
-	Undo                    *undo.UndoStack
-	Selection               *selection.Selection
-	CursorX                 int
-	CursorY                 int
-	TabSize                 int
-	UseTabs                 bool
-	LineNumbers             bool
-	IndentGuides            bool
-	FullLineSelection       bool
-	GutterStyle             string
-	markerGutterPadding     int
-	LegacyScrollbarGlyphs   bool
-	ScrollbarGitMarks       bool
-	FoldChevronCollapsed    rune
-	FoldChevronExpanded     rune
-	WordWrap                bool
-	WordWrapColumn          int
-	WrapWords               bool
-	AutoDedent              bool
-	AutoClosing             config.AutoClosingSettings
-	AutoSurround            config.AutoSurroundSettings
-	autoClosing             *autoClosingState
-	autoClosingPath         string
-	plainText               bool
-	AutoIndent              bool
-	BracketPairColorization bool
-	BracketColorStyles      []term.Style
-	Highlighter             *highlight.Highlighter
-	SearchQuery             string
-	SearchOptions           SearchOptions
-	SearchMatches           []FindMatch
-	SearchActive            int
-	lastClickTime           int64
-	lastClickLine           int
-	lastClickCol            int
-	clickCount              int
-	mouseDown               bool
-	scrollbar               Scrollbar
-	hscrollbar              HScrollbar
-	Diagnostics             []Diagnostic
-	Folds                   *fold.State
-	OnChange                func()
-	bufferDirty             bool
-	Multi                   *multicursor.MultiCursor
-	gutterHover             bool
-	gutterHoverLine         int
-	mouseDownX, mouseDownY  int
-	PostDragAutoScrollTick  func(generation uint64)
-	dragPointerX            int
-	dragPointerY            int
-	autoScrollTimer         *time.Timer
-	autoScrollGeneration    uint64
-	maxWidthSeen            int
-	searchByLine            map[int][]int
-	diagByLine              map[int][]int
-	LineChanges             []diff.LineChangeKind
-	BookmarkOverlay         func(int) (Bookmark, bool)
-	Bookmarks               map[int]Bookmark
-	OnBookmarkChange        func(line int, action string, b Bookmark)
-	OnGutterClick           func(line int) bool
-	mergeTextEdit           func(mergeConflict, int, []string) undo.EditCommand
-	ReadOnly                bool
-	bracketColorCache       bracketColorMap
-	bracketColorDirty       bool
-	bracketMatchCache       bracketMatch
-	bracketGen              int
-	rowMap                  []editorRow
-	rowMapTop               int
-	rowMapOffset            int
-	links                   editorLinks
-	LinkWorkDir             string
-	ControlModifiers        *tcell.ModMask
-	NativeLinks             bool
-	OnOpenURL               func(string)
-	OnOpenFile              func(string, int, int)
-	OnLinkHover             func(*EditorPaneWidget)
-	ResolveFileLinks        FileLinkResolver
-	topRowOffset            int
-	topOffsetLine           int
-	goalContext             cursorGoalContext
-	phantoms                map[int]int
-	phantomGen              uint64
-	conflicts               map[int]mergeConflict
-	conflictValid           bool
-	conflictIncomplete      bool
-	conflictVer             uint64
-	conflictData            *string
-	conflictGen             uint64
-	conflictHover           [2]int
-	conflictPress           bool
-	DiffOverlay             *DiffOverlay
-	diffNumDigits           int
+	lineScratch                      []screenCell
+	Buf                              *buffer.Buffer
+	Cursor                           *cursor.Cursor
+	Viewport                         *view.Viewport
+	hScrollPending                   bool
+	Undo                             *undo.UndoStack
+	Selection                        *selection.Selection
+	CursorX                          int
+	CursorY                          int
+	TabSize                          int
+	UseTabs                          bool
+	LineNumbers                      bool
+	IndentGuides                     bool
+	DisableFirstIndentGuideHighlight bool
+	FullLineSelection                bool
+	GutterStyle                      string
+	markerGutterPadding              int
+	LegacyScrollbarGlyphs            bool
+	ScrollbarGitMarks                bool
+	FoldChevronCollapsed             rune
+	FoldChevronExpanded              rune
+	WordWrap                         bool
+	WordWrapColumn                   int
+	WrapWords                        bool
+	AutoDedent                       bool
+	AutoClosing                      config.AutoClosingSettings
+	AutoSurround                     config.AutoSurroundSettings
+	autoClosing                      *autoClosingState
+	autoClosingPath                  string
+	plainText                        bool
+	AutoIndent                       bool
+	BracketPairColorization          bool
+	BracketColorStyles               []term.Style
+	Highlighter                      *highlight.Highlighter
+	SearchQuery                      string
+	SearchOptions                    SearchOptions
+	SearchMatches                    []FindMatch
+	SearchActive                     int
+	lastClickTime                    int64
+	lastClickLine                    int
+	lastClickCol                     int
+	clickCount                       int
+	mouseDown                        bool
+	scrollbar                        Scrollbar
+	hscrollbar                       HScrollbar
+	Diagnostics                      []Diagnostic
+	Folds                            *fold.State
+	OnChange                         func()
+	bufferDirty                      bool
+	Multi                            *multicursor.MultiCursor
+	gutterHover                      bool
+	gutterHoverLine                  int
+	mouseDownX, mouseDownY           int
+	PostDragAutoScrollTick           func(generation uint64)
+	dragPointerX                     int
+	dragPointerY                     int
+	autoScrollTimer                  *time.Timer
+	autoScrollGeneration             uint64
+	maxWidthSeen                     int
+	searchByLine                     map[int][]int
+	diagByLine                       map[int][]int
+	LineChanges                      []diff.LineChangeKind
+	BookmarkOverlay                  func(int) (Bookmark, bool)
+	Bookmarks                        map[int]Bookmark
+	OnBookmarkChange                 func(line int, action string, b Bookmark)
+	OnGutterClick                    func(line int) bool
+	mergeTextEdit                    func(mergeConflict, int, []string) undo.EditCommand
+	ReadOnly                         bool
+	bracketColorCache                bracketColorMap
+	bracketColorDirty                bool
+	bracketMatchCache                bracketMatch
+	bracketGen                       int
+	rowMap                           []editorRow
+	rowMapTop                        int
+	rowMapOffset                     int
+	links                            editorLinks
+	LinkWorkDir                      string
+	ControlModifiers                 *tcell.ModMask
+	NativeLinks                      bool
+	OnOpenURL                        func(string)
+	OnOpenFile                       func(string, int, int)
+	OnLinkHover                      func(*EditorPaneWidget)
+	ResolveFileLinks                 FileLinkResolver
+	topRowOffset                     int
+	topOffsetLine                    int
+	goalContext                      cursorGoalContext
+	phantoms                         map[int]int
+	phantomGen                       uint64
+	conflicts                        map[int]mergeConflict
+	conflictValid                    bool
+	conflictIncomplete               bool
+	conflictVer                      uint64
+	conflictData                     *string
+	conflictGen                      uint64
+	conflictHover                    [2]int
+	conflictPress                    bool
+	DiffOverlay                      *DiffOverlay
+	diffNumDigits                    int
 	// Passive panes draw no active line or bracket match: a diff pane that
 	// does not have the keys.
 	Passive bool
@@ -136,11 +137,12 @@ type EditorPaneWidget struct {
 	Embedded bool
 	// NoWrapMargin wraps at the full text width; wrapCols caps it, so the
 	// two panes of a split diff wrap at the same column.
-	NoWrapMargin bool
-	wrapCols     int
-	layoutCache  [4]*rowLayout
-	layoutNext   int
-	gitChanges   gitChangeIndex
+	NoWrapMargin    bool
+	wrapCols        int
+	followingScroll bool
+	layoutCache     [4]*rowLayout
+	layoutNext      int
+	gitChanges      gitChangeIndex
 
 	// revealGapRow asks a diff to open a gap row the cursor jumped onto,
 	// where moving onto one normally leaves it collapsed.
@@ -338,6 +340,12 @@ func (e *EditorPaneWidget) resetWidthCache() {
 func (e *EditorPaneWidget) clampLeftCol() {
 	editorW := e.Viewport.Width
 	maxW := e.computeMaxLineWidth()
+	if line := e.Cursor.Line; line >= 0 && line < len(e.Buf.Lines) {
+		tabW := e.resolveTabSize()
+		caret := bufColToVisualCol(e.Buf.Lines[line], e.Cursor.Col, tabW) + ghostShiftBefore(e.previewsOnLine(line), e.Cursor.Col, tabW)
+		// The end-of-line caret occupies the cell after the final character.
+		maxW = max(maxW, caret+1)
+	}
 	max := maxW - editorW
 	if max < 0 {
 		max = 0
@@ -805,7 +813,8 @@ func (e *EditorPaneWidget) cursorInViewport() bool {
 	tabW := e.resolveTabSize()
 	col := bufColToVisualCol(e.Buf.Lines[line], e.Cursor.Col, tabW) +
 		ghostShiftBefore(e.previewsOnLine(line), e.Cursor.Col, tabW)
-	return col >= e.Viewport.LeftCol && col < e.Viewport.LeftCol+e.Viewport.Width
+	leftCol := e.rowLeftCol(line)
+	return col >= leftCol && col < leftCol+e.Viewport.Width
 }
 
 func (e *EditorPaneWidget) scrollViewportTo(line, col int) {
@@ -838,6 +847,10 @@ func (e *EditorPaneWidget) scrollViewportToRange(line, startCol, endCol int) {
 	if curRow >= top+effHeight {
 		e.setTopRow(l, curRow-effHeight+1)
 	}
+	e.scrollViewportColumns(line, startCol, endCol)
+}
+
+func (e *EditorPaneWidget) scrollViewportColumns(line, startCol, endCol int) {
 	if e.WordWrap {
 		e.Viewport.LeftCol = 0
 		return
@@ -847,11 +860,18 @@ func (e *EditorPaneWidget) scrollViewportToRange(line, startCol, endCol int) {
 		e.hScrollPending = true
 		return
 	}
+	// A fixed-offset row (collapsed diff label) is drawn at column 0 whatever
+	// LeftCol is, so it never needs to scroll the viewport: keeping the offset
+	// preserves the horizontal position of the rows around it.
+	if e.DiffOverlay.kind(line) == diff.Collapsed {
+		return
+	}
 	tabW := e.resolveTabSize()
 	ghosts := e.previewsOnLine(line)
 	visStart := bufColToVisualCol(e.Buf.Lines[line], startCol, tabW) + ghostShiftBefore(ghosts, startCol, tabW)
 	visEnd := bufColToVisualCol(e.Buf.Lines[line], endCol, tabW) + ghostShiftBefore(ghosts, endCol, tabW)
-	if visEnd >= e.Viewport.LeftCol+e.Viewport.Width {
+	leftCol := e.rowLeftCol(line)
+	if visEnd-leftCol >= e.Viewport.Width {
 		e.Viewport.LeftCol = visEnd - e.Viewport.Width + 1
 	}
 	if visStart < e.Viewport.LeftCol {

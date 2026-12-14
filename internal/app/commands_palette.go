@@ -34,7 +34,7 @@ func (a *App) OpenCommandPalette(fileMode bool, initialText ...string) {
 			a.Root.SetFocus(previousFocus)
 		}
 		a.rememberRecentCommand(id)
-		a.Reg.Execute(id)
+		a.Reg.ExecuteWithSource(id, command.ExecutionSourcePalette)
 	}
 	palette.OnOpenFile = func(absPath string) {
 		a.DismissDialog()

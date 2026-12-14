@@ -30,6 +30,16 @@
     "tags": ["color", "css", "design", "utility"]
   },
   {
+    "name": "command-frequency",
+    "displayName": "Command Frequency",
+    "author": "byterotom",
+    "description": "Keep a private local count of executed commands (ttt 2.0 or later)",
+    "repo": "https://github.com/eugenioenko/ttt-plugins",
+    "path": "command-frequency",
+    "version": "0.1.0",
+    "tags": ["commands", "statistics", "productivity"]
+  },
+  {
     "name": "desktop-launcher-linux",
     "displayName": "Desktop Launcher (Linux)",
     "author": "SimonOcampo1",
@@ -52,6 +62,16 @@
     "tags": ["docker", "containers", "devops", "infrastructure"]
   },
   {
+    "name": "fswatch",
+    "displayName": "fswatch",
+    "author": "eugenioenko",
+    "description": "Refresh the Changes panel as soon as files change on disk. Requires fswatch and ttt 2.0 or later",
+    "repo": "https://github.com/eugenioenko/ttt-plugins",
+    "path": "fswatch",
+    "version": "0.1.0",
+    "tags": ["git", "changes", "watcher", "fswatch"]
+  },
+  {
     "name": "git-history",
     "featured": true,
     "displayName": "Git History",
@@ -61,6 +81,16 @@
     "path": "git-history",
     "version": "0.1.0",
     "tags": ["git", "history", "diff", "vcs"]
+  },
+  {
+    "name": "git-worktrees",
+    "displayName": "Git Worktrees",
+    "author": "AlexeyShirshov",
+    "description": "Browse, switch between, and remove Git worktrees after checking for local changes and a published commit. Requires GNU du and stat.",
+    "repo": "https://github.com/AlexeyShirshov/ttt-plugins",
+    "path": "git-worktrees",
+    "version": "0.4.0",
+    "tags": ["git", "worktree", "navigation", "vcs"]
   },
   {
     "name": "go-test-runner",
@@ -113,6 +143,16 @@
     "path": "notepad",
     "version": "0.1.0",
     "tags": ["notes", "scratchpad", "productivity", "utility"]
+  },
+  {
+    "name": "opencode-selection",
+    "displayName": "OpenCode",
+    "author": "AlexeyShirshov",
+    "description": "Send selected text and its file location to an existing or new OpenCode session. Requires the OpenCode V2 CLI.",
+    "repo": "https://github.com/AlexeyShirshov/ttt-plugins",
+    "path": "opencode-selection",
+    "version": "0.1.0",
+    "tags": ["opencode", "ai", "agents", "selection"]
   },
   {
     "name": "omarchy-theme",
@@ -435,6 +475,16 @@
     "path": "lang-cpp-header",
     "version": "0.1.0",
     "tags": ["grammar", "c", "cpp", "header"]
+  },
+  {
+    "name": "lang-fortran",
+    "displayName": "Fortran Syntax Highlighting",
+    "author": "cfelipesp",
+    "description": "Syntax highlighting for free-form (.f90 and later) and fixed-form (.f, .f77, .for) Fortran",
+    "repo": "https://github.com/eugenioenko/ttt-plugins",
+    "path": "lang-fortran",
+    "version": "0.1.0",
+    "tags": ["grammar", "fortran"]
   },
   {
     "name": "lsp-go",
@@ -908,7 +958,7 @@
   },
   {
     "name": "ttt-i18n-pt-br",
-    "displayName": "Português (Brasil) Language Pack",
+    "displayName": "Português Language Pack",
     "author": "eugenioenko",
     "description": "TTT code editor interface in Brazilian Portuguese",
     "repo": "https://github.com/eugenioenko/ttt-plugins",

@@ -20,14 +20,14 @@ func TestDiffPermissionsEmpty(t *testing.T) {
 
 func TestDiffPermissionsNewBool(t *testing.T) {
 	granted := PermissionSet{PanelSidebar: true}
-	requested := PermissionSet{PanelSidebar: true, Commands: true, FsRead: FsAccess{Paths: []string{FsWorkspace}}}
+	requested := PermissionSet{PanelSidebar: true, Commands: true, EventsCommand: true, FsRead: FsAccess{Paths: []string{FsWorkspace}}}
 
 	diff := DiffPermissions(granted, requested)
 	if diff.IsEmpty() {
 		t.Fatal("expected non-empty diff")
 	}
-	if len(diff.Entries) != 2 {
-		t.Fatalf("expected 2 entries, got %d", len(diff.Entries))
+	if len(diff.Entries) != 3 {
+		t.Fatalf("expected 3 entries, got %d", len(diff.Entries))
 	}
 
 	names := map[string]bool{}
@@ -36,6 +36,9 @@ func TestDiffPermissionsNewBool(t *testing.T) {
 	}
 	if !names["commands"] {
 		t.Error("missing diff entry for commands")
+	}
+	if !names["events.command"] {
+		t.Error("missing diff entry for events.command")
 	}
 	if !names["fs.read"] {
 		t.Error("missing diff entry for fs.read")
@@ -106,19 +109,20 @@ func TestCheckExec(t *testing.T) {
 
 func TestDisplayEntries(t *testing.T) {
 	ps := PermissionSet{
-		PanelSidebar: true,
-		Commands:     true,
-		SystemExec:   []string{"docker"},
+		PanelSidebar:  true,
+		Commands:      true,
+		EventsCommand: true,
+		SystemExec:    []string{"docker"},
 	}
 
 	entries := ps.DisplayEntries()
-	if len(entries) != 3 {
-		t.Fatalf("expected 3 display entries, got %d", len(entries))
+	if len(entries) != 4 {
+		t.Fatalf("expected 4 display entries, got %d", len(entries))
 	}
 
 	ps.ClipboardRead = true
-	if got := len(ps.DisplayEntries()); got != 4 {
-		t.Fatalf("expected 4 display entries with clipboard.read, got %d", got)
+	if got := len(ps.DisplayEntries()); got != 5 {
+		t.Fatalf("expected 5 display entries with clipboard.read, got %d", got)
 	}
 }
 

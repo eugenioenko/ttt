@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -26,6 +27,7 @@ var (
 	IconModes           = []string{IconsNerdFont, IconsNone}
 	SidebarTabStyles    = []string{SidebarTabStyleLabel, SidebarTabStyleLabelIcon, SidebarTabStyleIcon}
 	ScrollbarGlyphModes = []string{ScrollbarGlyphsBlocks, ScrollbarGlyphsLegacy}
+	ColorDepths         = []string{ColorDepthAuto, ColorDepthTruecolor, ColorDepth256}
 	SelectionStyles     = []string{SelectionStyleBackground, SelectionStyleInvert}
 )
 
@@ -48,6 +50,9 @@ const (
 	SidebarTabStyleIcon      = "icon"
 	ScrollbarGlyphsBlocks    = "blocks"
 	ScrollbarGlyphsLegacy    = "legacy"
+	ColorDepthAuto           = "auto"
+	ColorDepthTruecolor      = "truecolor"
+	ColorDepth256            = "256"
 	SelectionStyleBackground = "background"
 	SelectionStyleInvert     = "invert"
 )
@@ -110,11 +115,14 @@ func DefaultAutocompleteSettings() AutocompleteSettings {
 }
 
 type LSPServerConfig struct {
-	InlayHints           *bool             `json:"inlayHints,omitempty"`
-	InlayHintsByLanguage map[string]bool   `json:"inlayHintsByLanguage,omitempty"`
-	Command              []string          `json:"command"`
-	Languages            map[string]string `json:"languages,omitempty"`
-	RootMarkers          []string          `json:"rootMarkers,omitempty"`
+	InitializationTimeout int               `json:"initializationTimeout,omitempty"`
+	IdleTimeout           int               `json:"idleTimeout,omitempty"`
+	InlayHints            *bool             `json:"inlayHints,omitempty"`
+	InlayHintsByLanguage  map[string]bool   `json:"inlayHintsByLanguage,omitempty"`
+	Command               []string          `json:"command"`
+	Languages             map[string]string `json:"languages,omitempty"`
+	Order                 int               `json:"order,omitempty"`
+	RootMarkers           []string          `json:"rootMarkers,omitempty"`
 	// InitializationOptions is sent verbatim as initializationOptions of the
 	// initialize request. Settings is sent as workspace/didChangeConfiguration
 	// after initialization and answers the server's workspace/configuration
@@ -130,6 +138,7 @@ type LSPSettings struct {
 	Servers             map[string]LSPServerConfig `json:"servers,omitempty"`
 	SaveOnRename        bool                       `json:"saveOnRename"`
 	CodeActionsOnSave   []string                   `json:"codeActionsOnSave,omitempty"`
+	ProviderGracePeriod int                        `json:"providerGracePeriod"`
 	HoverDelay          int                        `json:"hoverDelay,omitempty"`
 	NotifyMissingServer *bool                      `json:"notifyMissingServer,omitempty"`
 	NotifyAvailability  *bool                      `json:"notifyAvailability,omitempty"`
@@ -164,8 +173,9 @@ func (l LSPSettings) IsInlayHintsEnabled(server, languageID string) bool {
 
 func DefaultLSPSettings() LSPSettings {
 	return LSPSettings{
-		HoverDelay: 500,
-		Servers:    make(map[string]LSPServerConfig),
+		HoverDelay:          500,
+		ProviderGracePeriod: 100,
+		Servers:             make(map[string]LSPServerConfig),
 	}
 }
 
@@ -174,14 +184,15 @@ type EditorSettings struct {
 	AutoSurround AutoSurroundSettings `json:"autoSurround"`
 	PreviewTabs  *bool                `json:"previewTabs,omitempty"`
 
-	TabSize           int                               `json:"tabSize"`
-	InsertSpaces      bool                              `json:"insertSpaces"`
-	WordWrap          bool                              `json:"wordWrap"`
-	WordWrapColumn    int                               `json:"wordWrapColumn"`
-	WordWrapBreak     string                            `json:"wordWrapBreak"`
-	IndentGuides      bool                              `json:"indentGuides"`
-	ScrollLines       int                               `json:"scrollLines"`
-	LanguageOverrides map[string]EditorLanguageOverride `json:"languageOverrides,omitempty"`
+	TabSize                   int                               `json:"tabSize"`
+	InsertSpaces              bool                              `json:"insertSpaces"`
+	WordWrap                  bool                              `json:"wordWrap"`
+	WordWrapColumn            int                               `json:"wordWrapColumn"`
+	WordWrapBreak             string                            `json:"wordWrapBreak"`
+	IndentGuides              bool                              `json:"indentGuides"`
+	HighlightFirstIndentGuide *bool                             `json:"highlightFirstIndentGuide,omitempty"`
+	ScrollLines               int                               `json:"scrollLines"`
+	LanguageOverrides         map[string]EditorLanguageOverride `json:"languageOverrides,omitempty"`
 	// HighlightTimeLimit caps tokenizing one line, in milliseconds; 0 keeps the
 	// built-in limit. Unlisted: raise it only where every line must finish, such
 	// as slow CI runners.
@@ -286,6 +297,10 @@ type GrammarSetting struct {
 
 func (e EditorSettings) IsShowTrailingNewlineEnabled() bool {
 	return e.ShowTrailingNewline == nil || *e.ShowTrailingNewline
+}
+
+func (e EditorSettings) IsHighlightFirstIndentGuideEnabled() bool {
+	return e.HighlightFirstIndentGuide == nil || *e.HighlightFirstIndentGuide
 }
 
 func (e EditorSettings) IsMenuBarVisible() bool {
@@ -416,6 +431,7 @@ type AppearanceSettings struct {
 	Overrides                  map[string]string `json:"overrides,omitempty"`
 	Chevrons                   *LegacyChevrons   `json:"chevrons,omitempty"`
 	ScrollbarGlyphs            string            `json:"scrollbarGlyphs"`
+	ColorDepth                 string            `json:"colorDepth"`
 	PointerShapes              *bool             `json:"pointerShapes,omitempty"`
 	HighlightActiveGroupBorder bool              `json:"highlightActiveGroupBorder"`
 	HighlightDividers          bool              `json:"highlightDividers"`
@@ -445,6 +461,7 @@ func DefaultAppearanceSettings() AppearanceSettings {
 	return AppearanceSettings{
 		Icons:                      IconsNone,
 		ScrollbarGlyphs:            ScrollbarGlyphsBlocks,
+		ColorDepth:                 ColorDepthAuto,
 		PointerShapes:              boolPtr(true),
 		HighlightActiveGroupBorder: true,
 		HighlightDividers:          true,
@@ -496,11 +513,20 @@ type PanelSettings struct {
 }
 
 type GitSettings struct {
-	FileView string `json:"fileView"`
+	FileView     string `json:"fileView"`
+	PollInterval int    `json:"pollInterval"`
 }
 
 func DefaultGitSettings() GitSettings {
-	return GitSettings{FileView: GitFileViewList}
+	return GitSettings{FileView: GitFileViewList, PollInterval: 5}
+}
+
+func (g GitSettings) PollDuration() time.Duration {
+	seconds := g.PollInterval
+	if seconds <= 0 || int64(seconds) > math.MaxInt64/int64(time.Second) {
+		seconds = DefaultGitSettings().PollInterval
+	}
+	return time.Duration(seconds) * time.Second
 }
 
 func DefaultExplorerSettings() ExplorerSettings {
@@ -740,6 +766,7 @@ func (s Settings) FormatterForExt(ext string) string {
 }
 
 func normalizeSettings(s *Settings) {
+	s.LSP.ProviderGracePeriod = max(0, s.LSP.ProviderGracePeriod)
 	if !slices.Contains(KeyboardModifiers, s.Keyboard.ModifierKey) {
 		s.Keyboard.ModifierKey = ModifierControl
 	}
@@ -813,6 +840,7 @@ func normalizeSettings(s *Settings) {
 	if !slices.Contains(GitFileViews, s.Git.FileView) {
 		s.Git.FileView = GitFileViewList
 	}
+	s.Git.PollInterval = int(s.Git.PollDuration() / time.Second)
 	if !slices.Contains([]string{ImageProtocolAuto, ImageProtocolKitty, ImageProtocolNone}, s.Image.Protocol) {
 		s.Image.Protocol = ImageProtocolAuto
 	}
@@ -821,6 +849,9 @@ func normalizeSettings(s *Settings) {
 	}
 	if !slices.Contains(ScrollbarGlyphModes, s.Appearance.ScrollbarGlyphs) {
 		s.Appearance.ScrollbarGlyphs = ScrollbarGlyphsBlocks
+	}
+	if !slices.Contains(ColorDepths, s.Appearance.ColorDepth) {
+		s.Appearance.ColorDepth = ColorDepthAuto
 	}
 	if s.Update.StartupCheckInterval != "" && !slices.Contains(UpdateCheckIntervals, s.Update.StartupCheckInterval) {
 		s.Update.StartupCheckInterval = UpdateCheckDaily

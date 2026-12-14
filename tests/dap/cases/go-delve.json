@@ -1,6 +1,6 @@
 {
   "name": "go-delve",
-  "externalTerminal": true,
+  "terminals": ["integratedTerminal", "externalTerminal"],
   "requires": [
     "install/delve.sh"
   ],

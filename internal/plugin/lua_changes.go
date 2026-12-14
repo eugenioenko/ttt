@@ -1,8 +1,10 @@
 package plugin
 
 import (
-	lua "github.com/yuin/gopher-lua"
+	"path/filepath"
 	"strings"
+
+	lua "github.com/yuin/gopher-lua"
 )
 
 type ChangesOptions struct{ ID, Title, Description, Diff string }
@@ -38,6 +40,17 @@ func setupChangesFunctions(L *lua.LState, mod *lua.LTable, p *Plugin) {
 		}
 		L.Push(lua.LString(id))
 		return 1
+	}))
+	L.SetField(mod, "refresh_changes", L.NewFunction(func(L *lua.LState) int {
+		path := L.OptString(1, "")
+		if path != "" && !filepath.IsAbs(path) {
+			L.ArgError(1, "path must be absolute")
+			return 0
+		}
+		if p.RefreshChanges != nil {
+			p.RefreshChanges(path)
+		}
+		return 0
 	}))
 }
 

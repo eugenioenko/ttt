@@ -33,6 +33,7 @@ type State struct {
 	SidebarHidden          bool                                    `json:"sidebarHidden,omitempty"`
 	SidebarPanelOrder      []string                                `json:"sidebarPanelOrder,omitempty"`
 	CommitHistoryHeight    int                                     `json:"commitHistoryHeight,omitempty"`
+	PluginsInstalledHeight int                                     `json:"pluginsInstalledHeight,omitempty"`
 	PanelHeight            int                                     `json:"panelHeight,omitempty"`
 	PanelWidth             int                                     `json:"panelWidth,omitempty"`
 	PanelVisible           bool                                    `json:"panelVisible,omitempty"`

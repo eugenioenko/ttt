@@ -130,3 +130,21 @@ func TestFuzzyMatchStartOfString(t *testing.T) {
 			scoreStart, scoreMid)
 	}
 }
+
+func TestFuzzyMatchUTF8CaseLengthChange(t *testing.T) {
+	ok, score := fuzzyMatch("a", "\u023a\u023a/a")
+	if !ok {
+		t.Fatal("expected 'a' to match after expanding-lowercase prefix")
+	}
+	if score != 1050 {
+		t.Fatalf("expected word-boundary substring score 1050, got %d", score)
+	}
+
+	ok, score = fuzzyMatch("open", "\u0130/open")
+	if !ok {
+		t.Fatal("expected 'open' to match after shrinking-lowercase prefix")
+	}
+	if score != 1050 {
+		t.Fatalf("expected word-boundary substring score 1050, got %d", score)
+	}
+}

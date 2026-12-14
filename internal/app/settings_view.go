@@ -31,6 +31,7 @@ const (
 	// settingSection is a heading row that groups the fields below it.
 	settingSection
 	settingShortcut
+	settingDisplayLanguage
 )
 
 type settingField struct {
@@ -84,7 +85,7 @@ func settingsCategories() []settingsCategory {
 			{Label: i18n.Text("settings.updateCheckFrequency"), Kind: settingEnum, Options: fixedOptions(updateCheckFrequencyItems),
 				GetString: func(s *config.Settings) string { return s.Update.Interval() },
 				SetString: func(s *config.Settings, v string) { s.Update.StartupCheckInterval = v }},
-			{Label: i18n.Text("settings.displayLanguage"), Kind: settingEnum, Restart: true, Options: languageItems,
+			{Label: i18n.Text("settings.displayLanguage"), Kind: settingDisplayLanguage, Restart: true, Options: languageItems,
 				GetString: func(s *config.Settings) string {
 					if s.Language.Locale == "" {
 						return "en"
@@ -189,6 +190,9 @@ func settingsCategories() []settingsCategory {
 			{Label: i18n.Text("settings.indentGuides"), Kind: settingBool,
 				GetBool: func(s *config.Settings) bool { return s.Editor.IndentGuides },
 				SetBool: func(s *config.Settings, v bool) { s.Editor.IndentGuides = v }},
+			{Label: i18n.Text("settings.highlightFirstIndentGuide"), Kind: settingBool,
+				GetBool: func(s *config.Settings) bool { return s.Editor.IsHighlightFirstIndentGuideEnabled() },
+				SetBool: func(s *config.Settings, v bool) { s.Editor.HighlightFirstIndentGuide = boolPtr(v) }},
 			{Label: i18n.Text("settings.showTrailingNewline"), Kind: settingBool,
 				GetBool: func(s *config.Settings) bool { return s.Editor.IsShowTrailingNewlineEnabled() },
 				SetBool: func(s *config.Settings, v bool) { s.Editor.ShowTrailingNewline = boolPtr(v) }},
@@ -251,6 +255,9 @@ func settingsCategories() []settingsCategory {
 			{Label: i18n.Text("settings.transparentBackground"), Kind: settingBool,
 				GetBool: func(s *config.Settings) bool { return s.Editor.TransparentBackground },
 				SetBool: func(s *config.Settings, v bool) { s.Editor.TransparentBackground = v }},
+			{Label: i18n.Text("settings.colorDepth"), Kind: settingEnum, Restart: true, Options: fixedOptions(colorDepthItems),
+				GetString: func(s *config.Settings) string { return s.Appearance.ColorDepth },
+				SetString: func(s *config.Settings, v string) { s.Appearance.ColorDepth = v }},
 			section(i18n.Text("settings.window")),
 			{Label: i18n.Text("settings.menuBar"), Kind: settingBool,
 				GetBool: func(s *config.Settings) bool { return s.Editor.IsMenuBarVisible() },
@@ -352,6 +359,9 @@ func settingsCategories() []settingsCategory {
 			{Label: i18n.Text("settings.fileView"), Kind: settingEnum, Options: fixedOptions(gitFileViewItems),
 				GetString: func(s *config.Settings) string { return s.Git.FileView },
 				SetString: func(s *config.Settings, v string) { s.Git.FileView = v }},
+			{Label: i18n.Text("settings.gitPollInterval"), Kind: settingInt, Min: 1,
+				GetInt: func(s *config.Settings) int { return s.Git.PollInterval },
+				SetInt: func(s *config.Settings, v int) { s.Git.PollInterval = v }},
 			section(i18n.Text("settings.quickOpen")),
 			{Label: i18n.Text("settings.hiddenFiles"), Kind: settingBool,
 				GetBool: func(s *config.Settings) bool { return s.QuickOpen.ShowHidden },
@@ -417,6 +427,7 @@ func settingsCategories() []settingsCategory {
 				GetBool: func(s *config.Settings) bool { return s.Editor.DiffScrollbarGitMarks },
 				SetBool: func(s *config.Settings, v bool) { s.Editor.DiffScrollbarGitMarks = v }},
 		}},
+		{Title: i18n.Text("settings.languagePacks"), Pane: (*settingsView).languagePacksPane},
 	}
 }
 
@@ -464,6 +475,14 @@ func scrollbarGlyphItems() []widgets.SelectItem {
 	}
 }
 
+func colorDepthItems() []widgets.SelectItem {
+	return []widgets.SelectItem{
+		{ID: config.ColorDepthAuto, Label: i18n.Text("settings.colorDepthAuto")},
+		{ID: config.ColorDepthTruecolor, Label: i18n.Text("settings.colorDepthTruecolor")},
+		{ID: config.ColorDepth256, Label: i18n.Text("settings.colorDepth256")},
+	}
+}
+
 func themeItems() []widgets.SelectItem {
 	names := config.ListThemes()
 	items := make([]widgets.SelectItem, 0, len(names)+1)
@@ -489,17 +508,24 @@ func cursorStyleItems() []widgets.SelectItem {
 }
 
 type settingsView struct {
-	app        *App
-	working    config.Settings
-	baseline   config.Settings
-	categories []settingsCategory
-	adapter    *ui.WidgetAdapter
-	status     *widgets.LabelWidget
-	inputs     []func() string
-	selects    []*widgets.SelectWidget
-	shortcuts  []func()
-	refresh    []func()
-	tools      *languageToolsView
+	app                *App
+	working            config.Settings
+	baseline           config.Settings
+	categories         []settingsCategory
+	adapter            *ui.WidgetAdapter
+	status             *widgets.LabelWidget
+	inputs             []func() string
+	selects            []*widgets.SelectWidget
+	shortcuts          []func()
+	refresh            []func()
+	tools              *languageToolsView
+	tabbed             *widgets.TabbedWidget
+	languages          *widgets.VStackWidget
+	languageSelect     *widgets.SelectWidget
+	languagePackSelect *widgets.SelectWidget
+	languageTable      *widgets.TableWidget
+	languageRows       []languagePackRow
+	languageRegistry   *widgets.VStackWidget
 }
 
 func (v *settingsView) languageToolsPane() widgets.Widget {
@@ -615,6 +641,15 @@ func (a *App) ShowSettings() {
 	tabs := widgets.NewTabsWidget(widgets.TabsConfig{Items: tabItems, Align: "left"})
 	tabbed := widgets.NewTabbedWidget(tabs, panes)
 	tabbed.Fill = true
+	v.tabbed = tabbed
+	tabs.Config.OnOverflow = func(x, y int) {
+		var entries []widgets.MenuEntry
+		for _, i := range tabs.HiddenTabs() {
+			title := v.categories[i].Title
+			entries = append(entries, widgets.MenuEntry{Label: title, Command: title})
+		}
+		a.showWidgetMenu(entries, x, y, v.showCategory)
+	}
 
 	v.status = widgets.NewLabelWidget(widgets.LabelConfig{Style: term.StyleMuted})
 	cancelBtn := widgets.NewButtonWidget(widgets.ButtonConfig{Label: i18n.Text("general.cancel"), OnClick: v.cancel})
@@ -634,6 +669,14 @@ func (a *App) ShowSettings() {
 	// NewWidgetAdapter wires TabbedWidget.OnChange to rebuild focus on tab change.
 	v.adapter = ui.NewWidgetAdapter(root)
 	v.adapter.EnableScrollIntoView()
+	tabbed.OnChange = func(i int) {
+		if v.categories[i].Title == i18n.Text("settings.languagePacks") {
+			a.requestLanguageRegistry()
+			a.refreshLanguagePacksPane()
+		} else {
+			v.adapter.RebuildFocus()
+		}
+	}
 
 	a.EditorGroup.OpenPluginTab(settingsTabID, i18n.Text("general.settings"), v.adapter)
 	a.FocusEditor()
@@ -697,7 +740,7 @@ func (v *settingsView) buildRow(category string, f settingField) *widgets.HStack
 	switch f.Kind {
 	case settingBool:
 		control = v.boolControl(f)
-	case settingEnum:
+	case settingEnum, settingDisplayLanguage:
 		control = v.enumControl(f)
 	case settingMarkdownWrapWidth:
 		control = v.markdownWrapWidthControl(category, f)
@@ -749,11 +792,19 @@ func (v *settingsView) enumControl(f settingField) widgets.Widget {
 		Collapsible: true,
 		OnOpen:      func() { v.closeSelectsExcept(sel) },
 		OnSelect: func(id string) {
+			if f.Kind == settingDisplayLanguage && id == moreLanguagesID {
+				sel.SetSelectedID(f.GetString(&v.working))
+				v.app.ShowLanguagesSettings()
+				return
+			}
 			f.SetString(&v.working, id)
 			sel.SetSelectedID(id)
 		},
 	})
 	v.selects = append(v.selects, sel)
+	if f.Kind == settingDisplayLanguage {
+		v.languageSelect = sel
+	}
 	sel.FixedWidth = settingsControlCols
 	sel.SetSelectedID(f.GetString(&v.working))
 	v.refresh = append(v.refresh, func() { sel.SetSelectedID(f.GetString(&v.working)) })

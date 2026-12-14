@@ -186,6 +186,7 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 	}
 	editorW = e.wrapTextWidth(max(editorW, 1))
 
+	revealColumns := !e.Passive && !e.followingScroll && !e.WordWrap && editorW < e.Viewport.Width && e.cursorInViewport()
 	if e.Viewport.Width != editorW {
 		if e.WordWrap && !e.Embedded && e.WordWrapColumn > 0 && e.Viewport.Width > 0 {
 			previous := e.layout()
@@ -196,6 +197,9 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 	}
 	e.Viewport.Width = editorW
 	e.Viewport.Height = h
+	if revealColumns {
+		e.scrollViewportColumns(e.Cursor.Line, e.Cursor.Col, e.Cursor.Col)
+	}
 	if e.DiffOverlay.wrapNotes(editorW, false) {
 		e.SetDiffOverlay(e.DiffOverlay)
 	}
@@ -397,9 +401,9 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 				suffix = " ⋯"
 			}
 
-			startCol, leftCol := 0, e.Viewport.LeftCol
+			startCol, leftCol := 0, e.rowLeftCol(lineIdx)
 			if e.WordWrap {
-				startCol, leftCol = segStartCol, 0
+				startCol = segStartCol
 			}
 			diffBg := e.diffLineBg(lineIdx)
 			var lineSpans []ColSpan
@@ -564,7 +568,7 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 					if !inGhost && visualCol < indentWidth && visualCol%tabW == 0 {
 						cell.Ch = '│'
 						cell.Style = term.StyleIndentGuide
-						if hasActiveGuide && visualCol == activeGuideLevel && lineIdx >= activeGuideStart && lineIdx <= activeGuideEnd {
+						if hasActiveGuide && visualCol == activeGuideLevel && lineIdx >= activeGuideStart && lineIdx <= activeGuideEnd && !(e.DisableFirstIndentGuideHighlight && visualCol == 0) {
 							cell.Style = term.StyleIndentGuideActive
 						}
 					}
@@ -646,7 +650,7 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 	}
 	curRow, curScreenCol := layout.rowOf(e.Cursor.Line, e.Cursor.Col)
 	if !e.WordWrap {
-		curScreenCol = bufColToVisualCol(e.Buf.Lines[e.Cursor.Line], e.Cursor.Col, tabW) - e.Viewport.LeftCol
+		curScreenCol = bufColToVisualCol(e.Buf.Lines[e.Cursor.Line], e.Cursor.Col, tabW) - e.rowLeftCol(e.Cursor.Line)
 	}
 	ghosts := e.ghostTextsAt(layout.rowInBlock(layout.rowToTop(curRow)), editorW)
 	curScreenCol += ghostShiftBefore(ghosts, e.Cursor.Col, tabW)
@@ -682,6 +686,15 @@ func (e *EditorPaneWidget) wrapTextWidth(editorW int) int {
 		w = min(w, e.WordWrapColumn)
 	}
 	return w
+}
+
+// rowLeftCol is the horizontal scroll offset text on the line is drawn at.
+// Collapsed diff rows start at column 0: their label is never scrolled.
+func (e *EditorPaneWidget) rowLeftCol(line int) int {
+	if e.WordWrap || e.DiffOverlay.kind(line) == diff.Collapsed {
+		return 0
+	}
+	return e.Viewport.LeftCol
 }
 
 func (e *EditorPaneWidget) diagStyleAt(line, col int) term.Style {

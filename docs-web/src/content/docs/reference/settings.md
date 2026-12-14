@@ -78,6 +78,7 @@ Lua plugin key hooks receive enabled Super/Cmd shortcuts as Ctrl shortcuts in `"
 | `appearance.icons` | string | `"none"` | Icons in the explorer, Changes panel, commit history and other UI glyphs such as chevrons and tab markers: `"nerd-font"` or `"none"`. The glyphs need a [Nerd Font](https://www.nerdfonts.com) in your terminal and show as boxes without one, so this defaults off; turn it on here, in Settings > Sidebar, or via **Options > Appearance > Font Icons**. Colors come from the theme's `fileIcons` section |
 | `appearance.overrides` | object | `{}` | Replace any UI glyph, keyed by icon name (see [Icon overrides](#icon-overrides)). An override wins over both the plain and Nerd Font glyph. |
 | `appearance.scrollbarGlyphs` | string | `"blocks"` | Glyphs that draw git change marks on the editor scrollbar: `"blocks"` uses the half and eighth blocks every font has, which place a mark exactly near the top or bottom of a cell and stretch one in the middle to the nearer edge; `"legacy"` adds the Symbols for Legacy Computing thin bars, which place every mark to the exact eighth of a cell. Kitty, Ghostty, WezTerm and foot draw those themselves; elsewhere the font needs them or the marks show as boxes. |
+| `appearance.colorDepth` | string | `"auto"` | Colors the UI is drawn with. `"auto"` uses 24-bit color when `COLORTERM` is `truecolor` or `24bit`, or when `TERM` names a terminal known to support it (Ghostty, Kitty, WezTerm, Alacritty, foot, Contour, Rio), and the 256-color palette otherwise. SSH does not forward `COLORTERM`, so clients that report `TERM=xterm-256color`, such as Termux, fall back to the palette and dark theme backgrounds turn near-black; set `"truecolor"` for them. `"256"` keeps the palette for terminals that claim 24-bit color but draw it wrong. `NO_COLOR` turns color off regardless. Requires a restart. Also in **Settings > Appearance > Theme**. |
 | `appearance.pointerShapes` | bool | `true` | Change the mouse pointer shape (I-beam, hand, resize divider, dragging hand) via terminal OSC 22 sequences. Set to `false` for compatibility with terminals or multiplexers that do not support OSC 22 or if you prefer a static pointer. Mouse clicks, selection, scrolling, drag gestures, and mouse reporting remain enabled when false. |
 | `appearance.highlightActiveGroupBorder` | bool | `true` | Highlight the active editor group’s border when editors are split. Changes apply immediately. Also in **Settings > Appearance > Window**. |
 | `appearance.highlightDividers` | bool | `true` | Highlight a resizable divider (sidebar, bottom or side panel, editor splits) once the pointer has stayed over it for 300 ms, and immediately while it is being dragged. Uses the theme's `borderHover` color. Changes apply immediately. Also in **Settings > Appearance > Window**. |
@@ -337,6 +338,7 @@ The last attempt is stored as `lastUpdateCheckAt` in `state.json`, not in `setti
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `git.fileView` | string | `"list"` | Show working-tree and expanded commit files as a compact `"tree"` or full-path `"list"` |
+| `git.pollInterval` | integer | `5` | Seconds between fallback status refreshes while Changes or a Current Changes tab is visible. Use a positive value. Metadata events and manual refreshes trigger separate status refreshes. |
 
 ## Terminal
 
@@ -357,12 +359,14 @@ The last attempt is stored as `lastUpdateCheckAt` in `state.json`, not in `setti
 |-----|------|---------|-------------|
 | `lsp.enabled` | bool | `true` | Enable LSP support |
 | `lsp.hover` | bool | `true` | Show hover information from the language server when the mouse rests over code. `editor.hover` (Ctrl+K I) works regardless |
+| `lsp.providerGracePeriod` | int | `100` | Milliseconds to wait for the primary after another server finds a navigation target. Set to `0` to use the first useful reply immediately. |
 | `lsp.hoverDelay` | int | `500` | Milliseconds to wait before showing hover information |
+| `lsp.inlayHints` | bool or null | `null` | Global override for inlay hints. `true` or `false` overrides per-server and per-language settings; omitted or `null` uses those settings, with hints off when none enable them. See [Inlay hints](/guides/lsp/#inlay-hints). |
 | `lsp.saveOnRename` | bool | `false` | Auto-save files affected by a rename operation |
 | `lsp.codeActionsOnSave` | string[] | `[]` | Code actions to run before save (e.g. `"source.organizeImports"`) |
 | `lsp.notifyAvailability` | bool | `true` | Suggest setting up a language server when one is available |
 | `lsp.notifyMissingServer` | bool | `true` | Warn when a configured language server executable is missing |
-| `lsp.servers` | object | `{}` | Map of server key to `{ "command": [...], "languages": {...} }`. Configured from [Language Tools](/guides/lsp/#language-tools) or by LSP plugins (e.g. `lsp-go`, `lsp-typescript`). The optional `languages` field maps file extensions to language IDs for servers handling multiple file types. The optional `rootMarkers` field lists files or globs, in priority order, that mark a project root; each root gets its own server ([Project roots](/guides/lsp/#project-roots-the-rootmarkers-field)). The optional `initializationOptions` object is sent with the `initialize` request and the optional `settings` object with `workspace/didChangeConfiguration`; `settings` also answers the server's `workspace/configuration` requests ([Server options](/guides/lsp/#server-options-initializationoptions-and-settings)). |
+| `lsp.servers` | object | `{}` | Map of server key to `{ "command": [...], "languages": {...} }`. Configured from [Language Tools](/guides/lsp/#language-tools) or by LSP plugins (e.g. `lsp-go`, `lsp-typescript`). The optional `languages` field maps file extensions to language IDs for servers handling multiple file types. When several servers list the same extension, the optional `order` (default `0`, lower first, then server key) picks the primary. All matching servers [provide completions, diagnostics, navigation targets, references, document symbols, hover information and interactive code actions](/guides/lsp/#additional-completion-providers). The optional `rootMarkers` field lists files or globs, in priority order, that mark a project root; each root gets its own server ([Project roots](/guides/lsp/#project-roots-the-rootmarkers-field)). The optional `initializationTimeout` sets the initialize timeout in milliseconds (default `30000`; non-positive or unrepresentable values use the default), without changing ordinary request timeouts. The optional `idleTimeout` sets how long a root's server stays up after its last document closes, in milliseconds (default `300000`; non-positive or unrepresentable values use the default), so heavy servers can stay warm between editing sessions while light ones stop sooner. The optional `initializationOptions` object is sent with the `initialize` request and the optional `settings` object with `workspace/didChangeConfiguration`; `settings` also answers the server's `workspace/configuration` requests ([Server options](/guides/lsp/#server-options-initializationoptions-and-settings)). |
 
 ## Debug adapters
 
@@ -409,7 +413,7 @@ Local stdio adapters and adapters using a ttt-owned private socket can use DAP `
 
 Adapters can request a child session with `startDebugging`. Each child reconnects to the same adapter endpoint or starts another instance of the configured stdio command. Breakpoints are shared, while stepping and variable inspection use the session that stopped.
 
-The `delve` provider supports local PID attach, headless server attach, and Go launches with `console: "externalTerminal"`. The `jsdebug` provider supports Node and source-mapped TypeScript. To attach by PID, start Node with a loopback inspector and set `port` if it differs from 9229. The `debugpy` provider uses the workspace’s `.venv` interpreter when available and accepts a `python` override. Use `${python}` in the adapter command to run debugpy with that interpreter.
+The `delve` provider supports local PID attach, headless server attach, and Go launches with `console` set to `"integratedTerminal"` or `"externalTerminal"`. The `jsdebug` provider supports Node and source-mapped TypeScript. To attach by PID, start Node with a loopback inspector and set `port` if it differs from 9229. The `debugpy` provider uses the workspace’s `.venv` interpreter when available and accepts a `python` override. Use `${python}` in the adapter command to run debugpy with that interpreter.
 
 ## Search
 
@@ -447,7 +451,7 @@ The `delve` provider supports local PID attach, headless server attach, and Go l
 
 See [Languages](/guides/languages/) for available packs, installation steps, and switching back to English.
 
-Install a language pack through the Plugins panel, then run **Change Display Language** or choose **Settings → General → Display language**. Apply the setting and restart ttt. English is always available; missing or stale translations fall back to English per message.
+Open **Settings → Languages** to download a pack. Select it in the **Display language** selector above the table and restart ttt to apply it. Both **Change Display Language** and **Settings → General → Display language** list installed packs and built-in English. Choose **Download more languages…** in either picker to browse the registry. Missing or stale translations fall back to English per message.
 
 ```json
 {
@@ -563,6 +567,7 @@ When `editor.formatOnSave` is `true`, external formatters take priority over LSP
   "appearance": {
     "icons": "none",
     "scrollbarGlyphs": "blocks",
+    "colorDepth": "auto",
     "pointerShapes": true,
     "highlightActiveGroupBorder": true,
     "highlightDividers": true
@@ -623,7 +628,8 @@ When `editor.formatOnSave` is `true`, external formatters take priority over LSP
     "panelOrder": ["explorer", "search", "changes", "outline"]
   },
   "git": {
-    "fileView": "list"
+    "fileView": "list",
+    "pollInterval": 5
   },
   "terminal": {
     "padding_x": 1,
@@ -636,6 +642,7 @@ When `editor.formatOnSave` is `true`, external formatters take priority over LSP
     "enabled": true,
     "hover": true,
     "hoverDelay": 500,
+    "providerGracePeriod": 100,
     "saveOnRename": false,
     "notifyAvailability": true,
     "notifyMissingServer": true,

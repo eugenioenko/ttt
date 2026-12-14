@@ -130,26 +130,7 @@ func (a *App) createDebugConfiguration(folder string) {
 		language = highlight.DetectLanguageID(source, nil)
 	}
 	names, detected := dap.RankAdapters(a.Settings.Debug.Adapters, folder, language)
-	items := make([]widgets.SelectItem, len(names))
-	for i, name := range names {
-		label := name
-		if i < detected {
-			label = i18n.Format("debug.adapterDetected", i18n.Args{"adapter": name})
-		}
-		items[i] = widgets.SelectItem{ID: name, Label: label}
-	}
-	a.showSelectDialog(i18n.Text("debug.chooseAdapter"), items, names[0], func(adapter string) {
-		a.writeDebugConfiguration(folder, source, adapter)
-	}, nil)
-}
-
-func (a *App) writeDebugConfiguration(folder, source, adapter string) {
-	path, err := dap.CreateLaunchFile(folder, source, adapter, dap.Adapter(a.Settings.Debug.Adapters[adapter]))
-	if err != nil {
-		a.StatusError(err.Error())
-		return
-	}
-	a.openDebugConfiguration(path)
+	a.showDebugConfigurationDialog(folder, source, names, detected)
 }
 
 func (a *App) openDebugConfiguration(path string) {

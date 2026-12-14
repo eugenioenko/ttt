@@ -264,3 +264,35 @@ func TestStdioAdapterExitWithInheritedStdout(t *testing.T) {
 		t.Fatal("adapter exit hidden by descendant")
 	}
 }
+
+func TestCallIncludesAdapterErrorDetails(t *testing.T) {
+	for _, tc := range []struct {
+		name, message, body, want string
+		notStopped                bool
+	}{
+		{"format", "Unable to evaluate expression", `{"error":{"format":"could not find {symbol} in {frame}","variables":{"symbol":"nosuch","frame":"main"}}}`, "evaluate: could not find nosuch in main", false},
+		{"missing body", "generic", `null`, "evaluate: generic", false},
+		{"missing error", "generic", `{}`, "evaluate: generic", false},
+		{"empty format", "generic", `{"error":{"format":""}}`, "evaluate: generic", false},
+		{"malformed error", "generic", `{"error":"bad"}`, "evaluate: generic", false},
+		{"literal variable", "generic", `{"error":{"format":"{value} {other} {missing} {value}","variables":{"value":"{other}","other":"100%"}}}`, "evaluate: {other} 100% {missing} {other}", false},
+		{"no variables", "generic", `{"error":{"format":"permission denied","showUser":true}}`, "evaluate: permission denied", false},
+		{"not stopped", "notStopped", `{}`, "evaluate: notStopped", true},
+		{"not stopped detail", "notStopped", `{"error":{"format":"pause first"}}`, "evaluate: pause first (notStopped)", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			session, peer := pipeSession(t, nil)
+			result := make(chan error, 1)
+			go func() { result <- session.Call(context.Background(), "evaluate", nil, nil) }()
+			request := peer.receive()
+			peer.send(map[string]any{"type": "response", "request_seq": request.Seq, "success": false, "message": tc.message, "body": json.RawMessage(tc.body)})
+			err := <-result
+			if err == nil || err.Error() != tc.want {
+				t.Fatalf("error = %v, want %q", err, tc.want)
+			}
+			if errors.Is(err, ErrNotStopped) != tc.notStopped {
+				t.Fatalf("notStopped identity = %v", err)
+			}
+		})
+	}
+}

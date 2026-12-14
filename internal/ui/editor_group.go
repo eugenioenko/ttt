@@ -51,16 +51,19 @@ type editorTab struct {
 	LineChanges []diff.LineChangeKind
 	ReadOnly    bool
 
+	readOnlyBuffer bool
+
 	LanguageSelection string
 	// Keep document lifecycle and language servers independent of the highlighting selection.
 	DetectedLanguage string
 	// Diff shows the tab's own buffer as an editable diff against its base.
-	Diff               *DiffEditorWidget
-	Merge              *MergeEditorWidget
-	conflictPath       string
-	conflictCheck      uint64
-	conflictMarkerSize int
-	mergeViewCheck     struct {
+	Diff                *DiffEditorWidget
+	Merge               *MergeEditorWidget
+	conflictPath        string
+	conflictCheck       uint64
+	conflictMarkerSize  int
+	conflictUnsupported bool
+	mergeViewCheck      struct {
 		buf     *buffer.Buffer
 		version uint64
 		width   int
@@ -77,30 +80,31 @@ type editorTab struct {
 type EditorGroupWidget struct {
 	assembly *DisassemblyPane
 	BaseWidget
-	TabBar            *TabBarWidget
-	Editor            *EditorPaneWidget
-	Autocomplete      *AutocompleteWidget
-	Hover             *HoverWidget
-	SignatureHelp     *SignatureHelpWidget
-	tabs              []editorTab
-	nextTabIdentity   uint64
-	active            int
-	lastDocumentPath  string
-	pinnedCount       int
-	closedTabs        *closedTabHistory
-	TabSize           int
-	InsertSpaces      bool
-	LineNumbers       bool
-	IndentGuides      bool
-	FullLineSelection bool
-	GutterStyle       string
-	WordWrap          bool
-	PreviewTabs       bool
-	WordWrapColumn    int
-	WordWrapBreak     string
-	LanguageOverrides map[string]config.EditorLanguageOverride
-	AutoSurround      config.AutoSurroundSettings
-	WordWrapMaxBytes  int64
+	TabBar                           *TabBarWidget
+	Editor                           *EditorPaneWidget
+	Autocomplete                     *AutocompleteWidget
+	Hover                            *HoverWidget
+	SignatureHelp                    *SignatureHelpWidget
+	tabs                             []editorTab
+	nextTabIdentity                  uint64
+	active                           int
+	lastDocumentPath                 string
+	pinnedCount                      int
+	closedTabs                       *closedTabHistory
+	TabSize                          int
+	InsertSpaces                     bool
+	LineNumbers                      bool
+	IndentGuides                     bool
+	DisableFirstIndentGuideHighlight bool
+	FullLineSelection                bool
+	GutterStyle                      string
+	WordWrap                         bool
+	PreviewTabs                      bool
+	WordWrapColumn                   int
+	WordWrapBreak                    string
+	LanguageOverrides                map[string]config.EditorLanguageOverride
+	AutoSurround                     config.AutoSurroundSettings
+	WordWrapMaxBytes                 int64
 	// editorInDiff is set while the shared editor is bound to an editable
 	// diff, which sets its word wrap from the diff's own wrap mode.
 	editorInDiff            bool
@@ -136,6 +140,7 @@ type EditorGroupWidget struct {
 	OnFileOpen              func(path, lang string, lines []string)
 	OnFileChange            func(path, lang, text string)
 	OnFileClose             func(path, lang string)
+	OnFileTabClose          func(path string)
 	OnContentTabClose       func(id string)
 	// FileHandler may claim a file that would open as the binary card; nil keeps the card.
 	FileHandler   func(path string, head []byte) Widget
@@ -159,7 +164,7 @@ type EditorGroupWidget struct {
 	OnNotify      func(msg string)
 	pendingNotify []string
 	focused       bool
-	OnRescanFind  func(string, SearchOptions, func([]FindMatch))
+	OnRescanFind  func(string, SearchOptions, func(FindResults, bool))
 	find          findSession
 	searchedPane  *EditorPaneWidget
 	// diagSources holds diagnostics keyed by source ("lsp:<server>", "plugin:<name>")

@@ -3,6 +3,7 @@ package ui
 import (
 	"github.com/eugenioenko/ttt/internal/icons"
 	"github.com/eugenioenko/ttt/internal/widgets"
+	"math"
 )
 
 type findPhase uint8
@@ -27,6 +28,7 @@ type FindBarSearch struct {
 	query               func() string
 	phase               findPhase
 	steps               int
+	navigationVersion   uint64
 }
 
 func (s *FindBarSearch) Query() string     { return s.query() }
@@ -58,7 +60,9 @@ func (s *FindBarSearch) run(first, complete func()) {
 		s.FindResults = result
 		if done {
 			s.phase = findReady
-			s.Current = max(min(s.Current, len(s.Matches)-1), 0)
+			if s.steps == 0 {
+				s.Current = max(min(s.Current, len(s.Matches)-1), 0)
+			}
 		}
 		if s.OnActive != nil && s.Current < len(s.Matches) {
 			s.OnActive(s.Current)
@@ -69,9 +73,8 @@ func (s *FindBarSearch) run(first, complete func()) {
 		if !hadMatches && first != nil {
 			first()
 		}
-		if steps := s.steps; steps != 0 {
-			s.steps = 0
-			s.NavigateMatch(steps)
+		if s.steps != 0 {
+			s.movePending()
 		}
 		if done && complete != nil {
 			complete()
@@ -94,7 +97,36 @@ func (s *FindBarSearch) Refresh() {
 	}
 }
 
+func (s *FindBarSearch) RefreshNearLine(line int) {
+	if s.Query() == "" {
+		return
+	}
+	s.Current = 0
+	navigation := s.navigationVersion
+	s.run(nil, func() {
+		if navigation != s.navigationVersion || len(s.Matches) == 0 {
+			return
+		}
+		nearest, distance := 0, math.MaxInt
+		for i, match := range s.Matches {
+			delta := match.Line - line
+			if delta < 0 {
+				delta = -delta
+			}
+			if delta < distance {
+				nearest, distance = i, delta
+			}
+		}
+		s.Current = nearest
+		if s.OnActive != nil {
+			s.OnActive(nearest)
+		}
+		s.navigate()
+	})
+}
+
 func (s *FindBarSearch) NavigateMatch(delta int) {
+	s.navigationVersion++
 	if s.phase == findCancelled && len(s.Matches) == 0 {
 		s.Current = 0
 		s.search()
@@ -103,15 +135,16 @@ func (s *FindBarSearch) NavigateMatch(delta int) {
 	if s.SearchTargetChanged != nil && s.SearchTargetChanged() {
 		s.Refresh()
 	}
-	n := len(s.Matches)
-	if n == 0 {
-		if s.phase == findPending || s.phase == findSlow {
-			s.steps += delta
-		}
-		return
+	s.steps += delta
+	s.movePending()
+}
+
+func (s *FindBarSearch) movePending() {
+	current, steps := s.Current, s.steps
+	s.Current, s.steps = advanceFind(current, steps, len(s.Matches), s.phase != findPending && s.phase != findSlow)
+	if s.steps != steps || s.Current != current {
+		s.navigate()
 	}
-	s.Current = ((s.Current+delta)%n + n) % n
-	s.navigate()
 }
 
 func (s *FindBarSearch) navigate() {

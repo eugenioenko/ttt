@@ -89,6 +89,22 @@ func TestIndentGuidesSettingRoundTrips(t *testing.T) {
 	if !loaded.Editor.IndentGuides {
 		t.Fatal("IndentGuides did not survive settings serialization")
 	}
+	if !loaded.Editor.IsHighlightFirstIndentGuideEnabled() {
+		t.Fatal("expected IsHighlightFirstIndentGuideEnabled true by default")
+	}
+	disabled := false
+	s.Editor.HighlightFirstIndentGuide = &disabled
+	data, err = json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded = Settings{}
+	if err := json.Unmarshal(data, &loaded); err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Editor.IsHighlightFirstIndentGuideEnabled() {
+		t.Fatal("expected IsHighlightFirstIndentGuideEnabled false after round-trip")
+	}
 }
 
 func TestNormalizeSidebarPanelOrder(t *testing.T) {

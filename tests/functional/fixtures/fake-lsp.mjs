@@ -105,6 +105,8 @@ function handle(message) {
       respond(message.id, {
         capabilities: {
           textDocumentSync: 1,
+          hoverProvider: true,
+          definitionProvider: true,
           completionProvider: { triggerCharacters: ["."] },
           signatureHelpProvider: {
             triggerCharacters: ["("],

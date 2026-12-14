@@ -24,6 +24,7 @@
       "language": "css",
       "server": {
         "command": ["vscode-css-language-server", "--stdio"],
+        "initializationOptions": {"provideFormatter": true},
         "languages": {".css": "css", ".scss": "scss", ".less": "less"}
       }
     },
@@ -64,7 +65,20 @@
       "label": "HTML",
       "docs": "https://github.com/hrsh7th/vscode-langservers-extracted",
       "language": "html",
-      "server": {"command": ["vscode-html-language-server", "--stdio"]}
+      "server": {
+        "command": ["vscode-html-language-server", "--stdio"],
+        "initializationOptions": {"provideFormatter": true}
+      }
+    },
+    "lathe": {
+      "label": "Java",
+      "docs": "https://github.com/ag-libs/lathe#set-up-a-project",
+      "language": "java",
+      "priority": 1,
+      "server": {
+        "command": ["lathe-launcher.sh"],
+        "rootMarkers": [".lathe"]
+      }
     },
     "jdtls": {
       "label": "Java",
@@ -78,6 +92,7 @@
       "language": "json",
       "server": {
         "command": ["vscode-json-language-server", "--stdio"],
+        "initializationOptions": {"provideFormatter": true},
         "languages": {".json": "json", ".jsonc": "jsonc"}
       }
     },

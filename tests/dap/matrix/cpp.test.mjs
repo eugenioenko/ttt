@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {test} from "node:test";
+import {test} from "./retry.js";
 import * as tui from "../../functional/tui.js";
 import { cases, copyTarget, startEditor } from "./harness.js";
 

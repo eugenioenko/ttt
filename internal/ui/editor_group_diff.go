@@ -155,6 +155,7 @@ func (g *EditorGroupWidget) ApplyDiffDefaults(surface DiffModeSurface) {
 	surface.SetDiffCollapsedEmphasis(g.DiffCollapsedEmphasis)
 	if guides, ok := surface.(indentGuideSurface); ok {
 		guides.SetIndentGuides(g.IndentGuides)
+		guides.SetHighlightFirstIndentGuide(!g.DisableFirstIndentGuideHighlight)
 	}
 	if sel, ok := surface.(fullLineSelectionSurface); ok {
 		sel.SetFullLineSelection(g.FullLineSelection)

@@ -8,7 +8,7 @@ import (
 )
 
 func TestKeyValueMutedKeysDrawsValuesInItemStyle(t *testing.T) {
-	p := &Plugin{Name: "test", Granted: PermissionSet{PanelSidebar: true}}
+	p := &Plugin{Enabled: true, Name: "test", Granted: PermissionSet{PanelSidebar: true}}
 	p.State = NewSandbox()
 	defer p.State.Close()
 	setupTTTModule(p.State, p)

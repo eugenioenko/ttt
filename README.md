@@ -12,8 +12,8 @@ Full documentation lives in [`docs-web/src/content/docs/`](docs-web/src/content/
 
 Neither tool is required to install or use ttt for basic editing. They enable additional functionality:
 
-- [Git](https://git-scm.com/) — enables source control features
-- [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`) — enables workspace search
+- [Git](https://git-scm.com/): enables source control features
+- [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`): enables workspace search
 
 ### Quick Install MacOS (brew)
 ```sh
@@ -208,6 +208,7 @@ Working-tree files and files under expanded commits can be shown as a compact di
 **Committing:**
 - Inline commit message input below the file list (Tab from the tree to focus it)
 - Type a message and press Enter to commit all staged files
+- **Up**/**Down** in the commit box cycle through that repository's earlier commit messages
 - Commit History starts with the 10 most recent commits; activate **Load older commits…** to append bounded pages from the same HEAD snapshot
 
 **Remote operations:**
@@ -315,6 +316,8 @@ Most settings can be edited from a form: **View → Settings**, **Ctrl+K ,**, or
 See [Settings reference](docs-web/src/content/docs/reference/settings.md) for every key, its type, default, and description.
 
 ## Keybindings
+
+[Printable keyboard shortcuts (PDF)](docs-web/public/keyboard-shortcuts.pdf) · Regenerate with `make shortcuts` (requires [uv](https://docs.astral.sh/uv/)).
 
 All keybindings are customizable via [`keybindings.json`](config/keybindings.json). Chord sequences (e.g. `ctrl+k e`) are supported. Open your keybindings file with **Ctrl+K Y**, or press **Ctrl+P** and type `?` to browse shortcuts in-app.
 
@@ -636,6 +639,11 @@ TTT is better because of the people who took the time to try it, report bugs, re
   <a href="https://github.com/leeb003"><img src="https://avatars.githubusercontent.com/u/5447395?v=4&amp;s=96" width="48" height="48" alt="@leeb003" title="@leeb003" /></a>
   <a href="https://github.com/juankalleo"><img src="https://avatars.githubusercontent.com/u/64290690?v=4&amp;s=96" width="48" height="48" alt="@juankalleo" title="@juankalleo" /></a>
   <a href="https://github.com/shashank4412"><img src="https://avatars.githubusercontent.com/u/28898059?v=4&amp;s=96" width="48" height="48" alt="@shashank4412" title="@shashank4412" /></a>
+  <a href="https://github.com/JayDev-27"><img src="https://avatars.githubusercontent.com/u/279688498?v=4&amp;s=96" width="48" height="48" alt="@JayDev-27" title="@JayDev-27" /></a>
+  <a href="https://github.com/shagil786"><img src="https://avatars.githubusercontent.com/u/109960926?v=4&amp;s=96" width="48" height="48" alt="@shagil786" title="@shagil786" /></a>
+  <a href="https://github.com/Vivianlee77"><img src="https://avatars.githubusercontent.com/u/270994702?v=4&amp;s=96" width="48" height="48" alt="@Vivianlee77" title="@Vivianlee77" /></a>
+  <a href="https://github.com/AlexeyShirshov"><img src="https://avatars.githubusercontent.com/u/5462866?v=4&amp;s=96" width="48" height="48" alt="@AlexeyShirshov" title="@AlexeyShirshov" /></a>
+  <a href="https://github.com/pmmontanari"><img src="https://avatars.githubusercontent.com/u/67879177?v=4&amp;s=96" width="48" height="48" alt="@pmmontanari" title="@pmmontanari" /></a>
 </p>
 
 Want to help? Bug reports, feature requests, and pull requests are all welcome — open an [issue](https://github.com/eugenioenko/ttt/issues) or a PR.

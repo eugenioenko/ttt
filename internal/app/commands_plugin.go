@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"log/slog"
 	"time"
 
@@ -130,8 +131,16 @@ type pluginInstallResult struct {
 }
 
 func (a *App) handlePluginInstallResult(result *pluginInstallResult) {
+	if result.err == nil {
+		if err := a.checkLanguagePackManifest(result.name, result.plugin); err != nil {
+			result.err = errors.Join(err, a.PluginManager.DiscardInstall(result.plugin))
+		}
+	}
 	if result.err != nil {
 		a.resetPluginDetailButton(result.name)
+		if a.finishLanguagePackDownload(result.name, result.err) {
+			return
+		}
 		a.ShowConfirmDialogEx(i18n.Text("plugins.installFailed"), result.err.Error(), []string{i18n.Text("general.close")}, []func(){
 			func() { a.DismissDialog() },
 		})
@@ -422,21 +431,30 @@ func (a *App) PluginUpdateByName(name string) {
 }
 
 func (a *App) HandleRemoteRegistryResult(result *RemoteRegistryResult) {
+	a.language.registryLoading = false
+	a.language.registryErr = result.Err
 	if a.PluginsPanel == nil {
 		return
 	}
 	if result.Err != nil {
 		a.PluginsPanel.setRegistryStatus(i18n.Text("plugins.couldNotLoadRegistry"))
-		return
+	} else {
+		a.PluginsPanel.SetAvailable(result.Entries)
 	}
-	a.PluginsPanel.SetAvailable(result.Entries)
+	a.refreshLanguagePacksPane()
 }
 
 func (a *App) PluginRefreshRegistry() {
+	if a.language.registryLoading {
+		return
+	}
 	a.registryRequested = true
+	a.language.registryLoading = true
+	a.language.registryErr = nil
 	if a.PluginsPanel != nil {
 		a.PluginsPanel.setRegistryStatus(i18n.Text("plugins.loadingPlugins"))
 	}
+	a.refreshLanguagePacksPane()
 	fetch := a.FetchRegistry
 	if fetch == nil {
 		fetch = func() ([]plugin.RemoteRegistryEntry, error) {

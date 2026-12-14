@@ -2,8 +2,21 @@ package command
 
 import "sort"
 
+// ExecutionSource identifies how a registered command was invoked.
+type ExecutionSource string
+
+const (
+	ExecutionSourceInternal ExecutionSource = "internal"
+	ExecutionSourceKey      ExecutionSource = "key"
+	ExecutionSourcePalette  ExecutionSource = "palette"
+	ExecutionSourceMenu     ExecutionSource = "menu"
+	ExecutionSourcePlugin   ExecutionSource = "plugin"
+	ExecutionSourceScript   ExecutionSource = "script"
+)
+
 type Command struct {
 	ID           string
+	EventID      string
 	Title        string
 	DisplayTitle string
 	Shortcut     string
@@ -25,6 +38,8 @@ func (c Command) PaletteTitle() string {
 
 type Registry struct {
 	commands map[string]Command
+	// OnExecuted runs after a registered command's handler returns.
+	OnExecuted func(id string, source ExecutionSource)
 }
 
 func NewRegistry() *Registry {
@@ -40,11 +55,18 @@ func (r *Registry) Unregister(id string) {
 }
 
 func (r *Registry) Execute(id string) bool {
+	return r.ExecuteWithSource(id, ExecutionSourceInternal)
+}
+
+func (r *Registry) ExecuteWithSource(id string, source ExecutionSource) bool {
 	cmd, ok := r.commands[id]
 	if !ok {
 		return false
 	}
 	cmd.Handler()
+	if r.OnExecuted != nil {
+		r.OnExecuted(id, source)
+	}
 	return true
 }
 

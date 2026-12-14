@@ -281,6 +281,14 @@ func (g *EditorGroupWidget) MoveToLineEdge(end, shift bool) {
 	}
 }
 
+func (g *EditorGroupWidget) SelectLine() {
+	if e := g.keyEditor(); e != nil {
+		e.SelectLine()
+	} else if d := g.ActiveDiffWidget(); d != nil {
+		d.KeyPane().SelectLine()
+	}
+}
+
 func (g *EditorGroupWidget) SelectCharacter(right bool) {
 	e := g.keyEditor()
 	if e == nil {

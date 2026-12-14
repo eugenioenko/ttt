@@ -26,8 +26,10 @@ type linkSpan struct {
 }
 
 var (
-	urlRe      = regexp.MustCompile(`https?://[^\s)>\]'"` + "`" + `]+`)
-	fileLineRe = regexp.MustCompile(`(?:^|[\s(])((?:[A-Za-z]:[\\/])?[^\s:*?"<>|]+):(\d+)(?::(\d+))?`)
+	urlRe = regexp.MustCompile(`https?://[^\s>\]'"` + "`" + `]+`)
+	// urlSchemeRe finds where the next URL starts inside an urlRe match.
+	urlSchemeRe = regexp.MustCompile(`https?://`)
+	fileLineRe  = regexp.MustCompile(`(?:^|[\s(])((?:[A-Za-z]:[\\/])?[^\s:*?"<>|]+):(\d+)(?::(\d+))?`)
 )
 
 // linkMemoMax bounds the per-widget link detection memo. When the memo grows
@@ -62,12 +64,40 @@ type webLink struct {
 func webLinks(text string) []webLink {
 	var links []webLink
 	for _, loc := range urlRe.FindAllStringIndex(text, -1) {
-		url := strings.TrimRight(text[loc[0]:loc[1]], ".,;:")
-		if linkURI(url) != nil {
-			links = append(links, webLink{loc[0], loc[0] + len(url), term.NewHyperlink(url, "")})
+		// An unmatched ")" ends a URL; the rest of the match is searched for
+		// the next scheme, so "(a),(b)" yields both URLs. Each byte of the
+		// match is scanned once, keeping long runs of such URLs linear.
+		for start, end := loc[0], loc[1]; start < end; {
+			raw := cutUnmatchedParen(text[start:end])
+			url := strings.TrimRight(raw, ".,;:")
+			if linkURI(url) != nil {
+				links = append(links, webLink{start, start + len(url), term.NewHyperlink(url, "")})
+			}
+			next := urlSchemeRe.FindStringIndex(text[start+len(raw) : end])
+			if next == nil {
+				break
+			}
+			start += len(raw) + next[0]
 		}
 	}
 	return links
+}
+
+// cutUnmatchedParen ends a URL at the first ")" that closes nothing in it.
+func cutUnmatchedParen(s string) string {
+	depth := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '(':
+			depth++
+		case ')':
+			if depth == 0 {
+				return s[:i]
+			}
+			depth--
+		}
+	}
+	return s
 }
 
 func detectURLCandidates(text string) []linkSpan {

@@ -120,7 +120,7 @@ func (a *App) RequestGitGutter(filePath string, bufferLines []string) {
 
 func (a *App) applyGitGutterResult(v *gitGutterResult) {
 	a.gutterConflict.path = ""
-	if v.Conflict && !v.ConflictReadFailed {
+	if v.Conflict && !v.ConflictReadFailed && v.MarkerSize > 0 {
 		a.gutterConflict.path, a.gutterConflict.markerSize = v.Path, v.MarkerSize
 	}
 	for _, group := range a.editorGroups() {

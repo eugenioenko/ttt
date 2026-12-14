@@ -503,10 +503,10 @@ func (e *EditorPaneWidget) SplitSelectionToLines() {
 	// Place the primary cursor at the end of the first selected line
 	firstLineLen := len([]rune(e.Buf.Lines[start.Line]))
 	col := firstLineLen
-	e.Multi.Cursors[e.Multi.Primary] = multicursor.CursorState{
-		Line: start.Line,
-		Col:  col,
-	}
+	primary := &e.Multi.Cursors[e.Multi.Primary]
+	primary.Line, primary.Col = start.Line, col
+	primary.Sel.Clear()
+	primary.Goal.Reset()
 	// Add a cursor at the end of each subsequent line in the selection
 	for line := start.Line + 1; line <= end.Line; line++ {
 		lineLen := len([]rune(e.Buf.Lines[line]))

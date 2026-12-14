@@ -13,6 +13,8 @@ TTT can accept Cmd in place of Ctrl, or accept either modifier. Your terminal mu
 
 ## Default Keybindings
 
+[Download the one-page keyboard shortcuts reference (PDF)](/keyboard-shortcuts.pdf)
+
 ### General
 
 | Shortcut | Action |
@@ -125,7 +127,7 @@ Panel taller and Panel shorter remain available in the command palette and can b
 
 | Shortcut | Action |
 |----------|--------|
-| Ctrl+U | Autocomplete |
+| Ctrl+Space or Ctrl+U | Autocomplete |
 | F12 | Go to definition |
 | Shift+F12 | Go to implementation |
 | F2 | Rename symbol |

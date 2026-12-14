@@ -29,6 +29,26 @@ func (g *EditorGroupWidget) ActiveTabIndex() int {
 	return g.active
 }
 
+func (g *EditorGroupWidget) ActiveTabID() string {
+	if t := g.activeTab(); t != nil {
+		return t.ID
+	}
+	return ""
+}
+
+func (g *EditorGroupWidget) SwitchToTabByID(id string) bool {
+	if id == "" {
+		return false
+	}
+	for i, t := range g.tabs {
+		if t.ID == id {
+			g.SwitchTab(i)
+			return true
+		}
+	}
+	return false
+}
+
 func (g *EditorGroupWidget) TabContent(index int) Widget {
 	if index < 0 || index >= len(g.tabs) {
 		return nil
@@ -578,6 +598,9 @@ func (g *EditorGroupWidget) ClosePluginTab(key string) bool {
 }
 
 func (g *EditorGroupWidget) notifyContentTabClose(tab editorTab) {
+	if !g.otherDocumentView(tab) && g.OnFileTabClose != nil && tab.FilePath != "" && tab.Buf != nil && tab.Content == nil && !tab.ReadOnly && !tab.Virtual {
+		g.OnFileTabClose(tab.FilePath)
+	}
 	if !g.otherDocumentView(tab) && g.OnFileClose != nil && tab.DetectedLanguage != "" && !tab.Virtual {
 		g.OnFileClose(tab.FilePath, tab.DetectedLanguage)
 	}

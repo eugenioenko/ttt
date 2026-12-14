@@ -59,6 +59,21 @@ func diffWidgetRows(d *DiffEditorWidget, w, h int) []string {
 	return rows
 }
 
+func TestDiffEditorResizeKeepsPassiveHorizontalScrollSynchronized(t *testing.T) {
+	lines := []string{strings.Repeat("x", 30)}
+	d := NewDiffEditorWidget("f.txt", diff.FileDiff{}, lines, lines, true)
+	d.SetMode(DiffModeSplit)
+	d.SetFocused(true)
+	renderDiffEditor(d, 49, 4)
+	d.left.Cursor.Col = d.left.Viewport.Width - 1
+	d.right.Cursor.Col = 0
+	d.focusLeft = false
+	renderDiffEditor(d, 47, 4)
+	if d.left.Viewport.LeftCol != d.right.Viewport.LeftCol {
+		t.Fatalf("passive pane scrolled independently: left=%d right=%d", d.left.Viewport.LeftCol, d.right.Viewport.LeftCol)
+	}
+}
+
 type gutterCells struct{ num, bg, sign term.Style }
 
 func readGutter(grid [][]term.Cell, y, width int) gutterCells {

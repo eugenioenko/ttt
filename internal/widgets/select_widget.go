@@ -16,6 +16,7 @@ type SelectItem struct {
 type SelectConfig struct {
 	Items       []SelectItem
 	Placeholder string
+	Prefix      string
 	ShowDivider bool
 	Collapsible bool
 	// OnOpen fires when the list opens, letting an owner close sibling selects.
@@ -52,6 +53,7 @@ func NewSelectWidget(config SelectConfig) *SelectWidget {
 		divider: NewDividerWidget(DividerConfig{}),
 	}
 	s.input = NewInputWidget(InputConfig{
+		Prefix:      config.Prefix,
 		Placeholder: config.Placeholder,
 		OnChange: func(_ string) {
 			if s.suppress {
@@ -70,6 +72,12 @@ func NewSelectWidget(config SelectConfig) *SelectWidget {
 	})
 	s.filter()
 	return s
+}
+
+func (s *SelectWidget) SetItems(items []SelectItem) {
+	s.Config.Items = items
+	s.filter()
+	s.SetSelectedID(s.currentID)
 }
 
 // SetSelectedID preselects an item and shows its label as the placeholder, so a
@@ -388,6 +396,9 @@ func (s *SelectWidget) HandleEvent(ev tcell.Event) EventResult {
 
 	switch tev := ev.(type) {
 	case *tcell.EventKey:
+		if s.Config.Collapsible && !s.focused {
+			return EventIgnored
+		}
 		return s.handleKey(tev)
 	case *tcell.EventMouse:
 		return s.handleMouse(tev)

@@ -130,9 +130,11 @@ A language pack translates the core editor interface. It needs no Lua entry poin
 
 The optional `sourceCommit` identifies the full 40-character commit ID in `eugenioenko/ttt` whose `internal/i18n/en.json` was used for translation. During managed plugin installation or update, the host downloads that English catalog into `~/.config/ttt/languages/sources/<commit>.json`, or `$TTT_CONFIG_DIR/languages/sources/<commit>.json` when `TTT_CONFIG_DIR` is set. Installed languages referencing the same commit share one cached English file, which remains available offline. Initial installation fails if a required source cannot be obtained; a failed automatic update keeps the previous language cache.
 
-Copying a plugin directory manually does not download its English source. If its manifest declares `sourceCommit`, download `https://raw.githubusercontent.com/eugenioenko/ttt/<commit>/internal/i18n/en.json` into the configured source cache described above before starting ttt, replacing `<commit>` with the manifest's `sourceCommit`. If that file is missing or invalid, ttt logs an error and does not install the language contribution. A pack without `sourceCommit` does not need this file. Installing through the Plugins panel prepares any required source automatically.
+Copying a plugin directory manually does not download its English source. If its manifest declares `sourceCommit`, download `https://raw.githubusercontent.com/eugenioenko/ttt/<commit>/internal/i18n/en.json` into the configured source cache described above before starting ttt, replacing `<commit>` with the manifest's `sourceCommit`. If that file is missing or invalid, ttt logs an error and does not install the language contribution. A pack without `sourceCommit` does not need this file. Downloading a pack from **Settings → Languages** prepares its required source automatically.
 
 When loading a translation, ttt compares the original English value with its embedded English value. Changed or missing source values fall back to English per message. Missing, empty, unknown, or invalid-placeholder translations also fall back individually. Duplicate keys or malformed JSON reject a file and leave the previous installation intact. Without `sourceCommit`, missing-message and placeholder validation still apply.
+
+For discovery in **Settings → Languages**, give the community registry entry the `language-pack` tag and a locale tag such as `es` or `zh-TW`. Use the native language name for `displayName`; the picker accepts the existing ` Language Pack` suffix.
 
 After approval, ttt caches the files under `~/.config/ttt/languages/plugins/<plugin-name>/`. Installing a pack adds it to **Change Display Language** and **Settings → General → Display language** without selecting it. Selection takes effect after restarting. Disabling the plugin keeps the cached language available; uninstalling removes it and selects English if necessary. Updating or reloading replaces the bundled contributions.
 
@@ -890,6 +892,21 @@ local id, err = ttt.open_changes({
   description = "Update the parser",
   diff = unified_diff,
 })
+```
+
+### `ttt.refresh_changes([path])`
+
+Ask ttt to refresh source-control status now instead of waiting for the next `git.pollInterval` poll. No special permission is required. ttt watches open files and repository metadata, but edits to other files only appear on the next poll. Call this when a plugin learns about such an edit, for example from an agent hook or an external file watcher.
+
+| Parameter | Type   | Required | Description |
+|-----------|--------|----------|-------------|
+| `path`    | string | no       | Absolute path of the changed file or directory, which may already be deleted. Paths outside every open repository are ignored. Omit to refresh unconditionally. |
+
+Refreshes are debounced and coalesced, so calling this once per changed file is fine. A relative path raises a Lua argument error.
+
+```lua
+ttt.refresh_changes("/home/me/project/src/main.go")
+ttt.refresh_changes()
 ```
 
 ### `ttt.open_file(path, [line], [readonly])`
@@ -3144,7 +3161,7 @@ Call `cancel()` to stop waiting and prevent queued events from applying. Claimed
 
 ## Events API
 
-The `ttt.events` module lets plugins react to editor lifecycle events.
+The `ttt.events` module lets plugins react to editor and command execution events.
 
 ```lua
 local events = require("ttt.events")
@@ -3175,10 +3192,13 @@ Register an event listener. Multiple listeners can be registered for the same ev
 
 | Active tab | Value |
 |------------|-------|
-| File | The file path. |
+| File, including `ttt.open_file` read-only mode | The file path. |
 | Plugin tab opened with an `id` | `plugin:<plugin name>:<id>` |
 | Plugin tab opened without an `id` | The tab's title. |
+| Read-only buffer (`ttt.open_readonly`) | The tab's title, or the optional file path when the title is empty. |
 | Terminal | `terminal:<id>`, where `<id>` is what `term.spawn` returned. |
+
+`tab.change` is not sent when both the title and file path are empty. Distinct read-only buffers still produce tab and cursor events when their payloads match another tab’s title or path.
 
 Other tabs, such as untitled files and Settings, send values that may change, so do not rely on them. Check the value before using it as a file path. Terminals in the bottom panel are not editor tabs and do not fire `tab.change`; use `terminal.change` to follow those too.
 
@@ -3230,6 +3250,20 @@ end)
 ```
 
 `key.press` fires only when the editor itself has focus, and it is bypassed entirely while an overlay is open — a dialog, the command palette, or `ttt.command_line`. Force keys (such as the terminal toggle) and any chord already in flight also outrank it, so a plugin can never trap the user.
+
+**Command events** (require `events.command` permission):
+
+| Event              | Description                                  |
+|--------------------|----------------------------------------------|
+| `command.execute` | A registered command finished executing.    |
+
+The callback receives a table containing `id` (the resolved command ID), `source` (`"key"`, `"palette"`, `"menu"`, `"plugin"`, `"script"`, or `"internal"`), and `binding` (the registered display shortcut, or `""` when unbound). It does not include command arguments, raw key text, or file information.
+
+```lua
+events.on("command.execute", function(ev)
+  ttt.log(ev.source .. ": " .. ev.id .. " (" .. ev.binding .. ")")
+end)
+```
 
 **Example:**
 
@@ -3443,7 +3477,7 @@ Use **Output: Clear** from the command palette to clear the OUTPUT panel, and **
 
 ### Render Errors
 
-If your `render` function throws a Lua error, the plugin panel displays the error message in red (`danger` style) instead of the normal content. The plugin stays loaded and will retry rendering on the next frame — so fixing the error in your Lua file and reloading will recover.
+If your `render` function throws a Lua error, the plugin panel displays the error message in red (`danger` style) instead of the normal content. Render errors are logged without requesting another frame; rendering retries when another event redraws the editor. After 10 plugin errors, ttt disables the plugin, stops calling its render functions, and closes its toast. A panel keeps showing the last error. Fix the error in your Lua file and reload the plugin to recover.
 
 ### Callback Errors
 
@@ -3487,6 +3521,7 @@ Permissions are declared in the manifest's `permissions` object. Boolean permiss
 | `network.http`   | boolean \| string[] | Make outbound HTTP requests (`ttt.net`). `true` allows any destination, local services included; an array (`["api.github.com", "127.0.0.1:4250"]`) restricts requests to those hosts or IPs, each with an optional port. See [Network host scoping](#network-host-scoping). |
 | `events.file`    | boolean  | Listen for file events: `file.open`, `file.close`, `file.save`. |
 | `events.editor`  | boolean  | Listen for editor events: `editor.change`, `cursor.change`, `tab.change`, `terminal.change`. |
+| `events.command` | boolean  | Listen for command execution events: `command.execute`. |
 | `settings`       | boolean  | Read/write editor settings (`ttt.settings`).      |
 | `settings_keys`  | string[] | Allowed settings key patterns. Use `group.*` for prefix match or exact key. |
 | `storage`        | boolean  | Persist private plugin data (`ttt.storage`).      |
@@ -3564,7 +3599,7 @@ local id = crypto.uuid()               -- "550e8400-e29b-41d4-a716-446655440000"
 
 | Module         | Description                    |
 |----------------|--------------------------------|
-| `ttt`          | Core module: `register`, `log`, `confirm`, `show_info`, `notify`, `set_status_item`, `remove_status_item`, `exec_command`, `list_commands`, `open_drawer`, `close_drawer`, `show_panel`, `focus_panel`, `open_tab`, `focus_tab`, `close_tab`, `open_dialog`, `close_dialog`, `open_changes`, `open_file`, `plugin_dir`, `platform`, `arch`, `version`, `set_timeout`, `set_interval`, `clear_timeout`, `clear_interval`, `debounce`, `on_install`, `on_uninstall`, `markdown`, `screenshot`, `debug`, `click`, `drag`, `quit` |
+| `ttt`          | Core module: `register`, `log`, `confirm`, `show_info`, `notify`, `set_status_item`, `remove_status_item`, `exec_command`, `list_commands`, `open_drawer`, `close_drawer`, `show_panel`, `focus_panel`, `open_tab`, `focus_tab`, `close_tab`, `open_dialog`, `close_dialog`, `open_changes`, `refresh_changes`, `open_file`, `plugin_dir`, `platform`, `arch`, `version`, `set_timeout`, `set_interval`, `clear_timeout`, `clear_interval`, `debounce`, `on_install`, `on_uninstall`, `markdown`, `screenshot`, `debug`, `click`, `drag`, `quit` |
 | `ttt.json`     | JSON encode/decode             |
 | `ttt.regex`    | RE2 regular expressions        |
 | `ttt.text`     | Text width in terminal columns |
@@ -3630,7 +3665,7 @@ rm -rf ~/.config/ttt/plugins/my-plugin
 
 ### Enabling / Disabling
 
-Run **Plugins: Enable** or **Plugins: Disable** from the command palette to toggle a plugin without removing it. Disabled plugins retain their permissions in the registry.
+In the **Plugins** panel, open a plugin's row menu and choose **Enable** or **Disable** to toggle it without removing it. Disabled plugins retain their permissions in the registry.
 
 ## Examples
 

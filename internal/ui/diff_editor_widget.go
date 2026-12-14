@@ -445,6 +445,12 @@ func (d *DiffEditorWidget) SetIndentGuides(enabled bool) {
 	}
 }
 
+func (d *DiffEditorWidget) SetHighlightFirstIndentGuide(enabled bool) {
+	for _, p := range d.viewPanes() {
+		p.DisableFirstIndentGuideHighlight = !enabled
+	}
+}
+
 func (d *DiffEditorWidget) SetFullLineSelection(enabled bool) {
 	for _, p := range d.viewPanes() {
 		p.FullLineSelection = enabled
@@ -990,7 +996,9 @@ func (d *DiffEditorWidget) Render(surface Surface) {
 		d.alignSplit()
 		lead.Render(surfaceFor(lead))
 		syncFollower(lead, follow)
+		follow.followingScroll = true
 		follow.Render(surfaceFor(follow))
+		follow.followingScroll = false
 		if !wrap {
 			break
 		}
