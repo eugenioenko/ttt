@@ -31,6 +31,14 @@ type navPosition struct {
 
 const maxNavHistory = 512
 
+// pendingNavStep is a Back/Forward step deferred while its diff tab
+// fetches file contents. It is owned as one unit so a content result
+// for a different diff cannot consume or cancel it.
+type pendingNavStep struct {
+	dir    int
+	widget *ui.DiffEditorWidget
+}
+
 func (a *App) currentNavPosition() (navPosition, bool) {
 	if a.EditorGroup == nil {
 		return navPosition{}, false
@@ -128,8 +136,7 @@ func (a *App) renameNavHistoryPath(oldPath, newPath string) {
 
 func (a *App) recordNavTransition(before navPosition, beforeOK bool, after navPosition) {
 	// A completed jump supersedes any nav step deferred on a diff fetch.
-	a.pendingNavDir = 0
-	a.pendingNavWidget = nil
+	a.pendingNav = nil
 	if beforeOK && before == after {
 		return
 	}
@@ -177,8 +184,7 @@ func (a *App) navStep(dir int) {
 	}
 	// A fresh step supersedes one deferred on a pending diff fetch; the
 	// retry path in applyDiffContent clears this again before calling in.
-	a.pendingNavDir = 0
-	a.pendingNavWidget = nil
+	a.pendingNav = nil
 	skippedWarning := ""
 	drop := func(idx int) {
 		a.navHistory = append(a.navHistory[:idx], a.navHistory[idx+1:]...)
@@ -215,8 +221,7 @@ func (a *App) navStep(dir int) {
 					// fetch. Defer the step, bound to this widget, instead of
 					// committing the fallback row: its content result retries
 					// it once loaded.
-					a.pendingNavDir = dir
-					a.pendingNavWidget = dv
+					a.pendingNav = &pendingNavStep{dir: dir, widget: dv}
 					a.Root.SetFocus(a.EditorGroup)
 					return
 				}

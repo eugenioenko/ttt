@@ -89,16 +89,21 @@ func TestNavigationHistoryAltArrowPrecedenceContexts(t *testing.T) {
 	})
 
 	t.Run("search input owns alt+arrows", func(t *testing.T) {
-		a, _, bPath := navDispatchApp(t)
+		a, _, _ := navDispatchApp(t)
+		a.FocusEditor()
+		// Move back first so Alt+Right from the search input has a
+		// movable history position it could leak to.
+		a.Root.HandleEvent(tcell.NewEventKey(tcell.KeyLeft, "", tcell.ModAlt))
+		backPos := navTestPosition(a)
 		a.Search.Input.SetText("three")
 		a.Root.SetFocus(a.Search)
 		hist := append([]navPosition(nil), a.navHistory...)
 		idx := a.navIndex
+		want := backPos
 		// Assert after EACH key: a leak of the first key would move and
 		// refocus, and the second key alone could otherwise restore the
 		// position and mask it.
-		want := navPosition{Path: bPath, Line: 2, Col: 3}
-		for _, key := range []tcell.Key{tcell.KeyLeft, tcell.KeyRight} {
+		for _, key := range []tcell.Key{tcell.KeyRight, tcell.KeyLeft} {
 			a.Root.HandleEvent(tcell.NewEventKey(key, "", tcell.ModAlt))
 			if got := navTestPosition(a); got != want {
 				t.Fatalf("alt+arrow in search input navigated: %+v, want %+v", got, want)

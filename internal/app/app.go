@@ -69,15 +69,14 @@ type App struct {
 	Explorer            *NavigationPanel
 	ExplorerContextNode *widgets.TreeNode
 
-	EditorGroup      *ui.EditorGroupWidget // Tracks the active group for editor commands.
-	navHistory       []navPosition         // Back/Forward history over completed jumps; navIndex is the current entry (-1 = none).
-	navIndex         int
-	pendingNavDir    int // Direction of a nav step deferred while a diff tab fetches its file contents (0 = none).
-	pendingNavWidget *ui.DiffEditorWidget
-	EditorSplit      *ui.EditorLayoutWidget
-	largeFiles       largeFileState
-	fileLinks        *asynctask.Task[map[string]string]
-	resolveFileLink  func(string, string) string
+	EditorGroup     *ui.EditorGroupWidget // Tracks the active group for editor commands.
+	navHistory      []navPosition         // Back/Forward history over completed jumps; navIndex is the current entry (-1 = none).
+	navIndex        int
+	pendingNav      *pendingNavStep // Deferred nav step awaiting a diff fetch, bound to its widget (nil = none).
+	EditorSplit     *ui.EditorLayoutWidget
+	largeFiles      largeFileState
+	fileLinks       *asynctask.Task[map[string]string]
+	resolveFileLink func(string, string) string
 
 	// Apply `path:line[:col]` targets after the first render, when viewport height is known.
 	PendingFileTargets      []FileTarget

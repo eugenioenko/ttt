@@ -37,9 +37,8 @@ func (a *App) applyDiffContent(result *DiffContentResult) {
 			}
 			if result.Err != nil {
 				dv.FailLoading()
-				if a.pendingNavWidget == dv {
-					a.pendingNavDir = 0
-					a.pendingNavWidget = nil
+				if a.pendingNav != nil && a.pendingNav.widget == dv {
+					a.pendingNav = nil
 				}
 				a.StatusError(i18n.Format("status.failedToFetchFileContent", i18n.Args{"error": result.Err.Error()}))
 			} else {
@@ -48,10 +47,9 @@ func (a *App) applyDiffContent(result *DiffContentResult) {
 				dv.FinishLoading()
 				// A Back/Forward step deferred on this fetch can now
 				// restore its source line instead of the fallback row.
-				if a.pendingNavDir != 0 && a.pendingNavWidget == dv {
-					dir := a.pendingNavDir
-					a.pendingNavDir = 0
-					a.pendingNavWidget = nil
+				if a.pendingNav != nil && a.pendingNav.widget == dv {
+					dir := a.pendingNav.dir
+					a.pendingNav = nil
 					if a.EditorGroup.ActiveDiffWidget() == dv {
 						a.navStep(dir)
 					}
