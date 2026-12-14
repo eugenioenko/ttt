@@ -41,7 +41,7 @@ func TestManagerTriggerLookupsDuringInitialization(t *testing.T) {
 	m, dir, done := startingManager(t)
 	lookedUp := make(chan struct{})
 	go func() {
-		m.CompletionTriggerCharacters("fake")
+		m.CompletionTriggerCharacters("fake", dir)
 		m.ReadyClient("fake", dir)
 		close(lookedUp)
 	}()

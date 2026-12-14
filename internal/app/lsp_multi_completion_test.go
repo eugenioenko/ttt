@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -31,6 +32,17 @@ func runFakeCompletionServer(server string) {
 		switch msg.Method {
 		case "initialize":
 			caps := map[string]any{"definitionProvider": true, "completionProvider": map[string]bool{"resolveProvider": true}}
+			if server == "roots" {
+				var params lsp.InitializeParams
+				if json.Unmarshal(msg.Params, &params) != nil {
+					return
+				}
+				trigger := "."
+				if filepath.Base(URIToPath(params.RootURI)) == "two" {
+					trigger = ":"
+				}
+				caps["completionProvider"] = map[string]any{"triggerCharacters": []string{trigger}}
+			}
 			if server != "unsupported" {
 				caps["referencesProvider"] = map[string]any{}
 				caps["documentSymbolProvider"] = true
@@ -273,5 +285,36 @@ func TestMultiLSPCompletion(t *testing.T) {
 	second()
 	if a.IsAutocompleteActive() {
 		t.Fatal("queued replies reopened the dismissed popup")
+	}
+}
+
+func TestMultiRootCompletionTriggers(t *testing.T) {
+	exe, err := os.Executable()
+	requireNoError(t, err)
+	a := buildTestApp(t, config.DefaultSettings())
+	a.LspManager = lsp.NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{
+		"go": {Command: []string{exe, "fake-completion:roots"}, Languages: map[string]string{".go": "go"}, RootMarkers: []string{"go.mod"}},
+	}})
+	t.Cleanup(a.LspManager.Shutdown)
+	t.Cleanup(a.CloseTasks)
+	t.Cleanup(a.EditorGroup.CloseAllTabs)
+	dir := t.TempDir()
+	for _, root := range []string{"one", "two"} {
+		project := filepath.Join(dir, root)
+		requireNoError(t, os.Mkdir(project, 0755))
+		requireNoError(t, os.WriteFile(filepath.Join(project, "go.mod"), nil, 0600))
+		path := filepath.Join(project, "file.go")
+		requireNoError(t, os.WriteFile(path, nil, 0600))
+		requireNoError(t, a.EditorGroup.OpenFile(path))
+		a.EditorGroup.CommitActiveTab()
+		a.NotifyLSPOpen(path, "go", a.editorBuffer().Lines)
+		<-a.lspDocs.target(path, "go").sent
+	}
+	if !a.isCompletionTrigger(":") || a.isCompletionTrigger(".") {
+		t.Fatal("second root did not use its own triggers")
+	}
+	requireNoError(t, a.EditorGroup.OpenFile(filepath.Join(dir, "one", "file.go")))
+	if !a.isCompletionTrigger(".") || a.isCompletionTrigger(":") {
+		t.Fatal("switching roots did not switch completion triggers")
 	}
 }
