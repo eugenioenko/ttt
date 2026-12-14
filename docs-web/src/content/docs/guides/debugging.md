@@ -133,10 +133,14 @@ Delve starts a fresh launch for prebuilt binaries (`mode: "exec"`) and programs 
 
 ## Attach to a running program
 
-Choose **Attach** when creating a configuration or add a target with `"request": "attach"` to the launch file. Start it with **F5** and choose **Detach** when you want to leave the program running.
+Choose **Attach** when creating a configuration or add a target with `"request": "attach"` to the launch file. Check the [attach fields](/reference/launch/#attach-fields) before starting the session.
 
-- **By process ID** — Use the process picker to select a running program. GDB, CodeLLDB, and lldb-dap use `"pid": "${command:pickProcess}"`. Delve, debugpy, js-debug, and NetCoreDbg use `processId`. You can also enter a numeric PID if your operating system permits debugging that process.
-- **By address** — The form writes the host and port as `host` and `port` for Delve, inside `connect` for debugpy, or as `address` and `port` for js-debug. For gdbserver, replace the form’s `host` and `port` with `target` and set `program` to the local binary with debug symbols. See [attach fields](/reference/launch/#attach-fields) for examples.
+- **By process ID** — Use `"${command:pickProcess}"` to choose a process at startup or enter a numeric PID. Your operating system must allow debugging that process. GDB, CodeLLDB, and lldb-dap use `pid`. Delve, debugpy, js-debug, and NetCoreDbg use `processId`.
+- **By address** — The form writes the host and port as `host` and `port` for Delve, inside `connect` for debugpy, or as `address` and `port` for js-debug. For gdbserver, replace the form’s `host` and `port` with `target` and set `program` to the local binary with debug symbols.
+
+If you used **Configure** for a PID attach with the **CodeLLDB** or **lldb-dap** entry from Language Tools, rename the generated `processId` key to `pid` in `launch.json`. Keep its value unchanged.
+
+Save the file and press **F5** to attach. Choose **Detach** to leave the program running.
 
 ## Debug TTT itself
 
