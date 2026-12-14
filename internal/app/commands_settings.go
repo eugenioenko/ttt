@@ -253,7 +253,7 @@ func (a *App) ApplySettings(s config.Settings) {
 		a.inlayHints.Schedule(true)
 	}
 	if semanticTokensChanged {
-		a.semanticTokens.Schedule(true)
+		a.semanticTokens.RefreshAll()
 	}
 
 	if s.Editor.InlineBlame != prev.Editor.InlineBlame {
@@ -319,7 +319,7 @@ func (a *App) ApplySettings(s config.Settings) {
 			a.appliedTheme = theme
 			if themeChanged {
 				a.semanticTokens.ClearAll()
-				a.semanticTokens.Schedule(true)
+				a.semanticTokens.RefreshAll()
 			}
 		}
 	} else if a.Palette != nil {
