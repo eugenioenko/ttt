@@ -106,6 +106,9 @@ func (a *App) ShowThemePicker() {
 		a.applyBorderStyle(&borders)
 		a.Renderer.Clear()
 		a.invalidateImageLayer()
+		// Semantic token colors are resolved against the theme when they are
+		// applied, so a theme change has to ask for them again.
+		a.semanticTokens.Schedule(false)
 	}
 	sel := widgets.NewSelectWidget(widgets.SelectConfig{
 		Items:       items,

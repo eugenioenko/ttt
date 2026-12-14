@@ -400,6 +400,7 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	app.setExplorerSearchDebounce(cfg.Settings.Search.Debounce)
 	app.pulls = newDiagnosticPulls(app)
 	app.inlayHints = newInlayHintOwner(app)
+	app.semanticTokens = newSemanticTokenOwner(app)
 	app.Repository = NewRepositoryState(changes, ws.Paths())
 	app.Repository.SetPollInterval(cfg.Settings.Git.PollDuration())
 	app.Repository.onStatusWarning = app.reportSCMStatusWarning

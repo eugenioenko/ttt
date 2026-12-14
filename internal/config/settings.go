@@ -138,6 +138,7 @@ type LSPSettings struct {
 	Enabled             *bool                      `json:"enabled,omitempty"`
 	Hover               *bool                      `json:"hover,omitempty"`
 	InlayHints          *bool                      `json:"inlayHints,omitempty"`
+	SemanticTokens      *bool                      `json:"semanticTokens,omitempty"`
 	Servers             map[string]LSPServerConfig `json:"servers,omitempty"`
 	Ignore              []string                   `json:"ignore,omitempty"`
 	SaveOnRename        bool                       `json:"saveOnRename"`
@@ -162,6 +163,12 @@ func (l LSPSettings) IsEnabled() bool {
 
 func (l LSPSettings) IsHoverEnabled() bool {
 	return l.Hover == nil || *l.Hover
+}
+
+// Semantic tokens are on by default: they are highlighting, not an extra
+// annotation, so a server that offers them is used unless switched off.
+func (l LSPSettings) IsSemanticTokensEnabled() bool {
+	return l.SemanticTokens == nil || *l.SemanticTokens
 }
 
 func (l LSPSettings) IsInlayHintsEnabled(server, languageID string) bool {
