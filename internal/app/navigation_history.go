@@ -203,7 +203,30 @@ func (a *App) navStep(dir int) {
 		}
 		target := a.navHistory[targetIdx]
 		if target.Diff {
-			if !a.switchToDiffTab(target.Path) {
+			// Prefer the recorded split when it still holds this diff
+			// tab; the generic search would pick the first split that
+			// has it, which can be the wrong copy.
+			switched := false
+			if target.Group != nil {
+				for _, g := range a.editorGroups() {
+					if g != target.Group || g.DiffWidgetByTab(target.Path) == nil {
+						continue
+					}
+					a.activateEditorGroup(g)
+					for i := 0; i < g.TabCount(); i++ {
+						if tabPath, _ := g.TabInfo(i); tabPath == target.Path {
+							g.SwitchTab(i)
+							switched = true
+							break
+						}
+					}
+					break
+				}
+			}
+			if !switched {
+				switched = a.switchToDiffTab(target.Path)
+			}
+			if !switched {
 				// A closed diff tab is unreachable, and leaving the index
 				// on it would retry it on every later step. Drop the
 				// entry and keep travelling in the same direction.
