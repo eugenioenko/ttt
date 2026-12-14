@@ -240,6 +240,48 @@ func (e *EditorPaneWidget) gutterLineAt(screenY int) (int, bool) {
 	return row.bufLine, !row.isPhantom() && row.startCol == 0 && row.bufLine >= 0 && row.bufLine < len(e.Buf.Lines)
 }
 
+// PreviewAt reports the inline preview under a screen point, the column the
+// preview is anchored to, and the offset inside the preview's text at that
+// column: a preview has no buffer column of its own.
+func (e *EditorPaneWidget) PreviewAt(mx, my int) (line, col, offset int, ok bool) {
+	r := e.GetRect()
+	gutterW := e.GutterWidth()
+	// The text viewport ends before the vertical scrollbar column, so a point
+	// on the scrollbar is never a preview hit.
+	if mx < r.X+gutterW || mx >= r.X+gutterW+e.Viewport.Width || my < r.Y || my >= r.Y+e.Viewport.Height {
+		return 0, 0, 0, false
+	}
+	row := e.rowAt(my - r.Y)
+	if row.isPhantom() || row.bufLine < 0 || row.bufLine >= len(e.Buf.Lines) {
+		return 0, 0, 0, false
+	}
+	ghosts := e.ghostTextsAt(row, e.Viewport.Width)
+	if len(ghosts) == 0 {
+		return 0, 0, 0, false
+	}
+	tabW := e.resolveTabSize()
+	line = row.bufLine
+	leftCol := 0
+	if !e.WordWrap {
+		leftCol = e.Viewport.LeftCol
+	}
+	segment := e.Buf.Lines[line][runeByteOffset(e.Buf.Lines[line], row.startCol):]
+	x := mx - r.X - gutterW
+	shift := 0
+	for _, ghost := range ghosts {
+		start, end := ghost.screenRange(segment, row.startCol, tabW, leftCol)
+		start, end = start+shift, end+shift
+		if x < start {
+			break
+		}
+		if x < end {
+			return line, ghost.col, x - start, true
+		}
+		shift += end - start
+	}
+	return 0, 0, 0, false
+}
+
 func (e *EditorPaneWidget) TextPosAt(mx, my int) (line, col int, ok bool) {
 	r := e.GetRect()
 	if mx < r.X+e.GutterWidth() || mx >= r.X+r.W || my < r.Y || my >= r.Y+r.H {
