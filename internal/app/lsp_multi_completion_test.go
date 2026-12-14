@@ -3,6 +3,8 @@ package app
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -30,6 +32,17 @@ func runFakeCompletionServer(server string) {
 		switch msg.Method {
 		case "initialize":
 			caps := map[string]any{"definitionProvider": true, "completionProvider": map[string]bool{"resolveProvider": true}}
+			if server == "roots" {
+				var params lsp.InitializeParams
+				if json.Unmarshal(msg.Params, &params) != nil {
+					return
+				}
+				trigger := "."
+				if filepath.Base(URIToPath(params.RootURI)) == "two" {
+					trigger = ":"
+				}
+				caps["completionProvider"] = map[string]any{"triggerCharacters": []string{trigger}}
+			}
 			if server != "unsupported" {
 				caps["referencesProvider"] = map[string]any{}
 				caps["documentSymbolProvider"] = true
@@ -51,6 +64,9 @@ func runFakeCompletionServer(server string) {
 				len(change.ContentChanges) == 1 && change.ContentChanges[0].Text == "s"
 			if opened && len(change.ContentChanges) == 1 {
 				lastText = change.ContentChanges[0].Text
+				if server == "edit" {
+					lastText = strings.TrimSuffix(lastText, "\n")
+				}
 			}
 		case "textDocument/signatureHelp":
 			var params lsp.SignatureHelpParams
@@ -81,8 +97,39 @@ func runFakeCompletionServer(server string) {
 				return
 			}
 			result = map[string]string{"contents": "  " + server + "  "}
+		case "textDocument/rangeFormatting":
+			var req lsp.DocumentRangeFormattingParams
+			if json.Unmarshal(msg.Params, &req) != nil {
+				return
+			}
+			selection := lsp.RangeToRunes([]string{lastText}, req.Range)
+			text := string([]rune(lastText)[selection.Start.Character:selection.End.Character])
+			result = []lsp.TextEdit{{Range: req.Range, NewText: server + "(" + text + ")"}}
+		case "textDocument/formatting":
+			if server == "format-error" {
+				_, _ = os.Stderr.WriteString("format failed\n")
+				if codec.Send(map[string]any{"jsonrpc": "2.0", "id": msg.ID, "error": map[string]any{"code": -32603, "message": "format failed"}}) != nil {
+					return
+				}
+				continue
+			}
+			result = []lsp.TextEdit{utf16Edit(0, 0, len(lastText), server+"("+lastText+")")}
+		case "textDocument/rename":
+			var req lsp.RenameParams
+			if json.Unmarshal(msg.Params, &req) != nil {
+				return
+			}
+			result = lsp.WorkspaceEdit{Changes: map[string][]lsp.TextEdit{req.TextDocument.URI: {utf16Edit(0, 0, len(lastText), req.NewName)}}}
 		case "textDocument/codeAction":
 			var req lsp.CodeActionParams
+			if server == "edit" {
+				if json.Unmarshal(msg.Params, &req) != nil {
+					return
+				}
+				edit := &lsp.WorkspaceEdit{Changes: map[string][]lsp.TextEdit{req.TextDocument.URI: {utf16Edit(0, 0, len(lastText), "imports("+lastText+")")}}}
+				result = []lsp.CodeAction{{Title: "Imports", Edit: edit}}
+				break
+			}
 			if !changed || json.Unmarshal(msg.Params, &req) != nil || len(req.Context.Diagnostics) != 1 || req.Context.Diagnostics[0].Message != server {
 				return
 			}
@@ -172,7 +219,7 @@ func multiCompletionApp(t *testing.T, primary string) (*App, string, <-chan stru
 	}})
 	pending := make(chan struct{})
 	a.LspManager.OnLog = func(server, _, message string) {
-		if server == "go" && (message == "completion pending" || message == "signature pending") {
+		if server == "go" && (message == "completion pending" || message == "signature pending" || message == "format failed") {
 			close(pending)
 		}
 	}
@@ -253,5 +300,36 @@ func TestMultiLSPCompletion(t *testing.T) {
 	second()
 	if a.IsAutocompleteActive() {
 		t.Fatal("queued replies reopened the dismissed popup")
+	}
+}
+
+func TestMultiRootCompletionTriggers(t *testing.T) {
+	exe, err := os.Executable()
+	requireNoError(t, err)
+	a := buildTestApp(t, config.DefaultSettings())
+	a.LspManager = lsp.NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{
+		"go": {Command: []string{exe, "fake-completion:roots"}, Languages: map[string]string{".go": "go"}, RootMarkers: []string{"go.mod"}},
+	}})
+	t.Cleanup(a.LspManager.Shutdown)
+	t.Cleanup(a.CloseTasks)
+	t.Cleanup(a.EditorGroup.CloseAllTabs)
+	dir := t.TempDir()
+	for _, root := range []string{"one", "two"} {
+		project := filepath.Join(dir, root)
+		requireNoError(t, os.Mkdir(project, 0755))
+		requireNoError(t, os.WriteFile(filepath.Join(project, "go.mod"), nil, 0600))
+		path := filepath.Join(project, "file.go")
+		requireNoError(t, os.WriteFile(path, nil, 0600))
+		requireNoError(t, a.EditorGroup.OpenFile(path))
+		a.EditorGroup.CommitActiveTab()
+		a.NotifyLSPOpen(path, "go", a.editorBuffer().Lines)
+		<-a.lspDocs.target(path, "go").sent
+	}
+	if !a.isCompletionTrigger(":") || a.isCompletionTrigger(".") {
+		t.Fatal("second root did not use its own triggers")
+	}
+	requireNoError(t, a.EditorGroup.OpenFile(filepath.Join(dir, "one", "file.go")))
+	if !a.isCompletionTrigger(".") || a.isCompletionTrigger(":") {
+		t.Fatal("switching roots did not switch completion triggers")
 	}
 }

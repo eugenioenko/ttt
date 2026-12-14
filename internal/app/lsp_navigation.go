@@ -18,19 +18,15 @@ import (
 )
 
 func (a *App) RequestRename(path, lang string, line, col int, newName string) {
-	serverKey, _, ok := a.lspResolve(path, lang)
+	source, ok := a.primaryEdit(path, lang, false)
 	if !ok {
-		if lang != "" {
-			a.StatusWarn(i18n.Format("status.languageServerIsNotConfigured", i18n.Args{"lang": lang}))
-		}
 		return
 	}
 	col = a.lspColumn(path, line, col)
-	workDir := a.lspWorkDirFor(path, lang)
+	open := a.snapshotCodeActionBuffers()
 	go func() {
-		client, err := a.LspManager.ClientForLanguage(serverKey, workDir)
-		if err != nil {
-			slog.Error("lsp client", "err", err)
+		client := source.editClient(a)
+		if client == nil {
 			return
 		}
 		edit, err := client.Rename(FileURI(path), line, col, newName)
@@ -39,7 +35,7 @@ func (a *App) RequestRename(path, lang string, line, col int, newName string) {
 			return
 		}
 		if edit != nil {
-			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&RenameResult{Edit: edit}))
+			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&RenameResult{source: source, open: open, Edit: edit}))
 		}
 	}()
 }

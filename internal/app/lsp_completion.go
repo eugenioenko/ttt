@@ -126,8 +126,8 @@ func (a *App) isCompletionTrigger(ch string) bool {
 		return false
 	}
 	path, lang := a.editorPathLang()
-	for _, p := range a.lspProviders(path, lang) {
-		if slices.Contains(a.LspManager.CompletionTriggerCharacters(p.Server), ch) {
+	for _, d := range a.lspDocumentTargets(path, lang) {
+		if d.doc != nil && slices.Contains(a.LspManager.CompletionTriggerCharacters(d.Server, d.root), ch) {
 			return true
 		}
 	}

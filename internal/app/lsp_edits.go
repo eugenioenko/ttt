@@ -20,8 +20,18 @@ func (a *App) workspaceTextEdits(edit *lsp.WorkspaceEdit) ([]lsp.FileEdits, bool
 }
 
 func (a *App) ApplyWorkspaceEdit(edit *lsp.WorkspaceEdit) {
+	a.applyRename(edit, nil)
+}
+
+func (a *App) applyRenameResult(v *RenameResult) {
+	if v.source.editCurrent(a) {
+		a.applyRename(v.Edit, v.open)
+	}
+}
+
+func (a *App) applyRename(edit *lsp.WorkspaceEdit, open map[string]codeActionBufferSnapshot) {
 	batches, ok := a.workspaceTextEdits(edit)
-	if !ok || len(batches) == 0 {
+	if !ok || len(batches) == 0 || (open != nil && !a.editBuffersCurrent(batches, open)) {
 		return
 	}
 	if filesCount, applied := a.applyWorkspaceEditBatches(batches, true); applied || filesCount > 0 {

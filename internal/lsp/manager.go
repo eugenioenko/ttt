@@ -321,7 +321,7 @@ func (m *Manager) IsCurrentClient(server, root string, client *Client) bool {
 
 // ReadyClient never starts a server or waits for initialization. With a
 // workDir it returns that root's client; without one, any ready client of the
-// server, since capabilities are the same for every root.
+// server. Capabilities can vary by root.
 func (m *Manager) ReadyClient(key string, workDir ...string) *Client {
 	server := strings.ToLower(key)
 	m.mu.Lock()
@@ -349,8 +349,8 @@ func (m *Manager) ReadyClient(key string, workDir ...string) *Client {
 
 // CompletionTriggerCharacters returns the characters serverKey advertises as
 // completion triggers, or none while it is not running.
-func (m *Manager) CompletionTriggerCharacters(serverKey string) []string {
-	if client := m.ReadyClient(serverKey); client != nil {
+func (m *Manager) CompletionTriggerCharacters(serverKey, root string) []string {
+	if client := m.ReadyClient(serverKey, root); client != nil {
 		return client.CompletionTriggerCharacters()
 	}
 	return nil
