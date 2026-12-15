@@ -149,3 +149,48 @@ func TestRootFailureAfterStartupDiagnostics(t *testing.T) {
 		t.Fatal("missing diagnostics during initialization")
 	}
 }
+
+func TestProvidersKeepKeyMatchedServerBesideExtensionServers(t *testing.T) {
+	m := NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{
+		"java":  {},
+		"ctags": {Languages: map[string]string{".java": "java"}, Order: 1},
+	}})
+	want := []Provider{{"java", "java"}, {"ctags", "java"}}
+	if got := m.Providers("/w/App.java", "Java"); !slices.Equal(got, want) {
+		t.Fatalf("providers = %v, want %v", got, want)
+	}
+	if server, _, _ := m.ResolveLanguage("/w/App.java", "Java"); server != "java" {
+		t.Errorf("owner = %q, want java", server)
+	}
+}
+
+func TestServerMessagesSeeKeyMatchedServer(t *testing.T) {
+	m := NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{
+		"java":  {},
+		"ctags": {Languages: map[string]string{".java": "java"}, Order: 1},
+	}})
+	m.LanguageOf = func(string) string { return "Java" }
+	unopened := "/w/Other.java"
+	if !m.ownsDocument("java", unopened) || m.ownsDocument("ctags", unopened) {
+		t.Error("java should own a file it never opened, ahead of ctags")
+	}
+	if !m.acceptsDiagnostics("java", unopened) || !m.acceptsDiagnostics("ctags", unopened) {
+		t.Error("both servers should publish diagnostics for the file")
+	}
+}
+
+func TestServerMessagesFollowTheDocumentLanguage(t *testing.T) {
+	m := NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{
+		"c":   {},
+		"c++": {},
+	}})
+	m.LanguageOf = func(string) string { return "C" }
+	m.Providers("/w/x.h", "C++")
+	if !m.ownsDocument("c++", "/w/x.h") || m.ownsDocument("c", "/w/x.h") {
+		t.Error("the language the file was opened with should decide its owner")
+	}
+	m.Providers("/w/x.h", "")
+	if !m.ownsDocument("c", "/w/x.h") || m.ownsDocument("c++", "/w/x.h") {
+		t.Error("a file that lost its language should fall back to its file name")
+	}
+}
