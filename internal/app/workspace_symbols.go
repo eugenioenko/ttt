@@ -51,19 +51,28 @@ func (a *App) ShowWorkspaceSymbolSearch() {
 	}
 	// Opening a new prompt supersedes any still-pending earlier search:
 	// its reply must not open a picker over this input.
-	a.invalidateWorkspaceSymbolRequests()
+	a.workspaceSymbols.invalidate()
 	a.ShowInputDialogEx(i18n.Text("command.goToWorkspaceSymbol"), i18n.Text("lsp.symbolName"), "", i18n.Text("general.search"), func(query string) {
 		a.RequestWorkspaceSymbols(path, lang, query)
 	})
 }
 
-// workspaceSymbolRequests owns the generation and cancellation lifecycle of
-// workspace/symbol searches. It is only touched on the main thread: results
-// carry the generation from begin so a late reply from a superseded search
-// is rejected by accepts instead of reopening the picker.
+// workspaceSymbolRequests owns the request lifecycle of workspace/symbol
+// searches: generation identity, cancellation, the fetch goroutine, and
+// shutdown. It is only mutated on the main thread. Results are typed
+// (WorkspaceSymbolsResult) and carry the generation from start, so a late
+// reply from a superseded search is rejected by accept instead of
+// reopening the picker; applying an accepted result to the UI stays in
+// App.applyWorkspaceSymbolsResult on the event loop.
 type workspaceSymbolRequests struct {
 	generation uint64
 	cancel     context.CancelFunc
+}
+
+type workspaceSymbolRequest struct {
+	serverKey string
+	workDir   string
+	query     string
 }
 
 func (r *workspaceSymbolRequests) begin() (uint64, context.Context) {
@@ -84,34 +93,18 @@ func (r *workspaceSymbolRequests) invalidate() {
 	}
 }
 
-func (r *workspaceSymbolRequests) accepts(generation uint64) bool {
-	return generation == r.generation
+func (r *workspaceSymbolRequests) accept(v *WorkspaceSymbolsResult) bool {
+	return v.Generation == r.generation
 }
 
 func (r *workspaceSymbolRequests) shutdown() {
 	r.invalidate()
 }
 
-func (a *App) beginWorkspaceSymbolRequest() (uint64, context.Context) {
-	return a.workspaceSymbols.begin()
-}
-
-func (a *App) invalidateWorkspaceSymbolRequests() {
-	a.workspaceSymbols.invalidate()
-}
-
-func (a *App) RequestWorkspaceSymbols(path, lang, query string) {
-	serverKey, _, ok := a.lspResolve(path, lang)
-	if !ok {
-		if lang != "" {
-			a.StatusWarn(i18n.Format("status.languageServerIsNotConfigured", i18n.Args{"lang": lang}))
-		}
-		return
-	}
-	workDir := a.lspWorkDirFor(path, lang)
-	gen, ctx := a.beginWorkspaceSymbolRequest()
+func (r *workspaceSymbolRequests) start(a *App, req workspaceSymbolRequest) {
+	gen, ctx := r.begin()
 	go func() {
-		client, err := a.LspManager.ClientForLanguage(serverKey, workDir)
+		client, err := a.LspManager.ClientForLanguage(req.serverKey, req.workDir)
 		if err != nil {
 			if ctx.Err() == nil {
 				slog.Error("lsp client", "err", lsp.SanitizeLSPText(err.Error(), maxWorkspaceSymbolErrorRunes))
@@ -123,7 +116,7 @@ func (a *App) RequestWorkspaceSymbols(path, lang, query string) {
 			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&WorkspaceSymbolsResult{Err: errors.New(i18n.Text("status.workspaceSymbolsNotSupported")), Generation: gen}))
 			return
 		}
-		symbols, err := client.WorkspaceSymbols(ctx, query)
+		symbols, err := client.WorkspaceSymbols(ctx, req.query)
 		if err != nil && ctx.Err() == nil {
 			slog.Error("lsp workspace/symbol", "err", lsp.SanitizeLSPText(err.Error(), maxWorkspaceSymbolErrorRunes))
 		}
@@ -131,8 +124,23 @@ func (a *App) RequestWorkspaceSymbols(path, lang, query string) {
 	}()
 }
 
+func (a *App) RequestWorkspaceSymbols(path, lang, query string) {
+	serverKey, _, ok := a.lspResolve(path, lang)
+	if !ok {
+		if lang != "" {
+			a.StatusWarn(i18n.Format("status.languageServerIsNotConfigured", i18n.Args{"lang": lang}))
+		}
+		return
+	}
+	a.workspaceSymbols.start(a, workspaceSymbolRequest{
+		serverKey: serverKey,
+		workDir:   a.lspWorkDirFor(path, lang),
+		query:     query,
+	})
+}
+
 func (a *App) applyWorkspaceSymbolsResult(v *WorkspaceSymbolsResult) {
-	if !a.workspaceSymbols.accepts(v.Generation) {
+	if !a.workspaceSymbols.accept(v) {
 		return
 	}
 	if v.Err != nil {

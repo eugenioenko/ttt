@@ -386,7 +386,7 @@ func TestWorkspaceSymbolSelectionFailureNoticeBounded(t *testing.T) {
 
 func TestWorkspaceSymbolStaleResultRejected(t *testing.T) {
 	a := prepareListenTestApp(t)
-	gen, ctx := a.beginWorkspaceSymbolRequest()
+	gen, ctx := a.workspaceSymbols.begin()
 	if gen != 1 {
 		t.Fatalf("first generation = %d, want 1", gen)
 	}
@@ -404,14 +404,14 @@ func TestWorkspaceSymbolStaleResultRejected(t *testing.T) {
 		t.Fatal("current-generation error result was rejected")
 	}
 	// A newer request cancels the previous context and invalidates its gen.
-	_, ctx2 := a.beginWorkspaceSymbolRequest()
+	_, ctx2 := a.workspaceSymbols.begin()
 	if ctx.Err() == nil {
 		t.Fatal("previous request context was not cancelled")
 	}
 	if ctx2.Err() != nil {
 		t.Fatal("new request context already cancelled")
 	}
-	a.invalidateWorkspaceSymbolRequests()
+	a.workspaceSymbols.invalidate()
 	if ctx2.Err() == nil {
 		t.Fatal("invalidating requests did not cancel the pending context")
 	}
@@ -419,7 +419,7 @@ func TestWorkspaceSymbolStaleResultRejected(t *testing.T) {
 
 func TestWorkspaceSymbolCloseTasksCancelsPendingRequest(t *testing.T) {
 	a := prepareListenTestApp(t)
-	gen, ctx := a.beginWorkspaceSymbolRequest()
+	gen, ctx := a.workspaceSymbols.begin()
 	a.CloseTasks()
 	if ctx.Err() == nil {
 		t.Fatal("CloseTasks did not cancel the pending workspace symbol request")
@@ -432,7 +432,7 @@ func TestWorkspaceSymbolCloseTasksCancelsPendingRequest(t *testing.T) {
 
 func TestWorkspaceSymbolResultDoesNotOpenPickerOverModal(t *testing.T) {
 	a := prepareListenTestApp(t)
-	gen, _ := a.beginWorkspaceSymbolRequest()
+	gen, _ := a.workspaceSymbols.begin()
 	a.ShowConfirmDialog("busy", []string{"Ok"}, []func(){func() {}})
 	topBefore := a.Root.TopOverlayWidget()
 	if topBefore == nil {
