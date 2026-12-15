@@ -189,4 +189,8 @@ func TestServerMessagesFollowTheDocumentLanguage(t *testing.T) {
 	if !m.ownsDocument("c++", "/w/x.h") || m.ownsDocument("c", "/w/x.h") {
 		t.Error("the language the file was opened with should decide its owner")
 	}
+	m.Providers("/w/x.h", "")
+	if !m.ownsDocument("c", "/w/x.h") || m.ownsDocument("c++", "/w/x.h") {
+		t.Error("a file that lost its language should fall back to its file name")
+	}
 }

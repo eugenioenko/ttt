@@ -378,14 +378,16 @@ type Provider struct {
 // Providers lists the servers attached to a file, owner first. The owner
 // answers every feature; the others contribute completions and diagnostics.
 func (m *Manager) Providers(filePath, languageName string) []Provider {
-	if languageName != "" {
-		m.languagesMu.Lock()
+	m.languagesMu.Lock()
+	if languageName == "" {
+		delete(m.languages, filePath)
+	} else {
 		if m.languages == nil {
 			m.languages = map[string]string{}
 		}
 		m.languages[filePath] = languageName
-		m.languagesMu.Unlock()
 	}
+	m.languagesMu.Unlock()
 	return m.providers(filePath, languageName)
 }
 
