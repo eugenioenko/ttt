@@ -417,6 +417,19 @@ func TestWorkspaceSymbolStaleResultRejected(t *testing.T) {
 	}
 }
 
+func TestWorkspaceSymbolCloseTasksCancelsPendingRequest(t *testing.T) {
+	a := prepareListenTestApp(t)
+	gen, ctx := a.beginWorkspaceSymbolRequest()
+	a.CloseTasks()
+	if ctx.Err() == nil {
+		t.Fatal("CloseTasks did not cancel the pending workspace symbol request")
+	}
+	a.applyWorkspaceSymbolsResult(&WorkspaceSymbolsResult{Err: fmt.Errorf("late boom"), Generation: gen})
+	if a.Status.Notification != "" {
+		t.Fatalf("result after shutdown surfaced as notice %q", a.Status.Notification)
+	}
+}
+
 func TestWorkspaceSymbolResultDoesNotOpenPickerOverModal(t *testing.T) {
 	a := prepareListenTestApp(t)
 	gen, _ := a.beginWorkspaceSymbolRequest()

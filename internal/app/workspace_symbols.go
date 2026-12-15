@@ -57,25 +57,47 @@ func (a *App) ShowWorkspaceSymbolSearch() {
 	})
 }
 
-// beginWorkspaceSymbolRequest starts a new request generation, cancelling
-// the previous pending request. Results carry the generation so a late
-// reply from a superseded search is rejected on the main thread.
-func (a *App) beginWorkspaceSymbolRequest() (uint64, context.Context) {
-	a.workspaceSymbolGen++
-	if a.workspaceSymbolCancel != nil {
-		a.workspaceSymbolCancel()
+// workspaceSymbolRequests owns the generation and cancellation lifecycle of
+// workspace/symbol searches. It is only touched on the main thread: results
+// carry the generation from begin so a late reply from a superseded search
+// is rejected by accepts instead of reopening the picker.
+type workspaceSymbolRequests struct {
+	generation uint64
+	cancel     context.CancelFunc
+}
+
+func (r *workspaceSymbolRequests) begin() (uint64, context.Context) {
+	r.generation++
+	if r.cancel != nil {
+		r.cancel()
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	a.workspaceSymbolCancel = cancel
-	return a.workspaceSymbolGen, ctx
+	r.cancel = cancel
+	return r.generation, ctx
+}
+
+func (r *workspaceSymbolRequests) invalidate() {
+	r.generation++
+	if r.cancel != nil {
+		r.cancel()
+		r.cancel = nil
+	}
+}
+
+func (r *workspaceSymbolRequests) accepts(generation uint64) bool {
+	return generation == r.generation
+}
+
+func (r *workspaceSymbolRequests) shutdown() {
+	r.invalidate()
+}
+
+func (a *App) beginWorkspaceSymbolRequest() (uint64, context.Context) {
+	return a.workspaceSymbols.begin()
 }
 
 func (a *App) invalidateWorkspaceSymbolRequests() {
-	a.workspaceSymbolGen++
-	if a.workspaceSymbolCancel != nil {
-		a.workspaceSymbolCancel()
-		a.workspaceSymbolCancel = nil
-	}
+	a.workspaceSymbols.invalidate()
 }
 
 func (a *App) RequestWorkspaceSymbols(path, lang, query string) {
@@ -110,7 +132,7 @@ func (a *App) RequestWorkspaceSymbols(path, lang, query string) {
 }
 
 func (a *App) applyWorkspaceSymbolsResult(v *WorkspaceSymbolsResult) {
-	if v.Generation != a.workspaceSymbolGen {
+	if !a.workspaceSymbols.accepts(v.Generation) {
 		return
 	}
 	if v.Err != nil {
