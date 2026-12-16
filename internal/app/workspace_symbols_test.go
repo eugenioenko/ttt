@@ -284,6 +284,41 @@ func TestApplyLocationResultAtUsesValidatedDestination(t *testing.T) {
 	t.Logf("validated-destination selection: opened=%s cursor=%d:%d", real, cursor.Line, cursor.Col)
 }
 
+// TestApplyLocationResultAtMissingClosedTarget: a symbol target deleted
+// since the server answered must not reopen as a new empty document and
+// be recorded as a successful jump. A buffer that is already open (even
+// if its file has since been deleted from disk) still navigates.
+func TestApplyLocationResultAtMissingClosedTarget(t *testing.T) {
+	a := prepareListenTestApp(t)
+	loc := lsp.Location{Range: lsp.Range{Start: lsp.Position{Line: 0, Character: 0}, End: lsp.Position{Line: 0, Character: 0}}}
+
+	missing := filepath.Join(t.TempDir(), "gone.go")
+	histBefore := len(a.navHistory)
+	if a.applyLocationResultAt(missing, loc) {
+		t.Fatal("missing closed target unexpectedly succeeded")
+	}
+	if buf := a.editorBufferForPath(missing); buf != nil {
+		t.Fatal("missing closed target opened as a new empty buffer")
+	}
+	if len(a.navHistory) != histBefore {
+		t.Fatalf("missing closed target recorded a navigation jump: history %d -> %d entries", histBefore, len(a.navHistory))
+	}
+
+	real := filepath.Join(t.TempDir(), "real.go")
+	if err := os.WriteFile(real, []byte("package x\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if !a.applyLocationResultAt(real, loc) {
+		t.Fatalf("existing target failed to open, notice = %q", a.Status.Notification)
+	}
+	if err := os.Remove(real); err != nil {
+		t.Fatal(err)
+	}
+	if !a.applyLocationResultAt(real, loc) {
+		t.Fatalf("already-open target deleted from disk should still navigate, notice = %q", a.Status.Notification)
+	}
+}
+
 // TestWorkspaceSymbolSelectionFailureNoticeBounded: a selection failure whose
 // error carries a long server-derived path is shown in the notice field
 // capped at 512 runes and sanitized, staying in one field. The editor log
