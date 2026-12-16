@@ -1,6 +1,9 @@
 package ui
 
 import (
+	"encoding/binary"
+	"hash/fnv"
+
 	"github.com/eugenioenko/ttt/internal/core/buffer"
 	"github.com/eugenioenko/ttt/internal/core/cursor"
 	"github.com/eugenioenko/ttt/internal/textwidth"
@@ -11,6 +14,7 @@ type cursorGoalContext struct {
 	version         uint64
 	tabWidth, width int
 	wrap, words     bool
+	previews        uint64
 }
 
 func (e *EditorPaneWidget) ResetCursorGoal() {
@@ -28,6 +32,10 @@ func (e *EditorPaneWidget) goalColumn(line, col int, goal *cursor.Goal) int {
 		buffer: e.Buf, version: e.Buf.Version(),
 		tabWidth: l.tabW, width: l.key.width, wrap: l.wrap, words: l.words,
 	}
+	if l.wrap {
+		// Previews only shift text on wrapped rows.
+		context.previews = e.previewGeometry()
+	}
 	if e.goalContext != context {
 		e.ResetCursorGoal()
 		e.goalContext = context
@@ -37,6 +45,30 @@ func (e *EditorPaneWidget) goalColumn(line, col int, goal *cursor.Goal) int {
 		x = bufColToVisualCol(e.Buf.Lines[line], col, l.tabW)
 	}
 	return goal.Column(line, col, x)
+}
+
+// previewGeometry signs the inline previews so a geometry change without a
+// buffer edit still invalidates the remembered cursor goals.
+func (e *EditorPaneWidget) previewGeometry() uint64 {
+	if e.DiffOverlay == nil || e.DiffOverlay.stale {
+		return 0
+	}
+	tabW := e.resolveTabSize()
+	var signature uint64
+	var buf [8]byte
+	for line, ghosts := range e.DiffOverlay.GhostText {
+		for _, ghost := range ghosts {
+			h := fnv.New64a()
+			binary.LittleEndian.PutUint64(buf[:], uint64(line))
+			h.Write(buf[:])
+			binary.LittleEndian.PutUint64(buf[:], uint64(ghost.col))
+			h.Write(buf[:])
+			binary.LittleEndian.PutUint64(buf[:], uint64(ghost.width(tabW)))
+			h.Write(buf[:])
+			signature ^= h.Sum64()
+		}
+	}
+	return signature
 }
 
 func (e *EditorPaneWidget) moveCursorRows(delta int) {
