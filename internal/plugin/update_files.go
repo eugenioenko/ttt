@@ -6,13 +6,25 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
-func replacePluginDirectory(src, dst string) error {
-	return replacePluginDirectoryWithRename(src, dst, os.Rename)
+// Git can ignore an empty .git directory and discover an enclosing repository.
+func isGitCheckout(dir string) bool {
+	info, err := os.Stat(filepath.Join(dir, ".git"))
+	if err != nil || (!info.IsDir() && !info.Mode().IsRegular()) {
+		return false
+	}
+	out, err := remoteGitCommand("-C", dir, "rev-parse", "--is-inside-work-tree", "--show-prefix").Output()
+	// At the root, the working-tree check is true and the prefix line is empty.
+	return err == nil && strings.ReplaceAll(string(out), "\r\n", "\n") == "true\n\n"
 }
 
-func replacePluginDirectoryWithRename(src, dst string, rename func(string, string) error) error {
+func replacePluginDirectory(dst string, prepare func(string) error) error {
+	return replacePluginDirectoryWithRename(dst, prepare, os.Rename)
+}
+
+func replacePluginDirectoryWithRename(dst string, prepare func(string) error, rename func(string, string) error) error {
 	stage, err := os.MkdirTemp(filepath.Dir(dst), ".ttt-plugin-update-*")
 	if err != nil {
 		return fmt.Errorf("stage plugin update: %w", err)
@@ -26,8 +38,8 @@ func replacePluginDirectoryWithRename(src, dst string, rename func(string, strin
 		}
 	}()
 	next := filepath.Join(stage, "next")
-	if err := copyDir(src, next); err != nil {
-		return fmt.Errorf("stage plugin files: %w", err)
+	if err := prepare(next); err != nil {
+		return err
 	}
 	previous := filepath.Join(stage, "previous")
 	if err := rename(dst, previous); err != nil {

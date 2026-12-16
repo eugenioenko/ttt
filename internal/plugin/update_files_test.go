@@ -8,6 +8,44 @@ import (
 	"testing"
 )
 
+func TestIsGitCheckout(t *testing.T) {
+	origin := makeUpstreamPlugin(t, "", "1.0.0")
+	parent := t.TempDir()
+	clone := filepath.Join(parent, "clone")
+	worktree := filepath.Join(parent, "worktree")
+	fetchGitRun(t, parent, "clone", "-q", origin, clone)
+	fetchGitRun(t, clone, "worktree", "add", "-q", "-b", "linked", worktree)
+	fetchGitRun(t, clone, "-c", "protocol.file.allow=always", "submodule", "add", origin, "submodule")
+
+	plain := filepath.Join(clone, "plain")
+	empty := filepath.Join(clone, "empty")
+	invalid := filepath.Join(clone, "invalid")
+	for _, dir := range []string{plain, filepath.Join(empty, ".git"), invalid} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(invalid, ".git"), []byte("gitdir: elsewhere\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		dir  string
+		want bool
+	}{
+		{plain, false},
+		{empty, false},
+		{invalid, false},
+		{clone, true},
+		{worktree, true},
+		{filepath.Join(clone, "submodule"), true},
+		{filepath.Join(parent, "missing"), false},
+	} {
+		if got := isGitCheckout(tc.dir); got != tc.want {
+			t.Errorf("isGitCheckout(%q) = %v, want %v", tc.dir, got, tc.want)
+		}
+	}
+}
+
 func TestReplacePluginDirectory(t *testing.T) {
 	for _, mode := range []string{"success", "copy-failure", "backup-failure", "replace-failure", "rollback-failure"} {
 		t.Run(mode, func(t *testing.T) {
@@ -40,7 +78,9 @@ func TestReplacePluginDirectory(t *testing.T) {
 				}
 				return os.Rename(from, to)
 			}
-			err := replacePluginDirectoryWithRename(src, dst, rename)
+			err := replacePluginDirectoryWithRename(dst, func(next string) error {
+				return copyDir(src, next)
+			}, rename)
 			if mode == "success" {
 				if err != nil {
 					t.Fatal(err)

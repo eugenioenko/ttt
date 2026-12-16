@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/gdamore/tcell/v3"
 	lua "github.com/yuin/gopher-lua"
 )
@@ -742,7 +743,13 @@ func (u *PluginUpdate) Fetch() error {
 		return fmt.Errorf("plugin %q not found", u.name)
 	}
 	if u.repoPath != "" {
-		return u.fetchFromSubdir()
+		return u.fetchFromClone()
+	}
+	if !isGitCheckout(u.dir) {
+		if u.repo == "" {
+			return errors.New(i18n.Text("plugins.updateNotInstalledFromRepo"))
+		}
+		return u.fetchFromClone()
 	}
 
 	cmd := remoteGitCommand("-C", u.dir, "pull")
@@ -761,37 +768,50 @@ func (u *PluginUpdate) Fetch() error {
 	return nil
 }
 
-func (u *PluginUpdate) fetchFromSubdir() error {
+func (u *PluginUpdate) fetchFromClone() error {
 	if u.repo == "" {
 		return fmt.Errorf("plugin %q has no repository URL", u.name)
 	}
 
-	tmpDir, err := os.MkdirTemp("", "ttt-plugin-update-*")
-	if err != nil {
-		return fmt.Errorf("create temp dir: %w", err)
-	}
-	defer func() { _ = os.RemoveAll(tmpDir) }()
-
-	cmd := remoteGitCommand("clone", "--depth", "1", u.repo, tmpDir)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("git clone failed: %s: %s", err, strings.TrimSpace(string(out)))
-	}
-
-	srcDir := filepath.Join(tmpDir, u.repoPath)
-	manifest, err := LoadManifest(srcDir)
-	if err != nil {
-		return fmt.Errorf("invalid manifest after update: %w", err)
-	}
-
-	if err := prepareLanguageSources(u.sourceDir, manifest); err != nil {
-		return fmt.Errorf("prepare language source: %w", err)
-	}
-
-	if err := replacePluginDirectory(srcDir, u.dir); err != nil {
+	var manifest Manifest
+	if err := replacePluginDirectory(u.dir, func(next string) error {
+		var err error
+		manifest, err = u.stageClone(next)
+		return err
+	}); err != nil {
 		return err
 	}
 	u.manifest = manifest
 	return nil
+}
+
+func (u *PluginUpdate) stageClone(next string) (Manifest, error) {
+	// Install root checkouts as Git created them, including modes and symlinks.
+	cloneDir := next
+	if u.repoPath != "" {
+		cloneDir = filepath.Join(filepath.Dir(next), "clone")
+	}
+	cmd := remoteGitCommand("clone", "--depth", "1", u.repo, cloneDir)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return Manifest{}, fmt.Errorf("git clone failed: %s: %s", err, strings.TrimSpace(string(out)))
+	}
+
+	srcDir := filepath.Join(cloneDir, u.repoPath)
+	manifest, err := LoadManifest(srcDir)
+	if err != nil {
+		return Manifest{}, fmt.Errorf("invalid manifest after update: %w", err)
+	}
+
+	if err := prepareLanguageSources(u.sourceDir, manifest); err != nil {
+		return Manifest{}, fmt.Errorf("prepare language source: %w", err)
+	}
+
+	if u.repoPath != "" {
+		if err := copyDir(srcDir, next); err != nil {
+			return Manifest{}, fmt.Errorf("stage plugin files: %w", err)
+		}
+	}
+	return manifest, nil
 }
 
 // ApplyUpdate loads the update into a new Plugin, so panels and async callbacks
