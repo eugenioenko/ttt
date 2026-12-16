@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/eugenioenko/ttt/internal/core/diff"
+	"github.com/eugenioenko/ttt/internal/highlight"
 	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/gdamore/tcell/v3"
 )
@@ -63,6 +64,52 @@ func TestAnnotationSpansDropWhenTheirLineIsEdited(t *testing.T) {
 	renderGrid(e)
 	if got := e.DiffOverlay.Spans; len(got[0]) != 0 || len(got[1]) != 1 {
 		t.Fatalf("spans = %v, want the edited line's span dropped and the other kept", got)
+	}
+}
+
+func TestDecorationForegroundOverridesSyntaxHighlight(t *testing.T) {
+	e := newRowsEditor([]string{"package main", "x"}, 40, 4)
+	e.Cursor.Line = 1
+	e.Highlighter = highlight.New("x.go")
+	o := NewAnnotationOverlay()
+	o.FgSpans[0] = []ColSpan{{Start: 0, End: 7, Style: term.StyleSyntaxFunction}}
+	e.SetDiffOverlay(o)
+	grid := renderGrid(e)
+	gutterW := e.GutterWidth()
+	if got := grid[0][gutterW].Style; got != term.StyleSyntaxFunction {
+		t.Fatalf("foreground style = %v, want StyleSyntaxFunction", got)
+	}
+	if got := grid[0][gutterW].BgStyle; got != 0 {
+		t.Fatalf("foreground span tinted the cell: %v", got)
+	}
+	// Past the span the grammar's own color still applies.
+	if got := grid[0][gutterW+8].Style; got == term.StyleSyntaxFunction {
+		t.Fatal("foreground span covered text past its end")
+	}
+}
+
+func TestDecorationForegroundMovesAndDropsWithEdits(t *testing.T) {
+	o := decorationOverlay([]Decoration{
+		{StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 3, Text: true, Foreground: true, Style: term.StyleSyntaxKeyword},
+		{StartLine: 1, StartCol: 0, EndLine: 1, EndCol: 3, Text: true, Foreground: true, Style: term.StyleSyntaxString},
+	}, []string{"abc", "def"}, 4)
+	if len(o.Spans) != 0 {
+		t.Fatalf("foreground decorations tinted lines: %v", o.Spans)
+	}
+	if len(o.FgSpans[1]) != 1 || o.FgSpans[1][0].Style != term.StyleSyntaxString {
+		t.Fatalf("foreground spans = %v", o.FgSpans)
+	}
+	e := newRowsEditor([]string{"abc", "def"}, 20, 4)
+	e.SetDiffOverlay(o)
+	e.Buf.InsertLine(0, "new")
+	renderGrid(e)
+	if got := e.DiffOverlay.FgSpans; len(got[2]) != 1 || len(got[0]) != 0 {
+		t.Fatalf("foreground span did not move with its line: %v", got)
+	}
+	e.Buf.InsertRune(2, 0, 'x')
+	renderGrid(e)
+	if got := e.DiffOverlay.FgSpans; len(got[2]) != 0 {
+		t.Fatalf("foreground span survived an edit of its line: %v", got)
 	}
 }
 

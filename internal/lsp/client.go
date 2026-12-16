@@ -43,6 +43,7 @@ type Client struct {
 	diagnosticProvider *DiagnosticOptions
 	inlayHints         bool
 	inlayHintResolve   bool
+	semanticTokens     *SemanticTokensOptions
 	formatting         bool
 	rangeFormatting    bool
 
@@ -51,7 +52,10 @@ type Client struct {
 	OnDiagnostics       func(params PublishDiagnosticsParams)
 	OnDiagnosticRefresh func()
 	OnInlayHintRefresh  func()
-	OnApplyEdit         func(edit WorkspaceEdit) ApplyWorkspaceEditResult
+	// OnSemanticTokensRefresh fires when a server asks for its semantic tokens
+	// to be requested again, usually after its configuration changed.
+	OnSemanticTokensRefresh func()
+	OnApplyEdit             func(edit WorkspaceEdit) ApplyWorkspaceEditResult
 }
 
 // ClientHooks are passed to NewClient rather than assigned afterwards: the
@@ -222,6 +226,11 @@ func (c *Client) answer(method string, params json.RawMessage) (any, error) {
 			c.OnInlayHintRefresh()
 		}
 		return nil, nil
+	case "workspace/semanticTokens/refresh":
+		if c.OnSemanticTokensRefresh != nil {
+			c.OnSemanticTokensRefresh()
+		}
+		return nil, nil
 	}
 	return nil, &jsonrpc.Error{Code: jsonrpc.CodeMethodNotFound, Message: "method not supported: " + method}
 }
@@ -363,6 +372,14 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 				InlayHint: &InlayHintClientCapabilities{
 					ResolveSupport: &InlayHintResolveSupport{Properties: []string{"tooltip", "label.tooltip"}},
 				},
+				SemanticTokens: &SemanticTokensClientCapabilities{
+					Requests:   SemanticTokensRequests{Full: true},
+					TokenTypes: SemanticTokenTypes(),
+					// ttt applies no modifiers, but the field must be a sequence:
+					// a nil slice marshals as null, which strict servers reject.
+					TokenModifiers: []string{},
+					Formats:        []string{"relative"},
+				},
 			},
 			Workspace: &WorkspaceClientCapabilities{
 				ApplyEdit:     true,
@@ -370,8 +387,9 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 				ExecuteCommand: &ExecuteCommandClientCapabilities{
 					DynamicRegistration: false,
 				},
-				Diagnostics: &DiagnosticWorkspaceClientCapabilities{RefreshSupport: true},
-				InlayHint:   &InlayHintWorkspaceClientCapabilities{RefreshSupport: true},
+				Diagnostics:    &DiagnosticWorkspaceClientCapabilities{RefreshSupport: true},
+				InlayHint:      &InlayHintWorkspaceClientCapabilities{RefreshSupport: true},
+				SemanticTokens: &SemanticTokensWorkspaceClientCapabilities{RefreshSupport: true},
 			},
 		},
 	})
@@ -399,6 +417,10 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 	c.diagnosticProvider = caps.DiagnosticProvider
 	c.inlayHints = caps.InlayHintProvider.Supported
 	c.inlayHintResolve = caps.InlayHintProvider.ResolveProvider
+	c.semanticTokens = nil
+	if p := caps.SemanticTokensProvider; p != nil && bool(p.Full) && len(p.Legend.TokenTypes) > 0 {
+		c.semanticTokens = p
+	}
 	c.formatting = bool(caps.DocumentFormattingProvider)
 	c.rangeFormatting = bool(caps.DocumentRangeFormattingProvider)
 
@@ -479,6 +501,38 @@ func (c *Client) InterFileDependencies() bool {
 
 func (c *Client) SupportsInlayHints() bool {
 	return c.inlayHints
+}
+
+// SupportsSemanticTokens reports whether the server offers full-document
+// semantic tokens with a usable legend.
+func (c *Client) SupportsSemanticTokens() bool {
+	return c.semanticTokens != nil
+}
+
+func (c *Client) SemanticTokenLegend() SemanticTokensLegend {
+	if c.semanticTokens == nil {
+		return SemanticTokensLegend{}
+	}
+	return c.semanticTokens.Legend
+}
+
+// SemanticTokens asks for every token of the document. A server that did not
+// advertise support is never asked, as the protocol requires.
+func (c *Client) SemanticTokens(ctx context.Context, uri string) (SemanticTokens, error) {
+	if c.semanticTokens == nil {
+		return SemanticTokens{}, nil
+	}
+	result, err := c.callContext(ctx, "textDocument/semanticTokens/full", SemanticTokensParams{
+		TextDocument: TextDocumentIdentifier{URI: uri},
+	})
+	if err != nil || isNullResult(result) {
+		return SemanticTokens{}, err
+	}
+	var tokens SemanticTokens
+	if err := json.Unmarshal(result, &tokens); err != nil {
+		return SemanticTokens{}, fmt.Errorf("parse semanticTokens result: %w", err)
+	}
+	return tokens, nil
 }
 
 func (c *Client) SupportsInlayHintResolve() bool {
