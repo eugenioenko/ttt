@@ -108,6 +108,10 @@ func (s *RenderSurface) DrawText(x, y int, text string, maxW int, style term.Sty
 			break
 		}
 		s.SetCell(x, y, term.Cell{Ch: ch, Style: style})
+		// Clear earlier content so the renderer can distinguish later overlays.
+		for offset := 1; offset < w; offset++ {
+			s.SetCell(x+offset, y, term.Cell{Ch: ' ', Style: style})
+		}
 		x += w
 	}
 	return x
