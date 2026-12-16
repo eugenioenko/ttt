@@ -9,6 +9,7 @@
   },
   "appearance": {
     "icons": "none",
+    "scrollbarStyle": "full",
     "scrollbarGlyphs": "blocks",
     "colorDepth": "auto",
     "pointerShapes": true,

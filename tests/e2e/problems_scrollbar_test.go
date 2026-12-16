@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/gdamore/tcell/v3"
 )
 
 func TestProblemsScrollbar(t *testing.T) {
@@ -37,6 +38,18 @@ func TestProblemsScrollbar(t *testing.T) {
 	if !containsRune(screen, '█') {
 		t.Errorf("expected scrollbar character '█' on screen when items exceed visible height, got:\n%s", screen)
 	}
+
+	h.app.Root.ThinScrollbars = true
+	r := h.app.Problems.GetRect()
+	x := r.X + r.W - 1
+	if cells := h.frame(); cells[r.Y][x].Ch != '┃' || cells[r.Y+r.H-1][x].Ch != '│' {
+		t.Fatal("expected thin thumb and track in the problems list")
+	}
+	h.mouseAt(x, r.Y, tcell.ButtonNone)
+	if cells := h.frame(); cells[r.Y+r.H-1][x].Ch != '█' {
+		t.Fatal("hovering the thumb should expand the whole track")
+	}
+	h.app.Root.ThinScrollbars = false
 
 	// Now test with fewer items that fit — scrollbar should NOT appear
 	shortItems := []ui.ProblemItem{

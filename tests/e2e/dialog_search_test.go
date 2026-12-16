@@ -9,6 +9,7 @@ import (
 func TestDialogCommandsOpenOverFindAndReplace(t *testing.T) {
 	for _, search := range []string{"search.find", "search.replace"} {
 		for _, command := range []string{
+			"options.scrollbarStyle",
 			"options.tabBarStyle",
 			"options.editorSelectionStyle",
 			"options.terminalSelectionStyle",

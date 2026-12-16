@@ -30,6 +30,10 @@ func newWindowSurface(target Surface, contentW, contentH, scrollX, scrollY, view
 func (s *windowSurface) Size() (int, int)   { return s.w, s.h }
 func (s *windowSurface) Origin() (int, int) { return s.offX, s.offY }
 
+func (s *windowSurface) ThinScrollbar(hitTrack Rect) bool {
+	return ThinScrollbar(s.target, hitTrack, false)
+}
+
 func (s *windowSurface) VisibleRect() Rect {
 	x0, y0 := max(s.visible.X-s.offX, 0), max(s.visible.Y-s.offY, 0)
 	x1 := min(s.visible.X+s.visible.W-s.offX, s.w)

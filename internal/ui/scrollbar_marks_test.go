@@ -552,3 +552,29 @@ func TestEditorClickOnScrollbarMarkShowsTheFoldHeader(t *testing.T) {
 		t.Fatalf("after clicking the mark the screen shows %q, want the fold header at line 1300", rows)
 	}
 }
+
+func TestThinScrollbarColorsLineByClickTarget(t *testing.T) {
+	cells := [][]term.Cell{{{}}, {{}}, {{}}}
+	surface := NewRenderSurface(cells, Rect{W: 1, H: 3})
+	surface.frame = &renderFrame{thinScrollbars: true}
+	bar := Scrollbar{Height: 3, TotalItems: 30, Marks: []ScrollMark{
+		{Item: 0, Count: 1, Style: term.StyleScrollMarkAdded, Rank: 1},
+		{Item: 10, Count: 1, Style: term.StyleScrollMarkModified, Rank: 2},
+		{Item: 15, Count: 1, Style: term.StyleScrollMarkDeleted, Rank: 3},
+	}}
+	bar.Render(surface, 0, 0)
+	if c := cells[0][0]; c.Ch != '┃' || c.Style != term.StyleGutterAdded {
+		t.Fatalf("marked thumb = %+v", c)
+	}
+	if c := cells[1][0]; c.Ch != '│' || c.Style != term.StyleGutterDeleted {
+		t.Fatalf("marked track = %+v", c)
+	}
+	surface.frame.pointerSeen = true
+	bar.Render(surface, 0, 0)
+	if c := cells[0][0]; c.Ch != '▐' || c.BgStyle != term.StyleScrollbarThumbFill {
+		t.Fatalf("hovered thumb = %+v", c)
+	}
+	if top, consumed := bar.HandleEvent(tcell.NewEventMouse(0, 1, tcell.Button1, tcell.ModNone)); !consumed || top != 15-markClickContext {
+		t.Fatalf("mark click = %d, %v", top, consumed)
+	}
+}

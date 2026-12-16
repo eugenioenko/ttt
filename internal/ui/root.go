@@ -70,6 +70,7 @@ type Root struct {
 	focusClaimed     bool
 	linkHover        *EditorPaneWidget
 
+	ThinScrollbars    bool
 	HighlightDividers bool
 	DividerHoverTask  *asynctask.Task[struct{}]
 	dividers          []resizeDivider
@@ -664,7 +665,12 @@ func (r *Root) handleGlobalKeys(kev *tcell.EventKey) EventResult {
 }
 
 func (r *Root) Render(cells [][]term.Cell) {
-	r.frame = renderFrame{}
+	r.frame = renderFrame{
+		thinScrollbars: r.ThinScrollbars,
+		pointerX:       r.pointerX,
+		pointerY:       r.pointerY,
+		pointerSeen:    r.pointerSeen && !r.HasModalOverlay(),
+	}
 	surface := NewRenderSurface(cells, Rect{X: 0, Y: 0, W: r.Width, H: r.Height})
 	surface.frame = &r.frame
 	// A modal overlay suppresses placements so images don't cover dialogs; unlocking first lets dialog text paint in the same frame.
@@ -711,7 +717,8 @@ func (r *Root) Render(cells [][]term.Cell) {
 		r.Toast.Render(surface)
 	}
 
-	for _, overlay := range r.Overlays {
+	for i, overlay := range r.Overlays {
+		r.frame.pointerSeen = r.pointerSeen && i == len(r.Overlays)-1
 		overlay.Widget.SetRect(Rect{X: 0, Y: 0, W: r.Width, H: r.Height})
 		overlay.Widget.Render(surface)
 	}
