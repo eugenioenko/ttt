@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/gdamore/tcell/v3"
 	lua "github.com/yuin/gopher-lua"
 )
@@ -742,7 +743,13 @@ func (u *PluginUpdate) Fetch() error {
 		return fmt.Errorf("plugin %q not found", u.name)
 	}
 	if u.repoPath != "" {
-		return u.fetchFromSubdir()
+		return u.fetchFromClone()
+	}
+	if !isGitCheckout(u.dir) {
+		if u.repo == "" {
+			return errors.New(i18n.Text("plugins.updateNotInstalledFromRepo"))
+		}
+		return u.fetchFromClone()
 	}
 
 	cmd := remoteGitCommand("-C", u.dir, "pull")
@@ -761,7 +768,7 @@ func (u *PluginUpdate) Fetch() error {
 	return nil
 }
 
-func (u *PluginUpdate) fetchFromSubdir() error {
+func (u *PluginUpdate) fetchFromClone() error {
 	if u.repo == "" {
 		return fmt.Errorf("plugin %q has no repository URL", u.name)
 	}
@@ -777,7 +784,10 @@ func (u *PluginUpdate) fetchFromSubdir() error {
 		return fmt.Errorf("git clone failed: %s: %s", err, strings.TrimSpace(string(out)))
 	}
 
-	srcDir := filepath.Join(tmpDir, u.repoPath)
+	srcDir := tmpDir
+	if u.repoPath != "" {
+		srcDir = filepath.Join(tmpDir, u.repoPath)
+	}
 	manifest, err := LoadManifest(srcDir)
 	if err != nil {
 		return fmt.Errorf("invalid manifest after update: %w", err)
