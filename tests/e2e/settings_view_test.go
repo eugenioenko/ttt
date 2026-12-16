@@ -66,7 +66,7 @@ func TestHighlightActiveLineSettingsAndOptions(t *testing.T) {
 		if !found || item.Checked != state {
 			t.Fatalf("active line menu item = %+v, want state %v", item, state)
 		}
-		if h.app.EditorGroup.Editor.HighlightActiveLine != enabled || config.LoadSettings().Editor.HighlightActiveLine != enabled {
+		if h.app.EditorGroup.Editor.HighlightActiveLine != enabled || config.LoadSettings().Editor.IsHighlightActiveLineEnabled() != enabled {
 			t.Fatalf("expected applied and saved highlightActiveLine = %v", enabled)
 		}
 	}

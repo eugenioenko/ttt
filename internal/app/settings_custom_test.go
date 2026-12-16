@@ -203,3 +203,26 @@ func TestPluginNestedDefaultsOnlyRemoveObjectsCreatedByInstall(t *testing.T) {
 		t.Fatalf("remaining user settings = %#v, want %#v", obj, want)
 	}
 }
+
+func TestPluginRemovingHighlightActiveLineRestoresDefault(t *testing.T) {
+	a := buildTestApp(t, config.DefaultSettings())
+	a.settingsFile = filepath.Join(t.TempDir(), "settings.json")
+	api := NewPluginSettingsAPI(a)
+	const key = "editor.highlightActiveLine"
+	if err := api.Set(key, false); err != nil {
+		t.Fatal(err)
+	}
+	if a.Settings.Editor.IsHighlightActiveLineEnabled() {
+		t.Fatal("plugin did not disable active line highlighting")
+	}
+	if err := api.Set(key, nil); err != nil {
+		t.Fatal(err)
+	}
+	reloaded, err := config.ReadSettingsFile(a.settingsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.Settings.Editor.IsHighlightActiveLineEnabled() || !reloaded.Editor.IsHighlightActiveLineEnabled() {
+		t.Fatal("removing the setting should restore highlighting now and after restart")
+	}
+}

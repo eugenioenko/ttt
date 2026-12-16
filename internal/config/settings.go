@@ -210,7 +210,7 @@ type EditorSettings struct {
 	DiffColorGutterNumbers  bool               `json:"diffColorGutterNumbers"`
 	DiffScrollbarGitMarks   bool               `json:"diffScrollbarGitMarks"`
 	LineNumbers             bool               `json:"lineNumbers"`
-	HighlightActiveLine     bool               `json:"highlightActiveLine"`
+	HighlightActiveLine     *bool              `json:"highlightActiveLine,omitempty"`
 	CursorStyle             string             `json:"cursorStyle,omitempty"`
 	SelectionStyle          string             `json:"selectionStyle"`
 	FormatOnSave            bool               `json:"formatOnSave"`
@@ -300,6 +300,10 @@ func (e EditorSettings) IsShowTrailingNewlineEnabled() bool {
 	return e.ShowTrailingNewline == nil || *e.ShowTrailingNewline
 }
 
+func (e EditorSettings) IsHighlightActiveLineEnabled() bool {
+	return e.HighlightActiveLine == nil || *e.HighlightActiveLine
+}
+
 func (e EditorSettings) IsHighlightFirstIndentGuideEnabled() bool {
 	return e.HighlightFirstIndentGuide == nil || *e.HighlightFirstIndentGuide
 }
@@ -383,7 +387,7 @@ func DefaultEditorSettings() EditorSettings {
 		DiffGutterHighlight:     true,
 		DiffColorGutterNumbers:  false,
 		LineNumbers:             true,
-		HighlightActiveLine:     true,
+		HighlightActiveLine:     boolPtr(true),
 		SelectionStyle:          SelectionStyleBackground,
 		InsertFinalNewline:      true,
 		TabBarStyle:             "extended",
