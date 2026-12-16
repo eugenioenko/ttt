@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/eugenioenko/ttt/internal/jsonrpc"
+	"github.com/eugenioenko/ttt/v2/internal/jsonrpc"
 )
 
 var ErrNotStopped = errors.New("notStopped")

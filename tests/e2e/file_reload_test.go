@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/view"
+	"github.com/eugenioenko/ttt/v2/internal/view"
 	"github.com/gdamore/tcell/v3"
 )
 

@@ -3,11 +3,11 @@ package ui
 import (
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/anim"
-	"github.com/eugenioenko/ttt/internal/icons"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/textwidth"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/anim"
+	"github.com/eugenioenko/ttt/v2/internal/icons"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/textwidth"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 
 	"github.com/gdamore/tcell/v3"
 )

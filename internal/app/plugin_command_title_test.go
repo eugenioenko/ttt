@@ -3,9 +3,9 @@ package app
 import (
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/command"
-	"github.com/eugenioenko/ttt/internal/plugin"
-	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/command"
+	"github.com/eugenioenko/ttt/v2/internal/plugin"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 	"github.com/gdamore/tcell/v3"
 )
 

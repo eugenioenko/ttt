@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/config/debugadapter"
+	"github.com/eugenioenko/ttt/v2/internal/config/debugadapter"
 )
 
 func TestLaunchFormPrefillsFromSourceFile(t *testing.T) {

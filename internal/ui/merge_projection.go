@@ -3,11 +3,11 @@ package ui
 import (
 	"slices"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/term"
 
-	"github.com/eugenioenko/ttt/internal/core/buffer"
-	"github.com/eugenioenko/ttt/internal/core/undo"
+	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/core/undo"
 )
 
 // projectedBlock records a Result range. Unresolved markers stay in the file

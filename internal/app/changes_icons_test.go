@@ -1,15 +1,15 @@
 package app
 
 import (
-	"github.com/eugenioenko/ttt/internal/scm"
+	"github.com/eugenioenko/ttt/v2/internal/scm"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/fileicons"
-	"github.com/eugenioenko/ttt/internal/git"
-	"github.com/eugenioenko/ttt/internal/icons"
-	"github.com/eugenioenko/ttt/internal/ui"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/fileicons"
+	"github.com/eugenioenko/ttt/v2/internal/git"
+	"github.com/eugenioenko/ttt/v2/internal/icons"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 )
 
 func changesIconFixture(view string) *ChangesPanel {

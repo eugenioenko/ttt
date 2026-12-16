@@ -3,9 +3,9 @@ package app
 import (
 	"fmt"
 
-	"github.com/eugenioenko/ttt/internal/icons"
-	"github.com/eugenioenko/ttt/internal/plugin"
-	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/icons"
+	"github.com/eugenioenko/ttt/v2/internal/plugin"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 )
 
 // ShowPluginPanel makes plugin name's panel the active tab of area ("bottom"

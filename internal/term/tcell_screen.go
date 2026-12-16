@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"unicode/utf8"
 
-	"github.com/eugenioenko/ttt/internal/textwidth"
+	"github.com/eugenioenko/ttt/v2/internal/textwidth"
 	"github.com/gdamore/tcell/v3"
 )
 

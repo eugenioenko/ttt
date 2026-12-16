@@ -5,9 +5,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eugenioenko/ttt/internal/highlight"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/textwidth"
+	"github.com/eugenioenko/ttt/v2/internal/highlight"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/textwidth"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"

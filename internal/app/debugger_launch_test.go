@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/dap"
-	"github.com/eugenioenko/ttt/internal/jsonrpc"
+	"github.com/eugenioenko/ttt/v2/internal/dap"
+	"github.com/eugenioenko/ttt/v2/internal/jsonrpc"
 )
 
 type delayedContinueStream struct {

@@ -1,4 +1,4 @@
-module github.com/eugenioenko/ttt
+module github.com/eugenioenko/ttt/v2
 
 go 1.26.0
 

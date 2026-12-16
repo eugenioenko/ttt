@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/plugin"
+	"github.com/eugenioenko/ttt/v2/internal/plugin"
 )
 
 type slowWriter struct {

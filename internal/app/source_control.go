@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 
-	"github.com/eugenioenko/ttt/internal/git"
-	"github.com/eugenioenko/ttt/internal/i18n"
-	"github.com/eugenioenko/ttt/internal/jj"
-	"github.com/eugenioenko/ttt/internal/scm"
+	"github.com/eugenioenko/ttt/v2/internal/git"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/jj"
+	"github.com/eugenioenko/ttt/v2/internal/scm"
 )
 
 // jj comes first so a colocated workspace, which also has a .git directory,

@@ -6,10 +6,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/command"
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/lsp"
-	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/command"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 )
 
 var lspMenuCommandIDs = []string{

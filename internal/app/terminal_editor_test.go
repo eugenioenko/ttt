@@ -5,8 +5,8 @@ package app
 import (
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/render"
-	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/render"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 )
 
 func TestEditorTerminalsResolveToTheirOwnGroup(t *testing.T) {

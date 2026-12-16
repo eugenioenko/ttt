@@ -3,7 +3,7 @@ package ui
 import (
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/command"
+	"github.com/eugenioenko/ttt/v2/internal/command"
 )
 
 func TestPaletteRequestsFilesOnlyOnFirstFileMode(t *testing.T) {

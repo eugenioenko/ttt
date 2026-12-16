@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/ui"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 	"github.com/gdamore/tcell/v3"
 )
 

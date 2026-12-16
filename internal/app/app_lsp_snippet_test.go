@@ -3,8 +3,8 @@ package app
 import (
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/lsp"
-	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 )
 
 func TestInsertCompletionExpandsSnippetTextEdit(t *testing.T) {

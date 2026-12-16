@@ -3,7 +3,7 @@ package app
 import (
 	"context"
 	"errors"
-	"github.com/eugenioenko/ttt/internal/scm"
+	"github.com/eugenioenko/ttt/v2/internal/scm"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/git"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/widgets"
-	"github.com/eugenioenko/ttt/internal/workspace"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/git"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/workspace"
 	"github.com/gdamore/tcell/v3"
 )
 

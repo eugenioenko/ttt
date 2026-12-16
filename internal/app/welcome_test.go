@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/icons"
+	"github.com/eugenioenko/ttt/v2/internal/icons"
 )
 
 func TestWelcomeNavigationHintUsesConfiguredIcons(t *testing.T) {

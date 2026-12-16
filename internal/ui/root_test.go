@@ -1,8 +1,8 @@
 package ui
 
 import (
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 	"testing"
 
 	"github.com/gdamore/tcell/v3"

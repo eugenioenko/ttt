@@ -3,7 +3,7 @@ package highlight
 import (
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/term"
 )
 
 // Issue #670: attributes of a tag split over several lines keep their colors.

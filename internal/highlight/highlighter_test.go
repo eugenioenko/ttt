@@ -3,7 +3,7 @@ package highlight
 import (
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/term"
 )
 
 func TestHighlightGo_Comment(t *testing.T) {

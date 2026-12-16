@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/terminal"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/terminal"
 	"github.com/eugenioenko/xterm-go"
 )
 

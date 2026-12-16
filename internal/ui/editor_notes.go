@@ -3,7 +3,7 @@ package ui
 import (
 	"strings"
 
-	"github.com/eugenioenko/ttt/internal/textwidth"
+	"github.com/eugenioenko/ttt/v2/internal/textwidth"
 )
 
 // wrapNotes rewraps NoteTexts into Notes, each under the line it belongs

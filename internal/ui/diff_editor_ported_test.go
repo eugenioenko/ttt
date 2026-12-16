@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/core/diff"
+	"github.com/eugenioenko/ttt/v2/internal/core/diff"
 
 	"github.com/gdamore/tcell/v3"
 )

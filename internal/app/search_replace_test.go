@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/asynctask"
-	"github.com/eugenioenko/ttt/internal/search"
-	"github.com/eugenioenko/ttt/internal/ui"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/asynctask"
+	"github.com/eugenioenko/ttt/v2/internal/search"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 	"github.com/gdamore/tcell/v3"
 )
 

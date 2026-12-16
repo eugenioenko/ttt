@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/core/diff"
-	"github.com/eugenioenko/ttt/internal/core/undo"
+	"github.com/eugenioenko/ttt/v2/internal/core/diff"
+	"github.com/eugenioenko/ttt/v2/internal/core/undo"
 )
 
 func liveBenchDiff(n int) (old, cur []string, lines []diff.DiffLine) {

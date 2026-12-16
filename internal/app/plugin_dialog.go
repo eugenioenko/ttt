@@ -1,8 +1,8 @@
 package app
 
 import (
-	"github.com/eugenioenko/ttt/internal/plugin"
-	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/plugin"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 )
 
 type pluginDialogState struct {

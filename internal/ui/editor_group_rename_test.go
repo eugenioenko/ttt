@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/core/diff"
+	"github.com/eugenioenko/ttt/v2/internal/core/diff"
 )
 
 // newRenameGroup returns a group with one tab open on a real file at path.

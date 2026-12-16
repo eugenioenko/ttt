@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eugenioenko/ttt/internal/core/diff"
+	"github.com/eugenioenko/ttt/v2/internal/core/diff"
 )
 
 // Match materialized ranges against each immutable index input. This keeps

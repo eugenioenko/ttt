@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/asynctask"
-	"github.com/eugenioenko/ttt/internal/core/fold"
-	"github.com/eugenioenko/ttt/internal/core/undo"
+	"github.com/eugenioenko/ttt/v2/internal/asynctask"
+	"github.com/eugenioenko/ttt/v2/internal/core/fold"
+	"github.com/eugenioenko/ttt/v2/internal/core/undo"
 )
 
 func TestOpenFileComputesFoldsAfterFirstFrame(t *testing.T) {

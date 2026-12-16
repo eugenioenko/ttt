@@ -4,9 +4,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/fileicons"
-	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/fileicons"
+	"github.com/eugenioenko/ttt/v2/internal/term"
 )
 
 func TestFileIconForPathUsesBasenameAndThemeStyle(t *testing.T) {

@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/eugenioenko/ttt/internal/dap"
+	"github.com/eugenioenko/ttt/v2/internal/dap"
 )
 
 type Provider struct{ dap.Adapter }

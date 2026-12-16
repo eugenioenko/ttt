@@ -1,8 +1,8 @@
 package app
 
 import (
-	"github.com/eugenioenko/ttt/internal/asynctask"
-	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/asynctask"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 )
 
 func (a *App) updateAutoHiddenTabs(x, y int) bool {

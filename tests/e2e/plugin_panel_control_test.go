@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/app"
-	"github.com/eugenioenko/ttt/internal/plugin"
+	"github.com/eugenioenko/ttt/v2/internal/app"
+	"github.com/eugenioenko/ttt/v2/internal/plugin"
 	"github.com/gdamore/tcell/v3"
 	lua "github.com/yuin/gopher-lua"
 )

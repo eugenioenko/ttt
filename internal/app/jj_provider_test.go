@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/i18n"
-	"github.com/eugenioenko/ttt/internal/jj"
-	"github.com/eugenioenko/ttt/internal/jjtest"
-	"github.com/eugenioenko/ttt/internal/scm"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/jj"
+	"github.com/eugenioenko/ttt/v2/internal/jjtest"
+	"github.com/eugenioenko/ttt/v2/internal/scm"
 )
 
 func jjChangesRepo(t *testing.T, initArgs ...string) string {

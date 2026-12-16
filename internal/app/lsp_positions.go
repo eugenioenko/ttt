@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eugenioenko/ttt/internal/lsp"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
 )
 
 // Call on the UI thread; async requests keep this immutable text snapshot.

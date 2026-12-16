@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 
-	"github.com/eugenioenko/ttt/internal/dap"
+	"github.com/eugenioenko/ttt/v2/internal/dap"
 )
 
 func defaultPython(t dap.Target) string {

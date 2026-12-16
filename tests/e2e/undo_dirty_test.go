@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/app"
+	"github.com/eugenioenko/ttt/v2/internal/app"
 	"github.com/gdamore/tcell/v3"
 )
 

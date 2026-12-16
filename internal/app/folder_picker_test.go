@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/widgets"
-	"github.com/eugenioenko/ttt/internal/workspace"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/workspace"
 )
 
 func labels(entries []folderPickerEntry) []string {

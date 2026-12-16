@@ -4,7 +4,7 @@ import (
 	"math"
 	"unsafe"
 
-	"github.com/eugenioenko/ttt/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
 )
 
 // SyncBuffer brings the document up to buf. The edits since the last sync are

@@ -4,9 +4,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/core/fold"
-	"github.com/eugenioenko/ttt/internal/core/selection"
-	"github.com/eugenioenko/ttt/internal/core/undo"
+	"github.com/eugenioenko/ttt/v2/internal/core/fold"
+	"github.com/eugenioenko/ttt/v2/internal/core/selection"
+	"github.com/eugenioenko/ttt/v2/internal/core/undo"
 )
 
 func newFoldedEditor(foldLine int, lines ...string) *EditorPaneWidget {

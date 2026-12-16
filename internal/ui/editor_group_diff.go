@@ -1,8 +1,8 @@
 package ui
 
 import (
-	"github.com/eugenioenko/ttt/internal/core/diff"
-	"github.com/eugenioenko/ttt/internal/core/fold"
+	"github.com/eugenioenko/ttt/v2/internal/core/diff"
+	"github.com/eugenioenko/ttt/v2/internal/core/fold"
 )
 
 func (g *EditorGroupWidget) tabIndexByPath(path string) int {

@@ -5,7 +5,7 @@ import (
 
 	"github.com/gdamore/tcell/v3"
 
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 )
 
 func TestFindBarButtonsUseRenderedOrigin(t *testing.T) {

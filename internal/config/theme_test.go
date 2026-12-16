@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/config/themes"
+	"github.com/eugenioenko/ttt/v2/internal/config/themes"
 )
 
 func testColorLuminance(color string) float64 {

@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/app"
-	"github.com/eugenioenko/ttt/internal/git"
+	"github.com/eugenioenko/ttt/v2/internal/app"
+	"github.com/eugenioenko/ttt/v2/internal/git"
 )
 
 // An editable inline diff is attached to the file tab rather than opened as a

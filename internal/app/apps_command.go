@@ -3,7 +3,7 @@ package app
 import (
 	"strings"
 
-	"github.com/eugenioenko/ttt/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/config"
 )
 
 func appPaddingX(app config.Application) int {

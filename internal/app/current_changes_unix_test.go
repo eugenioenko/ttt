@@ -4,7 +4,7 @@ package app
 
 import (
 	"context"
-	"github.com/eugenioenko/ttt/internal/git"
+	"github.com/eugenioenko/ttt/v2/internal/git"
 	"os"
 	"path/filepath"
 	"strings"

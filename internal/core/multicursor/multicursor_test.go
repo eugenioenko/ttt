@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/core/selection"
+	"github.com/eugenioenko/ttt/v2/internal/core/selection"
 )
 
 func TestMergeSelections(t *testing.T) {

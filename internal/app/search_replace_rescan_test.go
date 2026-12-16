@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/search"
-	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/search"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 )
 
 func TestSearchReplaceRescanPreservesUpstreamBehavior(t *testing.T) {

@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/image"
+	"github.com/eugenioenko/ttt/v2/internal/image"
 )
 
 type placement struct {

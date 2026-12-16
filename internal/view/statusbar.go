@@ -4,7 +4,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/term"
 )
 
 type NotifyLevel int

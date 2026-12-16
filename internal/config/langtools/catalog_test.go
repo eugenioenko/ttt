@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/config/debugadapter"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/config/debugadapter"
 )
 
 func TestCatalogEntriesAreComplete(t *testing.T) {

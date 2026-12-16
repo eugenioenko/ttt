@@ -7,7 +7,7 @@ import (
 	"io"
 	"sync"
 
-	"github.com/eugenioenko/ttt/internal/jsonrpc"
+	"github.com/eugenioenko/ttt/v2/internal/jsonrpc"
 	lua "github.com/yuin/gopher-lua"
 )
 

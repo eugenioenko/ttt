@@ -4,8 +4,8 @@ import (
 	"context"
 	"slices"
 
-	"github.com/eugenioenko/ttt/internal/asynctask"
-	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/asynctask"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 )
 
 func (a *App) resolveEditorFileLinks(paths []string, dir string, apply func(map[string]string)) {

@@ -10,8 +10,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/config/debugadapter"
-	"github.com/eugenioenko/ttt/internal/filewrite"
+	"github.com/eugenioenko/ttt/v2/internal/config/debugadapter"
+	"github.com/eugenioenko/ttt/v2/internal/filewrite"
 )
 
 // Validated by normalizeSettings and used to populate the settings UI pickers.

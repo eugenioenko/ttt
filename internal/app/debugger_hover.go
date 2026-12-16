@@ -7,8 +7,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/eugenioenko/ttt/internal/dap"
-	"github.com/eugenioenko/ttt/internal/lsp"
+	"github.com/eugenioenko/ttt/v2/internal/dap"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
 )
 
 type debugHover struct {

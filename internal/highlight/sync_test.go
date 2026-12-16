@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
 )
 
 func TestMergedEditFoldsChangesIntoOneSplice(t *testing.T) {

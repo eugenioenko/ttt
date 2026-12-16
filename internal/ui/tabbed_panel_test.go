@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/config"
 )
 
 func TestTabbedPanelMergesSavedAndLatePanelOrder(t *testing.T) {

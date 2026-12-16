@@ -3,7 +3,7 @@ package ui
 import (
 	"unicode"
 
-	"github.com/eugenioenko/ttt/internal/textwidth"
+	"github.com/eugenioenko/ttt/v2/internal/textwidth"
 )
 
 // wordAt returns the maximal run of word characters (letters, digits, or '_')

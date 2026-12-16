@@ -1,6 +1,6 @@
 package widgets
 
-import "github.com/eugenioenko/ttt/internal/term"
+import "github.com/eugenioenko/ttt/v2/internal/term"
 
 // PointerShaper is authoritative for its whole subtree: PointerShapeAt does not
 // descend past it. An empty result means the widget has no opinion, so the

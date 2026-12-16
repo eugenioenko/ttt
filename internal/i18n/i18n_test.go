@@ -108,7 +108,7 @@ func TestCatalogReferences(t *testing.T) {
 			}
 			alias := ""
 			for _, spec := range file.Imports {
-				if spec.Path.Value == `"github.com/eugenioenko/ttt/internal/i18n"` {
+				if spec.Path.Value == `"github.com/eugenioenko/ttt/v2/internal/i18n"` {
 					alias = "i18n"
 					if spec.Name != nil {
 						alias = spec.Name.Name

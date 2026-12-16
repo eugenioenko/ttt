@@ -5,9 +5,9 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/eugenioenko/ttt/internal/markdown"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/textwidth"
+	"github.com/eugenioenko/ttt/v2/internal/markdown"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/textwidth"
 )
 
 type MarkdownSearchMatch struct {

@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/config"
 )
 
 func TestExplorerSearchUsesLoadedNodesAcrossRoots(t *testing.T) {

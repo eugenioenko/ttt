@@ -1,6 +1,6 @@
 package git
 
-import "github.com/eugenioenko/ttt/internal/scm"
+import "github.com/eugenioenko/ttt/v2/internal/scm"
 
 var changeKinds = map[string]scm.ChangeKind{
 	"M": scm.Modified, "A": scm.Added, "D": scm.Deleted,

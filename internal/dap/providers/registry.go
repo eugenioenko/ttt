@@ -1,10 +1,10 @@
 package providers
 
 import (
-	"github.com/eugenioenko/ttt/internal/dap"
-	"github.com/eugenioenko/ttt/internal/dap/providers/debugpy"
-	"github.com/eugenioenko/ttt/internal/dap/providers/delve"
-	"github.com/eugenioenko/ttt/internal/dap/providers/jsdebug"
+	"github.com/eugenioenko/ttt/v2/internal/dap"
+	"github.com/eugenioenko/ttt/v2/internal/dap/providers/debugpy"
+	"github.com/eugenioenko/ttt/v2/internal/dap/providers/delve"
+	"github.com/eugenioenko/ttt/v2/internal/dap/providers/jsdebug"
 )
 
 func For(adapter dap.Adapter) dap.Provider {

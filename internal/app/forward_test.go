@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/jsonrpc"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/jsonrpc"
 )
 
 // macOS limits socket paths to 104 bytes, which t.TempDir can exceed.

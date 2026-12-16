@@ -14,8 +14,8 @@ import (
 
 	"github.com/tidwall/jsonc"
 
-	"github.com/eugenioenko/ttt/internal/config/debugadapter"
-	"github.com/eugenioenko/ttt/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/config/debugadapter"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
 )
 
 type Adapter debugadapter.Config

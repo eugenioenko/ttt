@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/term"
 )
 
 const DividerHighlightDelay = 300 * time.Millisecond

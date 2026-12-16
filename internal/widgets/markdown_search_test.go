@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/markdown"
-	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/markdown"
+	"github.com/eugenioenko/ttt/v2/internal/term"
 )
 
 func TestMarkdownSearchWrapping(t *testing.T) {

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/update"
+	"github.com/eugenioenko/ttt/v2/internal/update"
 )
 
 func restartTestDir(t *testing.T) string {

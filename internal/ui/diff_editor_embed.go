@@ -1,7 +1,7 @@
 package ui
 
 import (
-	"github.com/eugenioenko/ttt/internal/core/diff"
+	"github.com/eugenioenko/ttt/v2/internal/core/diff"
 )
 
 // setSource replaces what a host-driven diff shows. The host owns fetching

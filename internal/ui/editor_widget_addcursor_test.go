@@ -4,8 +4,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/core/fold"
-	"github.com/eugenioenko/ttt/internal/core/selection"
+	"github.com/eugenioenko/ttt/v2/internal/core/fold"
+	"github.com/eugenioenko/ttt/v2/internal/core/selection"
 )
 
 func assertAddedCursors(t *testing.T, e *EditorPaneWidget, want ...[2]int) {

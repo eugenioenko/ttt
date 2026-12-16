@@ -4,9 +4,9 @@ import (
 	"context"
 	"slices"
 
-	"github.com/eugenioenko/ttt/internal/core/buffer"
-	"github.com/eugenioenko/ttt/internal/core/undo"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/core/undo"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 )
 
 // findSession keeps the editor query after its bar closes and tracks which buffer version the matches describe.

@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/config/debugadapter"
-	"github.com/eugenioenko/ttt/internal/dap"
+	"github.com/eugenioenko/ttt/v2/internal/config/debugadapter"
+	"github.com/eugenioenko/ttt/v2/internal/dap"
 )
 
 type debugThread struct {

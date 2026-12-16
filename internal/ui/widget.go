@@ -1,6 +1,6 @@
 package ui
 
-import "github.com/eugenioenko/ttt/internal/widgets"
+import "github.com/eugenioenko/ttt/v2/internal/widgets"
 
 type Rect = widgets.Rect
 
