@@ -380,6 +380,68 @@ func TestNavigationHistoryDiffRestoresAfterAsyncFetch(t *testing.T) {
 	}
 }
 
+// TestNavigationHistoryOppositeStepRestoresSourceWhileDiffLoading: pressing
+// Forward while a Back step is deferred on a loading diff restores the
+// source position instead of computing from the uncommitted navIndex
+// (which still sits at the source and would fall off the history end),
+// and the later fetch completion does not jump back into the diff.
+func TestNavigationHistoryOppositeStepRestoresSourceWhileDiffLoading(t *testing.T) {
+	a, _, bPath := navDispatchApp(t)
+	a.FocusEditor()
+	oldLines := make([]string, 100)
+	newLines := make([]string, 100)
+	for i := range oldLines {
+		oldLines[i] = fmt.Sprintf("line-%03d", i+1)
+		newLines[i] = oldLines[i]
+	}
+	newLines[79] = "changed eighty"
+	var sb strings.Builder
+	sb.WriteString("--- a/file.txt\n+++ b/file.txt\n@@ -77,7 +77,7 @@\n")
+	for i := 76; i < 79; i++ {
+		sb.WriteString(" " + oldLines[i] + "\n")
+	}
+	sb.WriteString("-" + oldLines[79] + "\n+" + newLines[79] + "\n")
+	for i := 80; i < 83; i++ {
+		sb.WriteString(" " + oldLines[i] + "\n")
+	}
+	a.EditorGroup.OpenDiff("file.txt", diff.Parse(sb.String()), oldLines, newLines, true)
+	dv := a.EditorGroup.ActiveDiffWidget()
+	if dv == nil {
+		t.Fatal("diff tab did not activate")
+	}
+	dv.ScrollToLineOnSide(39, true)
+	placeDiffCursorCol(dv, 0)
+
+	a.navigateToLocation(bPath, 1, 1)
+	a.EditorGroup.OpenDiff("file.txt", diff.Parse(sb.String()), nil, nil, false)
+	dv = a.EditorGroup.ActiveDiffWidget()
+	if dv == nil {
+		t.Fatal("reopened diff tab did not activate")
+	}
+	dv.SetContextMode(ui.DiffContextChangesOnly)
+	dv.OnFetchExtended = func(*ui.DiffEditorWidget) {}
+
+	a.NavigateBack()
+	if a.pendingNav == nil || a.pendingNav.dir != -1 || a.pendingNav.widget != dv {
+		t.Fatalf("pendingNav = %+v, want deferred -1 step bound to the fetched widget", a.pendingNav)
+	}
+
+	a.NavigateForward()
+	if a.pendingNav != nil {
+		t.Fatalf("pendingNav = %+v after opposite step, want nil", a.pendingNav)
+	}
+	pos, ok := a.currentNavPosition()
+	if !ok || pos.Diff || pos.Path != bPath {
+		t.Fatalf("position after opposite step = %+v ok=%v, want restored source %s", pos, ok, bPath)
+	}
+
+	a.applyDiffContent(&DiffContentResult{Widget: dv, OldLines: oldLines, NewLines: newLines})
+	pos, ok = a.currentNavPosition()
+	if !ok || pos.Diff || pos.Path != bPath {
+		t.Fatalf("position after fetch completion = %+v ok=%v, want still at restored source %s", pos, ok, bPath)
+	}
+}
+
 // TestNavigationHistoryDiffSearchAfterGapExpansion: searching after a
 // gap was expanded indexes the same unexpanded projection navigation
 // resolves through, so the selected hit lands on its own source line.
