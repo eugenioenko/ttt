@@ -73,7 +73,9 @@ func TestReplacePluginDirectory(t *testing.T) {
 				}
 				return os.Rename(from, to)
 			}
-			err := replacePluginDirectoryWithRename(src, dst, rename)
+			err := replacePluginDirectoryWithRename(dst, func(next string) error {
+				return copyDir(src, next)
+			}, rename)
 			if mode == "success" {
 				if err != nil {
 					t.Fatal(err)

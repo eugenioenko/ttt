@@ -4,17 +4,20 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
 
-func fetchGitRun(t *testing.T, dir string, args ...string) {
+func fetchGitRun(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"}, args...)...)
 	cmd.Dir = dir
-	if out, err := cmd.CombinedOutput(); err != nil {
+	out, err := cmd.CombinedOutput()
+	if err != nil {
 		t.Fatalf("git %v: %v: %s", args, err, out)
 	}
+	return string(out)
 }
 
 // makeUpstreamPlugin builds a one-commit git repository holding plugin "p"
@@ -74,6 +77,22 @@ func TestFetchUpdatePlainCopyWithoutRepoFailsWithGuidance(t *testing.T) {
 // running git pull in a directory that is not a checkout.
 func TestFetchUpdatePlainCopyWithRepoClonesAndReplaces(t *testing.T) {
 	upstream := makeUpstreamPlugin(t, "", "2.0.0")
+	if err := os.Mkdir(filepath.Join(upstream, "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const script = "bin/helper.sh"
+	if err := os.WriteFile(filepath.Join(upstream, script), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" {
+		if err := os.Symlink("bin", filepath.Join(upstream, "tools")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fetchGitRun(t, upstream, "add", ".")
+	fetchGitRun(t, upstream, "update-index", "--chmod=+x", script)
+	fetchGitRun(t, upstream, "commit", "-q", "-m", "add tools")
+
 	m, pluginsDir := newTestManager(t)
 	dir := writePluginDir(t, pluginsDir, "p")
 	m.registry.AddOrUpdate("p", "", upstream, "", "1.0.0", PermissionSet{})
@@ -90,7 +109,34 @@ func TestFetchUpdatePlainCopyWithRepoClonesAndReplaces(t *testing.T) {
 		t.Errorf("installed manifest = %v, %q, want version 2.0.0", err, manifest.Version)
 	}
 	if !isGitCheckout(dir) {
-		t.Error("replaced installation should be a git checkout for the next update")
+		t.Fatal("replaced installation should be a git checkout for the next update")
+	}
+	if status := fetchGitRun(t, dir, "status", "--porcelain"); status != "" {
+		t.Errorf("checkout is dirty after replacement:\n%s", status)
+	}
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(filepath.Join(dir, script))
+		if err != nil || info.Mode()&0o100 == 0 {
+			t.Errorf("helper script is not executable: %v", err)
+		}
+		info, err = os.Lstat(filepath.Join(dir, "tools"))
+		if err != nil || info.Mode()&os.ModeSymlink == 0 {
+			t.Errorf("tools is not a symbolic link: %v", err)
+		}
+	}
+
+	// Modify the tracked executable upstream so a dirty copy can block the pull.
+	if err := os.WriteFile(filepath.Join(upstream, script), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fetchGitRun(t, upstream, "add", script)
+	fetchGitRun(t, upstream, "update-index", "--chmod=+x", script)
+	fetchGitRun(t, upstream, "commit", "-q", "-m", "update helper")
+	if err := m.PrepareUpdate("p").Fetch(); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := fetchGitRun(t, dir, "rev-parse", "HEAD"), fetchGitRun(t, upstream, "rev-parse", "HEAD"); got != want {
+		t.Errorf("checkout HEAD after pull = %s, want %s", strings.TrimSpace(got), strings.TrimSpace(want))
 	}
 }
 
