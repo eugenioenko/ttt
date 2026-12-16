@@ -743,6 +743,10 @@ func (tw *TerminalWidget) mousePTYCoords(mx, my int) (col, row int) {
 	return col, row
 }
 
+func (tw *TerminalWidget) CancelPointerCapture() bool {
+	return tw.scrollbar.cancelDrag()
+}
+
 func (tw *TerminalWidget) OwnsPointerCapture() bool {
 	return tw.selecting || tw.mouseButtonHeld >= 0 || tw.scrollbar.IsDragging()
 }

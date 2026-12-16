@@ -731,7 +731,10 @@ func stripWhitespace(s string) string {
 	}, s)
 }
 
-func (w *KeybindingsWidget) CancelPointerCapture() bool { return cancelInputDrags(w.input) }
+func (w *KeybindingsWidget) CancelPointerCapture() bool {
+	canceled := w.scrollbar.cancelDrag()
+	return cancelInputDrags(w.input) || canceled
+}
 
 func (w *KeybindingsWidget) OwnsPointerCapture() bool {
 	return ownsInputDrag(w.input) || w.scrollbar.IsDragging()

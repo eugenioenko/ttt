@@ -26,7 +26,7 @@ var (
 	GitFileViews        = []string{"tree", "list"}
 	IconModes           = []string{IconsNerdFont, IconsNone}
 	SidebarTabStyles    = []string{SidebarTabStyleLabel, SidebarTabStyleLabelIcon, SidebarTabStyleIcon}
-	ScrollbarStyles     = []string{ScrollbarStyleFull, ScrollbarStyleThin}
+	ScrollbarStyles     = []string{ScrollbarStyleFull, ScrollbarStyleSlim, ScrollbarStyleThin, ScrollbarStyleMinimal}
 	ScrollbarGlyphModes = []string{ScrollbarGlyphsBlocks, ScrollbarGlyphsLegacy}
 	ColorDepths         = []string{ColorDepthAuto, ColorDepthTruecolor, ColorDepth256}
 	SelectionStyles     = []string{SelectionStyleBackground, SelectionStyleInvert}
@@ -50,7 +50,9 @@ const (
 	SidebarTabStyleLabelIcon = "label-icon"
 	SidebarTabStyleIcon      = "icon"
 	ScrollbarStyleFull       = "full"
+	ScrollbarStyleSlim       = "slim"
 	ScrollbarStyleThin       = "thin"
+	ScrollbarStyleMinimal    = "minimal"
 	ScrollbarGlyphsBlocks    = "blocks"
 	ScrollbarGlyphsLegacy    = "legacy"
 	ColorDepthAuto           = "auto"

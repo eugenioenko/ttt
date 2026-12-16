@@ -89,7 +89,7 @@ func (d *CommitDetailWidget) CancelPointerCapture() bool {
 	d.cancelFileDrag()
 	d.selecting = false
 	d.disclosurePressed = false
-	d.scrollbar.dragging = false
+	d.scrollbar.cancelDrag()
 	d.hscrollbar.dragging = false
 	d.rhscroll.dragging = false
 	return owned

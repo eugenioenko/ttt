@@ -4,6 +4,7 @@ import (
 	"github.com/gdamore/tcell/v3"
 
 	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/internal/widgets"
 )
 
 type BottomPanelWidget struct {
@@ -29,15 +30,17 @@ func (bp *BottomPanelWidget) OwnsPointerCapture() bool {
 	if !bp.Visible || bp.GetRect().H < 3 {
 		return false
 	}
-	return bp.Tabs.OwnsPointerCapture()
+	return bp.Tabs.OwnsPointerCapture() || widgets.OwnsPointerCapture(bp.ActiveWidget())
 }
 
 func (bp *BottomPanelWidget) CancelPointerCapture() bool {
-	return bp.Tabs.CancelPointerCapture()
+	canceled := bp.Tabs.CancelPointerCapture()
+	return widgets.CancelPointerCapture(bp.ActiveWidget()) || canceled
 }
 
 func (bp *BottomPanelWidget) InvalidatePointerInteraction() bool {
-	return bp.Tabs.InvalidatePointerInteraction()
+	invalidated := bp.Tabs.InvalidatePointerInteraction()
+	return widgets.InvalidatePointerInteraction(bp.ActiveWidget()) || invalidated
 }
 
 func (bp *BottomPanelWidget) SetPointerCaptureInvalidated(invalidated func()) {
@@ -100,7 +103,7 @@ func (bp *BottomPanelWidget) HandleEvent(ev tcell.Event) EventResult {
 		}
 		_, my := mev.Position()
 		r := bp.GetRect()
-		if my == r.Y {
+		if my == r.Y && !widgets.OwnsPointerCapture(bp.ActiveWidget()) {
 			return bp.Tabs.HandleEvent(ev)
 		}
 	}

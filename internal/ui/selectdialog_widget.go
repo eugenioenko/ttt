@@ -681,7 +681,10 @@ func (p *SelectDialogWidget) filterFiles(query string) {
 	p.scrollOffset = 0
 }
 
-func (p *SelectDialogWidget) CancelPointerCapture() bool { return cancelInputDrags(p.Input) }
+func (p *SelectDialogWidget) CancelPointerCapture() bool {
+	canceled := p.scrollbar.cancelDrag()
+	return cancelInputDrags(p.Input) || canceled
+}
 
 func (p *SelectDialogWidget) OwnsPointerCapture() bool {
 	return ownsInputDrag(p.Input) || p.scrollbar.IsDragging()

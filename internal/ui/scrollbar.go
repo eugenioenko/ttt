@@ -60,9 +60,9 @@ func (s *Scrollbar) Render(surface Surface, rx, ry int) {
 	}
 	thumbTop, thumbH := s.ThumbPos()
 	owners := s.slotOwners()
-	thin := widgets.ThinScrollbar(surface, Rect{X: s.X, Y: s.Y, W: 1, H: s.Height}, s.dragging)
+	style := widgets.ScrollbarStyleFor(surface, Rect{X: s.X, Y: s.Y, W: 1, H: s.Height}, s.dragging)
 	var slots []term.Style
-	if !thin {
+	if style == widgets.ScrollbarFull {
 		slots = s.ownerStyles(owners)
 	}
 	glyphs := blockGlyphs
@@ -71,18 +71,19 @@ func (s *Scrollbar) Render(surface Surface, rx, ry int) {
 	}
 	for y := 0; y < s.Height; y++ {
 		onThumb := y >= thumbTop && y < thumbTop+thumbH
-		cell := widgets.VerticalScrollbarCell(thin, onThumb)
+		cell := style.VerticalCell(onThumb)
 		if owners != nil {
-			row := owners[y*cellSlots : (y+1)*cellSlots]
-			if thin {
-				if top := s.topMark(row); top >= 0 {
-					cell.Style = thinMarkStyle(s.Marks[top].Style)
-				}
-			} else if !onThumb {
+			if !onThumb && style == widgets.ScrollbarFull {
 				cell = markCell(cell.Style, slots[y*cellSlots:(y+1)*cellSlots], glyphs)
-			} else if top := s.topMark(row); top >= 0 {
-				// Marks never cover the thumb: it keeps the left half of the cell.
-				cell = term.Cell{Ch: '▐', Style: s.Marks[top].Style, BgStyle: term.StyleScrollbarThumbFill}
+			} else if top := s.topMark(owners[y*cellSlots : (y+1)*cellSlots]); top >= 0 {
+				mark := s.Marks[top].Style
+				if onThumb && (style == widgets.ScrollbarFull || style == widgets.ScrollbarSlim) {
+					// A block thumb keeps the left half of the cell.
+					cell = term.Cell{Ch: '▐', Style: mark, BgStyle: term.StyleScrollbarThumbFill}
+				} else {
+					cell = widgets.ScrollbarThin.VerticalCell(onThumb)
+					cell.Style = thinMarkStyle(mark)
+				}
 			}
 		}
 		surface.SetCell(rx, ry+y, cell)
@@ -298,8 +299,7 @@ func (s *Scrollbar) HandleEvent(ev tcell.Event) (newTopItem int, consumed bool) 
 
 	if s.dragging {
 		if btn == tcell.ButtonNone {
-			s.dragging = false
-			s.onMark = false
+			s.cancelDrag()
 			return s.TopItem, false
 		}
 		if btn&tcell.Button1 != 0 {
@@ -329,6 +329,12 @@ func (s *Scrollbar) HandleEvent(ev tcell.Event) (newTopItem int, consumed bool) 
 	}
 
 	return s.TopItem, false
+}
+
+func (s *Scrollbar) cancelDrag() bool {
+	dragging := s.dragging
+	s.dragging, s.onMark = false, false
+	return dragging
 }
 
 func (s *Scrollbar) IsDragging() bool { return s.dragging }
@@ -391,9 +397,9 @@ func (s *HScrollbar) Render(surface Surface, rx, ry int) {
 		return
 	}
 	thumbLeft, thumbW := s.ThumbPos()
-	thin := widgets.ThinScrollbar(surface, Rect{X: s.X, Y: s.Y, W: s.Width, H: 1}, s.dragging)
+	style := widgets.ScrollbarStyleFor(surface, Rect{X: s.X, Y: s.Y, W: s.Width, H: 1}, s.dragging)
 	for x := range s.Width {
-		cell := widgets.HorizontalScrollbarCell(thin, x >= thumbLeft && x < thumbLeft+thumbW)
+		cell := style.HorizontalCell(x >= thumbLeft && x < thumbLeft+thumbW)
 		surface.SetCell(rx+x, ry, cell)
 	}
 }

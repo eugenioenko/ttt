@@ -16,6 +16,19 @@ import (
 	"time"
 )
 
+func configuredScrollbarStyle(style string) widgets.ScrollbarStyle {
+	switch style {
+	case config.ScrollbarStyleSlim:
+		return widgets.ScrollbarSlim
+	case config.ScrollbarStyleThin:
+		return widgets.ScrollbarThin
+	case config.ScrollbarStyleMinimal:
+		return widgets.ScrollbarMinimal
+	default:
+		return widgets.ScrollbarFull
+	}
+}
+
 func configuredDiffMode(mode string) ui.DiffMode {
 	if mode == config.DiffModeUnified {
 		return ui.DiffModeUnified
@@ -149,7 +162,7 @@ func (a *App) ApplySettings(s config.Settings) {
 	}
 	a.refreshDebugControls()
 	a.Root.SetControlModifiers(controlModifiers(s.Keyboard.ModifierKey))
-	a.Root.ThinScrollbars = s.Appearance.ScrollbarStyle == config.ScrollbarStyleThin
+	a.Root.ScrollbarStyle = configuredScrollbarStyle(s.Appearance.ScrollbarStyle)
 	a.Root.HighlightDividers = s.Appearance.HighlightDividers
 	a.applyAnimationSettings(s)
 	if prev.Terminal.ForwardShortcuts != s.Terminal.ForwardShortcuts {

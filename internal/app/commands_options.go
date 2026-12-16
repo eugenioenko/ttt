@@ -296,6 +296,7 @@ func initStyleText() {
 		"extended":   i18n.Text("options.extended"),
 		"default":    i18n.Text("options.default"),
 		"full":       i18n.Text("options.full"),
+		"slim":       i18n.Text("options.slim"),
 		"thin":       i18n.Text("options.thin"),
 		"rounded":    i18n.Text("options.rounded"),
 		"sharp":      i18n.Text("options.sharp"),
@@ -936,7 +937,7 @@ func registerOptionsCommands(app *App) {
 
 	reg.Register(command.Command{
 		ID: "options.scrollbarStyle", Title: i18n.Text("command.changeScrollbarStyle"),
-		Keywords: []string{"preferences", "settings", "appearance", "scrollbar", "thin", "full"},
+		Keywords: []string{"preferences", "settings", "appearance", "scrollbar", "full", "slim", "thin", "minimal"},
 		Handler:  app.ShowScrollbarStylePicker,
 	})
 
