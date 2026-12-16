@@ -6,15 +6,18 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
-// isGitCheckout reports whether dir is the root of a git checkout (a clone,
-// a linked worktree, or a submodule, where .git is a file). A plain copy has
-// no .git of its own: git pull there either fails outside any repository or,
-// worse, pulls the enclosing repository instead of the plugin's.
+// Git can ignore an empty .git directory and discover an enclosing repository.
 func isGitCheckout(dir string) bool {
 	info, err := os.Stat(filepath.Join(dir, ".git"))
-	return err == nil && (info.IsDir() || info.Mode().IsRegular())
+	if err != nil || (!info.IsDir() && !info.Mode().IsRegular()) {
+		return false
+	}
+	out, err := remoteGitCommand("-C", dir, "rev-parse", "--is-inside-work-tree", "--show-prefix").Output()
+	// At the root, the working-tree check is true and the prefix line is empty.
+	return err == nil && strings.ReplaceAll(string(out), "\r\n", "\n") == "true\n\n"
 }
 
 func replacePluginDirectory(dst string, prepare func(string) error) error {

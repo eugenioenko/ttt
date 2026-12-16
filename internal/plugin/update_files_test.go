@@ -9,21 +9,23 @@ import (
 )
 
 func TestIsGitCheckout(t *testing.T) {
-	root := t.TempDir()
-	plain := filepath.Join(root, "plain")
-	clone := filepath.Join(root, "clone")
-	worktree := filepath.Join(root, "worktree")
-	for _, dir := range []string{plain, clone, worktree} {
+	origin := makeUpstreamPlugin(t, "", "1.0.0")
+	parent := t.TempDir()
+	clone := filepath.Join(parent, "clone")
+	worktree := filepath.Join(parent, "worktree")
+	fetchGitRun(t, parent, "clone", "-q", origin, clone)
+	fetchGitRun(t, clone, "worktree", "add", "-q", "-b", "linked", worktree)
+	fetchGitRun(t, clone, "-c", "protocol.file.allow=always", "submodule", "add", origin, "submodule")
+
+	plain := filepath.Join(clone, "plain")
+	empty := filepath.Join(clone, "empty")
+	invalid := filepath.Join(clone, "invalid")
+	for _, dir := range []string{plain, filepath.Join(empty, ".git"), invalid} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := os.MkdirAll(filepath.Join(clone, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	// A linked worktree (or submodule) has a .git file pointing at the
-	// repository's git dir instead of a directory.
-	if err := os.WriteFile(filepath.Join(worktree, ".git"), []byte("gitdir: elsewhere\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(invalid, ".git"), []byte("gitdir: elsewhere\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
@@ -31,9 +33,12 @@ func TestIsGitCheckout(t *testing.T) {
 		want bool
 	}{
 		{plain, false},
+		{empty, false},
+		{invalid, false},
 		{clone, true},
 		{worktree, true},
-		{filepath.Join(root, "missing"), false},
+		{filepath.Join(clone, "submodule"), true},
+		{filepath.Join(parent, "missing"), false},
 	} {
 		if got := isGitCheckout(tc.dir); got != tc.want {
 			t.Errorf("isGitCheckout(%q) = %v, want %v", tc.dir, got, tc.want)
