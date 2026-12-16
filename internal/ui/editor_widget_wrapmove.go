@@ -63,13 +63,20 @@ func (e *EditorPaneWidget) wrappedRowMove(line, col, delta, x int) (int, int, in
 	l := e.layout()
 	from, screenCol := l.rowOf(line, col)
 	if x < 0 {
-		x = screenCol
+		x = screenCol + e.ghostShiftAtRow(l, from, col)
 	}
 	r, ok := l.textRowToward(from, delta)
 	if !ok {
 		return line, col, x
 	}
-	return r.bufLine, l.colAtX(r, x), x
+	if !e.WordWrap {
+		return r.bufLine, l.colAtX(r, x), x
+	}
+	textX, anchor, onPreview := e.textXAt(r, x)
+	if onPreview {
+		return r.bufLine, anchor, x
+	}
+	return r.bufLine, l.colAtX(r, textX), x
 }
 
 // textRowToward steps past phantom rows away from from, then back toward it

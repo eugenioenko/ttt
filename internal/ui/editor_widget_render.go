@@ -186,6 +186,7 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 	}
 	editorW = e.wrapTextWidth(max(editorW, 1))
 
+	revealRow := showHScrollbar && h > 0 && h < e.Viewport.Height && !e.Passive && !e.followingScroll && e.cursorInViewport()
 	revealColumns := !e.Passive && !e.followingScroll && !e.WordWrap && editorW < e.Viewport.Width && e.cursorInViewport()
 	if e.Viewport.Width != editorW {
 		if e.WordWrap && !e.Embedded && e.WordWrapColumn > 0 && e.Viewport.Width > 0 {
@@ -197,6 +198,13 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 	}
 	e.Viewport.Width = editorW
 	e.Viewport.Height = h
+	if revealRow {
+		layout := e.layout()
+		row, _ := layout.rowOf(e.Cursor.Line, e.Cursor.Col)
+		if row >= e.topRow(layout)+h {
+			e.setTopRow(layout, row-h+1)
+		}
+	}
 	if revealColumns {
 		e.scrollViewportColumns(e.Cursor.Line, e.Cursor.Col, e.Cursor.Col)
 	}
@@ -652,8 +660,7 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 	if !e.WordWrap {
 		curScreenCol = bufColToVisualCol(e.Buf.Lines[e.Cursor.Line], e.Cursor.Col, tabW) - e.rowLeftCol(e.Cursor.Line)
 	}
-	ghosts := e.ghostTextsAt(layout.rowInBlock(layout.rowToTop(curRow)), editorW)
-	curScreenCol += ghostShiftBefore(ghosts, e.Cursor.Col, tabW)
+	curScreenCol += e.ghostShiftAtRow(layout, curRow, e.Cursor.Col)
 	e.CursorX = curScreenCol + gutterW + r.X
 	e.CursorY = curRow - topRow + r.Y
 }
@@ -820,6 +827,11 @@ func (e *EditorPaneWidget) ghostTextsAt(row editorRow, width int) []ghostText {
 		}
 	}
 	return visible
+}
+
+func (e *EditorPaneWidget) ghostShiftAtRow(l *rowLayout, row, col int) int {
+	r := l.rowInBlock(l.rowToTop(row))
+	return ghostShiftBefore(e.ghostTextsAt(r, e.Viewport.Width), col, l.tabW)
 }
 
 // ghostShiftBefore is how far the previews anchored before col push the text

@@ -769,3 +769,36 @@ func TestArrivingPreviewsKeepCaretVisibleWhenScrollbarsAppear(t *testing.T) {
 		t.Fatalf("caret column %d outside narrowed width %d", x, e.Viewport.Width)
 	}
 }
+
+func TestPreviewScrollbarKeepsLastRowVisible(t *testing.T) {
+	e := newRowsEditor([]string{"x", "y", "abcdef"}, 8, 3)
+	e.Cursor.Line = 2
+	renderGrid(e)
+	o := NewAnnotationOverlay()
+	o.GhostText[2] = []ghostText{{col: 1, text: "XXXX"}}
+	e.SetDiffOverlay(o)
+	renderGrid(e)
+	if e.Viewport.Height != 2 || e.Viewport.TopLine != 1 {
+		t.Fatalf("height=%d top=%d, want 2 and 1", e.Viewport.Height, e.Viewport.TopLine)
+	}
+}
+
+func TestWrappedMoveAcrossInlinePreviews(t *testing.T) {
+	e := newRowsEditor([]string{"abcd", "abcdefgh", "abcdef"}, 12, 3)
+	e.WordWrap = true
+	o := NewAnnotationOverlay()
+	o.GhostText[0] = []ghostText{{col: 1, text: "XXXX"}}
+	o.GhostText[2] = []ghostText{{col: 2, text: "XX"}}
+	e.SetDiffOverlay(o)
+	renderGrid(e)
+	e.Cursor.Col = 3
+	for i, want := range []int{7, 5} {
+		e.moveCursorRows(1)
+		if e.Cursor.Line != i+1 || e.Cursor.Col != want {
+			t.Fatalf("move to (%d,%d), want (%d,%d)", e.Cursor.Line, e.Cursor.Col, i+1, want)
+		}
+	}
+	if _, col, goal := e.wrappedRowMove(1, 3, 1, -1); col != 2 || goal != 3 {
+		t.Fatalf("landing inside preview col=%d goal=%d, want 2 and 3", col, goal)
+	}
+}
