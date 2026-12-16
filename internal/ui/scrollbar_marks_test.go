@@ -14,7 +14,6 @@ import (
 	"github.com/eugenioenko/ttt/internal/core/undo"
 	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/eugenioenko/ttt/internal/view"
-	"github.com/eugenioenko/ttt/internal/widgets"
 
 	"github.com/gdamore/tcell/v3"
 )
@@ -554,28 +553,21 @@ func TestEditorClickOnScrollbarMarkShowsTheFoldHeader(t *testing.T) {
 	}
 }
 
-func TestScrollbarStylesPreserveGitMarks(t *testing.T) {
+func TestThinScrollbarColorsLineByClickTarget(t *testing.T) {
 	cells := [][]term.Cell{{{}}, {{}}, {{}}}
 	surface := NewRenderSurface(cells, Rect{W: 1, H: 3})
-	surface.frame = &renderFrame{}
+	surface.frame = &renderFrame{thinScrollbars: true}
 	bar := Scrollbar{Height: 3, TotalItems: 30, Marks: []ScrollMark{
 		{Item: 0, Count: 1, Style: term.StyleScrollMarkAdded, Rank: 1},
 		{Item: 10, Count: 1, Style: term.StyleScrollMarkModified, Rank: 2},
 		{Item: 15, Count: 1, Style: term.StyleScrollMarkDeleted, Rank: 3},
 	}}
-	for _, style := range []widgets.ScrollbarStyle{widgets.ScrollbarSlim, widgets.ScrollbarThin, widgets.ScrollbarMinimal} {
-		surface.frame.scrollbarStyle = style
-		bar.Render(surface, 0, 0)
-		if style == widgets.ScrollbarSlim {
-			if c := cells[0][0]; c.Ch != '▐' || c.Style != term.StyleScrollMarkAdded || c.BgStyle != term.StyleScrollbarThumbFill {
-				t.Fatalf("marked slim thumb = %+v", c)
-			}
-		} else if c := cells[0][0]; c.Ch != '┃' || c.Style != term.StyleGutterAdded {
-			t.Fatalf("marked thumb for style %d = %+v", style, c)
-		}
-		if c := cells[1][0]; c.Ch != '│' || c.Style != term.StyleGutterDeleted {
-			t.Fatalf("marked track for style %d = %+v", style, c)
-		}
+	bar.Render(surface, 0, 0)
+	if c := cells[0][0]; c.Ch != '┃' || c.Style != term.StyleGutterAdded {
+		t.Fatalf("marked thumb = %+v", c)
+	}
+	if c := cells[1][0]; c.Ch != '│' || c.Style != term.StyleGutterDeleted {
+		t.Fatalf("marked track = %+v", c)
 	}
 	surface.frame.pointerSeen = true
 	bar.Render(surface, 0, 0)

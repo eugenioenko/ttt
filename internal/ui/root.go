@@ -70,7 +70,7 @@ type Root struct {
 	focusClaimed     bool
 	linkHover        *EditorPaneWidget
 
-	ScrollbarStyle    widgets.ScrollbarStyle
+	ThinScrollbars    bool
 	HighlightDividers bool
 	DividerHoverTask  *asynctask.Task[struct{}]
 	dividers          []resizeDivider
@@ -666,7 +666,7 @@ func (r *Root) handleGlobalKeys(kev *tcell.EventKey) EventResult {
 
 func (r *Root) Render(cells [][]term.Cell) {
 	r.frame = renderFrame{
-		scrollbarStyle: r.ScrollbarStyle,
+		thinScrollbars: r.ThinScrollbars,
 		pointerX:       r.pointerX,
 		pointerY:       r.pointerY,
 		pointerSeen:    r.pointerSeen && !r.HasModalOverlay(),

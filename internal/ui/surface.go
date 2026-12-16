@@ -21,17 +21,14 @@ type RenderSurface struct {
 type renderFrame struct {
 	layer              *tttimage.Layer
 	dividers           *[]resizeDivider
-	scrollbarStyle     widgets.ScrollbarStyle
+	thinScrollbars     bool
 	pointerX, pointerY int
 	pointerSeen        bool
 }
 
-func (s *RenderSurface) ScrollbarStyle(hitTrack Rect) widgets.ScrollbarStyle {
+func (s *RenderSurface) ThinScrollbar(hitTrack Rect) bool {
 	f := s.frame
-	if f == nil || (f.pointerSeen && hitTrack.Contains(f.pointerX, f.pointerY)) {
-		return widgets.ScrollbarFull
-	}
-	return f.scrollbarStyle
+	return f != nil && f.thinScrollbars && !(f.pointerSeen && hitTrack.Contains(f.pointerX, f.pointerY))
 }
 
 func NewRenderSurface(cells [][]term.Cell, clip Rect) *RenderSurface {

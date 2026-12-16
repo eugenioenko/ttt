@@ -60,9 +60,9 @@ func (s *Scrollbar) Render(surface Surface, rx, ry int) {
 	}
 	thumbTop, thumbH := s.ThumbPos()
 	owners := s.slotOwners()
-	style := widgets.ScrollbarStyleFor(surface, Rect{X: s.X, Y: s.Y, W: 1, H: s.Height}, s.dragging)
+	thin := widgets.ThinScrollbar(surface, Rect{X: s.X, Y: s.Y, W: 1, H: s.Height}, s.dragging)
 	var slots []term.Style
-	if style == widgets.ScrollbarFull {
+	if !thin {
 		slots = s.ownerStyles(owners)
 	}
 	glyphs := blockGlyphs
@@ -71,19 +71,18 @@ func (s *Scrollbar) Render(surface Surface, rx, ry int) {
 	}
 	for y := 0; y < s.Height; y++ {
 		onThumb := y >= thumbTop && y < thumbTop+thumbH
-		cell := style.VerticalCell(onThumb)
+		cell := widgets.VerticalScrollbarCell(thin, onThumb)
 		if owners != nil {
-			if !onThumb && style == widgets.ScrollbarFull {
-				cell = markCell(cell.Style, slots[y*cellSlots:(y+1)*cellSlots], glyphs)
-			} else if top := s.topMark(owners[y*cellSlots : (y+1)*cellSlots]); top >= 0 {
-				mark := s.Marks[top].Style
-				if onThumb && (style == widgets.ScrollbarFull || style == widgets.ScrollbarSlim) {
-					// A block thumb keeps the left half of the cell.
-					cell = term.Cell{Ch: '▐', Style: mark, BgStyle: term.StyleScrollbarThumbFill}
-				} else {
-					cell = widgets.ScrollbarThin.VerticalCell(onThumb)
-					cell.Style = thinMarkStyle(mark)
+			row := owners[y*cellSlots : (y+1)*cellSlots]
+			if thin {
+				if top := s.topMark(row); top >= 0 {
+					cell.Style = thinMarkStyle(s.Marks[top].Style)
 				}
+			} else if !onThumb {
+				cell = markCell(cell.Style, slots[y*cellSlots:(y+1)*cellSlots], glyphs)
+			} else if top := s.topMark(row); top >= 0 {
+				// Marks never cover the thumb: it keeps the left half of the cell.
+				cell = term.Cell{Ch: '▐', Style: s.Marks[top].Style, BgStyle: term.StyleScrollbarThumbFill}
 			}
 		}
 		surface.SetCell(rx, ry+y, cell)
@@ -397,9 +396,9 @@ func (s *HScrollbar) Render(surface Surface, rx, ry int) {
 		return
 	}
 	thumbLeft, thumbW := s.ThumbPos()
-	style := widgets.ScrollbarStyleFor(surface, Rect{X: s.X, Y: s.Y, W: s.Width, H: 1}, s.dragging)
+	thin := widgets.ThinScrollbar(surface, Rect{X: s.X, Y: s.Y, W: s.Width, H: 1}, s.dragging)
 	for x := range s.Width {
-		cell := style.HorizontalCell(x >= thumbLeft && x < thumbLeft+thumbW)
+		cell := widgets.HorizontalScrollbarCell(thin, x >= thumbLeft && x < thumbLeft+thumbW)
 		surface.SetCell(rx+x, ry, cell)
 	}
 }

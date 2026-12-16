@@ -435,7 +435,7 @@ func TestCursorHiddenInGutterWhenHorizontallyScrolled(t *testing.T) {
 	}
 }
 
-func TestScrollbarsExpandIndependently(t *testing.T) {
+func TestThinScrollbarsExpandIndependently(t *testing.T) {
 	h := newTestHarness(t, 100, 30)
 	defer h.stop()
 	path := filepath.Join(h.dir, "wide.txt")
@@ -456,35 +456,23 @@ func TestScrollbarsExpandIndependently(t *testing.T) {
 		}
 	}
 	check("██▄▄")
-	for i, tc := range []struct {
-		style, vertical, horizontal string
-	}{
-		{config.ScrollbarStyleSlim, "█│", "▄─"},
-		{config.ScrollbarStyleThin, "┃│", "━─"},
-		{config.ScrollbarStyleMinimal, "┃ ", "━ "},
-	} {
-		h.exec("options.scrollbarStyle")
-		for range i + 1 {
-			h.pressKey(tcell.KeyDown, tcell.ModNone)
-		}
-		h.pressKey(tcell.KeyEnter, tcell.ModNone)
-		if got := config.LoadSettings().Appearance.ScrollbarStyle; got != tc.style {
-			t.Fatalf("saved scrollbar style = %q, want %q", got, tc.style)
-		}
-		check(tc.vertical + tc.horizontal)
-		h.mouseAt(x, y-1, tcell.ButtonNone)
-		check("██" + tc.horizontal)
-		h.mouseAt(x-1, y, tcell.ButtonNone)
-		check(tc.vertical + "▄▄")
-		h.mouseAt(x-5, r.Y+3, tcell.ButtonNone)
-		check(tc.vertical + tc.horizontal)
+	h.exec("options.scrollbarStyle")
+	h.pressKey(tcell.KeyDown, tcell.ModNone)
+	h.pressKey(tcell.KeyEnter, tcell.ModNone)
+	if got := config.LoadSettings().Appearance.ScrollbarStyle; got != config.ScrollbarStyleThin {
+		t.Fatalf("saved scrollbar style = %q", got)
 	}
+	check("┃│━─")
+	h.mouseAt(x, y-1, tcell.ButtonNone)
+	check("██━─")
+	h.mouseAt(x-1, y, tcell.ButtonNone)
+	check("┃│▄▄")
 	h.mouseAt(x, r.Y, tcell.Button1)
 	h.mouseAt(x-5, r.Y+3, tcell.Button1)
-	check("██━ ")
+	check("██━─")
 	if editor.Viewport.TopLine == 0 {
 		t.Fatal("drag did not scroll")
 	}
 	h.mouseAt(x-5, r.Y+3, tcell.ButtonNone)
-	check("  ━ ")
+	check("││━─")
 }

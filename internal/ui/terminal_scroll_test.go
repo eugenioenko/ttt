@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/eugenioenko/ttt/internal/terminal"
-	"github.com/eugenioenko/ttt/internal/widgets"
 	"github.com/eugenioenko/xterm-go"
 	"github.com/gdamore/tcell/v3"
 )
@@ -73,7 +72,7 @@ func TestEscapeCollapsesDraggedTerminalScrollbar(t *testing.T) {
 				main = bottom
 			}
 			root := NewRoot(main)
-			root.ScrollbarStyle = widgets.ScrollbarMinimal
+			root.ThinScrollbars = true
 			root.SetSize(w, h)
 			grid := makeGrid(w, h)
 			root.Render(grid)

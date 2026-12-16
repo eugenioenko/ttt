@@ -154,47 +154,25 @@ func (s *scrollbarInteraction) cancel() bool {
 func (s *scrollbarInteraction) visible() bool    { return s.rangeModel.visible() }
 func (s *scrollbarInteraction) isDragging() bool { return s.dragging }
 
-type ScrollbarStyle uint8
-
-const (
-	ScrollbarFull ScrollbarStyle = iota
-	ScrollbarSlim
-	ScrollbarThin
-	ScrollbarMinimal
-)
-
-func ScrollbarStyleFor(surface Surface, hitTrack Rect, dragging bool) ScrollbarStyle {
-	styled, ok := surface.(interface{ ScrollbarStyle(Rect) ScrollbarStyle })
-	if dragging || !ok {
-		return ScrollbarFull
-	}
-	return styled.ScrollbarStyle(hitTrack)
+func ThinScrollbar(surface Surface, hitTrack Rect, dragging bool) bool {
+	styled, ok := surface.(interface{ ThinScrollbar(Rect) bool })
+	return !dragging && ok && styled.ThinScrollbar(hitTrack)
 }
 
-func (style ScrollbarStyle) VerticalCell(thumb bool) term.Cell {
-	switch style {
-	case ScrollbarSlim:
-		return scrollbarCell('│', '█', thumb)
-	case ScrollbarThin:
-		return scrollbarCell('│', '┃', thumb)
-	case ScrollbarMinimal:
-		return scrollbarCell(' ', '┃', thumb)
-	default:
-		return scrollbarCell('█', '█', thumb)
+func VerticalScrollbarCell(thin, thumb bool) term.Cell {
+	trackCh, thumbCh := '█', '█'
+	if thin {
+		trackCh, thumbCh = '│', '┃'
 	}
+	return scrollbarCell(trackCh, thumbCh, thumb)
 }
 
-func (style ScrollbarStyle) HorizontalCell(thumb bool) term.Cell {
-	switch style {
-	case ScrollbarSlim:
-		return scrollbarCell('─', '▄', thumb)
-	case ScrollbarThin:
-		return scrollbarCell('─', '━', thumb)
-	case ScrollbarMinimal:
-		return scrollbarCell(' ', '━', thumb)
-	default:
-		return scrollbarCell('▄', '▄', thumb)
+func HorizontalScrollbarCell(thin, thumb bool) term.Cell {
+	trackCh, thumbCh := '▄', '▄'
+	if thin {
+		trackCh, thumbCh = '─', '━'
 	}
+	return scrollbarCell(trackCh, thumbCh, thumb)
 }
 
 func scrollbarCell(trackCh, thumbCh rune, thumb bool) term.Cell {
@@ -214,9 +192,9 @@ func (s *scrollbar) Render(surface Surface, geometry scrollbarGeometry, r scroll
 		return offset, invalidated
 	}
 	thumbStart, thumbLength := s.interaction.rangeModel.thumb()
-	style := ScrollbarStyleFor(surface, geometry.hitTrack, s.isDragging())
+	thin := ThinScrollbar(surface, geometry.hitTrack, s.isDragging())
 	for y := range r.trackLength {
-		cell := style.VerticalCell(y >= thumbStart && y < thumbStart+thumbLength)
+		cell := VerticalScrollbarCell(thin, y >= thumbStart && y < thumbStart+thumbLength)
 		surface.SetCell(geometry.localTrack.X, geometry.localTrack.Y+y, cell)
 	}
 	return offset, invalidated
@@ -247,9 +225,9 @@ func (s *horizontalScrollbar) Render(surface Surface, geometry scrollbarGeometry
 		return offset, invalidated
 	}
 	thumbStart, thumbLength := s.interaction.rangeModel.thumb()
-	style := ScrollbarStyleFor(surface, geometry.hitTrack, s.isDragging())
+	thin := ThinScrollbar(surface, geometry.hitTrack, s.isDragging())
 	for x := range r.trackLength {
-		cell := style.HorizontalCell(x >= thumbStart && x < thumbStart+thumbLength)
+		cell := HorizontalScrollbarCell(thin, x >= thumbStart && x < thumbStart+thumbLength)
 		surface.SetCell(geometry.localTrack.X+x, geometry.localTrack.Y, cell)
 	}
 	return offset, invalidated

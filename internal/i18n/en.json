@@ -841,7 +841,6 @@
   "options.editorIndentation": "Editor Indentation",
   "options.editorSelectionStyle": "Editor Selection Style",
   "options.full": "Full",
-  "options.slim": "Slim",
   "options.thin": "Thin",
   "options.extended": "Extended",
   "options.fileIndentation": "File Indentation",
