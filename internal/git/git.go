@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"net/url"
 	"os"
 	"os/exec"
@@ -284,27 +283,9 @@ func CheckoutNewBranch(dir, name string) error {
 }
 
 type BranchInfo struct {
-	Name       string
-	Local      bool
-	Current    bool
-	Upstream   string
-	Ahead      int
-	Behind     int
-	Gone       bool
-	LastCommit time.Time
-	Subject    string
-	// WorktreePath is the linked worktree checking this branch out, if any.
-	WorktreePath string
-	// WorktreeDirty reports uncommitted changes in WorktreePath. It is set
-	// by FillBranchDetails.
-	WorktreeDirty bool
-	// WorktreeUnknown reports that the worktree status could not be read
-	// (for example its directory was removed). Set by FillBranchDetails.
-	WorktreeUnknown bool
-	// SizeBytes is the on-disk footprint attributed to a local branch: its
-	// worktree directory size (excluding .git) when checked out, otherwise
-	// the total size of objects reachable only from this branch.
-	SizeBytes int64
+	Name    string
+	Local   bool
+	Current bool
 }
 
 // Branches returns the local branches in ref order, followed by
@@ -312,32 +293,44 @@ type BranchInfo struct {
 // counterpart, so checking one out creates its local tracking branch.
 func Branches(dir string) ([]BranchInfo, error) {
 	current := BranchName(dir)
-	locals, err := branchInfos(dir, "refs/heads/")
+	locals, err := branchNames(dir, "refs/heads/")
 	if err != nil {
 		return nil, err
 	}
-	remotes, err := branchInfos(dir, "refs/remotes/")
+	remotes, err := branchNames(dir, "refs/remotes/")
 	if err != nil {
 		return nil, err
 	}
-	worktrees := worktreeBranchPaths(dir)
+	branches := make([]BranchInfo, 0, len(locals)+len(remotes))
 	seen := make(map[string]bool, len(locals))
-	for i := range locals {
-		locals[i].Local = true
-		locals[i].Current = locals[i].Name == current
-		locals[i].WorktreePath = worktrees[locals[i].Name]
-		seen[locals[i].Name] = true
+	for _, name := range locals {
+		branches = append(branches, BranchInfo{Name: name, Local: true, Current: name == current})
+		seen[name] = true
 	}
-	branches := append([]BranchInfo{}, locals...)
 	remotesConfigured := configuredRemotes(dir)
-	for _, remote := range remotes {
-		_, local, found := splitRemoteBranch(remote.Name, remotesConfigured)
+	for _, name := range remotes {
+		_, local, found := splitRemoteBranch(name, remotesConfigured)
 		if !found || local == "HEAD" || seen[local] {
 			continue
 		}
-		branches = append(branches, remote)
+		branches = append(branches, BranchInfo{Name: name})
 	}
 	return branches, nil
+}
+
+func branchNames(dir, pattern string) ([]string, error) {
+	cmd := exec.Command("git", "-C", dir, "for-each-ref", "--format=%(refname)", pattern)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return nil, fmt.Errorf("%s: %s", err, strings.TrimSpace(string(out)))
+	}
+	var names []string
+	for _, line := range strings.Split(string(out), "\n") {
+		if name := strings.TrimPrefix(strings.TrimSpace(line), pattern); name != "" {
+			names = append(names, name)
+		}
+	}
+	return names, nil
 }
 
 // splitRemoteBranch splits a remote-tracking name ("team/origin/topic")
@@ -374,300 +367,6 @@ func configuredRemotesContext(ctx context.Context, dir string) []string {
 		}
 	}
 	return remotes
-}
-
-func branchInfos(dir, pattern string) ([]BranchInfo, error) {
-	format := "%(refname)%09%(upstream:short)%09%(upstream:track)%09%(committerdate:unix)%09%(subject)"
-	cmd := exec.Command("git", "-C", dir, "for-each-ref", "--format="+format, pattern)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		return nil, fmt.Errorf("%s: %s", err, strings.TrimSpace(string(out)))
-	}
-	var branches []BranchInfo
-	for _, line := range strings.Split(string(out), "\n") {
-		fields := strings.SplitN(line, "\t", 5)
-		if len(fields) != 5 {
-			continue
-		}
-		name := strings.TrimPrefix(strings.TrimSpace(fields[0]), pattern)
-		if name == "" {
-			continue
-		}
-		info := BranchInfo{
-			Name: name, Upstream: strings.TrimSpace(fields[1]),
-			Subject: strings.TrimSpace(fields[4]),
-		}
-		info.Ahead, info.Behind, info.Gone = parseUpstreamTrack(fields[2])
-		if ts, err := strconv.ParseInt(strings.TrimSpace(fields[3]), 10, 64); err == nil {
-			info.LastCommit = time.Unix(ts, 0)
-		}
-		branches = append(branches, info)
-	}
-	return branches, nil
-}
-
-// FillBranchDetails annotates local branches with SizeBytes and, for
-// branches checked out in a worktree, its dirty state. It is kept separate
-// from Branches so callers can run it off the UI thread.
-func FillBranchDetails(dir string, branches []BranchInfo) {
-	FillBranchDetailsContext(context.Background(), dir, branches)
-}
-
-func FillBranchDetailsContext(ctx context.Context, dir string, branches []BranchInfo) {
-	var names []string
-	var uniqueIdx []int
-	for i, branch := range branches {
-		if !branch.Local {
-			continue
-		}
-		names = append(names, branch.Name)
-		if branch.WorktreePath != "" {
-			dirty, readable := worktreeStatus(ctx, branch.WorktreePath)
-			branches[i].WorktreeDirty = dirty
-			branches[i].WorktreeUnknown = !readable
-			branches[i].SizeBytes = dirSizeContext(ctx, branch.WorktreePath)
-		} else {
-			uniqueIdx = append(uniqueIdx, i)
-		}
-	}
-	for _, i := range uniqueIdx {
-		if ctx.Err() != nil {
-			return
-		}
-		args := []string{"-C", dir, "rev-list", "--objects", "refs/heads/" + branches[i].Name}
-		if len(names) > 1 {
-			args = append(args, "--not")
-			for _, name := range names {
-				if name != branches[i].Name {
-					args = append(args, "refs/heads/"+name)
-				}
-			}
-		}
-		out, err := gitCommandContext(ctx, args...).Output()
-		if err != nil {
-			continue
-		}
-		var ids []string
-		for _, line := range strings.Split(string(out), "\n") {
-			if fields := strings.Fields(line); len(fields) > 0 {
-				ids = append(ids, fields[0])
-			}
-		}
-		if len(ids) == 0 {
-			continue
-		}
-		cmd := gitCommandContext(ctx, "-C", dir, "cat-file", "--batch-check=%(objectname) %(objectsize)")
-		cmd.Stdin = strings.NewReader(strings.Join(ids, "\n"))
-		sizes, err := cmd.Output()
-		if err != nil {
-			continue
-		}
-		var total int64
-		for _, line := range strings.Split(string(sizes), "\n") {
-			fields := strings.Fields(line)
-			if len(fields) != 2 {
-				continue
-			}
-			if size, err := strconv.ParseInt(fields[1], 10, 64); err == nil {
-				total += size
-			}
-		}
-		branches[i].SizeBytes = total
-	}
-}
-
-func worktreeBranchPaths(dir string) map[string]string {
-	out, err := exec.Command("git", "-C", dir, "worktree", "list", "--porcelain", "-z").Output()
-	if err != nil {
-		out, err = exec.Command("git", "-C", dir, "worktree", "list", "--porcelain").Output()
-		if err != nil {
-			return nil
-		}
-	}
-	return parseWorktreePorcelain(string(out))
-}
-
-func parseWorktreePorcelain(out string) map[string]string {
-	if strings.Contains(out, "\x00") {
-		return parseWorktreeRecords(strings.Split(out, "\x00"))
-	}
-	return parseWorktreePlain(out)
-}
-
-func parseWorktreeRecords(lines []string) map[string]string {
-	paths := make(map[string]string)
-	var worktree string
-	for _, line := range lines {
-		if path, found := strings.CutPrefix(line, "worktree "); found {
-			worktree = path
-		} else if ref, found := strings.CutPrefix(line, "branch "); found {
-			if name, found := strings.CutPrefix(ref, "refs/heads/"); found && worktree != "" {
-				paths[name] = worktree
-			}
-		}
-	}
-	return paths
-}
-
-// parseWorktreePlain handles pre-2.36 porcelain output without -z, where a
-// newline inside a worktree path splits it across lines. Lines that do not
-// start a known attribute continue the path. A record whose first attribute
-// line is not a well-formed HEAD line is ambiguous (the path itself likely
-// contained an attribute-like line) and is dropped rather than mapped to a
-// truncated path.
-func parseWorktreePlain(out string) map[string]string {
-	paths := make(map[string]string)
-	var pathLines []string
-	collecting := false
-	valid := true
-	sawHead := false
-	sawBranch := false
-	ended := false
-	pendingName, pendingPath := "", ""
-	reset := func() {
-		pathLines = nil
-		collecting = false
-		valid = true
-		sawHead = false
-		sawBranch = false
-		ended = false
-		pendingName, pendingPath = "", ""
-	}
-	flush := func() {
-		if valid && pendingName != "" {
-			paths[pendingName] = pendingPath
-		}
-		reset()
-	}
-	for _, line := range strings.Split(out, "\n") {
-		if path, found := strings.CutPrefix(line, "worktree "); found {
-			flush()
-			pathLines = []string{path}
-			collecting = true
-			continue
-		}
-		if collecting && !isWorktreeAttrLine(line) {
-			pathLines = append(pathLines, line)
-			continue
-		}
-		if collecting {
-			collecting = false
-			if !isWorktreeHeadLine(line) {
-				valid = false
-			}
-		}
-		if ended {
-			// Only the next worktree line (handled above) or EOF may
-			// follow a complete record. Anything else means the blank
-			// line was inside the path, so the record is ambiguous.
-			if line != "" {
-				valid = false
-			}
-			continue
-		}
-		switch {
-		case isWorktreeHeadLine(line):
-			if sawHead || sawBranch {
-				valid = false
-			}
-			sawHead = true
-		case strings.HasPrefix(line, "branch "):
-			if sawBranch {
-				valid = false
-			}
-			sawBranch = true
-			if pendingName == "" {
-				if ref, found := strings.CutPrefix(line, "branch "); found && valid && sawHead {
-					if name, found := strings.CutPrefix(ref, "refs/heads/"); found && len(pathLines) > 0 {
-						pendingName = name
-						pendingPath = strings.Join(pathLines, "\n")
-					}
-				}
-			}
-		case line == "":
-			ended = true
-		}
-	}
-	flush()
-	return paths
-}
-
-func isWorktreeHeadLine(line string) bool {
-	oid, found := strings.CutPrefix(line, "HEAD ")
-	return found && (len(oid) == 40 || len(oid) == 64) && strings.Trim(oid, "0123456789abcdef") == ""
-}
-
-func isWorktreeAttrLine(line string) bool {
-	switch {
-	case line == "bare" || line == "detached" || line == "locked" || line == "prunable":
-		return true
-	case isWorktreeHeadLine(line):
-		return true
-	case strings.HasPrefix(line, "branch refs/heads/") && len(strings.Fields(line)) == 2:
-		return true
-	case strings.HasPrefix(line, "locked ") || strings.HasPrefix(line, "prunable "):
-		return true
-	}
-	return false
-}
-
-// worktreeStatus reports (dirty, readable). A failed status read is not a
-// clean worktree.
-func worktreeStatus(ctx context.Context, path string) (bool, bool) {
-	out, err := gitCommandContext(ctx, "-C", path, "status", "--porcelain").Output()
-	if err != nil {
-		return false, false
-	}
-	return strings.TrimSpace(string(out)) != "", true
-}
-
-func dirSizeContext(ctx context.Context, root string) int64 {
-	var total int64
-	_ = filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if err != nil {
-			return nil
-		}
-		if path != root && entry.Name() == ".git" {
-			if entry.IsDir() {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if entry.Type().IsRegular() {
-			if info, err := entry.Info(); err == nil {
-				total += info.Size()
-			}
-		}
-		return nil
-	})
-	return total
-}
-
-func parseUpstreamTrack(track string) (ahead, behind int, gone bool) {
-	track = strings.TrimSpace(track)
-	if track == "[gone]" {
-		return 0, 0, true
-	}
-	for _, part := range strings.Split(strings.Trim(track, "[]"), ",") {
-		fields := strings.Fields(part)
-		if len(fields) != 2 {
-			continue
-		}
-		n, err := strconv.Atoi(fields[1])
-		if err != nil {
-			continue
-		}
-		switch fields[0] {
-		case "ahead":
-			ahead = n
-		case "behind":
-			behind = n
-		}
-	}
-	return ahead, behind, gone
 }
 
 func CheckoutBranch(dir, name string) error {

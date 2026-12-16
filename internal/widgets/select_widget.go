@@ -5,15 +5,12 @@ import (
 	"strings"
 
 	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/textwidth"
 	"github.com/gdamore/tcell/v3"
 )
 
 type SelectItem struct {
 	ID    string
 	Label string
-	// Detail is secondary info shown right-aligned on the item's row.
-	Detail string
 }
 
 type SelectConfig struct {
@@ -29,9 +26,6 @@ type SelectConfig struct {
 	OnSelect  func(id string)
 	OnChange  func(id string)
 	OnDismiss func()
-	// OnFilterTextChanged fires on every filter text change (typing or
-	// paste), even when nothing matches.
-	OnFilterTextChanged func()
 }
 
 type SelectWidget struct {
@@ -82,13 +76,8 @@ func NewSelectWidget(config SelectConfig) *SelectWidget {
 			s.filter()
 			s.selected = 0
 			s.scrollTop = 0
-			if s.Config.OnFilterTextChanged != nil {
-				s.Config.OnFilterTextChanged()
-			}
 			if s.Config.OnChange != nil && len(s.filtered) > 0 {
-				if id := s.selectedID(); id != "" {
-					s.Config.OnChange(id)
-				}
+				s.Config.OnChange(s.Config.Items[s.filtered[0]].ID)
 			}
 		},
 	})
@@ -96,23 +85,7 @@ func NewSelectWidget(config SelectConfig) *SelectWidget {
 	return s
 }
 
-func (s *SelectWidget) SetPlaceholder(placeholder string) {
-	s.Config.Placeholder = placeholder
-	s.input.Config.Placeholder = placeholder
-}
-
 func (s *SelectWidget) SelectedID() string { return s.selectedID() }
-
-func (s *SelectWidget) FilterText() string { return s.input.Text() }
-
-func (s *SelectWidget) SetFilterText(text string) {
-	s.suppress = true
-	s.input.SetText(text)
-	s.suppress = false
-	s.filter()
-	s.selected = 0
-	s.scrollTop = 0
-}
 
 func (s *SelectWidget) SetItems(items []SelectItem) {
 	s.Config.Items = items
@@ -265,33 +238,6 @@ func (s *SelectWidget) PopupRect() Rect {
 	return Rect{X: r.X, Y: y, W: r.W, H: h}
 }
 
-// drawSelectItem draws the label starting at x and the detail right-aligned
-// so its last column lands just before right, an absolute column limit like
-// DrawText's maxW.
-func drawSelectItem(surface Surface, x, y, right int, item SelectItem, style term.Style) {
-	width := right - x
-	labelW := width
-	detailW := 0
-	if item.Detail != "" {
-		detailW = textwidth.String(item.Detail)
-		switch {
-		case textwidth.String(item.Label)+2+detailW <= width:
-		case detailW+4 <= width:
-			labelW = width - detailW - 2
-		default:
-			detailW = 0
-		}
-	}
-	surface.DrawText(x, y, item.Label, x+labelW, style)
-	if detailW > 0 {
-		detailStyle := term.StyleMuted
-		if style == term.StylePaletteSelected {
-			detailStyle = style
-		}
-		surface.DrawText(right-detailW, y, item.Detail, right, detailStyle)
-	}
-}
-
 func (s *SelectWidget) RenderPopup(surface Surface) {
 	pr := s.PopupRect()
 	w, h := pr.W, pr.H
@@ -327,7 +273,7 @@ func (s *SelectWidget) RenderPopup(surface Surface) {
 		for x := 1; x < w-1; x++ {
 			surface.SetCell(x, i+1, term.Cell{Ch: ' ', Style: style})
 		}
-		drawSelectItem(surface, 2, i+1, w-4, item, style)
+		surface.DrawText(2, i+1, item.Label, w-4, style)
 	}
 
 	geometry := scrollbarGeometry{
@@ -356,12 +302,39 @@ func (s *SelectWidget) CursorPosition() (x, y int, visible bool) {
 func (s *SelectWidget) filter() {
 	query := strings.ToLower(strings.TrimSpace(s.input.Text()))
 	s.filtered = s.filtered[:0]
-	for i, item := range s.Config.Items {
-		haystack := strings.ToLower(item.Label + " " + item.ID + " " + item.Detail)
-		if query == "" || strings.Contains(haystack, query) {
+	if query == "" {
+		for i := range s.Config.Items {
 			s.filtered = append(s.filtered, i)
 		}
+		return
 	}
+	// Substring matches keep their original order ahead of
+	// subsequence-only fuzzy matches, so typing a literal name
+	// behaves exactly as before.
+	var fuzzyOnly []int
+	for i, item := range s.Config.Items {
+		haystack := strings.ToLower(item.Label + " " + item.ID)
+		switch {
+		case strings.Contains(haystack, query):
+			s.filtered = append(s.filtered, i)
+		case fuzzyMatch(query, haystack):
+			fuzzyOnly = append(fuzzyOnly, i)
+		}
+	}
+	s.filtered = append(s.filtered, fuzzyOnly...)
+}
+
+// fuzzyMatch reports whether every rune of query appears in s in order, so
+// gaps between query runes are allowed ("fb" matches "foo/bar").
+func fuzzyMatch(query, s string) bool {
+	want := []rune(query)
+	matched := 0
+	for _, r := range s {
+		if matched < len(want) && r == want[matched] {
+			matched++
+		}
+	}
+	return matched == len(want)
 }
 
 func (s *SelectWidget) visibleListH() int {
@@ -460,7 +433,7 @@ func (s *SelectWidget) Render(surface Surface) {
 		for x := range w {
 			surface.SetCell(x, ly, term.Cell{Ch: ' ', Style: style})
 		}
-		drawSelectItem(surface, 1, ly, w-1, item, style)
+		surface.DrawText(1, ly, item.Label, w-1, style)
 	}
 
 	geometry := scrollbarGeometry{

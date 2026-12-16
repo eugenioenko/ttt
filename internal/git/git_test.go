@@ -113,6 +113,15 @@ func gitRun(t *testing.T, dir string, args ...string) {
 	}
 }
 
+func branchUpstream(t *testing.T, dir, name string) string {
+	t.Helper()
+	out, err := exec.Command("git", "-C", dir, "for-each-ref", "--format=%(upstream:short)", "refs/heads/"+name).Output()
+	if err != nil {
+		t.Fatalf("upstream of %q: %v", name, err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
 func TestShowIndexFileBytesContextUsesExplicitStageZero(t *testing.T) {
 	dir := setupTestRepo(t)
 	writeFile(t, dir, "2:notes.txt", "stage zero\n")
@@ -348,7 +357,6 @@ func TestBranchesAndCheckoutBranch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	FillBranchDetails(dir, branches)
 	if len(branches) != 3 {
 		t.Fatalf("Branches() = %v, want locals followed by the remote-only branch", branches)
 	}
@@ -356,18 +364,14 @@ func TestBranchesAndCheckoutBranch(t *testing.T) {
 		t.Fatalf("Branches() = %v, want the remote-only branch last", branches)
 	}
 	byName := make(map[string]BranchInfo, len(branches))
-	subjects := map[string]string{initial: "initial", "feature/topic": "topic", "origin/remoteonly": "initial"}
 	for _, branch := range branches {
 		byName[branch.Name] = branch
-		if branch.Subject != subjects[branch.Name] || branch.LastCommit.IsZero() {
-			t.Errorf("branch %q info = %+v, want subject %q and a commit time", branch.Name, branch, subjects[branch.Name])
-		}
 	}
-	if info := byName["feature/topic"]; !info.Local || !info.Current || info.WorktreePath == "" || info.WorktreeDirty || info.SizeBytes == 0 {
-		t.Errorf("feature/topic info = %+v, want the current clean branch in the main worktree with on-disk size", info)
+	if info := byName["feature/topic"]; !info.Local || !info.Current {
+		t.Errorf("feature/topic info = %+v, want the current local branch", info)
 	}
-	if info := byName[initial]; !info.Local || info.Current || info.WorktreePath != "" || info.SizeBytes != 0 {
-		t.Errorf("%s info = %+v, want a non-current local branch outside any worktree with no unique objects", initial, info)
+	if info := byName[initial]; !info.Local || info.Current {
+		t.Errorf("%s info = %+v, want a non-current local branch", initial, info)
 	}
 	if info := byName["origin/remoteonly"]; info.Local || info.Current {
 		t.Errorf("origin/remoteonly info = %+v, want a non-local branch", info)
@@ -392,117 +396,6 @@ func TestBranchesAndCheckoutBranch(t *testing.T) {
 	}
 	if got := BranchName(dir); got != "remoteonly" {
 		t.Fatalf("current branch changed to %q after failed checkout", got)
-	}
-}
-
-func TestBranchesWorktreeDirtyAndSize(t *testing.T) {
-	repo := setupTestRepo(t)
-	writeFile(t, repo, "initial.txt", "initial\n")
-	gitRun(t, repo, "add", "initial.txt")
-	gitRun(t, repo, "commit", "-m", "initial")
-	initial := BranchName(repo)
-
-	linked := filepath.Join(t.TempDir(), "linked")
-	gitRun(t, repo, "worktree", "add", "-q", "-b", "wtbranch", linked)
-	writeFile(t, linked, "initial.txt", "dirty\n")
-
-	branches, err := Branches(repo)
-	if err != nil {
-		t.Fatal(err)
-	}
-	FillBranchDetails(repo, branches)
-
-	byName := make(map[string]BranchInfo, len(branches))
-	for _, branch := range branches {
-		byName[branch.Name] = branch
-	}
-	if info := byName["wtbranch"]; !info.WorktreeDirty || info.SizeBytes == 0 {
-		t.Errorf("wtbranch info = %+v, want a dirty worktree with on-disk size", info)
-	} else if canonicalTestPath(t, info.WorktreePath) != canonicalTestPath(t, linked) {
-		t.Errorf("wtbranch worktree = %q, want %q", info.WorktreePath, linked)
-	}
-	if info := byName[initial]; info.WorktreeDirty || info.SizeBytes == 0 {
-		t.Errorf("%s info = %+v, want the clean main worktree with on-disk size", initial, info)
-	}
-}
-
-func TestBranchesWorktreeUnknownStatus(t *testing.T) {
-	repo := setupTestRepo(t)
-	writeFile(t, repo, "initial.txt", "initial\n")
-	gitRun(t, repo, "add", "initial.txt")
-	gitRun(t, repo, "commit", "-m", "initial")
-
-	linked := filepath.Join(t.TempDir(), "linked")
-	gitRun(t, repo, "worktree", "add", "-q", "-b", "wtbranch", linked)
-	if err := os.RemoveAll(linked); err != nil {
-		t.Fatal(err)
-	}
-
-	branches, err := Branches(repo)
-	if err != nil {
-		t.Fatal(err)
-	}
-	FillBranchDetails(repo, branches)
-	for _, branch := range branches {
-		if branch.Name == "wtbranch" {
-			if !branch.WorktreeUnknown {
-				t.Errorf("wtbranch info = %+v, want unknown status for the removed worktree", branch)
-			}
-			return
-		}
-	}
-	t.Fatalf("Branches() = %v, missing wtbranch", branches)
-}
-
-func TestParseWorktreePorcelainZ(t *testing.T) {
-	out := "worktree /tmp/wt\nline\x00HEAD " + strings.Repeat("a", 40) + "\x00branch refs/heads/topic\x00\x00worktree /tmp/main\x00HEAD " + strings.Repeat("b", 40) + "\x00branch refs/heads/main\x00\x00"
-	paths := parseWorktreePorcelain(out)
-	if paths["topic"] != "/tmp/wt\nline" {
-		t.Errorf("topic path = %q, want the newline-containing path intact", paths["topic"])
-	}
-	if paths["main"] != "/tmp/main" {
-		t.Errorf("main path = %q, want /tmp/main", paths["main"])
-	}
-}
-
-func TestParseWorktreePorcelainPlainFallback(t *testing.T) {
-	out := "worktree /tmp/wt\nline\nHEAD " + strings.Repeat("a", 40) + "\nbranch refs/heads/topic\n\nworktree /tmp/main\nHEAD " + strings.Repeat("b", 40) + "\nbranch refs/heads/main\n"
-	paths := parseWorktreePorcelain(out)
-	if paths["topic"] != "/tmp/wt\nline" {
-		t.Errorf("topic path = %q, want the newline-containing path reassembled", paths["topic"])
-	}
-	if paths["main"] != "/tmp/main" {
-		t.Errorf("main path = %q, want /tmp/main", paths["main"])
-	}
-}
-
-func TestParseWorktreePlainRejectsFakeHeadInPath(t *testing.T) {
-	out := "worktree /tmp/wt\nHEAD " + strings.Repeat("a", 40) + "\nrest\nHEAD " + strings.Repeat("b", 40) + "\nbranch refs/heads/topic\n"
-	paths := parseWorktreePorcelain(out)
-	if _, found := paths["topic"]; found {
-		t.Errorf("paths = %v, want the ambiguous record dropped instead of mapping a truncated path", paths)
-	}
-}
-
-func TestParseWorktreePlainFakeBranchDoesNotOverwrite(t *testing.T) {
-	out := "worktree /tmp/main\nHEAD " + strings.Repeat("b", 40) + "\nbranch refs/heads/master\n\nworktree /tmp/wt\nHEAD " + strings.Repeat("0", 40) + "\nbranch refs/heads/master\nHEAD " + strings.Repeat("c", 40) + "\nbranch refs/heads/newline-test\n"
-	paths := parseWorktreePorcelain(out)
-	if paths["master"] != "/tmp/main" {
-		t.Errorf("master path = %q, want /tmp/main untouched by the ambiguous record", paths["master"])
-	}
-	if _, found := paths["newline-test"]; found {
-		t.Errorf("paths = %v, want the ambiguous record dropped", paths)
-	}
-}
-
-func TestParseWorktreePlainBlankLineInPath(t *testing.T) {
-	out := "worktree /tmp/main\nHEAD " + strings.Repeat("b", 40) + "\nbranch refs/heads/master\n\nworktree /tmp/wt\nHEAD " + strings.Repeat("0", 40) + "\nbranch refs/heads/master\n\nrest\nHEAD " + strings.Repeat("c", 40) + "\nbranch refs/heads/newline-test\n"
-	paths := parseWorktreePorcelain(out)
-	if paths["master"] != "/tmp/main" {
-		t.Errorf("master path = %q, want /tmp/main untouched by the ambiguous record", paths["master"])
-	}
-	if _, found := paths["newline-test"]; found {
-		t.Errorf("paths = %v, want the ambiguous record dropped", paths)
 	}
 }
 
@@ -540,8 +433,8 @@ func TestCheckoutBranchRemoteOnlyRefspecMismatch(t *testing.T) {
 			if err != nil {
 				t.Fatalf("local topic created despite tracked checkout error: %v", err)
 			}
-			if branch.Upstream != "origin/topic" {
-				t.Fatalf("local topic upstream = %q, want origin/topic (never created untracked)", branch.Upstream)
+			if upstream := branchUpstream(t, work, "topic"); upstream != "origin/topic" {
+				t.Fatalf("local topic upstream = %q, want origin/topic (never created untracked)", upstream)
 			}
 			return
 		}
@@ -589,8 +482,8 @@ func TestCheckoutBranchRemoteOnlySetsUpstream(t *testing.T) {
 	}
 	for _, branch := range branches {
 		if branch.Name == "topic" {
-			if branch.Upstream != "origin/topic" {
-				t.Errorf("topic upstream = %q, want origin/topic", branch.Upstream)
+			if upstream := branchUpstream(t, work, "topic"); upstream != "origin/topic" {
+				t.Errorf("topic upstream = %q, want origin/topic", upstream)
 			}
 			return
 		}
@@ -723,27 +616,6 @@ func TestCheckoutBranchPreservesHookError(t *testing.T) {
 	}
 	if got := BranchName(dir); got != "topic" {
 		t.Fatalf("current branch = %q, want topic created despite hook failure", got)
-	}
-}
-
-func TestParseUpstreamTrack(t *testing.T) {
-	tests := []struct {
-		track         string
-		ahead, behind int
-		gone          bool
-	}{
-		{track: ""},
-		{track: "[ahead 1, behind 2]", ahead: 1, behind: 2},
-		{track: "[behind 3]", behind: 3},
-		{track: "[ahead 2]", ahead: 2},
-		{track: "[gone]", gone: true},
-	}
-	for _, test := range tests {
-		ahead, behind, gone := parseUpstreamTrack(test.track)
-		if ahead != test.ahead || behind != test.behind || gone != test.gone {
-			t.Errorf("parseUpstreamTrack(%q) = (%d, %d, %v), want (%d, %d, %v)",
-				test.track, ahead, behind, gone, test.ahead, test.behind, test.gone)
-		}
 	}
 }
 

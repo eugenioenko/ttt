@@ -170,13 +170,8 @@ func (a *App) ShowSelectDialog(title string, items []widgets.SelectItem, onSelec
 }
 
 func (a *App) showSelectDialog(title string, items []widgets.SelectItem, selected string, onSelect func(id string), onChange func(id string)) {
-	a.showSelectDialogSized(title, items, selected, onSelect, onChange, 50, "")
-}
-
-func (a *App) showSelectDialogSized(title string, items []widgets.SelectItem, selected string, onSelect func(id string), onChange func(id string), width int, placeholder string) {
 	sel := widgets.NewSelectWidget(widgets.SelectConfig{
 		Items:       items,
-		Placeholder: placeholder,
 		ShowDivider: true,
 		OnSelect: func(id string) {
 			a.DismissDialog()
@@ -189,7 +184,7 @@ func (a *App) showSelectDialogSized(title string, items []widgets.SelectItem, se
 		sel.SetSelectedID(selected)
 	}
 
-	dialog := widgets.NewDialogWidget(width)
+	dialog := widgets.NewDialogWidget(50)
 	dialog.Title = title
 	dialog.Borders = *a.Borders
 	dialog.SetContent(sel)

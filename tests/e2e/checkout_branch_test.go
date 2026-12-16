@@ -47,8 +47,6 @@ func TestCheckoutBranchCommandSwitchesBranch(t *testing.T) {
 	h.assertContains("Filter branches")
 	h.assertContains("feature/topic")
 	h.assertContains(initial + " (current)")
-	h.assertContains("local")
-	h.assertContains("Sort: date descending · all")
 
 	clickText := func(text string) {
 		h.t.Helper()
@@ -60,26 +58,16 @@ func TestCheckoutBranchCommandSwitchesBranch(t *testing.T) {
 		}
 		h.t.Fatalf("text %q not found on screen:\n%s", text, h.screenText())
 	}
+
+	// Clicking into the filter focuses its input; typing fuzzy-filters
+	// the list ("ftpc" matches "feature/topic" only as a subsequence).
 	clickText("Filter branches")
-	for _, r := range "remote:" {
+	for _, r := range "ftpc" {
 		h.pressRune(r)
 	}
-	h.assertContains("descending · remote")
-	h.assertNotContains("feature/topic")
-	for _, r := range "all:" {
-		h.pressRune(r)
-	}
-	h.assertContains("feature/topic")
-
-	h.app.PasteText("remote:topic")
 	h.redraw()
-	h.assertContains("descending · remote")
-	h.assertNotContains("feature/topic")
-
-	clickText("Remote")
-	h.assertContains("descending · remote")
-	clickText("D date")
-	h.assertContains("ascending · remote")
+	h.assertContains("feature/topic")
+	h.assertNotContains("(current)")
 
 	h.pressKey(tcell.KeyEscape, tcell.ModNone)
 	h.assertNotContains("Checkout Branch")
@@ -87,16 +75,14 @@ func TestCheckoutBranchCommandSwitchesBranch(t *testing.T) {
 		t.Fatalf("Escape switched branch to %q, want %q", got, initial)
 	}
 
+	// Pasting into the filter works the same as typing.
 	h.exec("git.checkoutBranch")
 	h.assertContains("Checkout Branch")
-	for _, r := range "local:" {
-		h.pressRune(r)
-	}
-	h.assertContains("descending · local")
-	for _, r := range "topic" {
-		h.pressRune(r)
-	}
+	h.app.PasteText("topic")
+	h.redraw()
+	h.assertContains("feature/topic")
 	h.assertNotContains("(current)")
+
 	h.pressKey(tcell.KeyEnter, tcell.ModNone)
 
 	result := h.awaitRepoOp()
@@ -109,7 +95,7 @@ func TestCheckoutBranchCommandSwitchesBranch(t *testing.T) {
 	h.assertContains("Checked out feature/topic")
 }
 
-func TestBranchPickerManyBranchesDoesNotOverlapHintAndButtons(t *testing.T) {
+func TestBranchPickerManyBranchesFuzzyFilter(t *testing.T) {
 	h := newTestHarness(t, 100, 30)
 	defer h.stop()
 
@@ -130,13 +116,12 @@ func TestBranchPickerManyBranchesDoesNotOverlapHintAndButtons(t *testing.T) {
 	h.assertContains("Checkout Branch")
 	h.assertContains("b00")
 
-	for _, line := range strings.Split(h.screenText(), "\n") {
-		if strings.Contains(line, "Sort:") {
-			if strings.Contains(line, "local") {
-				t.Fatalf("branch rows overlap the hint row: %q", line)
-			}
-			return
-		}
+	// The list is taller than the visible rows; fuzzy-filtering by a
+	// branch near the end narrows it down to that branch.
+	for _, r := range "b39" {
+		h.pressRune(r)
 	}
-	t.Fatal("hint row not found on screen")
+	h.redraw()
+	h.assertContains("b39")
+	h.assertNotContains("b00")
 }

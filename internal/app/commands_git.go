@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -16,7 +15,6 @@ import (
 	"github.com/eugenioenko/ttt/internal/ui"
 	"github.com/eugenioenko/ttt/internal/widgets"
 	"github.com/eugenioenko/ttt/internal/workspace"
-	"github.com/gdamore/tcell/v3"
 )
 
 func (a *App) DiscardSelected() {
@@ -317,23 +315,13 @@ func (a *App) CheckoutBranchDialog() {
 		a.StatusWarn(i18n.Text("git.noBranches"))
 		return
 	}
-	var picker *branchPickerWidget
-	clearPicker := func() {
-		if picker != nil && picker.cancel != nil {
-			picker.cancel()
-		}
-		if a.branchPicker == picker {
-			a.branchPicker = nil
-		}
-	}
 	sel := widgets.NewSelectWidget(widgets.SelectConfig{
-		Items:           branchItems(sortedBranches(branches, branchSortDate, false), false),
+		Items:           branchItems(branches),
 		Placeholder:     i18n.Text("git.filterBranches"),
 		MaxVisibleItems: 30,
 		ShowDivider:     true,
 		OnSelect: func(name string) {
 			a.DismissDialog()
-			clearPicker()
 			if name == "" || name == git.BranchName(root) {
 				return
 			}
@@ -345,40 +333,15 @@ func (a *App) CheckoutBranchDialog() {
 			})
 		},
 		OnDismiss: func() { a.DismissDialog() },
-		OnChange: func(id string) {
-			if picker != nil {
-				picker.highlightID = id
-			}
-		},
-		OnFilterTextChanged: func() {
-			if picker != nil {
-				picker.applyTypePrefix()
-			}
-		},
 	})
-	picker = &branchPickerWidget{sel: sel, branches: branches, mode: branchSortDate, typeFilter: branchTypeAll}
 
-	dialog := widgets.NewDialogWidget(110)
+	dialog := widgets.NewDialogWidget(60)
 	dialog.Title = i18n.Text("git.checkoutBranch")
 	dialog.Borders = *a.Borders
-	dialog.SetContent(picker)
-	dialog.OnDismiss = func() {
-		a.DismissDialog()
-		clearPicker()
-	}
+	dialog.SetContent(sel)
+	dialog.OnDismiss = sel.Config.OnDismiss
 	dialog.Build()
 	a.ShowDialog(ui.NewWidgetAdapter(dialog))
-
-	a.branchPicker = picker
-	if a.Screen != nil {
-		ctx, cancel := context.WithCancel(context.Background())
-		picker.cancel = cancel
-		go func() {
-			loaded := append([]git.BranchInfo{}, branches...)
-			git.FillBranchDetailsContext(ctx, root, loaded)
-			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&branchSizesResult{branches: loaded, picker: picker}))
-		}()
-	}
 }
 
 func registerGitCommands(app *App) {

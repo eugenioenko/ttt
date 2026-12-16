@@ -462,10 +462,6 @@ func RunEventLoop(
 				app.SyncLanguageSegment()
 			case *RepoOpResult:
 				app.HandleRepoOpResult(v)
-			case *branchSizesResult:
-				if app.branchPicker != nil && app.branchPicker == v.picker {
-					app.branchPicker.setBranches(v.branches)
-				}
 			case *RepositoryStatusResult:
 				app.Repository.HandleStatus(v)
 				syncStatus()

@@ -102,7 +102,6 @@ type App struct {
 	Changes                   *ChangesPanel
 	Repository                *RepositoryState
 	repoTask                  repoTaskRunner
-	branchPicker              *branchPickerWidget
 	pendingCurrentChangesOpen bool
 	mergeCompletion           *asynctask.Task[mergeStageTarget]
 	diffOpenWorktreePath      string

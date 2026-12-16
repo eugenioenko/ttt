@@ -77,26 +77,6 @@ func TestSelectSetSelectedIDBeforeLayoutRevealsOnRect(t *testing.T) {
 	}
 }
 
-func TestSelectOnChangeReportsActualSelectionAfterFilterCallback(t *testing.T) {
-	var sw *SelectWidget
-	var got string
-	sw = NewSelectWidget(SelectConfig{
-		Items: makeSelectItems("alpha", "beta", "gamma"),
-		OnChange: func(id string) {
-			got = id
-		},
-		OnFilterTextChanged: func() {
-			sw.SetSelectedID("beta")
-		},
-	})
-	sw.SetFocused(true)
-
-	sendRune(sw, 'a')
-	if got != "beta" {
-		t.Fatalf("OnChange id = %q, want beta (the actual selection after the filter callback)", got)
-	}
-}
-
 func TestSelectFilteringShowsAll(t *testing.T) {
 	sw := NewSelectWidget(SelectConfig{
 		Items: makeSelectItems("Apple", "Banana", "Cherry"),
@@ -129,6 +109,34 @@ func TestSelectFilteringCaseInsensitive(t *testing.T) {
 		if label != "Apple" && label != "Apricot" {
 			t.Errorf("unexpected filtered item: %s", label)
 		}
+	}
+}
+
+func TestSelectFilteringFuzzySubsequence(t *testing.T) {
+	sw := NewSelectWidget(SelectConfig{
+		Items: makeSelectItems("feature/topic", "fix-bug", "main"),
+	})
+	sw.SetFocused(true)
+
+	// "ft" is not a substring of any label; it matches "feature/topic"
+	// only as an ordered subsequence with a gap.
+	sendRune(sw, 'f')
+	sendRune(sw, 't')
+	if len(sw.filtered) != 1 || sw.Config.Items[sw.filtered[0]].Label != "feature/topic" {
+		t.Fatalf("filtered for 'ft' = %v, want [feature/topic]", sw.filtered)
+	}
+
+	sendKey(sw, tcell.KeyBackspace2)
+	sendKey(sw, tcell.KeyBackspace2)
+	sendRune(sw, 'f')
+	sendRune(sw, 'b')
+	if len(sw.filtered) != 1 || sw.Config.Items[sw.filtered[0]].Label != "fix-bug" {
+		t.Fatalf("filtered for 'fb' = %v, want [fix-bug]", sw.filtered)
+	}
+
+	sendRune(sw, 'z')
+	if len(sw.filtered) != 0 {
+		t.Fatalf("filtered for 'fbz' = %v, want none", sw.filtered)
 	}
 }
 
