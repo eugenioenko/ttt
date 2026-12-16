@@ -106,7 +106,7 @@ func (s Service) Apply(ctx context.Context, release Release, method Method) erro
 		// Scoop is a PowerShell script, not an executable accepted by CreateProcess.
 		command, args = "powershell.exe", []string{"-NoProfile", "-NonInteractive", "-Command", "scoop update ttt"}
 	case GoInstall:
-		command, args = "go", []string{"install", "github.com/eugenioenko/ttt/cmd/ttt@latest"}
+		command, args = "go", []string{"install", modulePath + "/cmd/ttt@latest"}
 	case Binary:
 		return s.replace(ctx, release, method.Path, AssetName(runtime.GOOS, runtime.GOARCH), nil)
 	default:

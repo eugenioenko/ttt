@@ -4,7 +4,7 @@
 
 Key facts:
 
-- Install with Homebrew (`brew tap eugenioenko/ttt && brew install ttt`), the install script (`curl -sSfL https://raw.githubusercontent.com/eugenioenko/ttt/main/install.sh | sh`), or Go (`go install github.com/eugenioenko/ttt/cmd/ttt@4a4913fc58e8`, which pins v2.0.0 because `@latest` resolves to v1.14.0).
+- Install with Homebrew (`brew tap eugenioenko/ttt && brew install ttt`), the install script (`curl -sSfL https://raw.githubusercontent.com/eugenioenko/ttt/main/install.sh | sh`), or Go (`go install github.com/eugenioenko/ttt/v2/cmd/ttt@latest` for v2.0.1 and later).
 - Open files or folders with `ttt path/to/file path/to/folder`, or a saved workspace with `ttt --workspace project.ttt`.
 - Configuration lives in `~/.config/ttt/` (`settings.json`, keybindings, themes, plugins). Set `TTT_CONFIG_DIR` to use another directory.
 - Language servers are configured under `lsp.servers` in `settings.json`. ttt bundles no server configs: install an `lsp-*` plugin (for example `lsp-go`), which adds the entry, or add one by hand. The server binary itself must be installed separately.

@@ -7,6 +7,8 @@ import (
 	"strings"
 )
 
+const modulePath = "github.com/eugenioenko/ttt/v2"
+
 var versionPattern = regexp.MustCompile(`^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$`)
 
 var describeSuffix = regexp.MustCompile(`-[0-9]+-g[0-9a-f]+(?:-dirty)?$`)
@@ -16,7 +18,7 @@ func ResolveVersion(injected string, info *debug.BuildInfo) string {
 	if injected != "dev" {
 		return injected
 	}
-	if info != nil && info.Main.Path == "github.com/eugenioenko/ttt" &&
+	if info != nil && info.Main.Path == modulePath &&
 		info.Main.Replace == nil && !IsDevelopmentVersion(info.Main.Version) {
 		return info.Main.Version
 	}
