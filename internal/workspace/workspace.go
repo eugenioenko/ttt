@@ -87,8 +87,12 @@ func (w *Workspace) Paths() []string {
 func (w *Workspace) FolderForFile(absPath string) *Folder {
 	var best *Folder
 	bestLen := 0
+	sep := string(filepath.Separator)
 	for i := range w.Folders {
-		prefix := w.Folders[i].Path + string(filepath.Separator)
+		prefix := w.Folders[i].Path
+		if !strings.HasSuffix(prefix, sep) {
+			prefix += sep
+		}
 		if strings.HasPrefix(absPath, prefix) && len(prefix) > bestLen {
 			best = &w.Folders[i]
 			bestLen = len(prefix)
@@ -120,7 +124,7 @@ func LoadFile(path string) (*Workspace, error) {
 	}
 	var paths []string
 	for _, f := range wf.Folders {
-		p := f.Path
+		p := ExpandPath(f.Path)
 		if !filepath.IsAbs(p) {
 			p = filepath.Join(dir, p)
 		}
