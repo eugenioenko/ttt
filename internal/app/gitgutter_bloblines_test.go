@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
 )
 
 // blobLines must split a blob exactly the way the buffer splits a file so an

@@ -3,7 +3,7 @@ package ui
 import (
 	"sort"
 
-	"github.com/eugenioenko/ttt/internal/core/diff"
+	"github.com/eugenioenko/ttt/v2/internal/core/diff"
 )
 
 // liveSearchHit is a find match in an editable diff. match.Line is a row of

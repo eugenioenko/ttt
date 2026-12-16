@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/config"
 )
 
 func fakeServer(t *testing.T, body string) (dir, script string) {

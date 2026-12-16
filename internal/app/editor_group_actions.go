@@ -3,9 +3,9 @@ package app
 import (
 	"os"
 
-	"github.com/eugenioenko/ttt/internal/command"
-	"github.com/eugenioenko/ttt/internal/i18n"
-	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/command"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 )
 
 func (a *App) editorSideGroup() *ui.EditorGroupWidget {

@@ -3,7 +3,7 @@ package app
 import (
 	"context"
 
-	"github.com/eugenioenko/ttt/internal/lsp"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
 )
 
 type lspDocumentTarget struct {

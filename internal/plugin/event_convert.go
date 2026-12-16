@@ -3,7 +3,7 @@ package plugin
 import (
 	"strings"
 
-	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/term"
 	"github.com/gdamore/tcell/v3"
 	lua "github.com/yuin/gopher-lua"
 )

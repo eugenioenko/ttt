@@ -3,8 +3,8 @@ package ui
 import (
 	"github.com/gdamore/tcell/v3"
 
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 )
 
 type SidebarWidget struct {

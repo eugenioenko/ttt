@@ -5,10 +5,10 @@ import (
 	"image"
 	"testing"
 
-	tttimage "github.com/eugenioenko/ttt/internal/image"
-	"github.com/eugenioenko/ttt/internal/render"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/ui"
+	tttimage "github.com/eugenioenko/ttt/v2/internal/image"
+	"github.com/eugenioenko/ttt/v2/internal/render"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 
 	"github.com/gdamore/tcell/v3"
 )

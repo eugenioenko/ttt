@@ -1,9 +1,9 @@
 package ui
 
 import (
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/textwidth"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/textwidth"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 )
 
 // EditorDropZone identifies where a dragged tab will land on an editor group.

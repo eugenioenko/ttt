@@ -1,6 +1,6 @@
 package plugin
 
-import "github.com/eugenioenko/ttt/internal/term"
+import "github.com/eugenioenko/ttt/v2/internal/term"
 
 type styleEntry struct {
 	Name  string

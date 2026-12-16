@@ -3,8 +3,8 @@ package ui
 import (
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/core/selection"
-	"github.com/eugenioenko/ttt/internal/core/undo"
+	"github.com/eugenioenko/ttt/v2/internal/core/selection"
+	"github.com/eugenioenko/ttt/v2/internal/core/undo"
 )
 
 // With an active selection, Ctrl+Backspace deletes the selection rather than a

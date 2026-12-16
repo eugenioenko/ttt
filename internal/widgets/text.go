@@ -3,8 +3,8 @@ package widgets
 import (
 	"unicode/utf8"
 
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/textwidth"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/textwidth"
 )
 
 func drawLabelClipped(surface Surface, x, y, maxX int, label string, style term.Style, muted [2]int) int {

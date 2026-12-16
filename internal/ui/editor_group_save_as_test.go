@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/core/undo"
+	"github.com/eugenioenko/ttt/v2/internal/core/undo"
 )
 
 func newSaveAsGroup(t *testing.T, text string, targetFirst bool) (*EditorGroupWidget, string, string) {

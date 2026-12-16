@@ -3,7 +3,7 @@ package e2e
 import (
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/jjtest"
+	"github.com/eugenioenko/ttt/v2/internal/jjtest"
 	"github.com/gdamore/tcell/v3"
 )
 

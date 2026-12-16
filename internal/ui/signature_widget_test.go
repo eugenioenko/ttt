@@ -3,7 +3,7 @@ package ui
 import (
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/term"
 )
 
 // A fullwidth rune in a signature label must advance two columns, so the

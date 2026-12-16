@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/config/themes"
+	"github.com/eugenioenko/ttt/v2/internal/config/themes"
 )
 
 func TestFineSyntaxSlotsInheritTheirParent(t *testing.T) {

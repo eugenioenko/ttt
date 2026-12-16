@@ -1,6 +1,6 @@
 package render
 
-import "github.com/eugenioenko/ttt/internal/term"
+import "github.com/eugenioenko/ttt/v2/internal/term"
 
 // Renderer handles diff-based rendering to the terminal screen.
 type Renderer struct {

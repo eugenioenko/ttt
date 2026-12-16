@@ -3,8 +3,8 @@ package app
 import (
 	"strconv"
 
-	"github.com/eugenioenko/ttt/internal/i18n"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 )
 
 const debugVariablePageSize = 200
