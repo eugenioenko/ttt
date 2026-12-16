@@ -71,10 +71,13 @@ scoop install ttt
 Requires [Go](https://go.dev/) 1.26 or newer:
 
 ```sh
-go install github.com/eugenioenko/ttt/cmd/ttt@latest
+go install github.com/eugenioenko/ttt/cmd/ttt@4a4913fc58e8
 ```
 
 This installs the `ttt` binary to your `$GOPATH/bin` (or `$HOME/go/bin` by default). Make sure that directory is in your `PATH`.
+
+> [!NOTE]
+> The commit hash pins v2.0.0; `@latest` currently resolves to v1.14.0 ([#2136](https://github.com/eugenioenko/ttt/issues/2136)). The installed binary reports a `v1.14.1-0.…` version, and its in-app update would downgrade it to v1.14.0, so update by rerunning this command instead.
 
 ### Download Binary
 
