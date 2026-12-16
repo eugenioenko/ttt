@@ -63,12 +63,14 @@ func (e *EditorPaneWidget) wrappedRowMove(line, col, delta, x int) (int, int, in
 	l := e.layout()
 	from, screenCol := l.rowOf(line, col)
 	if x < 0 {
-		row := l.rowInBlock(l.rowToTop(from))
-		x = screenCol + ghostShiftBefore(e.ghostTextsAt(row, e.Viewport.Width), col, l.tabW)
+		x = screenCol + e.ghostShiftAtRow(l, from, col)
 	}
 	r, ok := l.textRowToward(from, delta)
 	if !ok {
 		return line, col, x
+	}
+	if !e.WordWrap {
+		return r.bufLine, l.colAtX(r, x), x
 	}
 	textX, anchor, onPreview := e.textXAt(r, x)
 	if onPreview {

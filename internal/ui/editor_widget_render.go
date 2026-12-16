@@ -660,8 +660,7 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 	if !e.WordWrap {
 		curScreenCol = bufColToVisualCol(e.Buf.Lines[e.Cursor.Line], e.Cursor.Col, tabW) - e.rowLeftCol(e.Cursor.Line)
 	}
-	ghosts := e.ghostTextsAt(layout.rowInBlock(layout.rowToTop(curRow)), editorW)
-	curScreenCol += ghostShiftBefore(ghosts, e.Cursor.Col, tabW)
+	curScreenCol += e.ghostShiftAtRow(layout, curRow, e.Cursor.Col)
 	e.CursorX = curScreenCol + gutterW + r.X
 	e.CursorY = curRow - topRow + r.Y
 }
@@ -828,6 +827,11 @@ func (e *EditorPaneWidget) ghostTextsAt(row editorRow, width int) []ghostText {
 		}
 	}
 	return visible
+}
+
+func (e *EditorPaneWidget) ghostShiftAtRow(l *rowLayout, row, col int) int {
+	r := l.rowInBlock(l.rowToTop(row))
+	return ghostShiftBefore(e.ghostTextsAt(r, e.Viewport.Width), col, l.tabW)
 }
 
 // ghostShiftBefore is how far the previews anchored before col push the text
