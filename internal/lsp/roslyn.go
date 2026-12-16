@@ -8,6 +8,9 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
+
+	"github.com/eugenioenko/ttt/internal/jsonrpc"
 )
 
 // Roslyn does not load a project from rootUri: it keeps files covered by no
@@ -85,6 +88,11 @@ func isRoslynServer(serverKey string, command []string) bool {
 	return false
 }
 
+func isRoslynRefAssemblySearchSection(section string) bool {
+	return section == "csharp|symbol_search.dotnet_search_reference_assemblies" ||
+		section == "visual_basic|symbol_search.dotnet_search_reference_assemblies"
+}
+
 func (c *Client) OpenRoslynWorkspace(ctx context.Context, root string) error {
 	solution, projects, err := FindRoslynWorkspace(ctx, root)
 	if err != nil {
@@ -92,7 +100,9 @@ func (c *Client) OpenRoslynWorkspace(ctx context.Context, root string) error {
 	}
 	switch {
 	case solution != "":
+		c.projectInitAwaited.Store(true)
 		if err := c.notifyContext(ctx, "solution/open", roslynSolutionParams{Solution: FileURI(solution)}); err != nil {
+			c.projectInitAwaited.Store(false)
 			return fmt.Errorf("solution/open: %w", err)
 		}
 		c.log("info", "loading solution "+solution)
@@ -101,7 +111,9 @@ func (c *Client) OpenRoslynWorkspace(ctx context.Context, root string) error {
 		for i, project := range projects {
 			uris[i] = FileURI(project)
 		}
+		c.projectInitAwaited.Store(true)
 		if err := c.notifyContext(ctx, "project/open", roslynProjectsParams{Projects: uris}); err != nil {
+			c.projectInitAwaited.Store(false)
 			return fmt.Errorf("project/open: %w", err)
 		}
 		c.log("info", fmt.Sprintf("loading %d project(s)", len(projects)))
@@ -109,6 +121,28 @@ func (c *Client) OpenRoslynWorkspace(ctx context.Context, root string) error {
 		c.log("info", "no .sln or .csproj found under "+root)
 	}
 	return nil
+}
+
+// Roslyn can answer workspace/symbol with an empty list while loading.
+// Older servers might omit the completion notification, so bound the wait.
+func (c *Client) awaitProjectInitialization(ctx context.Context) error {
+	if !c.projectInitAwaited.Load() || c.projectInitFallback.Load() {
+		return ctx.Err()
+	}
+	timer := time.NewTimer(3 * time.Minute)
+	defer timer.Stop()
+	select {
+	case <-c.projectInitDone:
+		return ctx.Err()
+	case <-c.conn.Done():
+		return jsonrpc.ErrClosed
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		c.projectInitFallback.Store(true)
+		c.log("info", "timed out waiting for Roslyn project initialization; querying anyway")
+		return ctx.Err()
+	}
 }
 
 // FindRoslynWorkspace prefers a solution next to root or in one of its

@@ -32,6 +32,10 @@ type Client struct {
 	settings              any
 
 	initializationTimeout time.Duration
+	projectInitDone       chan struct{}
+	projectInitOnce       sync.Once
+	projectInitAwaited    atomic.Bool
+	projectInitFallback   atomic.Bool
 
 	hover              bool
 	workspaceSymbols   bool
@@ -137,6 +141,7 @@ func (w serverInput) abort() {
 
 func (c *Client) connect(r io.Reader, w io.Writer) {
 	c.configure(nil, nil)
+	c.projectInitDone = make(chan struct{})
 	// Closing stdin is the only way to release a write blocked on a server
 	// that stopped reading, so keep it when the transport supports it.
 	if closer, ok := w.(io.Closer); ok {
@@ -184,6 +189,26 @@ func (c *Client) handleClose(err error) {
 
 func (c *Client) handleNotification(method string, params json.RawMessage) {
 	slog.Debug("lsp notification", "method", method)
+	if method == "workspace/projectInitializationComplete" {
+		c.projectInitOnce.Do(func() { close(c.projectInitDone) })
+		return
+	}
+	if method == "window/logMessage" {
+		var message struct {
+			Type    int    `json:"type"`
+			Message string `json:"message"`
+		}
+		if json.Unmarshal(params, &message) == nil {
+			text := SanitizeLSPText(message.Message, 1024)
+			switch message.Type {
+			case 1:
+				c.log("error", text)
+			case 2:
+				c.log("warn", text)
+			}
+		}
+		return
+	}
 	if method == "textDocument/publishDiagnostics" && c.OnDiagnostics != nil {
 		var p PublishDiagnosticsParams
 		if err := json.Unmarshal(params, &p); err == nil {
@@ -203,6 +228,10 @@ func (c *Client) answer(method string, params json.RawMessage) (any, error) {
 		result := make([]any, len(p.Items))
 		for i, item := range p.Items {
 			result[i] = configurationSection(c.settings, item.Section)
+			if result[i] == nil && isRoslynRefAssemblySearchSection(item.Section) {
+				// A cold workspace/symbol query can otherwise scan referenced assemblies.
+				result[i] = false
+			}
 		}
 		return result, nil
 	case "workspace/applyEdit":
@@ -251,6 +280,10 @@ func (c *Client) callContext(ctx context.Context, method string, params any) (js
 			timeout = c.initializationTimeout
 		}
 	}
+	return c.callContextTimeout(ctx, method, params, timeout)
+}
+
+func (c *Client) callContextTimeout(ctx context.Context, method string, params any, timeout time.Duration) (json.RawMessage, error) {
 	timeoutCtx, cancel := context.WithTimeoutCause(ctx, timeout, errRequestTimeout)
 	defer cancel()
 	result, err := c.conn.Call(timeoutCtx, method, params)
@@ -814,7 +847,14 @@ func (c *Client) WorkspaceSymbols(ctx context.Context, query string) ([]Workspac
 	if !c.workspaceSymbols {
 		return nil, nil
 	}
-	result, err := c.callContext(ctx, "workspace/symbol", WorkspaceSymbolParams{Query: query})
+	if err := c.awaitProjectInitialization(ctx); err != nil {
+		return nil, err
+	}
+	timeout := requestTimeout
+	if c.projectInitAwaited.Load() {
+		timeout = 10 * time.Minute
+	}
+	result, err := c.callContextTimeout(ctx, "workspace/symbol", WorkspaceSymbolParams{Query: query}, timeout)
 	if err != nil {
 		return nil, boundWorkspaceSymbolError(err)
 	}

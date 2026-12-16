@@ -677,6 +677,61 @@ func TestWorkspaceSymbolsRequestAndParse(t *testing.T) {
 	}
 }
 
+func TestConfigurationDefaultsRoslynReferenceAssemblySearchOff(t *testing.T) {
+	c, _ := pipeClient(t)
+	params := json.RawMessage(`{"items":[{"section":"csharp|symbol_search.dotnet_search_reference_assemblies"}]}`)
+	result, err := c.answer("workspace/configuration", params)
+	requireNoError(t, err)
+	if result.([]any)[0] != false {
+		t.Fatalf("default = %v, want false", result)
+	}
+	c.configure(nil, map[string]any{
+		"csharp|symbol_search": map[string]any{"dotnet_search_reference_assemblies": true},
+	})
+	result, err = c.answer("workspace/configuration", params)
+	requireNoError(t, err)
+	if result.([]any)[0] != true {
+		t.Fatalf("explicit setting overridden: %v", result)
+	}
+}
+
+func TestWorkspaceSymbolsWaitsForProjectInitialization(t *testing.T) {
+	c, server := pipeClient(t)
+	c.workspaceSymbols = true
+	c.projectInitAwaited.Store(true)
+	done := make(chan error, 1)
+	go func() {
+		_, err := c.WorkspaceSymbols(context.Background(), "Target")
+		done <- err
+	}()
+	type received struct {
+		msg jsonrpc.Message
+		err error
+	}
+	request := make(chan received, 1)
+	go func() {
+		msg, err := server.Receive()
+		request <- received{msg, err}
+	}()
+	select {
+	case r := <-request:
+		t.Fatalf("request sent before project load: %+v", r)
+	case <-time.After(50 * time.Millisecond):
+	}
+	requireNoError(t, server.Send(jsonrpc.Message{JSONRPC: "2.0", Method: "workspace/projectInitializationComplete"}))
+	select {
+	case r := <-request:
+		requireNoError(t, r.err)
+		if r.msg.Method != "workspace/symbol" {
+			t.Fatalf("request method = %q, want workspace/symbol", r.msg.Method)
+		}
+		requireNoError(t, server.Send(jsonrpc.Reply{JSONRPC: "2.0", ID: r.msg.ID, Result: json.RawMessage("[]")}))
+	case <-time.After(5 * time.Second):
+		t.Fatal("workspace/symbol not sent after project initialization")
+	}
+	requireNoError(t, <-done)
+}
+
 func TestWorkspaceSymbolsUnsupportedSendsNothing(t *testing.T) {
 	var output bytes.Buffer
 	c := newClient(blockingReader(t), &output, ClientHooks{})
