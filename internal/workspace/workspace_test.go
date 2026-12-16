@@ -232,3 +232,46 @@ func TestSaveAndLoadFile(t *testing.T) {
 		t.Errorf("expected FilePath %s, got %s", wsFile, loaded.FilePath)
 	}
 }
+
+func TestLoadFileExpandsTilde(t *testing.T) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Skip("cannot determine home dir")
+	}
+
+	tmp := t.TempDir()
+	wsFile := filepath.Join(tmp, "tilde.ttt")
+	content := `{"folders":[{"path":"~"},{"path":"~/projects/app"}]}`
+	requireNoError(t, os.WriteFile(wsFile, []byte(content), 0644))
+
+	loaded, err := LoadFile(wsFile)
+	if err != nil {
+		t.Fatalf("load failed: %v", err)
+	}
+	if len(loaded.Folders) != 2 {
+		t.Fatalf("expected 2 folders, got %d", len(loaded.Folders))
+	}
+	if loaded.Folders[0].Path != home {
+		t.Errorf("expected %s, got %s", home, loaded.Folders[0].Path)
+	}
+	wantSub := filepath.Join(home, "projects", "app")
+	if loaded.Folders[1].Path != wantSub {
+		t.Errorf("expected %s, got %s", wantSub, loaded.Folders[1].Path)
+	}
+}
+
+func TestFolderForFileRootFolder(t *testing.T) {
+	sub := t.TempDir()
+	ws := New([]string{string(filepath.Separator), sub})
+	root := ws.Folders[0].Path
+
+	f := ws.FolderForFile(filepath.Join(root, "etc", "hosts"))
+	if f == nil || f.Path != root {
+		t.Errorf("expected root folder %s, got %v", root, f)
+	}
+
+	f = ws.FolderForFile(filepath.Join(sub, "main.go"))
+	if f == nil || f.Path != ws.Folders[1].Path {
+		t.Errorf("expected deeper folder %s, got %v", ws.Folders[1].Path, f)
+	}
+}
