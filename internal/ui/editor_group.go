@@ -459,6 +459,11 @@ func (g *EditorGroupWidget) ContentRect() Rect {
 	return Rect{X: r.X, Y: r.Y + height, W: r.W, H: max(r.H-height, 0)}
 }
 
+func (g *EditorGroupWidget) configureDiffPane(p *EditorPaneWidget, path string) {
+	p.HighlightActiveLine = g.Editor.HighlightActiveLine
+	g.configurePaneLinks(p, path)
+}
+
 func (g *EditorGroupWidget) Render(surface Surface) {
 	g.scheduleFolds()
 	g.syncTabs()
@@ -501,11 +506,14 @@ func (g *EditorGroupWidget) Render(surface Surface) {
 	}
 	if d := t.diffWidget(); d != nil {
 		for _, p := range d.viewPanes() {
-			g.configurePaneLinks(p, d.FilePath)
+			g.configureDiffPane(p, d.FilePath)
 		}
 	}
 	if detail, ok := t.Content.(*CommitDetailWidget); ok {
-		detail.configurePaneLinks = g.configurePaneLinks
+		detail.configureDiffPane = g.configureDiffPane
+	}
+	if p := g.ActiveDisassemblyPane(); p != nil {
+		p.HighlightActiveLine = g.Editor.HighlightActiveLine
 	}
 	if m := g.visualMerge(); m != nil {
 		m.result = g.Editor

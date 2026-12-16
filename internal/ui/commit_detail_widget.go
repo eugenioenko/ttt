@@ -231,9 +231,9 @@ type CommitDetailWidget struct {
 	navRow   int
 	navValid bool
 
-	OnFetchContext     func(fileIndex int, file CommitDetailFile)
-	OnClose            func()
-	configurePaneLinks func(*EditorPaneWidget, string)
+	OnFetchContext    func(fileIndex int, file CommitDetailFile)
+	OnClose           func()
+	configureDiffPane func(*EditorPaneWidget, string)
 }
 
 func NewCommitDetailWidget(dir, ref, short string, syntaxHighlight bool) *CommitDetailWidget {
@@ -994,13 +994,13 @@ func (d *CommitDetailWidget) Render(surface Surface) {
 			n++
 		}
 		if v := d.rowView(visual.row); v != nil {
-			if d.configurePaneLinks != nil {
+			if d.configureDiffPane != nil {
 				path := d.Files[row.fileIndex].Path
 				if !filepath.IsAbs(path) {
 					path = filepath.Join(d.Dir, path)
 				}
 				for _, pane := range v.viewPanes() {
-					d.configurePaneLinks(pane, path)
+					d.configureDiffPane(pane, path)
 				}
 			}
 			rect := Rect{X: r.X, Y: r.Y + screenY, W: viewW, H: n}

@@ -210,6 +210,7 @@ type EditorSettings struct {
 	DiffColorGutterNumbers  bool               `json:"diffColorGutterNumbers"`
 	DiffScrollbarGitMarks   bool               `json:"diffScrollbarGitMarks"`
 	LineNumbers             bool               `json:"lineNumbers"`
+	HighlightActiveLine     bool               `json:"highlightActiveLine"`
 	CursorStyle             string             `json:"cursorStyle,omitempty"`
 	SelectionStyle          string             `json:"selectionStyle"`
 	FormatOnSave            bool               `json:"formatOnSave"`
@@ -382,6 +383,7 @@ func DefaultEditorSettings() EditorSettings {
 		DiffGutterHighlight:     true,
 		DiffColorGutterNumbers:  false,
 		LineNumbers:             true,
+		HighlightActiveLine:     true,
 		SelectionStyle:          SelectionStyleBackground,
 		InsertFinalNewline:      true,
 		TabBarStyle:             "extended",

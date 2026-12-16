@@ -533,6 +533,42 @@ func TestEditorSyntaxSearchAndSelectionLayering(t *testing.T) {
 	}
 }
 
+func TestHighlightActiveLine(t *testing.T) {
+	e := newTestEditor()
+	e.LineNumbers = true
+	e.SetRect(Rect{W: 20, H: 3})
+	grid := makeGrid(20, 3)
+	surface := NewRenderSurface(grid, e.GetRect())
+	g := e.GutterWidth()
+	e.SearchMatches = []FindMatch{{Line: 0, Col: 2, Len: 1}}
+	e.Selection = &selection.Selection{Active: true, Anchor: selection.Position{Line: 0, Col: 1}}
+
+	e.Render(surface)
+	if grid[0][g+3].BgStyle != term.StyleActiveLine {
+		t.Fatal("expected active line background by default")
+	}
+	e.HighlightActiveLine = false
+	e.Render(surface)
+	if grid[0][g-3].Style != term.StyleLineNumber || grid[0][g+3].BgStyle != 0 || grid[0][g+8].BgStyle != 0 {
+		t.Fatal("highlight remained in the gutter, text or padding")
+	}
+	if grid[0][g].BgStyle != term.StyleSelection || grid[0][g+2].Style != term.StyleSearchActive {
+		t.Fatal("disabling the highlight affected selection or search")
+	}
+
+	e.Multi = multicursor.New(0, 0)
+	e.Multi.Add(1, 0)
+	for _, enabled := range []bool{false, true} {
+		e.HighlightActiveLine = enabled
+		e.Render(surface)
+		for y := range 2 {
+			if got := grid[y][g+3].BgStyle == term.StyleActiveLine; got != enabled {
+				t.Errorf("cursor row %d highlighted = %v, want %v", y, got, enabled)
+			}
+		}
+	}
+}
+
 func TestEditorLineNumbers(t *testing.T) {
 	e := newTestEditor()
 	e.LineNumbers = true

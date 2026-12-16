@@ -388,6 +388,7 @@ func (m *MergeEditorWidget) Render(s Surface) {
 	for k, box := range rects {
 		p := m.pane(k)
 		p.GutterStyle = m.result.GutterStyle
+		p.HighlightActiveLine = m.result.HighlightActiveLine
 		p.SetRect(Rect{X: r.X + box.X, Y: r.Y + box.Y + 1, W: box.W, H: max(0, box.H-1)})
 		if box.W <= 0 || box.H <= 0 {
 			continue
