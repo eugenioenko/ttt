@@ -117,11 +117,15 @@ func LoadFile(path string) (*Workspace, error) {
 	if err := json.Unmarshal(data, &wf); err != nil {
 		return nil, err
 	}
-	dir := filepath.Dir(path)
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		abs = path
 	}
+	// Resolve relative folder paths against the absolute directory of
+	// the workspace file. Joining against a relative dir could clean
+	// an escaped literal tilde ("./~") back to "~", which New would
+	// then expand to the home directory.
+	dir := filepath.Dir(abs)
 	var paths []string
 	for _, f := range wf.Folders {
 		p := ExpandPath(f.Path)
@@ -137,11 +141,21 @@ func LoadFile(path string) (*Workspace, error) {
 
 func (w *Workspace) SaveFile(path string) error {
 	dir := filepath.Dir(path)
+	if absDir, err := filepath.Abs(dir); err == nil {
+		dir = absDir
+	}
 	var wf workspaceFile
 	for _, f := range w.Folders {
 		rel, err := filepath.Rel(dir, f.Path)
 		if err != nil {
 			rel = f.Path
+		}
+		// A literal folder named "~" (or "~/project") would be read
+		// back as home-directory shorthand. Escape it as "./~" so
+		// loading preserves the literal path, while hand-written
+		// "~" entries still expand.
+		if rel == "~" || strings.HasPrefix(rel, "~/") || strings.HasPrefix(rel, `~\`) {
+			rel = "./" + rel
 		}
 		wf.Folders = append(wf.Folders, workspaceFolder{Path: rel})
 	}
