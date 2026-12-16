@@ -190,7 +190,8 @@ func (a *App) navStep(dir int) {
 	if a.pendingNav != nil {
 		pending := a.pendingNav
 		a.pendingNav = nil
-		if dir == -pending.dir && pending.targetIdx >= 0 && pending.targetIdx < len(a.navHistory) {
+		if a.EditorGroup.ActiveDiffWidget() == pending.widget &&
+			dir == -pending.dir && pending.targetIdx >= 0 && pending.targetIdx < len(a.navHistory) {
 			// The deferred destination tab is already active although
 			// navIndex still points at its source, so an opposite step
 			// must be computed from the pending target to land back on

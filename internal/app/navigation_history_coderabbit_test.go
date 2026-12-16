@@ -442,6 +442,26 @@ func TestNavigationHistoryOppositeStepRestoresSourceWhileDiffLoading(t *testing.
 	}
 }
 
+func TestNavigationHistoryForwardFromAnotherTabWhileDiffLoads(t *testing.T) {
+	a, source, destination := navDispatchApp(t)
+	a.EditorGroup.OpenDiff("loading.txt", diff.FileDiff{}, nil, nil, false)
+	dv := a.EditorGroup.ActiveDiffWidget()
+	if dv == nil {
+		t.Fatal("diff tab did not activate")
+	}
+	dv.Loading = true
+	diffPath := a.EditorGroup.ActiveFilePath()
+	requireNoError(t, a.EditorGroup.OpenFile(source))
+	a.navHistory = []navPosition{{Path: diffPath, Diff: true}, {Path: source}, {Path: destination}}
+	a.navIndex = 1
+	a.pendingNav = &pendingNavStep{dir: -1, widget: dv, targetIdx: 0}
+
+	a.NavigateForward()
+	if a.navIndex != 2 || a.EditorGroup.ActiveFilePath() != destination {
+		t.Fatalf("Forward landed at history index %d in %q, want %q", a.navIndex, a.EditorGroup.ActiveFilePath(), destination)
+	}
+}
+
 // TestNavigationHistoryDiffSearchAfterGapExpansion: searching after a
 // gap was expanded indexes the same unexpanded projection navigation
 // resolves through, so the selected hit lands on its own source line.
