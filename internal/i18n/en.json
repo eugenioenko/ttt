@@ -1323,6 +1323,7 @@
   "status.noLanguageServerFor": "No language server for {lang}",
   "status.noLanguageServerForTheActiveFile": "No language server for the active file",
   "status.noLanguageServerForThisFile": "No language server for this file",
+  "status.noLanguageServerForWorkspace": "No language server configured for the workspace",
   "status.noMatchesToReplace": "No matches to replace",
   "status.noMoreChangesAbove": "No more changes above",
   "status.noMoreChangesBelow": "No more changes below",

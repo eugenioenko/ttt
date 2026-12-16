@@ -2,18 +2,24 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 	"unicode"
 
+	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/jsonrpc"
 	"github.com/eugenioenko/ttt/internal/lsp"
+	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/eugenioenko/ttt/internal/workspace"
+	"github.com/gdamore/tcell/v3"
 )
 
 // testFileURI builds a platform-valid file URI under the OS temp dir (a
@@ -155,16 +161,17 @@ func TestWorkspaceSymbolPickerConstructionCounts(t *testing.T) {
 
 // TestWorkspaceSymbolErrorNoticeStaysInOneField drives a fake-server error
 // (the exact jsonrpc.Error the LSP client returns) through the app's
-// WorkspaceSymbolsResult handling and checks the rendered notice: the
+// workspaceSymbolsResult handling and checks the rendered notice: the
 // readable text survives, controls cannot split it onto another row or
 // field, and the cap holds.
 func TestWorkspaceSymbolErrorNoticeStaysInOneField(t *testing.T) {
 	a := prepareListenTestApp(t)
 	serverMsg := "café search failed \x1b[31mred\nFAKE-NEXT-LINE \u202eevil " + strings.Repeat("x", 700)
 	rpcErr := &jsonrpc.Error{Code: -32603, Message: serverMsg}
-	a.applyWorkspaceSymbolsResult(&WorkspaceSymbolsResult{Err: rpcErr})
+	gen, _ := openWorkspaceSymbolQueryForTest(a)
+	a.applyWorkspaceSymbolsResult(&workspaceSymbolsResult{Generation: gen, Err: rpcErr})
 
-	notice := a.Status.Notification
+	notice := a.workspaceSymbols.picker.SymbolStatus()
 	for _, r := range notice {
 		if unicode.IsControl(r) {
 			t.Fatalf("notice %q contains control rune %q", notice, r)
@@ -419,34 +426,36 @@ func TestWorkspaceSymbolSelectionFailureNoticeBounded(t *testing.T) {
 	}
 }
 
+func openWorkspaceSymbolQueryForTest(a *App) (uint64, context.Context) {
+	a.openWorkspaceSymbolPicker()
+	a.workspaceSymbols.resetQuery()
+	return a.workspaceSymbols.begin(1)
+}
+
 func TestWorkspaceSymbolStaleResultRejected(t *testing.T) {
 	a := prepareListenTestApp(t)
-	gen, ctx := a.workspaceSymbols.begin()
+	gen, ctx := openWorkspaceSymbolQueryForTest(a)
 	if gen != 1 {
 		t.Fatalf("first generation = %d, want 1", gen)
 	}
 	// A result from a superseded search must not surface.
-	a.applyWorkspaceSymbolsResult(&WorkspaceSymbolsResult{Err: fmt.Errorf("stale boom"), Generation: gen - 1})
-	if a.Status.Notification != "" {
-		t.Fatalf("stale error result surfaced as notice %q", a.Status.Notification)
+	topBefore := a.Root.TopOverlayWidget()
+	a.applyWorkspaceSymbolsResult(&workspaceSymbolsResult{Err: fmt.Errorf("stale boom"), Generation: gen - 1})
+	if status := a.workspaceSymbols.picker.SymbolStatus(); status != "" {
+		t.Fatalf("stale error result surfaced as notice %q", status)
 	}
-	if top := a.Root.TopOverlayWidget(); top != nil {
-		t.Fatalf("stale result opened overlay %T", top)
+	if top := a.Root.TopOverlayWidget(); top != topBefore {
+		t.Fatalf("stale result changed overlay to %T", top)
 	}
-	// The current generation still applies.
-	a.applyWorkspaceSymbolsResult(&WorkspaceSymbolsResult{Err: fmt.Errorf("current boom"), Generation: gen})
-	if a.Status.Notification == "" {
-		t.Fatal("current-generation error result was rejected")
-	}
-	// A newer request cancels the previous context and invalidates its gen.
-	_, ctx2 := a.workspaceSymbols.begin()
+	a.DismissDialog()
+	_, ctx2 := openWorkspaceSymbolQueryForTest(a)
 	if ctx.Err() == nil {
 		t.Fatal("previous request context was not cancelled")
 	}
 	if ctx2.Err() != nil {
 		t.Fatal("new request context already cancelled")
 	}
-	a.workspaceSymbols.invalidate()
+	a.DismissDialog()
 	if ctx2.Err() == nil {
 		t.Fatal("invalidating requests did not cancel the pending context")
 	}
@@ -454,31 +463,130 @@ func TestWorkspaceSymbolStaleResultRejected(t *testing.T) {
 
 func TestWorkspaceSymbolCloseTasksCancelsPendingRequest(t *testing.T) {
 	a := prepareListenTestApp(t)
-	gen, ctx := a.workspaceSymbols.begin()
+	gen, ctx := openWorkspaceSymbolQueryForTest(a)
 	a.CloseTasks()
 	if ctx.Err() == nil {
 		t.Fatal("CloseTasks did not cancel the pending workspace symbol request")
 	}
-	a.applyWorkspaceSymbolsResult(&WorkspaceSymbolsResult{Err: fmt.Errorf("late boom"), Generation: gen})
+	a.applyWorkspaceSymbolsResult(&workspaceSymbolsResult{Err: fmt.Errorf("late boom"), Generation: gen})
 	if a.Status.Notification != "" {
 		t.Fatalf("result after shutdown surfaced as notice %q", a.Status.Notification)
 	}
 }
 
-func TestWorkspaceSymbolResultDoesNotOpenPickerOverModal(t *testing.T) {
+func TestWorkspaceSymbolSearchDoesNotOpenOverModal(t *testing.T) {
 	a := prepareListenTestApp(t)
-	gen, _ := a.workspaceSymbols.begin()
 	a.ShowConfirmDialog("busy", []string{"Ok"}, []func(){func() {}})
 	topBefore := a.Root.TopOverlayWidget()
 	if topBefore == nil {
 		t.Fatal("setup: confirm dialog is not the top overlay")
 	}
-	zero := lsp.Position{Line: 0, Character: 0}
-	a.applyWorkspaceSymbolsResult(&WorkspaceSymbolsResult{
-		Generation: gen,
-		Symbols:    []lsp.WorkspaceSymbol{workspaceSymbol("Widget", testFileURI("a.go"), zero, zero)},
-	})
+	a.ShowWorkspaceSymbolSearch()
 	if got := a.Root.TopOverlayWidget(); got != topBefore {
 		t.Fatalf("picker opened over the modal: top overlay changed to %T", got)
+	}
+}
+
+func TestWorkspaceSymbolSearchReportsNoWorkspaceServer(t *testing.T) {
+	a := prepareListenTestApp(t)
+	a.LspManager = nil
+	a.ShowWorkspaceSymbolSearch()
+	if a.Root.TopOverlayWidget() != nil || a.Status.Notification != "No language server configured for the workspace" {
+		t.Fatalf("expected a no-server notice without a picker, got %q", a.Status.Notification)
+	}
+}
+
+func TestWorkspaceSymbolMultipleProviders(t *testing.T) {
+	for _, mode := range []string{"merge", "empty", "error", "select", "dismiss"} {
+		t.Run(mode, func(t *testing.T) {
+			a := completionTestApp(t, "a.go", "package test")
+			path := a.EditorGroup.ActiveFilePath()
+			declaration := filepath.Join(filepath.Dir(path), "declaration.go")
+			requireNoError(t, os.WriteFile(declaration, []byte("type DefaultAliasProvider int\nvar SecondaryOnly int\nvar PrimaryOnly int\n"), 0644))
+			exe, err := os.Executable()
+			requireNoError(t, err)
+			langs := map[string]string{".go": "go"}
+			a.LspManager = lsp.NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{
+				"primary":   {Command: []string{exe, "fake-completion:symbols-" + mode}, Languages: langs},
+				"secondary": {Command: []string{exe, "fake-completion:symbols-secondary"}, Languages: langs, Order: 1},
+			}})
+			pending := make(chan struct{}, 1)
+			a.LspManager.OnLog = func(server, _, message string) {
+				if server == "primary" && message == "workspace symbols pending" {
+					pending <- struct{}{}
+				}
+			}
+			sim := term.NewSimScreen()
+			requireNoError(t, sim.Init())
+			t.Cleanup(sim.Fini)
+			t.Cleanup(a.LspManager.Shutdown)
+			a.Screen = term.NewTcellScreenFrom(sim)
+			a.NotifyLSPOpen(path, "go", a.editorBuffer().Lines)
+			a.ShowWorkspaceSymbolSearch()
+			if a.workspaceSymbols.picker == nil {
+				t.Fatal("workspace symbol picker did not open")
+			}
+			a.workspaceSymbols.picker.Input.SetText("DefaultAlias")
+			select {
+			case <-pending:
+			case <-time.After(5 * time.Second):
+				t.Fatal("primary never received the query")
+			}
+			next := func() *workspaceSymbolsResult {
+				t.Helper()
+				result, ok := syncFailureEvent(t, sim).(*workspaceSymbolsResult)
+				if !ok {
+					t.Fatal("expected workspace-symbol result event")
+				}
+				return result
+			}
+			r := &a.workspaceSymbols
+			first := next()
+			a.applyWorkspaceSymbolsResult(first)
+			if first.Rank != 1 || r.pending != 1 || len(r.matches) != 2 || r.matches[0].key.name != "DefaultAliasProvider" {
+				t.Fatalf("secondary results not shown while primary is pending: %+v", r.matches)
+			}
+			picker := r.picker
+			primary := a.LspManager.ReadyClient("primary", a.lspDocs.target(path, "primary").root)
+			if mode == "select" || mode == "dismiss" {
+				key := tcell.KeyEnter
+				if mode == "dismiss" {
+					key = tcell.KeyEscape
+				}
+				picker.HandleEvent(tcell.NewEventKey(key, "", tcell.ModNone))
+				requireNoError(t, primary.DidSave(lsp.FileURI(path), ""))
+				jumps := len(a.navHistory)
+				a.applyWorkspaceSymbolsResult(&workspaceSymbolsResult{Generation: first.Generation, Symbols: first.Symbols})
+				want := path
+				if mode == "select" {
+					want = declaration
+				}
+				if a.Root.TopOverlayWidget() != nil || a.EditorGroup.ActiveFilePath() != want || len(a.navHistory) != jumps {
+					t.Fatal("late reply changed the picker or navigation after closing")
+				}
+				return
+			}
+
+			requireNoError(t, primary.DidSave(lsp.FileURI(path), ""))
+			a.applyWorkspaceSymbolsResult(next())
+			var names []string
+			for _, match := range r.matches {
+				names = append(names, match.key.name)
+			}
+			want := []string{"DefaultAliasProvider", "SecondaryOnly"}
+			if mode == "merge" {
+				want = []string{"PrimaryOnly", "DefaultAliasProvider", "SecondaryOnly"}
+				if len(r.matches) != 3 || !strings.Contains(r.matches[1].item.Detail, "Primary") {
+					t.Fatalf("higher-priority duplicate did not win: %+v", r.matches)
+				}
+			}
+			if r.picker != picker || !slices.Equal(names, want) || a.Status.Notification != "" {
+				t.Fatalf("picker after primary reply: got %v, want %v; notice %q", names, want, a.Status.Notification)
+			}
+			picker.HandleEvent(tcell.NewEventKey(tcell.KeyEnter, "", tcell.ModNone))
+			if a.EditorGroup.ActiveFilePath() != declaration || a.EditorGroup.Editor.Cursor.Line != 0 {
+				t.Fatal("refresh changed the highlighted declaration")
+			}
+		})
 	}
 }

@@ -17,7 +17,7 @@ afterEach(() => {
   dir = null;
 });
 
-function startCase(name, serverArgs = [], extraFiles = []) {
+function startCase(name, serverArgs, extraFiles, folderOnly) {
   dir = createTempDir();
   const file = createTempFile(dir, `${name}.js`, INITIAL_TEXT);
   const trace = join(dir, "fake-lsp-trace.jsonl");
@@ -52,6 +52,10 @@ function startCase(name, serverArgs = [], extraFiles = []) {
   for (const [fileName, text] of extraFiles) {
     createTempFile(dir, fileName, text);
   }
+  if (folderOnly) {
+    tui.start("--config", config, dir);
+    return trace;
+  }
   tui.start("--config", config, dir, file);
   tui.waitFor("// fake protocol");
   tui.panel("problems");
@@ -80,15 +84,18 @@ function messagesFor(trace, method) {
 }
 
 describe("symbol navigation (issue 73)", () => {
-  it("jumps to a workspace symbol in an unopened file", () => {
-    const tracePath = startCase("workspace-symbol", ["--workspace-symbols"], [
-      ["other.js", "// other file\n// second line\nfunction fakeWorkspaceTarget() {}\n"],
-    ]);
+  it.each(["an open file", "only a folder"])("jumps to a workspace symbol with %s", (scope) => {
+    const folderOnly = scope === "only a folder";
+    const tracePath = startCase(
+      "workspace-symbol",
+      ["--workspace-symbols"],
+      [["other.js", "// other file\n// second line\nfunction fakeWorkspaceTarget() {}\n"]],
+      folderOnly,
+    );
     tui.press("ctrl+p");
     tui.type("Go to Workspace Symbol");
     tui.press("enter");
     tui.type("fakeWorkspace");
-    tui.press("enter");
     tui.waitFor("FAKE_WORKSPACE_SYMBOL");
     const listed = tui.snapshot();
     tui.press("enter");
@@ -106,5 +113,9 @@ describe("symbol navigation (issue 73)", () => {
     expect(requests[0].params).toEqual({ query: "fakeWorkspace" });
     expect(initialize).toHaveLength(1);
     expect(initialize[0].params.capabilities.workspace).not.toHaveProperty("symbol");
+    if (folderOnly) {
+      const clientMethods = trace.filter((entry) => entry.direction === "client->server").map((entry) => entry.message.method);
+      expect(clientMethods.slice(0, clientMethods.indexOf("workspace/symbol"))).not.toContain("textDocument/didOpen");
+    }
   });
 });

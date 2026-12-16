@@ -432,7 +432,7 @@ func RunEventLoop(
 					result.FailureReason = i18n.Text("status.workspaceEditNotApplied")
 				}
 				v.Result <- result
-			case *WorkspaceSymbolsResult:
+			case *workspaceSymbolsResult:
 				app.applyWorkspaceSymbolsResult(v)
 			case *FormattingResult:
 				app.applyFormattingResult(v)

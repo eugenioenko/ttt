@@ -406,6 +406,17 @@ func (m *Manager) Providers(filePath, languageName string) []Provider {
 	return nil
 }
 
+func (m *Manager) ConfiguredServers() []string {
+	servers := make([]string, 0, len(m.config.Servers))
+	for key, cfg := range m.config.Servers {
+		if len(cfg.Command) != 0 {
+			servers = append(servers, key)
+		}
+	}
+	sort.Slice(servers, func(i, j int) bool { return m.serverBefore(servers[i], servers[j]) })
+	return servers
+}
+
 // Map iteration must not decide which server owns a file, so servers that
 // list the extension are sorted by order, then by key.
 func (m *Manager) extensionProviders(filePath string) []Provider {
@@ -419,14 +430,16 @@ func (m *Manager) extensionProviders(filePath string) []Provider {
 			providers = append(providers, Provider{name, langID})
 		}
 	}
-	sort.Slice(providers, func(i, j int) bool {
-		oi, oj := m.config.Servers[providers[i].Server].Order, m.config.Servers[providers[j].Server].Order
-		if oi != oj {
-			return oi < oj
-		}
-		return providers[i].Server < providers[j].Server
-	})
+	sort.Slice(providers, func(i, j int) bool { return m.serverBefore(providers[i].Server, providers[j].Server) })
 	return providers
+}
+
+func (m *Manager) serverBefore(a, b string) bool {
+	first, second := m.config.Servers[a].Order, m.config.Servers[b].Order
+	if first != second {
+		return first < second
+	}
+	return a < b
 }
 
 func (m *Manager) acceptsDiagnostics(server, path string) bool {

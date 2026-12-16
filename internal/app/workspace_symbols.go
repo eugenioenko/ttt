@@ -1,27 +1,34 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/lsp"
+	"github.com/eugenioenko/ttt/internal/ui"
 	"github.com/eugenioenko/ttt/internal/widgets"
 
 	"github.com/gdamore/tcell/v3"
 )
 
-type WorkspaceSymbolsResult struct {
+type workspaceSymbolsResult struct {
 	Symbols    []lsp.WorkspaceSymbol
 	Err        error
 	Generation uint64
+	Rank       int
 }
+
+var errWorkspaceSymbolsUnsupported = errors.New("workspace symbols unsupported")
 
 // maxWorkspaceSymbolPickerEntries bounds the dialog entries built for one
 // reply, independent of how many records the caller already holds.
@@ -37,124 +44,258 @@ const (
 	maxWorkspaceSymbolLabelRunes = 1024
 	maxWorkspaceSymbolNameRunes  = 256
 	maxWorkspaceSymbolErrorRunes = 512
+	workspaceSymbolQueryDelay    = 500 * time.Millisecond
 )
 
-// ShowWorkspaceSymbolSearch prompts for a query, then asks the active file's
-// language server for workspace/symbol matches.
 func (a *App) ShowWorkspaceSymbolSearch() {
 	if a.Root.HasModalOverlay() {
 		return
 	}
 	path, lang := a.editorPathLang()
-	if path == "" || lang == "" {
+	if a.EditorGroup.IsActiveVirtual() {
+		path, lang = "", ""
+	}
+	targets := a.workspaceSymbolTargets(path, lang)
+	if len(targets) == 0 {
+		a.reportNoWorkspaceSymbolServer(lang)
 		return
 	}
-	// Opening a new prompt supersedes any still-pending earlier search:
-	// its reply must not open a picker over this input.
-	a.workspaceSymbols.invalidate()
-	a.ShowInputDialogEx(i18n.Text("command.goToWorkspaceSymbol"), i18n.Text("lsp.symbolName"), "", i18n.Text("general.search"), func(query string) {
-		a.RequestWorkspaceSymbols(path, lang, query)
-	})
+	a.openWorkspaceSymbolPicker()
+	r := &a.workspaceSymbols
+	r.picker.OnSymbolQuery = func(query string) {
+		query = strings.TrimSpace(query)
+		if query == r.query {
+			return
+		}
+		r.query = query
+		r.resetQuery()
+		r.picker.SetSymbolStatus("")
+		r.picker.SetSymbols(nil)
+		if query != "" {
+			r.picker.SetSymbolStatus(i18n.Text("search.searching"))
+			a.startWorkspaceSymbolQuery(targets, query)
+		}
+	}
 }
 
-// workspaceSymbolRequests owns the request lifecycle of workspace/symbol
-// searches: generation identity, cancellation, the fetch goroutine, and
-// shutdown. It is only mutated on the main thread. Results are typed
-// (WorkspaceSymbolsResult) and carry the generation from start, so a late
-// reply from a superseded search is rejected by accept instead of
-// reopening the picker; applying an accepted result to the UI stays in
-// App.applyWorkspaceSymbolsResult on the event loop.
 type workspaceSymbolRequests struct {
 	generation uint64
 	cancel     context.CancelFunc
+	pending    int
+	succeeded  bool
+	failure    *workspaceSymbolsResult
+	picker     *ui.SelectDialogWidget
+	matches    []workspaceSymbolMatch
+	query      string
 }
 
-type workspaceSymbolRequest struct {
-	serverKey string
-	workDir   string
-	query     string
+type workspaceSymbolKey struct {
+	name, path string
+	start      lsp.Position
 }
 
-func (r *workspaceSymbolRequests) begin() (uint64, context.Context) {
-	r.generation++
-	if r.cancel != nil {
-		r.cancel()
-	}
+type workspaceSymbolMatch struct {
+	key      workspaceSymbolKey
+	item     ui.PaletteItem
+	location lsp.Location
+	rank     int
+}
+
+func (r *workspaceSymbolRequests) begin(count int) (uint64, context.Context) {
 	ctx, cancel := context.WithCancel(context.Background())
 	r.cancel = cancel
+	r.pending = count
 	return r.generation, ctx
 }
 
 func (r *workspaceSymbolRequests) invalidate() {
-	r.generation++
-	if r.cancel != nil {
-		r.cancel()
-		r.cancel = nil
-	}
+	r.resetQuery()
+	*r = workspaceSymbolRequests{generation: r.generation}
 }
 
-func (r *workspaceSymbolRequests) accept(v *WorkspaceSymbolsResult) bool {
-	return v.Generation == r.generation
+func (r *workspaceSymbolRequests) resetQuery() {
+	if r.cancel != nil {
+		r.cancel()
+	}
+	r.generation++
+	r.cancel = nil
+	r.pending = 0
+	r.succeeded = false
+	r.failure = nil
+	r.matches = nil
 }
 
 func (r *workspaceSymbolRequests) shutdown() {
 	r.invalidate()
 }
 
-func (r *workspaceSymbolRequests) start(a *App, req workspaceSymbolRequest) {
-	gen, ctx := r.begin()
+func (a *App) requestWorkspaceSymbolsFrom(ctx context.Context, manager *lsp.Manager, target lspDocumentTarget, query string, gen uint64, rank int) {
+	var client *lsp.Client
+	var err error
+	if target.sent != nil {
+		client, err = a.lspDocumentClient(ctx, manager, target)
+	} else {
+		client, err = manager.ClientForLanguageCurrent(target.Server, target.root, func() bool { return ctx.Err() == nil })
+	}
+	var symbols []lsp.WorkspaceSymbol
+	if err == nil {
+		if client == nil || !client.SupportsWorkspaceSymbols() {
+			err = errWorkspaceSymbolsUnsupported
+		} else {
+			symbols, err = client.WorkspaceSymbols(ctx, query)
+		}
+	}
+	if ctx.Err() != nil {
+		return
+	}
+	if err != nil && err != errWorkspaceSymbolsUnsupported {
+		slog.Error("lsp workspace/symbol", "server", target.Server, "err", lsp.SanitizeLSPText(err.Error(), maxWorkspaceSymbolErrorRunes))
+	}
+	_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&workspaceSymbolsResult{Symbols: symbols, Err: err, Generation: gen, Rank: rank}))
+}
+
+func (a *App) reportNoWorkspaceSymbolServer(lang string) {
+	if lang != "" {
+		a.StatusWarn(i18n.Format("status.languageServerIsNotConfigured", i18n.Args{"lang": lang}))
+	} else {
+		a.StatusWarn(i18n.Text("status.noLanguageServerForWorkspace"))
+	}
+}
+
+func (a *App) startWorkspaceSymbolQuery(targets []lspDocumentTarget, query string) {
+	gen, ctx := a.workspaceSymbols.begin(len(targets))
+	manager := a.LspManager
 	go func() {
-		client, err := a.LspManager.ClientForLanguage(req.serverKey, req.workDir)
-		if err != nil {
-			if ctx.Err() == nil {
-				slog.Error("lsp client", "err", lsp.SanitizeLSPText(err.Error(), maxWorkspaceSymbolErrorRunes))
-			}
-			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&WorkspaceSymbolsResult{Err: err, Generation: gen}))
+		timer := time.NewTimer(workspaceSymbolQueryDelay)
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
 			return
+		case <-timer.C:
 		}
-		if !client.SupportsWorkspaceSymbols() {
-			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&WorkspaceSymbolsResult{Err: errors.New(i18n.Text("status.workspaceSymbolsNotSupported")), Generation: gen}))
-			return
+		for rank, target := range targets {
+			go a.requestWorkspaceSymbolsFrom(ctx, manager, target, query, gen, rank)
 		}
-		symbols, err := client.WorkspaceSymbols(ctx, req.query)
-		if err != nil && ctx.Err() == nil {
-			slog.Error("lsp workspace/symbol", "err", lsp.SanitizeLSPText(err.Error(), maxWorkspaceSymbolErrorRunes))
-		}
-		_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&WorkspaceSymbolsResult{Symbols: symbols, Err: err, Generation: gen}))
 	}()
 }
 
-func (a *App) RequestWorkspaceSymbols(path, lang, query string) {
-	serverKey, _, ok := a.lspResolve(path, lang)
-	if !ok {
-		if lang != "" {
-			a.StatusWarn(i18n.Format("status.languageServerIsNotConfigured", i18n.Args{"lang": lang}))
+func (a *App) workspaceSymbolTargets(path, lang string) []lspDocumentTarget {
+	if path != "" && lang != "" {
+		targets := a.lspDocumentTargets(path, lang)
+		for i := range targets {
+			if targets[i].sent == nil {
+				targets[i].root = a.lspWorkDirForServer(path, targets[i].Server)
+			}
 		}
-		return
+		return targets
 	}
-	a.workspaceSymbols.start(a, workspaceSymbolRequest{
-		serverKey: serverKey,
-		workDir:   a.lspWorkDirFor(path, lang),
-		query:     query,
-	})
+	if a.LspManager == nil || !a.Settings.LSP.IsEnabled() {
+		return nil
+	}
+	var targets []lspDocumentTarget
+	roots := a.Workspace.Paths()
+	for _, server := range a.LspManager.ConfiguredServers() {
+		for _, root := range roots {
+			targets = append(targets, lspDocumentTarget{Server: server, root: root})
+		}
+	}
+	return targets
 }
 
-func (a *App) applyWorkspaceSymbolsResult(v *WorkspaceSymbolsResult) {
-	if !a.workspaceSymbols.accept(v) {
+func (a *App) openWorkspaceSymbolPicker() {
+	r := &a.workspaceSymbols
+	r.picker = ui.NewSymbolDialogWidget()
+	r.picker.Borders = a.Borders
+	r.picker.Input.ControlModifiers = &a.Root.ControlModifiers
+	r.picker.OnSymbolSelect = func(id string) {
+		for _, match := range r.matches {
+			if match.item.ID == id {
+				a.DismissDialog()
+				a.applyLocationResultAt(match.key.path, match.location)
+				return
+			}
+		}
+	}
+	r.picker.OnDismiss = a.DismissDialog
+	a.ShowDialog(r.picker)
+}
+
+func (a *App) applyWorkspaceSymbolsResult(v *workspaceSymbolsResult) {
+	r := &a.workspaceSymbols
+	if v.Generation != r.generation || r.pending == 0 {
 		return
 	}
-	if v.Err != nil {
-		a.StatusWarn(lsp.SanitizeLSPText(v.Err.Error(), maxWorkspaceSymbolErrorRunes))
+	r.pending--
+	if v.Err == nil {
+		r.succeeded = true
+		if matches := a.workspaceSymbolMatches(v.Symbols, v.Rank); len(matches) > 0 {
+			r.merge(matches)
+			items := make([]ui.PaletteItem, len(r.matches))
+			for i, match := range r.matches {
+				items[i] = match.item
+			}
+			r.picker.SetSymbols(items)
+		}
+	} else if r.failure == nil || (v.Err != errWorkspaceSymbolsUnsupported &&
+		(r.failure.Err == errWorkspaceSymbolsUnsupported || v.Rank < r.failure.Rank)) {
+		r.failure = v
+	}
+	if r.pending != 0 {
 		return
 	}
-	if len(v.Symbols) == 0 {
-		a.StatusNotify(i18n.Text("status.noWorkspaceSymbolsFound"))
+	r.cancel()
+	if len(r.matches) != 0 {
 		return
 	}
-	if a.Root != nil && a.Root.HasModalOverlay() {
-		return
+	switch {
+	case r.failure != nil && r.failure.Err != errWorkspaceSymbolsUnsupported:
+		message := lsp.SanitizeLSPText(r.failure.Err.Error(), maxWorkspaceSymbolErrorRunes)
+		r.picker.SetSymbolStatus(message)
+	case r.succeeded:
+		r.picker.SetSymbolStatus(i18n.Text("status.noWorkspaceSymbolsFound"))
+	default:
+		r.picker.SetSymbolStatus(i18n.Text("status.workspaceSymbolsNotSupported"))
 	}
-	a.ShowWorkspaceSymbols(v.Symbols)
+}
+
+func (r *workspaceSymbolRequests) merge(matches []workspaceSymbolMatch) {
+	combined := append(r.matches, matches...)
+	slices.SortStableFunc(combined, func(a, b workspaceSymbolMatch) int {
+		return cmp.Compare(a.rank, b.rank)
+	})
+	seen := make(map[workspaceSymbolKey]struct{}, len(combined))
+	r.matches = combined[:0]
+	for _, match := range combined {
+		if _, ok := seen[match.key]; ok {
+			continue
+		}
+		seen[match.key] = struct{}{}
+		r.matches = append(r.matches, match)
+		if len(r.matches) == maxWorkspaceSymbolPickerEntries {
+			break
+		}
+	}
+	clear(combined[len(r.matches):])
+}
+
+func (a *App) workspaceSymbolMatches(symbols []lsp.WorkspaceSymbol, rank int) []workspaceSymbolMatch {
+	items, shown := a.workspaceSymbolPicker(symbols)
+	matches := make([]workspaceSymbolMatch, len(items))
+	for i, sym := range shown {
+		path, _ := lsp.FilePathFromURI(sym.Location.URI)
+		start := sym.Location.Range.Start
+		matches[i] = workspaceSymbolMatch{
+			key: workspaceSymbolKey{sym.Name, path, start},
+			item: ui.PaletteItem{
+				ID:     fmt.Sprintf("%q:%q:%d:%d", path, sym.Name, start.Line, start.Character),
+				Label:  sym.Name,
+				Detail: strings.TrimPrefix(items[i].Label, sym.Name+" — "),
+			},
+			location: sym.Location,
+			rank:     rank,
+		}
+	}
+	return matches
 }
 
 // ShowWorkspaceSymbols lists workspace/symbol matches; selecting one opens

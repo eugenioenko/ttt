@@ -40,6 +40,9 @@ func (a *App) ClosePluginDrawer() {
 }
 
 func (a *App) DismissDialog() {
+	if a.workspaceSymbols.picker != nil && a.Root.TopOverlayWidget() == a.workspaceSymbols.picker {
+		a.workspaceSymbols.invalidate()
+	}
 	if a.quickOpen != nil && a.Root.TopOverlayWidget() == a.quickOpen.palette {
 		a.releaseTask(a.quickOpen.task)
 		a.quickOpen = nil
@@ -183,7 +186,6 @@ func (a *App) showSelectDialog(title string, items []widgets.SelectItem, selecte
 	if selected != "" {
 		sel.SetSelectedID(selected)
 	}
-
 	dialog := widgets.NewDialogWidget(50)
 	dialog.Title = title
 	dialog.Borders = *a.Borders

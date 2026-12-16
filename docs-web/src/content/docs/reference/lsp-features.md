@@ -35,6 +35,14 @@ TTT implements a subset of the Language Server Protocol. The LSP client uses JSO
 | `inlayHint/resolve` | Fills in tooltips (hint or label part) the server leaves unresolved |
 | `workspace/inlayHint/refresh` | Re-requests hints when the server asks |
 
+**Go to Workspace Symbol** queries the servers configured for the active file
+that support `workspace/symbol`. If no file is open, it queries the configured
+servers for each open folder. Type to search, then press Enter to open the
+highlighted result.
+Results from servers with a lower `order` appear first and take precedence
+over duplicates from other servers. An empty or failed reply leaves existing
+results available.
+
 ## Not Implemented
 
 ### Medium Impact
