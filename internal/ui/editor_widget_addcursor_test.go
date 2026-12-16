@@ -121,3 +121,33 @@ func TestAddCursorVerticalPreservesSelectionAndScrolls(t *testing.T) {
 		t.Fatalf("top line = %d, want 2 to show the newest cursor", e.Viewport.TopLine)
 	}
 }
+
+func TestAddCursorVerticalWrappedPreviews(t *testing.T) {
+	e := newEditorWithLines("abcdef", "x", "abcdef", "x", "abcdef")
+	e.WordWrap, e.Viewport.Width = true, 12
+	o := NewAnnotationOverlay()
+	o.GhostText[0] = []ghostText{{col: 1, text: "XXXX"}}
+	o.GhostText[2] = []ghostText{{col: 1, text: "XXXX"}}
+	o.GhostText[4] = []ghostText{{col: 1, text: "界"}}
+	e.SetDiffOverlay(o)
+	e.Cursor.Line, e.Cursor.Col = 2, 3
+	for range 2 {
+		e.addCursorVertical(-1)
+		e.addCursorVertical(1)
+	}
+	assertAddedCursors(t, e, [2]int{0, 3}, [2]int{1, 1}, [2]int{2, 3}, [2]int{3, 1}, [2]int{4, 5})
+}
+
+func TestAddCursorVerticalScrolledPreviews(t *testing.T) {
+	const line = "abcdefghijklmnopqrstuvwxyz"
+	e := newEditorWithLines(line, line, line)
+	o := NewAnnotationOverlay()
+	o.GhostText[0] = []ghostText{{col: 9, text: "XX"}}
+	o.GhostText[2] = []ghostText{{col: 9, text: "XX"}}
+	e.SetDiffOverlay(o)
+	e.Viewport.Width, e.Viewport.LeftCol = 12, 5
+	e.Cursor.Line, e.Cursor.Col = 1, 8
+	e.addCursorVertical(-1)
+	e.addCursorVertical(1)
+	assertAddedCursors(t, e, [2]int{0, 8}, [2]int{1, 8}, [2]int{2, 8})
+}

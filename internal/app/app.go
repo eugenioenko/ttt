@@ -287,6 +287,7 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 	a.initTaskDelivery(screen)
 	a.Renderer = renderer
 	a.LspManager = lspManager
+	lspManager.LanguageOf = highlight.LanguageForFilename
 	a.ImageLayer = imageLayer
 	if a.Root != nil {
 		a.Root.ImageLayer = imageLayer

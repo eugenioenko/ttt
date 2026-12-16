@@ -232,3 +232,118 @@ func TestSaveAndLoadFile(t *testing.T) {
 		t.Errorf("expected FilePath %s, got %s", wsFile, loaded.FilePath)
 	}
 }
+
+func TestLoadFileExpandsTilde(t *testing.T) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Skip("cannot determine home dir")
+	}
+
+	tmp := t.TempDir()
+	wsFile := filepath.Join(tmp, "tilde.ttt")
+	content := `{"folders":[{"path":"~"},{"path":"~/projects/app"}]}`
+	requireNoError(t, os.WriteFile(wsFile, []byte(content), 0644))
+
+	loaded, err := LoadFile(wsFile)
+	if err != nil {
+		t.Fatalf("load failed: %v", err)
+	}
+	if len(loaded.Folders) != 2 {
+		t.Fatalf("expected 2 folders, got %d", len(loaded.Folders))
+	}
+	if loaded.Folders[0].Path != home {
+		t.Errorf("expected %s, got %s", home, loaded.Folders[0].Path)
+	}
+	wantSub := filepath.Join(home, "projects", "app")
+	if loaded.Folders[1].Path != wantSub {
+		t.Errorf("expected %s, got %s", wantSub, loaded.Folders[1].Path)
+	}
+}
+
+func TestSaveAndLoadLiteralTildeFolders(t *testing.T) {
+	tmp := t.TempDir()
+	tilde := filepath.Join(tmp, "~")
+	tildeProject := filepath.Join(tilde, "project")
+	requireNoError(t, os.MkdirAll(tildeProject, 0755))
+
+	ws := New([]string{tilde, tildeProject})
+	wsFile := filepath.Join(tmp, "test.ttt")
+	if err := ws.SaveFile(wsFile); err != nil {
+		t.Fatalf("save failed: %v", err)
+	}
+
+	// Loading via the absolute workspace-file path preserves the
+	// literal tilde folders instead of expanding them to home.
+	loaded, err := LoadFile(wsFile)
+	if err != nil {
+		t.Fatalf("load failed: %v", err)
+	}
+	if len(loaded.Folders) != 2 {
+		t.Fatalf("expected 2 folders, got %d", len(loaded.Folders))
+	}
+	if loaded.Folders[0].Path != tilde {
+		t.Errorf("expected %s, got %s", tilde, loaded.Folders[0].Path)
+	}
+	if loaded.Folders[1].Path != tildeProject {
+		t.Errorf("expected %s, got %s", tildeProject, loaded.Folders[1].Path)
+	}
+
+	// Loading via a relative workspace-file path must not clean the
+	// escaped "./~" back to "~" and expand it either.
+	t.Chdir(tmp)
+	loadedRel, err := LoadFile("test.ttt")
+	if err != nil {
+		t.Fatalf("relative load failed: %v", err)
+	}
+	if len(loadedRel.Folders) != 2 {
+		t.Fatalf("expected 2 folders, got %d", len(loadedRel.Folders))
+	}
+	if loadedRel.Folders[0].Path != tilde {
+		t.Errorf("relative load: expected %s, got %s", tilde, loadedRel.Folders[0].Path)
+	}
+	if loadedRel.Folders[1].Path != tildeProject {
+		t.Errorf("relative load: expected %s, got %s", tildeProject, loadedRel.Folders[1].Path)
+	}
+}
+
+func TestLoadFileEscapedLiteralTildeRelative(t *testing.T) {
+	tmp := t.TempDir()
+	tilde := filepath.Join(tmp, "~")
+	requireNoError(t, os.Mkdir(tilde, 0755))
+
+	wsFile := filepath.Join(tmp, "escaped.ttt")
+	content := `{"folders":[{"path":"./~"},{"path":"./~/project"}]}`
+	requireNoError(t, os.WriteFile(wsFile, []byte(content), 0644))
+
+	t.Chdir(tmp)
+	loaded, err := LoadFile("escaped.ttt")
+	if err != nil {
+		t.Fatalf("load failed: %v", err)
+	}
+	if len(loaded.Folders) != 2 {
+		t.Fatalf("expected 2 folders, got %d", len(loaded.Folders))
+	}
+	if loaded.Folders[0].Path != tilde {
+		t.Errorf("expected %s, got %s", tilde, loaded.Folders[0].Path)
+	}
+	wantProject := filepath.Join(tilde, "project")
+	if loaded.Folders[1].Path != wantProject {
+		t.Errorf("expected %s, got %s", wantProject, loaded.Folders[1].Path)
+	}
+}
+
+func TestFolderForFileRootFolder(t *testing.T) {
+	sub := t.TempDir()
+	ws := New([]string{string(filepath.Separator), sub})
+	root := ws.Folders[0].Path
+
+	f := ws.FolderForFile(filepath.Join(root, "etc", "hosts"))
+	if f == nil || f.Path != root {
+		t.Errorf("expected root folder %s, got %v", root, f)
+	}
+
+	f = ws.FolderForFile(filepath.Join(sub, "main.go"))
+	if f == nil || f.Path != ws.Folders[1].Path {
+		t.Errorf("expected deeper folder %s, got %v", ws.Folders[1].Path, f)
+	}
+}

@@ -63,6 +63,13 @@ type Manager struct {
 	// without polling. Called from client goroutines; must be goroutine-safe.
 	OnStateChange func()
 	OnRootFailed  func(server, root string)
+
+	// LanguageOf names the language of a file no document lookup has named
+	// yet. Called from client goroutines; must be goroutine-safe.
+	LanguageOf func(path string) string
+
+	languagesMu sync.Mutex
+	languages   map[string]string
 }
 
 func NewManager(cfg *config.LSPSettings) *Manager {
@@ -380,14 +387,11 @@ func (m *Manager) CompletionTriggerCharacters(serverKey, root string) []string {
 }
 
 func (m *Manager) ResolveLanguage(filePath, languageName string) (serverKey, languageID string, ok bool) {
-	if providers := m.extensionProviders(filePath); len(providers) > 0 {
-		return providers[0].Server, providers[0].LanguageID, true
+	providers := m.Providers(filePath, languageName)
+	if len(providers) == 0 {
+		return "", "", false
 	}
-	key := strings.ToLower(languageName)
-	if _, found := m.config.Servers[key]; found {
-		return key, key, true
-	}
-	return "", "", false
+	return providers[0].Server, providers[0].LanguageID, true
 }
 
 type Provider struct {
@@ -397,13 +401,17 @@ type Provider struct {
 // Providers lists the servers attached to a file, owner first. The owner
 // answers every feature; the others contribute completions and diagnostics.
 func (m *Manager) Providers(filePath, languageName string) []Provider {
-	if providers := m.extensionProviders(filePath); len(providers) > 0 {
-		return providers
+	m.languagesMu.Lock()
+	if languageName == "" {
+		delete(m.languages, filePath)
+	} else {
+		if m.languages == nil {
+			m.languages = map[string]string{}
+		}
+		m.languages[filePath] = languageName
 	}
-	if server, id, ok := m.ResolveLanguage(filePath, languageName); ok {
-		return []Provider{{server, id}}
-	}
-	return nil
+	m.languagesMu.Unlock()
+	return m.providers(filePath, languageName)
 }
 
 func (m *Manager) ConfiguredServers() []string {
@@ -417,17 +425,30 @@ func (m *Manager) ConfiguredServers() []string {
 	return servers
 }
 
-// Map iteration must not decide which server owns a file, so servers that
-// list the extension are sorted by order, then by key.
-func (m *Manager) extensionProviders(filePath string) []Provider {
-	ext := strings.ToLower(filepath.Ext(filePath))
-	if ext == "" {
-		return nil
+// documentProviders serves server messages, which name a file only by URI, so
+// they reach the same servers the file's own requests do.
+func (m *Manager) documentProviders(path string) []Provider {
+	m.languagesMu.Lock()
+	languageName, ok := m.languages[path]
+	m.languagesMu.Unlock()
+	if !ok && m.LanguageOf != nil {
+		languageName = m.LanguageOf(path)
 	}
+	return m.providers(path, languageName)
+}
+
+// A server attaches through an extension it lists or a key equal to the
+// language name, and both kinds share the file. Map iteration must not decide
+// which server owns a file, so providers are sorted by order, then by key.
+func (m *Manager) providers(filePath, languageName string) []Provider {
+	ext := strings.ToLower(filepath.Ext(filePath))
+	key := strings.ToLower(languageName)
 	var providers []Provider
 	for name, cfg := range m.config.Servers {
-		if langID, found := cfg.Languages[ext]; found {
+		if langID, found := cfg.Languages[ext]; found && ext != "" {
 			providers = append(providers, Provider{name, langID})
+		} else if key != "" && name == key {
+			providers = append(providers, Provider{name, key})
 		}
 	}
 	sort.Slice(providers, func(i, j int) bool { return m.serverBefore(providers[i].Server, providers[j].Server) })
@@ -443,7 +464,7 @@ func (m *Manager) serverBefore(a, b string) bool {
 }
 
 func (m *Manager) acceptsDiagnostics(server, path string) bool {
-	providers := m.extensionProviders(path)
+	providers := m.documentProviders(path)
 	for _, p := range providers {
 		if p.Server == server {
 			return true
@@ -454,7 +475,7 @@ func (m *Manager) acceptsDiagnostics(server, path string) bool {
 }
 
 func (m *Manager) ownsDocument(server, path string) bool {
-	providers := m.extensionProviders(path)
+	providers := m.documentProviders(path)
 	return len(providers) == 0 || providers[0].Server == server
 }
 

@@ -519,3 +519,12 @@ func containsSpan(spans []Span, want Span) bool {
 	}
 	return false
 }
+
+func TestLanguageForFilename(t *testing.T) {
+	if got := LanguageForFilename("/tmp/project/main.go"); got != "Go" {
+		t.Errorf("LanguageForFilename(main.go) = %q, want Go", got)
+	}
+	if got := LanguageForFilename("notes.unknownext"); got != "" {
+		t.Errorf("LanguageForFilename(unknown) = %q, want empty", got)
+	}
+}
