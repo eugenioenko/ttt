@@ -89,6 +89,10 @@ func (a *App) jumpToLocation(loc lsp.Location) {
 		version = buf.Version()
 	}
 	a.completion.flushAccepted()
+	// Capture after the flush: accepting a completion inserts text and
+	// moves the cursor, and the recorded source position must be the
+	// post-insert one that Back later restores.
+	before, beforeOK := a.currentNavPosition()
 	if buf != a.editorBufferForPath(path) || (buf != nil && !buf.Dirty && buf.DiskChanged(path)) {
 		return
 	}
@@ -112,6 +116,7 @@ func (a *App) jumpToLocation(loc lsp.Location) {
 	}
 	pos := lsp.PositionToRunes(a.lspLines(path), loc.Range.Start)
 	a.EditorGroup.GoToLineCol(pos.Line+1, pos.Character+1)
+	a.recordNavigationJump(before, beforeOK)
 	a.Root.SetFocus(a.EditorGroup)
 }
 

@@ -70,6 +70,9 @@ type App struct {
 	ExplorerContextNode *widgets.TreeNode
 
 	EditorGroup     *ui.EditorGroupWidget // Tracks the active group for editor commands.
+	navHistory      []navPosition         // Back/Forward history over completed jumps; navIndex is the current entry (-1 = none).
+	navIndex        int
+	pendingNav      *pendingNavStep // Deferred nav step awaiting a diff fetch, bound to its widget (nil = none).
 	EditorSplit     *ui.EditorLayoutWidget
 	largeFiles      largeFileState
 	fileLinks       *asynctask.Task[map[string]string]
