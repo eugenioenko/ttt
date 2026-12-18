@@ -71,7 +71,7 @@ func TestPackageManagerApply(t *testing.T) {
 			}
 		})
 	}
-	for _, kind := range []Kind{Nix, Dev} {
+	for _, kind := range []Kind{Nix, Debian, Dev} {
 		if err := Apply(context.Background(), Release{}, Method{Kind: kind}); err == nil {
 			t.Fatalf("unsupported method %v updated", kind)
 		}
@@ -163,6 +163,29 @@ func TestResolveVersion(t *testing.T) {
 	} {
 		if got := ResolveVersion("dev", info); got != "dev" {
 			t.Fatalf("unexpected installed version for %+v: %q", info, got)
+		}
+	}
+}
+
+func TestDebianPackageOwnership(t *testing.T) {
+	list := filepath.Join(t.TempDir(), "ttt.list")
+	const exe = "/usr/bin/ttt"
+	if got := detectMethod(exe, nil, list); got.Kind != Binary {
+		t.Fatalf("missing package list: got %v", got)
+	}
+	for _, tc := range []struct {
+		path, contents string
+		want           Kind
+	}{
+		{exe, "/usr/bin/ttt-helper\n", Binary},
+		{exe, "/usr/bin\n/usr/bin/ttt\n/usr/share/doc/ttt/copyright\n", Debian},
+		{"/usr/local/bin/ttt", "/usr/bin/ttt\n", Binary},
+	} {
+		if err := os.WriteFile(list, []byte(tc.contents), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if got := detectMethod(tc.path, nil, list); got.Kind != tc.want {
+			t.Errorf("%s: got %v, want %v", tc.path, got.Kind, tc.want)
 		}
 	}
 }

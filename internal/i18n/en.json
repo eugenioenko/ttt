@@ -1370,6 +1370,7 @@
   "update.available": "ttt {latest} is available (you have {current}).",
   "update.checkForUpdates": "Check for Updates…",
   "update.checking": "Checking for updates…",
+  "update.debian": "Download {package} from GitHub Releases, then run\nsudo apt install ./{package}",
   "update.devBuild": "This is a development build. Update from source or install a release build.",
   "update.failed": "Update failed.",
   "update.latest": "ttt {version} is the latest version.",
