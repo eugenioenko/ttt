@@ -111,6 +111,224 @@ func TestFill(t *testing.T) {
 	}
 }
 
+func makeSentinelGrid(rowWidths []int) [][]term.Cell {
+	if rowWidths == nil {
+		return nil
+	}
+	sentinelLink := term.NewHyperlink("https://example.invalid/sentinel", "sentinel")
+	grid := make([][]term.Cell, len(rowWidths))
+	for y, w := range rowWidths {
+		if w < 0 {
+			continue
+		}
+		row := make([]term.Cell, w)
+		for x := range w {
+			row[x] = term.Cell{
+				Link:      sentinelLink,
+				Ch:        rune('a' + (y*13+x)%26),
+				Text:      "s",
+				Style:     term.StyleDefault + term.Style((y+x)%4),
+				BgStyle:   term.StyleMuted,
+				UlStyle:   term.StyleWarning,
+				Underline: true,
+				Bold:      true,
+				Direct:    true,
+				Fg:        term.DirectColor{R: byte(x + 1), G: byte(y + 1), B: 9, Set: true},
+				Bg:        term.DirectColor{R: 2, G: 3, B: 4, Set: true},
+				Attrs:     term.CellAttrItalic,
+			}
+		}
+		grid[y] = row
+	}
+	return grid
+}
+
+func cloneGrid(src [][]term.Cell) [][]term.Cell {
+	if src == nil {
+		return nil
+	}
+	dst := make([][]term.Cell, len(src))
+	for y, row := range src {
+		if row == nil {
+			continue
+		}
+		dst[y] = append([]term.Cell{}, row...)
+	}
+	return dst
+}
+
+func fillViaSetCell(s *RenderSurface, c term.Cell) {
+	for y := 0; y < s.clip.H; y++ {
+		for x := 0; x < s.clip.W; x++ {
+			s.SetCell(x, y, c)
+		}
+	}
+}
+
+func TestFillMatchesSetCell(t *testing.T) {
+	richFill := term.Cell{
+		Link:      term.NewHyperlink("https://example.invalid/fill", "fill"),
+		Ch:        '#',
+		Text:      "#\u200d",
+		Style:     term.StyleSelection,
+		BgStyle:   term.StyleActiveLine,
+		UlStyle:   term.StyleDiagError,
+		Underline: true,
+		Bold:      true,
+		Direct:    true,
+		Fg:        term.DirectColor{R: 10, G: 20, B: 30, Set: true},
+		Bg:        term.DirectColor{R: 40, G: 50, B: 60, Set: true},
+		Attrs:     term.CellAttrBold | term.CellAttrReverse,
+	}
+	sparseFill := term.Cell{Ch: ' ', Style: term.StyleDefault}
+
+	tests := []struct {
+		name      string
+		rowWidths []int
+		clip      Rect
+		sub       *Rect
+		cell      term.Cell
+	}{
+		{
+			name:      "inset subsurface",
+			rowWidths: []int{8, 8, 8, 8, 8, 8},
+			clip:      Rect{X: 1, Y: 1, W: 6, H: 4},
+			sub:       &Rect{X: 1, Y: 1, W: 3, H: 2},
+			cell:      richFill,
+		},
+		{
+			name:      "inset subsurface clears sentinel fields",
+			rowWidths: []int{6, 6, 6, 6},
+			clip:      Rect{X: 1, Y: 1, W: 4, H: 2},
+			sub:       &Rect{X: 1, Y: 0, W: 2, H: 2},
+			cell:      sparseFill,
+		},
+		{
+			name:      "negative origin partially onscreen",
+			rowWidths: []int{6, 6, 6, 6},
+			clip:      Rect{X: -2, Y: -1, W: 5, H: 4},
+			cell:      richFill,
+		},
+		{
+			name:      "negative origin spanning past far edges",
+			rowWidths: []int{4, 4, 4},
+			clip:      Rect{X: -2, Y: -2, W: 10, H: 8},
+			cell:      richFill,
+		},
+		{
+			name:      "positive origin extending past right and bottom",
+			rowWidths: []int{5, 5, 5, 5},
+			clip:      Rect{X: 3, Y: 2, W: 5, H: 5},
+			cell:      richFill,
+		},
+		{
+			name:      "ragged grid with short empty and nil rows",
+			rowWidths: []int{6, 0, -1, 2, 4, 8},
+			clip:      Rect{X: 2, Y: 0, W: 4, H: 6},
+			cell:      richFill,
+		},
+		{
+			name:      "ragged grid with negative origin",
+			rowWidths: []int{0, -1, 1, 5},
+			clip:      Rect{X: -2, Y: -1, W: 5, H: 6},
+			cell:      richFill,
+		},
+		{
+			name:      "empty clip zero width",
+			rowWidths: []int{5, 5, 5},
+			clip:      Rect{X: 1, Y: 1, W: 0, H: 2},
+			cell:      richFill,
+		},
+		{
+			name:      "empty clip zero height",
+			rowWidths: []int{5, 5, 5},
+			clip:      Rect{X: 1, Y: 1, W: 2, H: 0},
+			cell:      richFill,
+		},
+		{
+			name:      "empty clip negative dimensions",
+			rowWidths: []int{5, 5, 5},
+			clip:      Rect{X: 1, Y: 1, W: -2, H: -3},
+			cell:      richFill,
+		},
+		{
+			name:      "wholly offscreen left",
+			rowWidths: []int{5, 5, 5},
+			clip:      Rect{X: -5, Y: 0, W: 5, H: 3},
+			cell:      richFill,
+		},
+		{
+			name:      "wholly offscreen top",
+			rowWidths: []int{5, 5, 5},
+			clip:      Rect{X: 0, Y: -3, W: 5, H: 3},
+			cell:      richFill,
+		},
+		{
+			name:      "wholly offscreen right",
+			rowWidths: []int{5, 5, 5},
+			clip:      Rect{X: 5, Y: 0, W: 3, H: 3},
+			cell:      richFill,
+		},
+		{
+			name:      "wholly offscreen bottom",
+			rowWidths: []int{5, 5, 5},
+			clip:      Rect{X: 0, Y: 3, W: 5, H: 2},
+			cell:      richFill,
+		},
+		{
+			name:      "empty backing grid",
+			rowWidths: nil,
+			clip:      Rect{X: 0, Y: 0, W: 4, H: 4},
+			cell:      richFill,
+		},
+		{
+			name:      "subsurface clipped empty by parent",
+			rowWidths: []int{6, 6, 6, 6},
+			clip:      Rect{X: 1, Y: 1, W: 3, H: 3},
+			sub:       &Rect{X: 5, Y: 0, W: 2, H: 2},
+			cell:      richFill,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			gotGrid := makeSentinelGrid(tc.rowWidths)
+			wantGrid := cloneGrid(gotGrid)
+
+			build := func(grid [][]term.Cell) *RenderSurface {
+				s := NewRenderSurface(grid, tc.clip)
+				if tc.sub != nil {
+					s = s.Sub(*tc.sub).(*RenderSurface)
+				}
+				return s
+			}
+
+			gotSurf := build(gotGrid)
+			wantSurf := build(wantGrid)
+
+			gotSurf.Fill(tc.cell)
+			fillViaSetCell(wantSurf, tc.cell)
+
+			if len(gotGrid) != len(wantGrid) {
+				t.Fatalf("row count = %d, want %d", len(gotGrid), len(wantGrid))
+			}
+			for y := range wantGrid {
+				if (gotGrid[y] == nil) != (wantGrid[y] == nil) {
+					t.Fatalf("row %d nil mismatch: got nil=%v, want nil=%v", y, gotGrid[y] == nil, wantGrid[y] == nil)
+				}
+				if len(gotGrid[y]) != len(wantGrid[y]) {
+					t.Fatalf("row %d len = %d, want %d", y, len(gotGrid[y]), len(wantGrid[y]))
+				}
+				for x := range wantGrid[y] {
+					if gotGrid[y][x] != wantGrid[y][x] {
+						t.Fatalf("cell (%d,%d) = %+v, want %+v", x, y, gotGrid[y][x], wantGrid[y][x])
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestSize(t *testing.T) {
 	grid := makeGrid(10, 5)
 	s := NewRenderSurface(grid, Rect{X: 2, Y: 1, W: 6, H: 3})
