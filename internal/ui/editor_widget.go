@@ -270,6 +270,9 @@ func (e *EditorPaneWidget) computeMaxLineWidth() int {
 				e.previewLineWidths = map[int]int{}
 			}
 			for _, ghost := range ghosts {
+				if ghost.noExtent {
+					continue
+				}
 				lw += ghost.width(tabW)
 			}
 			e.previewLineWidths[i] = lw
@@ -322,6 +325,9 @@ func (e *EditorPaneWidget) syncPreviewWidths(prev, next *DiffOverlay) {
 		}
 		w := bufColToVisualCol(e.Buf.Lines[line], len([]rune(e.Buf.Lines[line])), tabW)
 		for _, ghost := range ghosts {
+			if ghost.noExtent {
+				continue
+			}
 			w += ghost.width(tabW)
 		}
 		e.previewLineWidths[line] = w

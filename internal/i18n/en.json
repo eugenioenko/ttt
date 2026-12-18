@@ -1349,6 +1349,7 @@
   "status.screenshotError": "Screenshot error: {error}",
   "status.screenshotSaved": "Screenshot saved: {path}",
   "status.settingsReloaded": "Settings reloaded",
+  "status.shaCopiedToClipboard": "Commit SHA copied to clipboard",
   "status.skippedUnsavedOrChangedSinceTheSearch": "{msg}; skipped {items} (unsaved or changed since the search)",
   "status.sourceControlWarning": "Source control reported a warning for {repository}. See Output.",
   "status.spaces": "Spaces",
