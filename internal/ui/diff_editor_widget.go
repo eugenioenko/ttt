@@ -616,6 +616,11 @@ func (d *DiffEditorWidget) expandContextGap(gap int) {
 	d.expandedGaps[gap] = true
 	d.rebuild()
 	d.restoreAnchor(anchor)
+	// The rebuild cleared search matches indexed by the old projection
+	// rows; let an open find bar recompute against the expanded rows.
+	if d.OnRecompute != nil {
+		d.OnRecompute()
+	}
 }
 
 func (d *DiffEditorWidget) rebuild() {
@@ -1343,6 +1348,45 @@ func (d *DiffEditorWidget) RightLines() []string {
 	return lines
 }
 
+// CompactSearchLines returns the left/right texts and 1-based source
+// line numbers of the unexpanded changes-only projection — the same
+// rows global search indexes for a diff. The widget's live projection
+// shifts rows when a gap expands, so a stored search row must be
+// resolved through these numbers to land on its own source line.
+func (d *DiffEditorWidget) CompactSearchLines() (left, right []string, leftNums, rightNums []int) {
+	var rows []diff.DiffLine
+	if !d.editable {
+		rows, _ = compactDiffLinesWithEdges(d.fileDiff, d.oldLines, d.newLines, nil)
+	}
+	if len(rows) == 0 {
+		rows = d.Lines
+	}
+	left = make([]string, len(rows))
+	right = make([]string, len(rows))
+	leftNums = make([]int, len(rows))
+	rightNums = make([]int, len(rows))
+	for i, dl := range rows {
+		left[i], right[i] = dl.Left.Text, dl.Right.Text
+		leftNums[i], rightNums[i] = dl.Left.Num, dl.Right.Num
+	}
+	return left, right, leftNums, rightNums
+}
+
+// CompactCombinedLines is CombinedLines over the unexpanded search
+// projection, so diff search indexing stays stable when gaps expand.
+func (d *DiffEditorWidget) CompactCombinedLines() []string {
+	left, right, _, _ := d.CompactSearchLines()
+	lines := make([]string, len(left))
+	for i := range left {
+		if left[i] == right[i] {
+			lines[i] = left[i]
+		} else {
+			lines[i] = left[i] + " " + right[i]
+		}
+	}
+	return lines
+}
+
 func (d *DiffEditorWidget) CombinedLines() []string {
 	lines := make([]string, len(d.Lines))
 	for i, dl := range d.Lines {
@@ -1488,6 +1532,123 @@ func (d *DiffEditorWidget) ScrollToLine(line int) {
 		return
 	}
 	d.scrollToDiffRow(line, sideOf(d.searchActiveRight), false)
+}
+
+// ScrollToLineOnSide reveals a diff row on the given projection side: the
+// right (added) side when right is set, the left (removed) side otherwise.
+// In split mode it also makes that pane the lead pane; in unified mode it
+// picks that side's projection of a changed row.
+func (d *DiffEditorWidget) ScrollToLineOnSide(line int, right bool) {
+	if d.editable {
+		d.searchActiveRight = right
+		d.scrollToLiveHit(line)
+		return
+	}
+	d.searchActiveRight = right
+	if !d.IsUnified() {
+		d.focusLeft = !right
+	}
+	d.scrollToDiffRow(line, sideOf(right), false)
+}
+
+// CursorRowSide reports the cursor's diff row and projection side. A changed
+// row exists on both sides, so the row alone does not identify the cursor
+// position. An editable diff cursor is on the right (new) side.
+func (d *DiffEditorWidget) CursorRowSide() (int, bool) {
+	if d.Loading {
+		return 0, false
+	}
+	if d.editable {
+		return d.CursorRow(), true
+	}
+	p := d.lead()
+	row, right := d.diffRowForBufLine(p, p.Cursor.Line)
+	return row, right
+}
+
+// CursorSourceLine reports the 1-based file line number and projection
+// side under the cursor. Unlike the diff row, a source line keeps its
+// identity when the diff context mode rebuilds the row projection.
+func (d *DiffEditorWidget) CursorSourceLine() (int, bool) {
+	if d.Loading {
+		return 0, false
+	}
+	if d.editable {
+		if d.headFocused() {
+			rows := d.searchRows()
+			row, _ := d.diffRowForBufLine(d.left, d.left.Cursor.Line)
+			if row >= 0 && row < len(rows) {
+				return rows[row].Left.Num, false
+			}
+			return 0, false
+		}
+		if d.live == nil {
+			return 0, true
+		}
+		return d.live.Cursor.Line + 1, true
+	}
+	p := d.lead()
+	row, right := d.diffRowForBufLine(p, p.Cursor.Line)
+	rows := d.searchRows()
+	if row < 0 || row >= len(rows) {
+		return 0, right
+	}
+	if right {
+		return rows[row].Right.Num, true
+	}
+	return rows[row].Left.Num, false
+}
+
+// ScrollToSourceLine reveals the diff row holding file line num on the
+// given side in the current projection, returning that row. A line inside
+// a collapsed gap is revealed by expanding that gap first. It reports
+// false when the line cannot be located in the current projection.
+func (d *DiffEditorWidget) ScrollToSourceLine(num int, right bool) (int, bool) {
+	if num <= 0 || d.Loading {
+		return 0, false
+	}
+	numOf := func(dl diff.DiffLine) int {
+		if right {
+			return dl.Right.Num
+		}
+		return dl.Left.Num
+	}
+	exact := func() (int, bool) {
+		for i, dl := range d.searchRows() {
+			if numOf(dl) == num {
+				return i, true
+			}
+		}
+		return 0, false
+	}
+	if found, ok := exact(); ok {
+		d.ScrollToLineOnSide(found, right)
+		return found, true
+	}
+	// The line may be hidden inside a collapsed gap: expand the gap that
+	// precedes the first numbered row beyond it, then look again.
+	gap := -1
+	for i, dl := range d.searchRows() {
+		if g, ok := d.gapByLine[i]; ok {
+			gap = g
+		}
+		if n := numOf(dl); n > num {
+			break
+		}
+	}
+	if gap < 0 {
+		return 0, false
+	}
+	d.expandContextGap(gap)
+	if d.Loading {
+		return 0, false
+	}
+	found, ok := exact()
+	if !ok {
+		return 0, false
+	}
+	d.ScrollToLineOnSide(found, right)
+	return found, true
 }
 
 // DiffCombinedLines is CombinedLines for a changes-only diff that has no tab.

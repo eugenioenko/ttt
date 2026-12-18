@@ -39,6 +39,14 @@ func runFakeServer(mode string) error {
 			}
 			return err
 		}
+		if mode == "oversized-frame" && msg.Method == "workspace/symbol" {
+			// Header-only oversized frame, then block forever: only an
+			// explicit client teardown (kill + reap) can end this process.
+			_, _ = fmt.Fprintf(os.Stdout, "Content-Length: %d\r\n\r\n", (32<<20)+1)
+			for {
+				time.Sleep(time.Hour)
+			}
+		}
 		switch msg.Method {
 		case "initialize":
 			if mode == "publish-and-exit" {

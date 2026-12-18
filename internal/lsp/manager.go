@@ -243,8 +243,8 @@ func (m *Manager) startClient(ctx context.Context, server, key, lang, workDir st
 
 	client, err := NewClient(serverCfg.Command, workDir, ClientHooks{
 		OnLog: func(level, message string) { m.log(server, level, message) },
-		OnExit: func() {
-			if m.forget(key, start) && m.OnRootFailed != nil {
+		OnExit: func(err error) {
+			if m.forgetErr(key, start, err) && m.OnRootFailed != nil {
 				m.OnRootFailed(server, workDir)
 			}
 		},
@@ -299,24 +299,47 @@ func (m *Manager) startClient(ctx context.Context, server, key, lang, workDir st
 }
 
 func (m *Manager) forget(key string, start *serverStart) bool {
+	return m.forgetErr(key, start, nil)
+}
+
+// forgetErr drops an exited client and tears it down. When the read loop
+// ended on an oversized frame the server process may still be running and
+// blocked on a pipe nobody reads any more, so dropping the reference alone
+// leaks it: the captured client is closed (pipes closed, process killed and
+// reaped) after the lock is released. The exit reason — for example the
+// size-limit error — is surfaced in the recorded failure instead of being
+// discarded.
+func (m *Manager) forgetErr(key string, start *serverStart, exitErr error) bool {
 	failed := false
+	var client *Client
 	m.mu.Lock()
 	changed := false
 	if m.servers[key] == start {
 		start.exited = true
 		if start.client != nil {
 			failed = true
+			client = start.client
 			start.client = nil
-			start.err = fmt.Errorf("LSP server %s exited; restart it to retry", key)
+			if exitErr != nil {
+				if reason := SanitizeLSPText(exitErr.Error(), 512); reason != "" {
+					start.err = fmt.Errorf("LSP server %s exited: %s; restart it to retry", key, reason)
+				} else {
+					start.err = fmt.Errorf("LSP server %s exited; restart it to retry", key)
+				}
+			} else {
+				start.err = fmt.Errorf("LSP server %s exited; restart it to retry", key)
+			}
 			changed = m.setStateLocked(key, ServerFailed)
 		}
 	}
 	m.mu.Unlock()
 	m.notifyStateChange(changed)
+	if client != nil {
+		client.Close()
+	}
 	return failed
 }
 
-// A server can publish workspace diagnostics before initialization finishes.
 func (m *Manager) IsCurrentClient(server, root string, client *Client) bool {
 	key := clientKey(server, root)
 	m.mu.Lock()
@@ -391,6 +414,17 @@ func (m *Manager) Providers(filePath, languageName string) []Provider {
 	return m.providers(filePath, languageName)
 }
 
+func (m *Manager) ConfiguredServers() []string {
+	servers := make([]string, 0, len(m.config.Servers))
+	for key, cfg := range m.config.Servers {
+		if len(cfg.Command) != 0 {
+			servers = append(servers, key)
+		}
+	}
+	sort.Slice(servers, func(i, j int) bool { return m.serverBefore(servers[i], servers[j]) })
+	return servers
+}
+
 // documentProviders serves server messages, which name a file only by URI, so
 // they reach the same servers the file's own requests do.
 func (m *Manager) documentProviders(path string) []Provider {
@@ -417,14 +451,16 @@ func (m *Manager) providers(filePath, languageName string) []Provider {
 			providers = append(providers, Provider{name, key})
 		}
 	}
-	sort.Slice(providers, func(i, j int) bool {
-		oi, oj := m.config.Servers[providers[i].Server].Order, m.config.Servers[providers[j].Server].Order
-		if oi != oj {
-			return oi < oj
-		}
-		return providers[i].Server < providers[j].Server
-	})
+	sort.Slice(providers, func(i, j int) bool { return m.serverBefore(providers[i].Server, providers[j].Server) })
 	return providers
+}
+
+func (m *Manager) serverBefore(a, b string) bool {
+	first, second := m.config.Servers[a].Order, m.config.Servers[b].Order
+	if first != second {
+		return first < second
+	}
+	return a < b
 }
 
 func (m *Manager) acceptsDiagnostics(server, path string) bool {

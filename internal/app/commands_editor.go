@@ -275,7 +275,9 @@ func (a *App) saveFileAs(path string, onSaved func()) {
 		// Keep the open document's URI when the requested path is an alias.
 		path, _ = a.EditorGroup.TabInfo(targets[0])
 	}
+	previousPath := a.EditorGroup.ActiveFilePath()
 	if a.EditorGroup.SaveAs(path) {
+		a.renameNavHistoryPath(previousPath, path)
 		path, lang := a.editorPathLang()
 		server, _, ok := a.lspResolve(path, lang)
 		if len(targets) > 0 || (ok && a.lspDocs.target(path, server).doc != nil) {
@@ -731,6 +733,12 @@ func registerEditorCommands(app *App) {
 	})
 
 	reg.Register(command.Command{
+		ID: "editor.goToWorkspaceSymbol", Title: i18n.Text("command.goToWorkspaceSymbol"),
+		Keywords: []string{"editor", "navigate", "jump", "symbol", "workspace", "project"},
+		Handler:  app.ShowWorkspaceSymbolSearch,
+	})
+
+	reg.Register(command.Command{
 		ID: "editor.goToImplementation", Title: i18n.Text("command.goToImplementation"),
 		Keywords: []string{"editor", "navigate", "jump"},
 		Handler:  func() { app.withEditorLSP(app.RequestImplementation) },
@@ -740,6 +748,18 @@ func registerEditorCommands(app *App) {
 		ID: "editor.goToTypeDefinition", Title: i18n.Text("command.goToTypeDefinition"),
 		Keywords: []string{"editor", "navigate", "jump"},
 		Handler:  func() { app.withEditorLSP(app.RequestTypeDefinition) },
+	})
+
+	reg.Register(command.Command{
+		ID: "editor.navigateBack", Title: i18n.Text("command.navigateBack"),
+		Keywords: []string{"editor", "navigate", "jump", "history", "back"},
+		Handler:  app.NavigateBack,
+	})
+
+	reg.Register(command.Command{
+		ID: "editor.navigateForward", Title: i18n.Text("command.navigateForward"),
+		Keywords: []string{"editor", "navigate", "jump", "history", "forward"},
+		Handler:  app.NavigateForward,
 	})
 
 	reg.Register(command.Command{

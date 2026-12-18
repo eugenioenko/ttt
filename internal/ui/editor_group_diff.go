@@ -355,7 +355,7 @@ func (g *EditorGroupWidget) DiffTabSources() []DiffSearchSource {
 			if iconPath == "" {
 				iconPath = dv.FilePath
 			}
-			result = append(result, DiffSearchSource{TabName: t.FilePath, IconPath: iconPath, Lines: dv.CombinedLines()})
+			result = append(result, DiffSearchSource{TabName: t.FilePath, IconPath: iconPath, Lines: dv.CompactCombinedLines()})
 		}
 	}
 	return result

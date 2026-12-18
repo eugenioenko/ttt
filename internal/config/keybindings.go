@@ -347,6 +347,8 @@ func DefaultKeybindings() []KeyBinding {
 		{Key: "alt+down", Command: "editor.moveLineDown"},
 		{Key: "alt+shift+left", Command: "editor.selectCharLeft"},
 		{Key: "alt+shift+right", Command: "editor.selectCharRight"},
+		{Key: "alt+left", Command: "editor.navigateBack"},
+		{Key: "alt+right", Command: "editor.navigateForward"},
 		{Key: "ctrl+k k", Command: "editor.deleteLine"},
 		{Key: "ctrl+/", Command: "editor.toggleComment"},
 		{Key: "ctrl+enter", Command: "editor.insertLineBelow"},

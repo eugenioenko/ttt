@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -68,6 +69,34 @@ func (a *App) ShowReferences(locs []lsp.Location) {
 	}
 }
 
+// The caller passes the path validated by FilePathFromURI. Re-parsing loc.URI
+// with URIToPath could select a different destination.
+func (a *App) applyLocationResultAt(path string, loc lsp.Location) bool {
+	// A closed target deleted since the server answered must not reopen
+	// as a new empty document: OpenFile treats a missing file that way,
+	// and the jump below would record it as a successful navigation. An
+	// already-open buffer (possibly unsaved, with no file on disk) is
+	// exempt and still navigates.
+	if a.editorBufferForPath(path) == nil {
+		if _, err := os.Stat(path); err != nil {
+			a.StatusWarn(lsp.SanitizeLSPText(err.Error(), maxWorkspaceSymbolErrorRunes))
+			return false
+		}
+	}
+	before, ok := a.currentNavPosition()
+	if err := a.EditorGroup.OpenFileWithErrorHandler(path, func(msg string) {
+		a.StatusError(lsp.SanitizeLSPText(msg, maxWorkspaceSymbolErrorRunes))
+	}); err != nil {
+		a.StatusWarn(lsp.SanitizeLSPText(err.Error(), maxWorkspaceSymbolErrorRunes))
+		return false
+	}
+	pos := lsp.PositionToRunes(a.lspLines(path), loc.Range.Start)
+	a.EditorGroup.GoToLineCol(pos.Line+1, pos.Character+1)
+	a.recordNavigationJump(before, ok)
+	a.Root.SetFocus(a.EditorGroup)
+	return true
+}
+
 func (a *App) RequestDefinition(path, lang string, line, col int) {
 	a.requestLocation("textDocument/definition", path, lang, line, col)
 }
@@ -89,6 +118,10 @@ func (a *App) jumpToLocation(loc lsp.Location) {
 		version = buf.Version()
 	}
 	a.completion.flushAccepted()
+	// Capture after the flush: accepting a completion inserts text and
+	// moves the cursor, and the recorded source position must be the
+	// post-insert one that Back later restores.
+	before, beforeOK := a.currentNavPosition()
 	if buf != a.editorBufferForPath(path) || (buf != nil && !buf.Dirty && buf.DiskChanged(path)) {
 		return
 	}
@@ -112,6 +145,7 @@ func (a *App) jumpToLocation(loc lsp.Location) {
 	}
 	pos := lsp.PositionToRunes(a.lspLines(path), loc.Range.Start)
 	a.EditorGroup.GoToLineCol(pos.Line+1, pos.Character+1)
+	a.recordNavigationJump(before, beforeOK)
 	a.Root.SetFocus(a.EditorGroup)
 }
 
