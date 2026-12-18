@@ -21,11 +21,13 @@ import (
 )
 
 type Client struct {
-	cmd      *exec.Cmd
-	conn     *jsonrpc.Conn
-	stdin    io.Closer
-	closing  atomic.Bool
-	waitOnce sync.Once
+	cmd        *exec.Cmd
+	conn       *jsonrpc.Conn
+	stdin      io.Closer
+	closing    atomic.Bool
+	waitOnce   sync.Once
+	stderrDone chan struct{}
+	waitDone   chan struct{}
 
 	// Per server from lsp.servers, sent during initialize.
 	initializationOptions any
@@ -91,9 +93,17 @@ func NewClient(command []string, workDir string, hooks ClientHooks) (*Client, er
 		return nil, fmt.Errorf("start %s: %w", command[0], err)
 	}
 
-	c := &Client{cmd: cmd, hooks: hooks}
+	c := &Client{
+		cmd:        cmd,
+		hooks:      hooks,
+		stderrDone: make(chan struct{}),
+		waitDone:   make(chan struct{}),
+	}
 	c.connect(stdout, stdin)
-	go c.drainStderr(stderr)
+	go func() {
+		defer close(c.stderrDone)
+		c.drainStderr(stderr)
+	}()
 	return c, nil
 }
 
@@ -170,11 +180,28 @@ func (c *Client) drainStderr(r io.ReadCloser) {
 }
 
 func (c *Client) handleClose(err error) {
-	if !c.closing.Load() {
-		c.log("error", "server exited unexpectedly: "+err.Error())
-		if c.hooks.OnExit != nil {
-			c.hooks.OnExit()
-		}
+	if c.closing.Load() {
+		return
+	}
+	c.log("error", "server exited unexpectedly: "+err.Error())
+	if c.cmd != nil {
+		_ = c.cmd.Process.Kill()
+		// Wait closes the stderr pipe, so reap only once drainStderr has
+		// logged the server's last lines.
+		go func() {
+			if c.stderrDone != nil {
+				// A descendant may keep stderr open after the server is
+				// killed; do not let that block reaping forever.
+				select {
+				case <-c.stderrDone:
+				case <-time.After(5 * time.Second):
+				}
+			}
+			c.wait()
+		}()
+	}
+	if c.hooks.OnExit != nil {
+		c.hooks.OnExit()
 	}
 }
 
@@ -897,5 +924,13 @@ func (c *Client) Close() {
 }
 
 func (c *Client) wait() {
-	c.waitOnce.Do(func() { _ = c.cmd.Wait() })
+	if c.cmd == nil {
+		return
+	}
+	c.waitOnce.Do(func() {
+		_ = c.cmd.Wait()
+		if c.waitDone != nil {
+			close(c.waitDone)
+		}
+	})
 }
