@@ -29,7 +29,7 @@ func TestMain(m *testing.M) {
 func runFakeServer(mode string) error {
 	switch mode {
 	case "garbage-and-hang":
-		_, _ = fmt.Fprint(os.Stdout, "Content-Length: 2\r\n\r\nxx")
+		_, _ = fmt.Fprint(os.Stdout, "Content-Length: x\r\n\r\n")
 		for {
 			time.Sleep(time.Hour)
 		}
