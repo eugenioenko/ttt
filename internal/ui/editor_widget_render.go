@@ -938,6 +938,7 @@ func (e *EditorPaneWidget) renderLineSegmentToScreen(text string, spans []highli
 	ghostIdx := 0
 	for {
 		for ghostIdx < len(ghosts) && ghosts[ghostIdx].col == bufCol {
+			start := visCol + shift - leftCol
 			style := term.StyleMuted
 			if ghosts[ghostIdx].useForeground {
 				style = term.StyleDefault
@@ -946,6 +947,9 @@ func (e *EditorPaneWidget) renderLineSegmentToScreen(text string, spans []highli
 				x := visCol + shift - leftCol
 				cw := textwidth.Rune(ch)
 				if x >= width || x+cw > width {
+					if ghosts[ghostIdx].noExtent && byteCol == len(text) {
+						return cells, start
+					}
 					return cells, -1
 				}
 				if x >= 0 {

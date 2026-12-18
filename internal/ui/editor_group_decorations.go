@@ -219,10 +219,12 @@ func (g *EditorGroupWidget) mergedDecorations(path string, buf *buffer.Buffer, t
 		for line, spans := range part.Spans {
 			merged.Spans[line] = append(merged.Spans[line], spans...)
 		}
-		// A later source replaces the line's previews, so the sources cannot
-		// overlap their text at the same anchors.
 		for line, ghosts := range part.GhostText {
-			merged.GhostText[line] = ghosts
+			previews := merged.GhostText[line]
+			for _, ghost := range ghosts {
+				previews = insertGhost(previews, ghost)
+			}
+			merged.GhostText[line] = previews
 		}
 		for line, notes := range part.NoteTexts {
 			merged.NoteTexts[line] = append(merged.NoteTexts[line], notes...)

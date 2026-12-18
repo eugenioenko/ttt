@@ -457,6 +457,36 @@ func TestSplitSelectionCursorsStayAtGhostTextAnchor(t *testing.T) {
 	}
 }
 
+func TestGhostSourcesMergeByAnchor(t *testing.T) {
+	g, dir := newDecoratedGroup(t, map[string]string{"x.txt": "abc"})
+	path := filepath.Join(dir, "x.txt")
+	openCommitted(t, g, path)
+	g.SetDecorations("plugin:test", path, []Decoration{{GhostAtCol: true, StartCol: 1, GhostText: "plugin"}})
+	g.SetDecorations("git:blame", path, []Decoration{{GhostText: "blame"}})
+	g.SetDecorations("lsp:inlayHints", path, []Decoration{
+		{GhostAtCol: true, GhostText: "first"},
+		{GhostAtCol: true, StartCol: 1, GhostText: "second"},
+	})
+	want := []ghostText{{col: 0, text: "first"}, {col: 1, text: "plugin"}, {col: 3, text: "blame"}}
+	if got := g.Editor.DiffOverlay.GhostText[0]; !reflect.DeepEqual(got, want) {
+		t.Fatalf("merged previews = %+v", got)
+	}
+	g.ClearDecorationsSource("plugin:test")
+	want[1].text = "second"
+	if got := g.Editor.DiffOverlay.GhostText[0]; !reflect.DeepEqual(got, want) {
+		t.Fatalf("after clearing plugin = %+v", got)
+	}
+}
+
+func TestClippedBlamePreservesNewline(t *testing.T) {
+	e := newRowsEditor([]string{"abc"}, 5, 1)
+	ghosts := []ghostText{{col: 1, text: "x"}, {col: 3, text: "  界", noExtent: true}}
+	cells, end := e.renderLineSegmentToScreen("abc", nil, "", 0, 4, 2, 5, ghosts)
+	if end != 2 || cells[4].ch != ' ' {
+		t.Fatalf("newline column = %d, edge cell = %q", end, cells[4].ch)
+	}
+}
+
 func TestGhostTextClipsWideRuneAtPaneEdge(t *testing.T) {
 	e := newRowsEditor([]string{"a"}, 2, 1)
 	cells, _ := e.renderLineSegmentToScreen("a", nil, "", 0, 4, 0, 2, []ghostText{{col: 1, text: "界"}})

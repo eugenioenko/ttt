@@ -24,6 +24,7 @@ const blameDelay = 150 * time.Millisecond
 const blameSource = "git:blame"
 
 type blameKey struct {
+	Group           *ui.EditorGroupWidget
 	Repo, File, EOL string
 	Line            int
 	Version         uint64
@@ -52,7 +53,8 @@ func (a *App) SyncBlame() {
 	}
 	line, _ := a.EditorGroup.ActiveCursor()
 	key := blameKey{
-		Repo: repoDir, File: filePath, Line: line + 1,
+		Group: a.EditorGroup,
+		Repo:  repoDir, File: filePath, Line: line + 1,
 		Version: buf.Version(), Dirty: buf.Dirty, EOL: buf.LineEnding,
 		RepoState: a.Repository.currentInputs[repoDir].identity,
 	}
@@ -116,7 +118,7 @@ func (a *App) requestBlame(key blameKey) {
 		}
 		return git.BlameLine(ctx, key.Repo, file, key.Line), ctx.Err()
 	}, func(info *git.BlameInfo, err error) {
-		if err == nil && info != nil {
+		if err == nil && info != nil && a.EditorGroup == key.Group {
 			text := fmt.Sprintf("%s, %s", info.Author, git.FormatRelativeTime(info.Time))
 			a.Status.SetSegment(view.StatusSegment{ID: "blame", Side: "left", Priority: 200, Text: text})
 			a.blame.info = info
@@ -161,10 +163,10 @@ func (a *App) clearBlameDecoration() {
 	if a.hover.blame.W != 0 {
 		a.DismissHover()
 	}
-	if a.EditorGroup == nil {
-		return
+	// A newly split group inherits the previous group's decoration sources.
+	for _, group := range a.editorGroups() {
+		group.ClearDecorationsSource(blameSource)
 	}
-	a.EditorGroup.ClearDecorationsSource(blameSource)
 }
 
 func (a *App) blameHintAt(x, y int) (string, ui.HitRegion, bool) {

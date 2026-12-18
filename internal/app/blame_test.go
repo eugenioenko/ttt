@@ -132,6 +132,35 @@ func TestBlameInlineHintTracksCurrentLineAndClears(t *testing.T) {
 	}
 }
 
+func TestBlameFollowsGroupOnSameLine(t *testing.T) {
+	h := newBlameTestHarness(t)
+	a := h.a
+	left := a.EditorGroup
+	path := left.ActiveFilePath()
+	left.SetDecorations("plugin:test", path, []ui.Decoration{{GhostAtCol: true, GhostText: "preview"}})
+	a.SyncBlame()
+	settleBlame(t, h)
+	a.SplitEditor()
+	right := a.EditorGroup
+	if right == left || !right.OpenSharedFileFrom(left, path) {
+		t.Fatal("could not open shared file in split")
+	}
+	a.SyncBlame()
+	if len(left.Editor.DiffOverlay.GhostText[0]) != 1 || blameGhostCount(a, 0) != 1 {
+		t.Fatal("only the plugin preview should remain in both groups during debounce")
+	}
+	settleBlame(t, h)
+	if row := blameEditorRow(t, a, 0); !strings.Contains(row, "preview") || !strings.Contains(row, "Test,") {
+		t.Fatalf("active split row = %q", row)
+	}
+	a.activateEditorGroup(left)
+	a.SyncBlame()
+	settleBlame(t, h)
+	if blameGhostCount(a, 0) != 2 || len(right.Editor.DiffOverlay.GhostText[0]) != 1 {
+		t.Fatal("blame did not move back to the original group")
+	}
+}
+
 func TestBlameHoverLayoutAndCopy(t *testing.T) {
 	clipboard.DisableSystem()
 	a := newBlameTestHarness(t).a
