@@ -145,6 +145,7 @@ func (c *Client) connect(r io.Reader, w io.Writer) {
 		OnRequest:      c.answer,
 		OnCancel:       c.cancelRequest,
 		OnClose:        c.handleClose,
+		MaxMessageSize: maxMessageSize,
 	})
 }
 
@@ -257,6 +258,10 @@ func (c *Client) callContext(ctx context.Context, method string, params any) (js
 }
 
 var requestTimeout = 10 * time.Second
+
+// Above what real servers send, so a normal message is never rejected, while a
+// bogus Content-Length ends the connection instead of crashing the editor.
+const maxMessageSize = 64 << 20
 
 func WithRequestTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(ctx, requestTimeout)

@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"github.com/eugenioenko/ttt/internal/jsonrpc"
 	"io"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -369,6 +371,40 @@ func TestClientConnectionClosed(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error on closed connection")
 	}
+}
+
+func TestClientRejectsOversizedMessage(t *testing.T) {
+	exited := make(chan struct{}, 1)
+	var mu sync.Mutex
+	var logs []string
+	c := newClient(
+		strings.NewReader("Content-Length: 1000000000000000\r\n\r\n"),
+		io.Discard,
+		ClientHooks{
+			OnExit: func() { exited <- struct{}{} },
+			OnLog: func(_, message string) {
+				mu.Lock()
+				logs = append(logs, message)
+				mu.Unlock()
+			},
+		},
+	)
+
+	select {
+	case <-exited:
+	case <-time.After(5 * time.Second):
+		t.Fatal("connection did not close on an oversized message")
+	}
+	<-c.conn.Done()
+
+	mu.Lock()
+	defer mu.Unlock()
+	for _, message := range logs {
+		if strings.Contains(message, "exceeds") {
+			return
+		}
+	}
+	t.Fatalf("expected a size-limit error to be logged, got %q", logs)
 }
 
 func TestParseDocumentSymbolsHierarchical(t *testing.T) {
