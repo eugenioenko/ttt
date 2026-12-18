@@ -190,7 +190,12 @@ func (c *Client) handleClose(err error) {
 		// logged the server's last lines.
 		go func() {
 			if c.stderrDone != nil {
-				<-c.stderrDone
+				// A descendant may keep stderr open after the server is
+				// killed; do not let that block reaping forever.
+				select {
+				case <-c.stderrDone:
+				case <-time.After(5 * time.Second):
+				}
 			}
 			c.wait()
 		}()
