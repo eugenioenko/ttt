@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"runtime"
 	"strings"
 	"time"
 
@@ -296,7 +295,11 @@ func (a *App) availableUpdatePrompt(release update.Release, method update.Method
 	case update.Dev:
 		message += "\n" + i18n.Text("update.devBuild")
 	case update.Debian:
-		message += "\n" + i18n.Format("update.debian", i18n.Args{"package": update.AssetName("linux", runtime.GOARCH) + ".deb"})
+		if name := release.DebianPackage(); name != "" {
+			message += "\n" + i18n.Format("update.debian", i18n.Args{"package": name})
+		} else {
+			message += "\n" + i18n.Text("update.debianUnavailable")
+		}
 	case update.Nix:
 		message += "\n" + i18n.Text("update.nix")
 	default:

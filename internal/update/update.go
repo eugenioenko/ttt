@@ -85,6 +85,15 @@ func AssetName(goos, goarch string) string {
 	return name
 }
 
+// DebianPackage returns the package for this architecture, if published.
+func (r Release) DebianPackage() string {
+	name := AssetName("linux", runtime.GOARCH) + ".deb"
+	if _, err := r.assetURL(name); err != nil {
+		return ""
+	}
+	return name
+}
+
 func (r Release) assetURL(name string) (string, error) {
 	for _, asset := range r.Assets {
 		if asset.Name == name && asset.URL != "" {

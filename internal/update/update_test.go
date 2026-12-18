@@ -170,7 +170,7 @@ func TestResolveVersion(t *testing.T) {
 func TestDebianPackageOwnership(t *testing.T) {
 	list := filepath.Join(t.TempDir(), "ttt.list")
 	const exe = "/usr/bin/ttt"
-	if got := detectMethod(exe, nil, list); got.Kind != Binary {
+	if got := detectResolvedMethod(exe, nil, list); got.Kind != Binary {
 		t.Fatalf("missing package list: got %v", got)
 	}
 	for _, tc := range []struct {
@@ -184,7 +184,7 @@ func TestDebianPackageOwnership(t *testing.T) {
 		if err := os.WriteFile(list, []byte(tc.contents), 0644); err != nil {
 			t.Fatal(err)
 		}
-		if got := detectMethod(tc.path, nil, list); got.Kind != tc.want {
+		if got := detectResolvedMethod(tc.path, nil, list); got.Kind != tc.want {
 			t.Errorf("%s: got %v, want %v", tc.path, got.Kind, tc.want)
 		}
 	}
