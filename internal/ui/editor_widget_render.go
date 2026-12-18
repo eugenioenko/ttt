@@ -413,10 +413,14 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 			if e.WordWrap {
 				startCol = segStartCol
 			}
-			diffBg := e.diffLineBg(lineIdx)
+			lineBg := e.diffLineBg(lineIdx)
+			var textEffect term.Style
+			if lineBg == term.StyleHide || lineBg == term.StyleReverse {
+				textEffect, lineBg = lineBg, term.StyleDefault
+			}
 			if len(layout.conflicts) > 0 {
 				if tint := e.conflictLineStyle(lineIdx); tint != term.StyleDefault {
-					diffBg = tint
+					lineBg = tint
 				}
 			}
 			var lineSpans []ColSpan
@@ -512,12 +516,13 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 					}
 				}
 				hide := false
-				textOnly := diffBg == term.StyleReverse || diffBg == term.StyleHide
-				if diffBg != 0 && !inAnySel && !isSearchHighlight && (bgStyle == 0 || bgStyle == term.StyleActiveLine) && (!textOnly || inText) {
-					if diffBg == term.StyleHide {
-						hide = true
-					} else {
-						bgStyle = diffBg
+				if !inAnySel && !isSearchHighlight {
+					if lineBg != 0 {
+						bgStyle = lineBg
+					}
+					hide = inText && textEffect == term.StyleHide
+					if inText && textEffect == term.StyleReverse {
+						bgStyle = term.StyleReverse
 					}
 				}
 				if len(lineSpans) > 0 && inText && !inAnySel && !isSearchHighlight {
@@ -560,7 +565,7 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 				ulStyle := e.diagStyleAt(lineIdx, colIdx)
 				cell := term.Cell{Ch: ch, Style: style, BgStyle: bgStyle, UlStyle: ulStyle}
 				if bgStyle == term.StyleReverse {
-					cell.BgStyle, cell.Attrs = 0, term.CellAttrReverse
+					cell.BgStyle, cell.Attrs = lineBg, term.CellAttrReverse
 				}
 				if hide {
 					cell.Attrs |= term.CellAttrHide
