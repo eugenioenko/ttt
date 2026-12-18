@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strings"
 )
 
@@ -16,6 +17,7 @@ const (
 	Scoop
 	GoInstall
 	Nix
+	Debian
 	Dev
 )
 
@@ -28,7 +30,19 @@ func DetectMethod(exePath string, info *debug.BuildInfo) Method {
 	if resolved, err := filepath.EvalSymlinks(exePath); err == nil {
 		exePath = resolved
 	}
+	return detectResolvedMethod(exePath, info, "/var/lib/dpkg/info/ttt.list")
+}
+
+func detectResolvedMethod(exePath string, info *debug.BuildInfo, debianList string) Method {
 	m := Method{Path: exePath}
+	// A manually installed binary can also live in /usr/bin.
+	if exePath == "/usr/bin/ttt" {
+		files, err := os.ReadFile(debianList)
+		if err == nil && slices.Contains(strings.Split(string(files), "\n"), exePath) {
+			m.Kind = Debian
+			return m
+		}
+	}
 	path := strings.ReplaceAll(exePath, `\`, "/")
 	switch {
 	case strings.HasPrefix(path, "/nix/store/"):

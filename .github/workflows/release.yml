@@ -40,21 +40,58 @@ jobs:
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags="${LDFLAGS}" -o ttt-windows-amd64.exe ./cmd/ttt
           CGO_ENABLED=0 GOOS=windows GOARCH=arm64 go build -ldflags="${LDFLAGS}" -o ttt-windows-arm64.exe ./cmd/ttt
 
+      - name: Build Debian packages
+        id: deb
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          # Debian sorts 1.2.3~rc.1 before 1.2.3.
+          version=${version/-/\~}
+          if ! dpkg --validate-version "$version"; then
+            echo "::notice::Skipping Debian packages because the tag is not a valid Debian version."
+            exit 0
+          fi
+          for arch in amd64 arm64; do
+            root=$(mktemp -d)
+            chmod 755 "$root"
+            install -Dm755 "ttt-linux-$arch" "$root/usr/bin/ttt"
+            install -Dm644 LICENSE "$root/usr/share/doc/ttt/copyright"
+            mkdir -m755 "$root/DEBIAN"
+            cat > "$root/DEBIAN/control" <<EOF
+          Package: ttt
+          Version: $version
+          Architecture: $arch
+          Section: editors
+          Priority: optional
+          Maintainer: $GITHUB_REPOSITORY_OWNER <$GITHUB_REPOSITORY_OWNER@users.noreply.github.com>
+          Homepage: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY
+          Description: Terminal text editor with syntax highlighting and Git integration
+          EOF
+            dpkg-deb --root-owner-group --build "$root" "ttt-linux-$arch.deb"
+          done
+          echo "built=true" >> "$GITHUB_OUTPUT"
+
       - name: Checksums
-        run: sha256sum ttt-linux-amd64 ttt-linux-arm64 ttt-darwin-amd64 ttt-darwin-arm64 ttt-freebsd-amd64 ttt-freebsd-arm64 ttt-android-arm64 ttt-windows-amd64.exe ttt-windows-arm64.exe > checksums.txt
+        id: assets
+        run: |
+          files=(
+            ttt-linux-amd64 ttt-linux-arm64
+            ttt-darwin-amd64 ttt-darwin-arm64
+            ttt-freebsd-amd64 ttt-freebsd-arm64
+            ttt-android-arm64
+            ttt-windows-amd64.exe ttt-windows-arm64.exe
+          )
+          if [[ "${{ steps.deb.outputs.built }}" == true ]]; then
+            files+=(ttt-linux-amd64.deb ttt-linux-arm64.deb)
+          fi
+          sha256sum "${files[@]}" > checksums.txt
+          {
+            echo 'files<<EOF'
+            printf '%s\n' "${files[@]}" checksums.txt
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
-          files: |
-            ttt-linux-amd64
-            ttt-linux-arm64
-            ttt-darwin-amd64
-            ttt-darwin-arm64
-            ttt-freebsd-amd64
-            ttt-freebsd-arm64
-            ttt-android-arm64
-            ttt-windows-amd64.exe
-            ttt-windows-arm64.exe
-            checksums.txt
+          files: ${{ steps.assets.outputs.files }}
