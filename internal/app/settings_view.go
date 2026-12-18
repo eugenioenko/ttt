@@ -600,11 +600,11 @@ func (v *settingsView) closeLanguageTools() {
 // Only changed form values override live settings; untouched fields may have
 // changed through an Options toggle, theme selection, or settings reload.
 func (v *settingsView) commitTo(s *config.Settings) {
-	if v.app != nil && v.working.Sidebar.Position != v.app.appliedSettings.Sidebar.Position {
-		if v.working.Sidebar.Position != v.baseline.Sidebar.Position {
-			// Make ApplySettings see the form's effective baseline, not the
-			// configured value, so an edit back to the configured side still moves
-			// the sidebar.
+	if v.working.Sidebar.Position != v.baseline.Sidebar.Position {
+		// Make ApplySettings see the form's effective baseline, not the
+		// configured value, so an edit back to the configured side still moves
+		// the sidebar.
+		if v.app != nil {
 			v.app.appliedSettings.Sidebar.Position = v.baseline.Sidebar.Position
 		}
 		s.Sidebar.Position = v.working.Sidebar.Position
