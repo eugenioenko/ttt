@@ -125,10 +125,10 @@ Run `ttt` to open the current folder or `ttt path/to/file` to edit a file. The [
 | [Git Integration](docs-web/src/content/docs/guides/git.md) | Edit files in diff view, stage changes, resolve conflicts, and review GitHub pull requests. |
 | [Integrated Terminal](docs-web/src/content/docs/guides/terminal.md) | Run shells in the bottom panel or in tabs alongside your code. |
 | [Language Support (LSP)](docs-web/src/content/docs/guides/lsp.md) | Get completions and diagnostics, jump to definitions, and rename symbols. |
-| [Debugger (DAP)](docs-web/src/content/docs/guides/debugging.md) | Set breakpoints, step through code, and inspect variables and the call stack. |
+| [Debugger (DAP)](docs-web/src/content/docs/guides/debugging.md) | Set breakpoints, step through code, and inspect variables. Save debug targets in [`launch.json`](docs-web/src/content/docs/reference/launch.md). |
 | [Markdown Preview](docs-web/src/content/docs/guides/editor.md#markdown-preview) | Preview unsaved edits and switch back without losing your place. |
 | [Themes](docs-web/src/content/docs/guides/themes.md) | Preview built-in themes or create your own color scheme. |
-| [Plugins](docs-web/src/content/docs/guides/plugins.md) | Install community plugins or write Lua plugins to add commands and panels. |
+| [Plugins](docs-web/src/content/docs/guides/plugins.md) | Install community plugins or [write your own in Lua](docs-web/src/content/docs/guides/plugin-authoring.md) to add commands and panels. |
 | [Keybindings](docs-web/src/content/docs/guides/keybindings.md) | Press `Ctrl+K Y` to customize shortcuts and multi-key chords. |
 
 ## Configuration

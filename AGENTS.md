@@ -178,7 +178,7 @@ expect(snapshots[s0]).toContain("hello");
 
 **Integration tests** (`tests/integration/`) — JavaScript tests using vitest + the locally pinned `tui-use` CLI to drive the binary via a real PTY. Used for tests that need live PTY interaction: LSP, external file changes, settings roundtrip, bracketed paste. Run with `cd tests/integration && pnpm install && pnpm test`.
 
-For pinned LSP integration tests, use **Actions → LSP Tests** or `gh workflow run lsp-tests.yml --ref main -f language=go`. Choose `all`, `c`, `go`, or `typescript`. **LSP Latest Canary** checks the latest server versions.
+For pinned LSP integration tests, select the pushed branch under **Actions → LSP Tests → Run workflow**. From that branch, run `gh workflow run lsp-tests.yml --ref "$(git branch --show-current)" -f language=go` for the CLI equivalent. Choose `all`, `c`, `go`, or `typescript`. **LSP Latest Canary** checks the latest server versions.
 
 For randomized input, run `make chaos` in Docker (50 iterations of 500 events). Use `make chaos-docker-build && make chaos-docker` for continuous testing. Replay a crash with `CHAOS_REPLAY=chaos-output/crash-123-4.json make chaos-replay`, substituting the saved filename. The harness blocks unsandboxed runs by default because random commands can write files, change settings, and open browser tabs.
 
