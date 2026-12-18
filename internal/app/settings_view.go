@@ -600,11 +600,14 @@ func (v *settingsView) closeLanguageTools() {
 // Only changed form values override live settings; untouched fields may have
 // changed through an Options toggle, theme selection, or settings reload.
 func (v *settingsView) commitTo(s *config.Settings) {
-	if v.app != nil && v.working.Sidebar.Position != v.baseline.Sidebar.Position {
-		// Make ApplySettings see the form's effective baseline, not the
-		// configured value, so an edit back to the configured side still moves
-		// the sidebar.
-		v.app.appliedSettings.Sidebar.Position = v.baseline.Sidebar.Position
+	if v.app != nil && v.working.Sidebar.Position != v.app.appliedSettings.Sidebar.Position {
+		if v.working.Sidebar.Position != v.baseline.Sidebar.Position {
+			// Make ApplySettings see the form's effective baseline, not the
+			// configured value, so an edit back to the configured side still moves
+			// the sidebar.
+			v.app.appliedSettings.Sidebar.Position = v.baseline.Sidebar.Position
+		}
+		s.Sidebar.Position = v.working.Sidebar.Position
 	}
 	v.commitLanguageTools(s)
 	for _, cat := range v.categories {
@@ -936,6 +939,7 @@ func (a *App) effectiveSidebarPosition() string {
 // user has an unapplied edit to the position field.
 func (v *settingsView) syncSidebarPosition(pos string) {
 	if v.working.Sidebar.Position != v.baseline.Sidebar.Position {
+		v.baseline.Sidebar.Position = pos
 		return
 	}
 	v.working.Sidebar.Position = pos
