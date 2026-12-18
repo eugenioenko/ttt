@@ -364,3 +364,35 @@ func TestAutocompleteTruncatesDetailAfterReservingLabel(t *testing.T) {
 		t.Fatal("wide detail split at its ellipsis")
 	}
 }
+
+func TestAutocompleteScrollbarReleaseUpdatesHoverSelection(t *testing.T) {
+	items := make([]CompletionItem, 20)
+	for i := range items {
+		items[i] = CompletionItem{Label: strings.Repeat("x", i+1)}
+	}
+	w := NewAutocompleteWidget(items, 0, 0)
+	w.Render(NewRenderSurface(makeGrid(40, 20), Rect{W: 40, H: 20}))
+	if !w.scrollbar.Visible() {
+		t.Fatal("fixture: the completion menu should need a scrollbar")
+	}
+	// The first mouse event is swallowed so the menu can open under a click.
+	w.HandleEvent(tcell.NewEventMouse(0, 0, tcell.ButtonNone, tcell.ModNone))
+
+	selected := 0
+	w.OnSelect = func(item CompletionItem) { selected++ }
+	barX := w.scrollbar.X
+	dragY := w.scrollbar.Y + 3
+	w.HandleEvent(tcell.NewEventMouse(barX, w.scrollbar.Y, tcell.Button1, tcell.ModNone))
+	w.HandleEvent(tcell.NewEventMouse(barX, dragY, tcell.Button1, tcell.ModNone))
+	if got := w.HandleEvent(tcell.NewEventMouse(barX, dragY, tcell.ButtonNone, tcell.ModNone)); got != EventConsumed {
+		t.Fatalf("scrollbar release result = %v, want consumed", got)
+	}
+
+	want := dragY - w.GetRect().Y - 1 + w.scrollTop
+	if w.Selected != want {
+		t.Fatalf("Selected = %d, want %d from the release row", w.Selected, want)
+	}
+	if selected != 0 {
+		t.Fatalf("release activated %d completion items, want none", selected)
+	}
+}

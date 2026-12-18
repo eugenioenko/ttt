@@ -1527,30 +1527,42 @@ func (d *CommitDetailWidget) OwnsPointerCapture() bool {
 	return d.divider.dragging || d.selecting || d.capturedFile >= 0 || d.scrollbar.IsDragging() || d.hscrollbar.IsDragging() || d.rhscroll.IsDragging()
 }
 
+// wheelButtons is the full set of wheel report bits; anything else in a wheel
+// report is a held button and belongs on the drag path.
+const wheelButtons = tcell.WheelUp | tcell.WheelDown | tcell.WheelLeft | tcell.WheelRight
+
 func (d *CommitDetailWidget) HandleEvent(ev tcell.Event) EventResult {
 	if event, ok := ev.(*tcell.EventMouse); ok {
 		if result := d.handleDividerMouse(event); result != EventIgnored {
 			return result
 		}
+		// A scrollbar drag swallows wheel reports and hands back its cached
+		// offset, so wheel-only reports scroll here before the scrollbars.
+		if buttons := event.Buttons(); buttons&wheelButtons != 0 && buttons&^wheelButtons == 0 {
+			return d.handleWheel(event)
+		}
 	}
-	if newTop, consumed := d.scrollbar.HandleEvent(ev); consumed {
+	if newTop, result := d.scrollbar.HandleEvent(ev); result != EventIgnored {
 		d.navValid = false
 		d.TopLine = newTop
+		d.refreshGapHover(ev)
 		if d.scrollbar.IsDragging() {
 			return EventCaptured
 		}
 		return EventConsumed
 	}
 	if d.maxLeftCol > 0 {
-		if newLeft, consumed := d.hscrollbar.HandleEvent(ev); consumed {
+		if newLeft, result := d.hscrollbar.HandleEvent(ev); result != EventIgnored {
 			d.LeftCol = newLeft
+			d.refreshGapHover(ev)
 			if d.hscrollbar.IsDragging() {
 				return EventCaptured
 			}
 			return EventConsumed
 		}
-		if newLeft, consumed := d.rhscroll.HandleEvent(ev); consumed {
+		if newLeft, result := d.rhscroll.HandleEvent(ev); result != EventIgnored {
 			d.LeftCol = newLeft
+			d.refreshGapHover(ev)
 			if d.rhscroll.IsDragging() {
 				return EventCaptured
 			}
@@ -1588,29 +1600,36 @@ func (d *CommitDetailWidget) HandleEvent(ev tcell.Event) EventResult {
 		d.clampScroll()
 		return EventConsumed
 	case *tcell.EventMouse:
-		buttons := event.Buttons()
-		sideways := widgets.HorizontalWheelMod(event.Modifiers())
-		switch {
-		case buttons&tcell.WheelUp != 0 && sideways:
-			d.LeftCol -= 4
-		case buttons&tcell.WheelDown != 0 && sideways:
-			d.LeftCol += 4
-		case buttons&tcell.WheelUp != 0:
-			d.TopLine -= 3
-		case buttons&tcell.WheelDown != 0:
-			d.TopLine += 3
-		case buttons&tcell.WheelLeft != 0:
-			d.LeftCol -= 4
-		case buttons&tcell.WheelRight != 0:
-			d.LeftCol += 4
-		default:
-			return d.handlePointer(event)
+		if result := d.handleWheel(event); result != EventIgnored {
+			return result
 		}
-		d.navValid = false
-		d.clampScroll()
-		return EventConsumed
+		return d.handlePointer(event)
 	}
 	return EventIgnored
+}
+
+func (d *CommitDetailWidget) handleWheel(event *tcell.EventMouse) EventResult {
+	buttons := event.Buttons()
+	sideways := widgets.HorizontalWheelMod(event.Modifiers())
+	switch {
+	case buttons&tcell.WheelUp != 0 && sideways:
+		d.LeftCol -= 4
+	case buttons&tcell.WheelDown != 0 && sideways:
+		d.LeftCol += 4
+	case buttons&tcell.WheelUp != 0:
+		d.TopLine -= 3
+	case buttons&tcell.WheelDown != 0:
+		d.TopLine += 3
+	case buttons&tcell.WheelLeft != 0:
+		d.LeftCol -= 4
+	case buttons&tcell.WheelRight != 0:
+		d.LeftCol += 4
+	default:
+		return EventIgnored
+	}
+	d.navValid = false
+	d.clampScroll()
+	return EventConsumed
 }
 
 func (d *CommitDetailWidget) handlePointer(event *tcell.EventMouse) EventResult {
@@ -1748,6 +1767,17 @@ func (d *CommitDetailWidget) updateHoveredGap(fileIndex int, overFile bool, mx, 
 		}
 	}
 	return changed
+}
+
+// refreshGapHover updates gap hover for a button release that a scrollbar consumes.
+func (d *CommitDetailWidget) refreshGapHover(ev tcell.Event) {
+	event, ok := ev.(*tcell.EventMouse)
+	if !ok || event.Buttons() != tcell.ButtonNone {
+		return
+	}
+	mx, my := event.Position()
+	fileIndex, overFile := d.fileAt(mx, my)
+	d.updateHoveredGap(fileIndex, overFile, mx, my)
 }
 
 func pointInCommitDetailRect(x, y int, rect Rect) bool {

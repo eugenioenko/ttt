@@ -158,7 +158,7 @@ func TestSelectPointerShapeScrolledPopupAndScrollbar(t *testing.T) {
 
 	// Now start dragging scrollbar
 	sw.HandleEvent(tcell.NewEventMouse(barX, pr.Y+1, tcell.Button1, 0))
-	if !sw.scrollbar.isDragging() {
+	if !sw.scrollbar.IsDragging() {
 		t.Fatal("expected scrollbar to be dragging")
 	}
 
@@ -177,7 +177,7 @@ func TestSelectPointerShapeScrolledPopupAndScrollbar(t *testing.T) {
 
 	// Release drag
 	sw.HandleEvent(tcell.NewEventMouse(barX, pr.Y+1, tcell.ButtonNone, 0))
-	if sw.scrollbar.isDragging() {
+	if sw.scrollbar.IsDragging() {
 		t.Fatal("expected scrollbar drag to be ended")
 	}
 

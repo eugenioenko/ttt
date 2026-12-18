@@ -100,7 +100,7 @@ type TreeWidget struct {
 	lastSel   int
 	focused   bool
 
-	scrollbar                 scrollbar
+	scrollbar                 Scrollbar
 	contentX                  int
 	contentY                  int
 	contentW                  int
@@ -403,8 +403,7 @@ func (t *TreeWidget) Render(surface Surface) {
 	t.contentX, t.contentY = t.contentOrigin()
 
 	if h <= 0 || w <= 0 {
-		_, invalidated := t.scrollbar.Render(surface, scrollbarGeometry{}, newScrollRange(0, len(t.flatList), t.scrollTop))
-		t.notifyPointerCaptureInvalidated(invalidated)
+		t.notifyPointerCaptureInvalidated(t.scrollbar.Hide())
 		return
 	}
 
@@ -432,12 +431,12 @@ func (t *TreeWidget) Render(surface Surface) {
 		t.renderNode(surface, node, idx, i, t.contentW)
 	}
 
-	geometry := scrollbarGeometry{
-		localTrack: Rect{X: w - 1, Y: 0, W: 1, H: h},
-		hitTrack:   Rect{X: t.contentX + w - 1, Y: t.contentY, W: 1, H: h},
-	}
-	_, invalidated := t.scrollbar.Render(surface, geometry, rangeModel)
-	t.notifyPointerCaptureInvalidated(invalidated)
+	t.scrollbar.X = t.contentX + w - 1
+	t.scrollbar.Y = t.contentY
+	t.scrollbar.Height = h
+	t.scrollbar.TotalItems = len(t.flatList)
+	t.scrollbar.TopItem = t.scrollTop
+	t.notifyPointerCaptureInvalidated(t.scrollbar.Render(surface, w-1, 0))
 }
 
 func (t *TreeWidget) menuIconWidth() int {
@@ -721,7 +720,7 @@ func (t *TreeWidget) HandleEvent(ev tcell.Event) EventResult {
 }
 
 func (t *TreeWidget) CancelPointerCapture() bool {
-	canceled := t.scrollbar.cancel()
+	canceled := t.scrollbar.CancelDrag()
 	if canceled && t.pointerCaptureInvalidated != nil {
 		t.pointerCaptureInvalidated()
 	}
@@ -729,7 +728,7 @@ func (t *TreeWidget) CancelPointerCapture() bool {
 }
 
 func (t *TreeWidget) OwnsPointerCapture() bool {
-	return t.scrollbar.isDragging()
+	return t.scrollbar.IsDragging()
 }
 
 func (t *TreeWidget) InvalidatePointerInteraction() bool {

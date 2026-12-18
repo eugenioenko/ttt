@@ -21,8 +21,8 @@ type ScrollViewWidget struct {
 
 	scrollX                   int
 	scrollY                   int
-	vbar                      scrollbar
-	hbar                      horizontalScrollbar
+	vbar                      Scrollbar
+	hbar                      HScrollbar
 	focused                   bool
 	lastContentW              int
 	lastContentH              int
@@ -162,16 +162,18 @@ func (sv *ScrollViewWidget) Render(surface Surface) {
 	sv.Child.SetRect(Rect{X: ox - sv.scrollX, Y: oy - sv.scrollY, W: contentW, H: contentH})
 	sv.Child.Render(newWindowSurface(surface, contentW, contentH, sv.scrollX, sv.scrollY, viewW, viewH))
 
-	vGeometry := scrollbarGeometry{
-		localTrack: Rect{X: viewW, Y: 0, W: 1, H: viewH},
-		hitTrack:   Rect{X: ox + viewW, Y: oy, W: 1, H: viewH},
-	}
-	_, vInvalidated := sv.vbar.Render(surface, vGeometry, newScrollRange(viewH, contentH, sv.scrollY))
-	hGeometry := scrollbarGeometry{
-		localTrack: Rect{X: 0, Y: viewH, W: viewW, H: 1},
-		hitTrack:   Rect{X: ox, Y: oy + viewH, W: viewW, H: 1},
-	}
-	_, hInvalidated := sv.hbar.Render(surface, hGeometry, newScrollRange(viewW, contentW, sv.scrollX))
+	sv.vbar.X = ox + viewW
+	sv.vbar.Y = oy
+	sv.vbar.Height = viewH
+	sv.vbar.TotalItems = contentH
+	sv.vbar.TopItem = sv.scrollY
+	vInvalidated := sv.vbar.Render(surface, viewW, 0)
+	sv.hbar.X = ox
+	sv.hbar.Y = oy + viewH
+	sv.hbar.Width = viewW
+	sv.hbar.TotalCols = contentW
+	sv.hbar.LeftCol = sv.scrollX
+	hInvalidated := sv.hbar.Render(surface, 0, viewH)
 	if viewW < w && viewH < h {
 		surface.SetCell(viewW, viewH, term.Cell{Ch: ' '})
 	}
@@ -253,8 +255,8 @@ func (sv *ScrollViewWidget) HandleEvent(ev tcell.Event) EventResult {
 }
 
 func (sv *ScrollViewWidget) CancelPointerCapture() bool {
-	canceled := sv.vbar.cancel()
-	if sv.hbar.cancel() {
+	canceled := sv.vbar.CancelDrag()
+	if sv.hbar.CancelDrag() {
 		canceled = true
 	}
 	sv.cancelingPointerCapture = true
@@ -269,7 +271,7 @@ func (sv *ScrollViewWidget) CancelPointerCapture() bool {
 }
 
 func (sv *ScrollViewWidget) OwnsPointerCapture() bool {
-	if sv.vbar.isDragging() || sv.hbar.isDragging() {
+	if sv.vbar.IsDragging() || sv.hbar.IsDragging() {
 		return true
 	}
 	owner, ok := sv.Child.(PointerCaptureOwner)
@@ -277,8 +279,8 @@ func (sv *ScrollViewWidget) OwnsPointerCapture() bool {
 }
 
 func (sv *ScrollViewWidget) InvalidatePointerInteraction() bool {
-	invalidated := sv.vbar.cancel()
-	if sv.hbar.cancel() {
+	invalidated := sv.vbar.CancelDrag()
+	if sv.hbar.CancelDrag() {
 		invalidated = true
 	}
 	sv.cancelingPointerCapture = true
@@ -345,8 +347,8 @@ func (sv *ScrollViewWidget) currentScrollRanges() (horizontal, vertical scrollRa
 func (sv *ScrollViewWidget) invalidateRenderState(surface Surface) {
 	sv.layoutValid = false
 	sv.viewport = Rect{}
-	_, vInvalidated := sv.vbar.Render(surface, scrollbarGeometry{}, newScrollRange(0, 0, sv.scrollY))
-	_, hInvalidated := sv.hbar.Render(surface, scrollbarGeometry{}, newScrollRange(0, 0, sv.scrollX))
+	vInvalidated := sv.vbar.Hide()
+	hInvalidated := sv.hbar.Hide()
 	sv.cancelingPointerCapture = true
 	childInvalidated := false
 	if sv.Child != nil {

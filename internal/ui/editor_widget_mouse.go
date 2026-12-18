@@ -16,7 +16,8 @@ func (e *EditorPaneWidget) CancelPointerCapture() bool {
 		return false
 	}
 	e.mouseDown, e.conflictPress = false, false
-	e.scrollbar.dragging, e.hscrollbar.dragging = false, false
+	e.scrollbar.CancelDrag()
+	e.hscrollbar.CancelDrag()
 	e.cancelDragAutoScroll()
 	return true
 }
@@ -36,8 +37,14 @@ func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 		}
 	}
 
+	r := e.GetRect()
+	mx, my := mev.Position()
+
 	if !e.mouseDown {
 		if result, handled := e.handleScrollbarMouse(mev); handled {
+			if btn == tcell.ButtonNone && !e.mouseDown {
+				e.updateHover(mx, my, r)
+			}
 			return result
 		}
 	}
@@ -72,8 +79,6 @@ func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 		return EventConsumed
 	}
 
-	r := e.GetRect()
-	mx, my := mev.Position()
 	gutterW := e.GutterWidth()
 	inGutter := gutterW > 0 && mx >= r.X && mx < r.X+gutterW
 
@@ -85,24 +90,7 @@ func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 	}
 
 	if btn == tcell.ButtonNone && !e.mouseDown {
-		prevHover := e.gutterHover
-		prevLine := e.gutterHoverLine
-		prevConflict := e.conflictHover
-		e.conflictHover = [2]int{-1, -1}
-		if inGutter && !bookmarkSide {
-			screenY := my - r.Y
-			bufLine := e.screenToBufferLine(screenY)
-			e.gutterHover = true
-			e.gutterHoverLine = bufLine
-		} else {
-			e.gutterHover = false
-			if row := e.rowAt(my - r.Y); row.conflict {
-				if action := e.conflictActionAt(row, mx-r.X-gutterW); action >= 0 {
-					e.conflictHover = [2]int{row.bufLine, action}
-				}
-			}
-		}
-		if e.gutterHover != prevHover || e.gutterHoverLine != prevLine || e.conflictHover != prevConflict {
+		if e.updateHover(mx, my, r) {
 			return EventConsumed
 		}
 	}
@@ -210,8 +198,32 @@ func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 	return EventIgnored
 }
 
+// updateHover refreshes the gutter and conflict hover state for the pointer
+// at (mx, my) and reports whether either changed.
+func (e *EditorPaneWidget) updateHover(mx, my int, r Rect) bool {
+	prevHover := e.gutterHover
+	prevLine := e.gutterHoverLine
+	prevConflict := e.conflictHover
+	gutterW := e.GutterWidth()
+	inGutter := gutterW > 0 && mx >= r.X && mx < r.X+gutterW
+	bookmarkSide := inGutter && mx-r.X < e.rowAt(my-r.Y).bookmarkWidth
+	e.conflictHover = [2]int{-1, -1}
+	if inGutter && !bookmarkSide {
+		e.gutterHover = true
+		e.gutterHoverLine = e.screenToBufferLine(my - r.Y)
+	} else {
+		e.gutterHover = false
+		if row := e.rowAt(my - r.Y); row.conflict {
+			if action := e.conflictActionAt(row, mx-r.X-gutterW); action >= 0 {
+				e.conflictHover = [2]int{row.bufLine, action}
+			}
+		}
+	}
+	return e.gutterHover != prevHover || e.gutterHoverLine != prevLine || e.conflictHover != prevConflict
+}
+
 func (e *EditorPaneWidget) handleScrollbarMouse(mev *tcell.EventMouse) (EventResult, bool) {
-	if newTop, consumed := e.scrollbar.HandleEvent(mev); consumed {
+	if newTop, result := e.scrollbar.HandleEvent(mev); result != EventIgnored {
 		e.setTopRow(e.layout(), newTop)
 		if e.scrollbar.IsDragging() {
 			return EventCaptured, true
@@ -221,7 +233,7 @@ func (e *EditorPaneWidget) handleScrollbarMouse(mev *tcell.EventMouse) (EventRes
 	if e.scrollbar.IsDragging() {
 		return EventCaptured, true
 	}
-	if newLeft, consumed := e.hscrollbar.HandleEvent(mev); consumed {
+	if newLeft, result := e.hscrollbar.HandleEvent(mev); result != EventIgnored {
 		e.Viewport.LeftCol = newLeft
 		e.clampLeftCol()
 		if e.hscrollbar.IsDragging() {

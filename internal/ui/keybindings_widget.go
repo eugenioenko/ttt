@@ -374,7 +374,7 @@ func (w *KeybindingsWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 	mx, my := mev.Position()
 
 	if w.showScroll {
-		if newTop, consumed := w.scrollbar.HandleEvent(mev); consumed {
+		if newTop, result := w.scrollbar.HandleEvent(mev); result != EventIgnored {
 			w.scrollOffset = newTop
 			w.clampSelected()
 			if w.scrollbar.IsDragging() {

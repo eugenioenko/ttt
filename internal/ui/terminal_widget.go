@@ -554,16 +554,18 @@ func (tw *TerminalWidget) HandleEvent(ev tcell.Event) EventResult {
 		}
 	case *tcell.EventMouse:
 		tw.linkModifierHeld = tev.Modifiers()&tcell.ModCtrl != 0 || tw.superShortcut(tev.Modifiers())
+		btn := tev.Buttons()
 
-		if newTop, consumed := tw.scrollbar.HandleEvent(ev); consumed {
-			if newTop >= tw.scrollbar.TotalItems-tw.scrollbar.Height {
-				// Track end: go live instead of using TotalItems, stale vs a streaming PTY.
-				tw.scrollOffset = 0
-			} else {
-				sbLen := tw.Term.ScrollbackLen()
-				tw.scrollOffset = sbLen - newTop
-				if tw.scrollOffset < 0 {
+		if newTop, result := tw.scrollbar.HandleEvent(ev); result != EventIgnored {
+			// A released drag reports the stored offset, which can lag a streaming
+			// PTY, so only real pointer input retargets scrollOffset.
+			if btn != tcell.ButtonNone {
+				if newTop >= tw.scrollbar.TotalItems-tw.scrollbar.Height {
+					// Track end: go live instead of using TotalItems, stale vs a streaming PTY.
 					tw.scrollOffset = 0
+				} else {
+					sbLen := tw.Term.ScrollbackLen()
+					tw.scrollOffset = max(sbLen-newTop, 0)
 				}
 			}
 			if tw.scrollbar.IsDragging() {
@@ -571,7 +573,6 @@ func (tw *TerminalWidget) HandleEvent(ev tcell.Event) EventResult {
 			}
 			return EventConsumed
 		}
-		btn := tev.Buttons()
 		mx, my := tev.Position()
 		dm := tw.Term.DecPrivateModes()
 		mouseReporting := dm.MouseTrackingMode != "NONE" && dm.MouseEncoding == "SGR"
