@@ -35,6 +35,8 @@ curl -sSfL https://raw.githubusercontent.com/eugenioenko/ttt/main/install.sh | I
 
 Set `INSTALL_DIR` on `sh` so the installer receives it.
 
+[TermuxVoid](https://github.com/termuxvoid/ttt-termux) also provides Android builds for ARM64, ARM, x86_64 and i686.
+
 ### Arch Linux (AUR)
 
 [`ttt-bin`](https://aur.archlinux.org/packages/ttt-bin) installs the prebuilt release binary:
@@ -653,6 +655,7 @@ TTT is better because of the people who took the time to try it, report bugs, re
   <a href="https://github.com/Vivianlee77"><img src="https://avatars.githubusercontent.com/u/270994702?v=4&amp;s=96" width="48" height="48" alt="@Vivianlee77" title="@Vivianlee77" /></a>
   <a href="https://github.com/AlexeyShirshov"><img src="https://avatars.githubusercontent.com/u/5462866?v=4&amp;s=96" width="48" height="48" alt="@AlexeyShirshov" title="@AlexeyShirshov" /></a>
   <a href="https://github.com/pmmontanari"><img src="https://avatars.githubusercontent.com/u/67879177?v=4&amp;s=96" width="48" height="48" alt="@pmmontanari" title="@pmmontanari" /></a>
+  <a href="https://github.com/Anon4You"><img src="https://avatars.githubusercontent.com/u/60428430?v=4&amp;s=96" width="48" height="48" alt="@Anon4You" title="@Anon4You" /></a>
 </p>
 
 Want to help? Bug reports, feature requests, and pull requests are all welcome — open an [issue](https://github.com/eugenioenko/ttt/issues) or a PR.
