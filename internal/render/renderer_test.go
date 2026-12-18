@@ -116,3 +116,60 @@ func TestRendererHyperlinkChangesWithoutTextChanges(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderer_SanitizesOrphanedWideHeads(t *testing.T) {
+	t.Run("fullwidth rune overwritten by border becomes space with style preserved", func(t *testing.T) {
+		r := &Renderer{}
+		screen := term.NewMockScreen(4, 1)
+		frame := r.NextFrame(4, 1)
+		frame[0][0] = term.Cell{Ch: '日', Style: term.StyleSearchMatch, BgStyle: term.StyleSelection}
+		frame[0][1] = term.Cell{Ch: '│', Style: term.StyleBorderActive}
+		frame[0][2] = term.Cell{Ch: 'a'}
+		frame[0][3] = term.Cell{Ch: 'b'}
+		r.Render(screen)
+
+		head := screen.Cells[[2]int{0, 0}]
+		if head.Ch != ' ' || head.Text != "" {
+			t.Fatalf("head cell = %+v, want space", head)
+		}
+		if head.Style != term.StyleSearchMatch || head.BgStyle != term.StyleSelection {
+			t.Fatalf("head style = (%v, %v), want preserved", head.Style, head.BgStyle)
+		}
+		if got := screen.Cells[[2]int{1, 0}]; got.Ch != '│' {
+			t.Fatalf("border cell = %+v, want '│'", got)
+		}
+	})
+
+	t.Run("multi-codepoint emoji in Cell.Text overwritten by border becomes space", func(t *testing.T) {
+		r := &Renderer{}
+		screen := term.NewMockScreen(3, 1)
+		frame := r.NextFrame(3, 1)
+		frame[0][0] = term.Cell{Ch: '❤', Text: "❤️", Style: term.StyleSearchMatch}
+		frame[0][1] = term.Cell{Ch: '╭', Style: term.StyleBorderActive}
+		frame[0][2] = term.Cell{Ch: '─', Style: term.StyleBorderActive}
+		r.Render(screen)
+
+		head := screen.Cells[[2]int{0, 0}]
+		if head.Ch != ' ' || head.Text != "" {
+			t.Fatalf("emoji head cell = %+v, want cleared to space", head)
+		}
+	})
+
+	t.Run("valid empty or space continuations keep wide head", func(t *testing.T) {
+		r := &Renderer{}
+		screen := term.NewMockScreen(4, 1)
+		frame := r.NextFrame(4, 1)
+		frame[0][0] = term.Cell{Ch: '日'}
+		frame[0][1] = term.Cell{} // empty continuation
+		frame[0][2] = term.Cell{Ch: '本'}
+		frame[0][3] = term.Cell{Ch: ' '} // space continuation (editor style)
+		r.Render(screen)
+
+		if got := screen.Cells[[2]int{0, 0}]; got.Ch != '日' {
+			t.Fatalf("cell (0,0) = %+v, want '日'", got)
+		}
+		if got := screen.Cells[[2]int{2, 0}]; got.Ch != '本' {
+			t.Fatalf("cell (2,0) = %+v, want '本'", got)
+		}
+	})
+}

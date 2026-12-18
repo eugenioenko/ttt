@@ -1,6 +1,9 @@
 package render
 
-import "github.com/eugenioenko/ttt/internal/term"
+import (
+	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/internal/textwidth"
+)
 
 // Renderer handles diff-based rendering to the terminal screen.
 type Renderer struct {
@@ -32,6 +35,7 @@ func (r *Renderer) NextFrame(w, h int) [][]term.Cell {
 // Render diffs the grid from NextFrame against the previous frame and emits minimal
 // updates to the screen.
 func (r *Renderer) Render(screen term.Screen) {
+	sanitizeOrphanedWideHeads(r.curr)
 	for y, row := range r.curr {
 		for x, cell := range row {
 			if r.prev == nil || y >= len(r.prev) || x >= len(r.prev[y]) || r.prev[y][x] != cell {
@@ -41,6 +45,35 @@ func (r *Renderer) Render(screen term.Screen) {
 	}
 	screen.Show()
 	r.spare, r.prev = r.prev, r.curr
+}
+
+// sanitizeOrphanedWideHeads replaces any wide glyph head whose continuation cell
+// was overwritten by non-blank content (e.g. an overlay border) with a space,
+// preserving the head cell's style so the terminal does not paint the wide glyph
+// across the overwriting cell.
+func sanitizeOrphanedWideHeads(grid [][]term.Cell) {
+	for _, row := range grid {
+		for x := 0; x < len(row)-1; x++ {
+			if !cellCoversNextColumn(row[x]) {
+				continue
+			}
+			if !isWideContinuation(row[x+1]) {
+				row[x].Ch = ' '
+				row[x].Text = ""
+			}
+		}
+	}
+}
+
+func cellCoversNextColumn(c term.Cell) bool {
+	if c.Text != "" {
+		return textwidth.GraphemeWidth(c.Text) > 1
+	}
+	return c.Ch != 0 && textwidth.Rune(c.Ch) > 1
+}
+
+func isWideContinuation(c term.Cell) bool {
+	return (c.Ch == 0 || c.Ch == ' ') && (c.Text == "" || c.Text == " ")
 }
 
 // Frame returns the grid currently on screen.
