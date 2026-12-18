@@ -118,6 +118,7 @@ func (a *App) SetSidebarPosition(pos string) {
 		pos = config.SidebarPositionLeft
 	}
 	right := pos == config.SidebarPositionRight
+	a.appliedSettings.Sidebar.Position = pos
 	settingsChanged := a.Settings.Sidebar.Position != pos || a.sidebarPositionSettingsPending
 	stateChanged := a.State.SidebarPosition != pos || a.sidebarPositionStatePending
 	if a.SplitPanel.SidebarRight == right && !stateChanged && !settingsChanged {
