@@ -85,6 +85,14 @@ This installs the `ttt` binary to your `$GOPATH/bin` (or `$HOME/go/bin` by defau
 
 Pre-built binaries for Linux, macOS, FreeBSD, Android (arm64), and Windows are available on the [Releases](https://github.com/eugenioenko/ttt/releases) page. Windows downloads include `ttt-windows-amd64.exe` for Intel/AMD PCs and `ttt-windows-arm64.exe` for ARM PCs. Download the one for your platform, make it executable, and put it in your `PATH`.
 
+### Debian and Ubuntu
+
+Download `ttt-linux-amd64.deb` or `ttt-linux-arm64.deb` from the repository's Releases page to match the output of `dpkg --print-architecture`. In the download directory, run:
+
+```sh
+sudo apt install "./ttt-linux-$(dpkg --print-architecture).deb"
+```
+
 ### From Source
 
 > **Note:** Building from source compiles the latest development code, which may include work-in-progress features and could be less stable than official releases.
