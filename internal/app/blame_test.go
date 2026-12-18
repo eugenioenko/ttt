@@ -10,8 +10,13 @@ import (
 	"time"
 
 	"github.com/eugenioenko/ttt/internal/asynctask"
+	"github.com/eugenioenko/ttt/internal/core/clipboard"
 	"github.com/eugenioenko/ttt/internal/core/undo"
 	"github.com/eugenioenko/ttt/internal/git"
+	"github.com/eugenioenko/ttt/internal/icons"
+	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/gdamore/tcell/v3"
 )
 
 func newBlameTestHarness(t *testing.T) *gitGutterTestHarness {
@@ -76,6 +81,112 @@ func TestBlameKeyDeduplicatesPendingAndCompletedWork(t *testing.T) {
 	}
 }
 
+func blameEditorRow(t *testing.T, a *App, line int) string {
+	t.Helper()
+	e := a.EditorGroup.Editor
+	r := e.GetRect()
+	if r.W < 80 {
+		e.SetRect(ui.Rect{W: 100, H: 10})
+		e.Viewport.Width, e.Viewport.Height = 100, 10
+	}
+	r = e.GetRect()
+	grid := make([][]term.Cell, r.H)
+	for y := range grid {
+		grid[y] = make([]term.Cell, r.W)
+	}
+	e.Render(ui.NewRenderSurface(grid, ui.Rect{W: r.W, H: r.H}))
+	var sb strings.Builder
+	for x := e.GutterWidth(); x < r.W; x++ {
+		sb.WriteRune(grid[line][x].Ch)
+	}
+	return strings.TrimRight(sb.String(), " ")
+}
+
+func TestBlameInlineHintTracksCurrentLineAndClears(t *testing.T) {
+	h := newBlameTestHarness(t)
+	a := h.a
+	a.SyncBlame()
+	settleBlame(t, h)
+	row := blameEditorRow(t, a, 0)
+	if !strings.Contains(row, icons.Get(a.Settings.Appearance.Icons, icons.GitMerge)+"  Test,") {
+		t.Fatalf("inline blame row = %q", row)
+	}
+	if a.blame.info == nil || a.blame.info.Hash == "" {
+		t.Fatal("SHA for the blame tooltip was not captured")
+	}
+
+	a.EditorGroup.Editor.Cursor.Line = 1
+	a.SyncBlame()
+	if blameGhostCount(a, 0) != 0 {
+		t.Fatal("moving off the line kept its inline hint")
+	}
+	settleBlame(t, h)
+	if row := blameEditorRow(t, a, 1); !strings.Contains(row, "Test") {
+		t.Fatalf("inline blame row on line 2 = %q", row)
+	}
+
+	a.EditorGroup.Editor.ExecCommand(&undo.InsertRuneCommand{Line: 1, Col: 0, Rune: 'X'})
+	a.SyncBlame()
+	if blameGhostCount(a, 1) != 0 {
+		t.Fatal("editing the line kept its inline hint")
+	}
+}
+
+func TestBlameHoverLayoutAndCopy(t *testing.T) {
+	clipboard.DisableSystem()
+	a := newBlameTestHarness(t).a
+	mode := a.Settings.Appearance.Icons
+	info := &git.BlameInfo{
+		Author: "A. Dev", Email: "a_dev@example.org",
+		Time: time.Date(2026, 1, 2, 15, 4, 0, 0, time.UTC),
+		Hash: strings.Repeat("abcdef12", 5), ShortHash: "abcdef1",
+	}
+	for _, summary := range []string{"Fix `a_b` (#42)", "Fix `a_b` (#42) and wrap a much longer commit message without clipping"} {
+		info.Summary = summary
+		a.hover.blame = ui.HitRegion{X: 4, Y: 1, W: 10}
+		a.showBlameHover(blameTooltip(info, mode), info, 4, 1)
+		h := a.EditorGroup.Hover
+		grid := make([][]term.Cell, 16)
+		for y := range grid {
+			grid[y] = make([]term.Cell, 48)
+		}
+		h.Render(ui.NewRenderSurface(grid, ui.Rect{W: 48, H: 16}))
+		r := h.GetRect()
+		var rows []string
+		for _, line := range grid[r.Y+1 : r.Y+r.H-1] {
+			var b strings.Builder
+			for _, c := range line[r.X+1 : r.X+r.W-1] {
+				b.WriteRune(c.Ch)
+			}
+			rows = append(rows, strings.TrimSpace(b.String()))
+		}
+		last := len(rows) - 1
+		if rows[0] != icons.Get(mode, icons.BlameAuthor)+" A. Dev <a_dev@example.org>" ||
+			strings.Join(rows[1:last], " ") != summary ||
+			!strings.HasPrefix(rows[last], "Jan 2, 2026 15:04  ") ||
+			!strings.HasSuffix(rows[last], "abcdef1 "+icons.Get(mode, icons.Copy)) {
+			t.Fatalf("blame popup: %q", rows)
+		}
+		clipboard.Set("")
+		for _, btn := range []tcell.ButtonMask{tcell.ButtonNone, tcell.Button1} {
+			ev := tcell.NewEventMouse(r.X+r.W-3, r.Y+r.H-2, btn, tcell.ModNone)
+			a.TrackMouseHover(ev)
+			a.EditorGroup.HandleEvent(ev)
+		}
+		if clipboard.Get() != info.Hash {
+			t.Fatal("copy icon did not copy the full SHA")
+		}
+	}
+}
+
+func blameGhostCount(a *App, line int) int {
+	o := a.EditorGroup.Editor.DiffOverlay
+	if o == nil {
+		return 0
+	}
+	return len(o.GhostText[line])
+}
+
 func TestBlameCurrentLineEditClearsAuthorAndDebounces(t *testing.T) {
 	h := newBlameTestHarness(t)
 	a := h.a
@@ -96,7 +207,7 @@ func TestBlameCurrentLineEditClearsAuthorAndDebounces(t *testing.T) {
 	h.clock.advance(time.Millisecond)
 	h.run(t)()
 	h.run(t)()
-	if blameText(a) != "" {
+	if blameText(a) != "" || blameGhostCount(a, 0) != 0 || a.blame.info != nil {
 		t.Fatalf("uncommitted line blame = %q", blameText(a))
 	}
 }

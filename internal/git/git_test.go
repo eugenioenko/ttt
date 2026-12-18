@@ -867,6 +867,9 @@ func TestBlameLineBasic(t *testing.T) {
 	if info.Time.IsZero() {
 		t.Error("Time is zero, expected a valid timestamp")
 	}
+	if info.Summary != "add file" {
+		t.Errorf("Summary = %q, want %q", info.Summary, "add file")
+	}
 }
 
 func TestBlameLineCanceled(t *testing.T) {
