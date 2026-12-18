@@ -120,6 +120,7 @@ type EditorPaneWidget struct {
 	phantoms                         map[int]int
 	phantomGen                       uint64
 	conflicts                        map[int]mergeConflict
+	conflictHeaders                  []int
 	conflictValid                    bool
 	conflictIncomplete               bool
 	conflictVer                      uint64

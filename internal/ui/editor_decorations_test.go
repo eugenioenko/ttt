@@ -295,6 +295,7 @@ func TestAnnotationReverseSwapsTextColorsOnly(t *testing.T) {
 	e := newRowsEditor([]string{"x", "abc", "def"}, 20, 4)
 	o := NewAnnotationOverlay()
 	o.LineBg[1] = term.StyleReverse
+	o.LineBg[2] = term.StyleDiffAdded
 	o.Spans[2] = []ColSpan{{Start: 1, End: 2, Style: term.StyleReverse}}
 	e.SetDiffOverlay(o)
 	grid := renderGrid(e)
@@ -307,8 +308,12 @@ func TestAnnotationReverseSwapsTextColorsOnly(t *testing.T) {
 		if got := cell.Attrs&term.CellAttrReverse != 0; got != tc.reversed {
 			t.Errorf("row %d column %d reversed = %v, want %v", tc.y, tc.x, got, tc.reversed)
 		}
-		if cell.BgStyle == term.StyleReverse {
-			t.Errorf("row %d column %d kept StyleReverse as its background", tc.y, tc.x)
+		wantBg := term.StyleDefault
+		if tc.y == 2 && !tc.reversed {
+			wantBg = term.StyleDiffAdded
+		}
+		if cell.BgStyle != wantBg {
+			t.Errorf("row %d column %d background = %v, want %v", tc.y, tc.x, cell.BgStyle, wantBg)
 		}
 	}
 }
