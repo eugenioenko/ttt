@@ -418,9 +418,11 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 			if lineBg == term.StyleHide || lineBg == term.StyleReverse {
 				textEffect, lineBg = lineBg, term.StyleDefault
 			}
+			var conflictBg term.Style
 			if len(layout.conflicts) > 0 {
-				if tint := e.conflictLineStyle(lineIdx); tint != term.StyleDefault {
-					lineBg = tint
+				conflictBg = e.conflictLineStyle(lineIdx)
+				if conflictBg != term.StyleDefault {
+					lineBg = conflictBg
 				}
 			}
 			var lineSpans []ColSpan
@@ -565,7 +567,7 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 				ulStyle := e.diagStyleAt(lineIdx, colIdx)
 				cell := term.Cell{Ch: ch, Style: style, BgStyle: bgStyle, UlStyle: ulStyle}
 				if bgStyle == term.StyleReverse {
-					cell.BgStyle, cell.Attrs = lineBg, term.CellAttrReverse
+					cell.BgStyle, cell.Attrs = conflictBg, term.CellAttrReverse
 				}
 				if hide {
 					cell.Attrs |= term.CellAttrHide
