@@ -317,7 +317,7 @@ func (s *SplitPanelWidget) renderRightBorderJunction(surface Surface, r Rect, w,
 		return
 	}
 	x := w - 1
-	if s.SidebarRight {
+	if s.SidebarRight && s.leftShown() {
 		x = s.clampedDividerX(w)
 	}
 	for _, screenY := range provider.BorderJunctions().RightY {
