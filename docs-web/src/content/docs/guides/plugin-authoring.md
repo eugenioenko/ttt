@@ -84,6 +84,26 @@ ttt.register({
 })
 ```
 
+### TypeScript and JSX
+
+You can also write plugins in TypeScript. The experimental [ttt-plugins-ts SDK](https://github.com/eugenioenko/ttt-plugins-ts) provides types for part of the plugin API and optional JSX for native TTT widgets. Here is the same sidebar in `main.tsx`.
+
+```tsx
+import * as ttt from "ttt";
+import { h, view } from "ttt-plugins-ts/jsx";
+
+ttt.register({
+  sidebar: {
+    title: "Hello",
+    render: view(() => <label text="Hello from a plugin!" />),
+  },
+});
+```
+
+Follow the [SDK setup instructions](https://github.com/eugenioenko/ttt-plugins-ts#start-a-plugin) to compile `main.tsx` to Lua 5.1. Put the generated `init.lua` beside the same `plugin.ttt.json` shown above. TTT runs the bundle in its Lua sandbox with the permissions from the manifest. Users can install the plugin without Node.js or TypeScript.
+
+The [counter example](https://github.com/eugenioenko/ttt-plugins-ts/tree/main/example) shows how to open a sidebar from the command palette and redraw it when a button is clicked. For a larger example, see how [PR Review TS](https://github.com/eugenioenko/ttt-plugins/tree/main/pr-review-ts) displays review threads and CI checks.
+
 ### Theme plugins
 
 A plugin can contribute one or more ttt theme JSON files. Theme-only plugins need no Lua entry point or permissions:
