@@ -118,8 +118,8 @@ func (a *App) SetSidebarPosition(pos string) {
 		pos = config.SidebarPositionLeft
 	}
 	right := pos == config.SidebarPositionRight
-	settingsChanged := a.Settings.Sidebar.Position != pos
-	stateChanged := a.State.SidebarPosition != pos
+	settingsChanged := a.Settings.Sidebar.Position != pos || a.sidebarPositionSettingsPending
+	stateChanged := a.State.SidebarPosition != pos || a.sidebarPositionStatePending
 	if a.SplitPanel.SidebarRight == right && !stateChanged && !settingsChanged {
 		return
 	}
@@ -127,13 +127,19 @@ func (a *App) SetSidebarPosition(pos string) {
 	a.State.SidebarPosition = pos
 	a.Settings.Sidebar.Position = pos
 	if stateChanged {
+		a.sidebarPositionStatePending = true
 		if err := config.SaveState(a.State); err != nil {
 			a.StatusError(i18n.Format("status.failedToSaveSidebarPosition", i18n.Args{"error": err.Error()}))
+		} else {
+			a.sidebarPositionStatePending = false
 		}
 	}
 	if settingsChanged {
+		a.sidebarPositionSettingsPending = true
 		if err := a.saveSettings(*a.Settings); err != nil {
 			a.StatusWarn(i18n.Format("settings.saveFailed", i18n.Args{"error": err.Error()}))
+		} else {
+			a.sidebarPositionSettingsPending = false
 		}
 	}
 }
