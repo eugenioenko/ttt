@@ -86,6 +86,9 @@ func (m *Manager) installedDir(name string) string {
 			return dir
 		}
 	}
+	if filepath.Base(name) != name {
+		return ""
+	}
 	dir := filepath.Join(m.pluginsDir, name)
 	if withinDir(m.pluginsDir, dir) && declaredName(dir) == "" {
 		return dir

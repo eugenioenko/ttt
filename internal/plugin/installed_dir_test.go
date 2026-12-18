@@ -134,14 +134,30 @@ func TestUninstallKeepsFoldersOfOtherPlugins(t *testing.T) {
 	unnamed := filepath.Join(pluginsDir, "unnamed")
 	writeNamedPlugin(t, unnamed, "", "")
 
-	for _, name := range []string{"vim", "", "..", "../x"} {
+	for _, name := range []string{"vim", "", "..", "../x", "vim/main.ttt.lua"} {
 		if err := m.Uninstall(name); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, dir := range []string{other, outside, unnamed} {
-		if _, err := os.Stat(filepath.Join(dir, "plugin.ttt.json")); err != nil {
-			t.Errorf("uninstall removed %s: %v", dir, err)
+		for _, file := range []string{"plugin.ttt.json", "main.ttt.lua"} {
+			if _, err := os.Stat(filepath.Join(dir, file)); err != nil {
+				t.Errorf("uninstall removed %s from %s: %v", file, dir, err)
+			}
 		}
+	}
+}
+
+func TestUninstallRemovesLoadedPluginRenamedByUpdate(t *testing.T) {
+	m, pluginsDir := newTestManager(t)
+	dir := filepath.Join(pluginsDir, "ttt-vim")
+	writeNamedPlugin(t, dir, "renamed", "")
+	m.plugins = append(m.plugins, &Plugin{Name: "vim", Dir: dir})
+
+	if err := m.Uninstall("vim"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("plugin folder survived uninstall: %v", err)
 	}
 }
