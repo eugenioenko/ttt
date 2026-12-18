@@ -342,6 +342,10 @@ func settingsCategories() []settingsCategory {
 				SetBool: func(s *config.Settings, v bool) { s.Explorer.DimStagedGitColors = v }},
 		}},
 		{Title: i18n.Text("settings.sidebar"), Fields: []settingField{
+			section(i18n.Text("settings.layout")),
+			{Label: i18n.Text("settings.position"), Kind: settingEnum, Options: fixedOptions(sidebarPositionItems),
+				GetString: func(s *config.Settings) string { return s.Sidebar.Position },
+				SetString: func(s *config.Settings, v string) { s.Sidebar.Position = v }},
 			section(i18n.Text("settings.look")),
 			{Label: i18n.Text("settings.tabStyle"), Kind: settingEnum, Options: fixedOptions(sidebarTabStyleItems),
 				GetString: func(s *config.Settings) string { return s.Sidebar.TabStyle },
@@ -465,6 +469,13 @@ func sidebarTabStyleItems() []widgets.SelectItem {
 		{ID: config.SidebarTabStyleLabel, Label: i18n.Text("settings.label")},
 		{ID: config.SidebarTabStyleLabelIcon, Label: i18n.Text("settings.labelIcon")},
 		{ID: config.SidebarTabStyleIcon, Label: i18n.Text("settings.icon")},
+	}
+}
+
+func sidebarPositionItems() []widgets.SelectItem {
+	return []widgets.SelectItem{
+		{ID: config.SidebarPositionLeft, Label: i18n.Text("settings.left")},
+		{ID: config.SidebarPositionRight, Label: i18n.Text("settings.right")},
 	}
 }
 
