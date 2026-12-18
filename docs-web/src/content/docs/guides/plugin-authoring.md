@@ -1635,6 +1635,7 @@ panel:scrollview({
 |----------|----------|----------|------------------------------------------------------------|
 | `render` | function | yes      | Builder function that receives a child panel proxy. Call widget methods on it to add children. |
 | `follow` | boolean  | no       | Keep the end of the content in view as it grows. Scrolling up stops following until the user scrolls back to the end. |
+| `key_scroll` | boolean | no    | Scroll with the keyboard when a child does not consume the key: Up/Down one row, Page Up/Page Down one page, Home/End the ends. Default `false`. |
 
 Use `scrollview` when the content may exceed the panel height. The scroll position is preserved across re-renders. A scrollbar indicator appears on the right edge when content overflows.
 
@@ -1891,6 +1892,7 @@ panel:markdown({ text = readme_content, margin_top = 1 })
 | `text` | string | yes      | Markdown source to render. |
 | `full_width_dividers` | boolean | no | Extend horizontal rules through the widget’s left/right padding. Default `false`. |
 | `follow` | boolean | no     | Keep the end of the text in view as it grows, as in a log or chat. Scrolling up stops following until the user scrolls back to the end. |
+| `key_scroll` | boolean | no | Scroll with the keyboard when the markdown does not consume the key: Up/Down one row, Page Up/Page Down one page, Home/End the ends. Default `false`. |
 | `wrap_width` | number | no | Maximum column width for prose wrapping (positive integer). Overrides the global `markdown.wrapWidth` setting for this widget only. If omitted, uses the global setting. |
 | + [box model fields](#box-model) | | | Margin and padding. |
 
