@@ -393,10 +393,6 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 		Problems:            problems,
 		References:          references,
 		Output:              output,
-		DocVersions:         make(map[string]int),
-		lspSent:             make(map[string]<-chan struct{}),
-		lspEpochs:           make(map[string]int),
-		lastPulled:          make(map[string]pullKey),
 		LspNotified:         make(map[string]bool),
 		pluginDetailWidgets: make(map[string]*pluginDetailState),
 	}
@@ -406,8 +402,7 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	root.OnMouseMove = app.updateAutoHiddenTabs
 	app.wireEditorTabAutoHide(editorGroup)
 	app.setExplorerSearchDebounce(cfg.Settings.Search.Debounce)
-	app.diagPull = NewTask[pulledDiagnostics](app, asynctask.TaskOptions{Delay: pullDiagnosticsDelay})
-	app.diagBackground = make(map[string]*asynctask.Task[[]backgroundPull])
+	app.pulls = newDiagnosticPulls(app)
 	app.inlayHints = newInlayHintOwner(app)
 	app.Repository = NewRepositoryState(changes, ws.Paths())
 	app.Repository.SetPollInterval(cfg.Settings.Git.PollDuration())
@@ -438,6 +433,7 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	editorGroup.FoldDelay = NewTask[struct{}](app, asynctask.TaskOptions{Delay: ui.FoldRecomputeDelay})
 	root.DividerHoverTask = NewTask[struct{}](app, asynctask.TaskOptions{Delay: ui.DividerHighlightDelay})
 	app.appliedSettings.Terminal.ForwardShortcuts = cfg.Settings.Terminal.ForwardShortcuts
+	app.appliedSettings.LSP.Enabled = cfg.Settings.LSP.Enabled
 	app.appliedSettings.LSP.Servers = maps.Clone(cfg.Settings.LSP.Servers)
 	if stateErr != nil {
 		app.StatusWarn(i18n.Format("state.loadFailed", i18n.Args{"error": stateErr.Error()}))

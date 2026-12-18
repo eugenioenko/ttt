@@ -120,9 +120,12 @@ function expectedInitialize(root) {
           },
         },
         publishDiagnostics: {},
+        definition: { linkSupport: true },
+        implementation: { linkSupport: true },
+        typeDefinition: { linkSupport: true },
         documentSymbol: { hierarchicalDocumentSymbolSupport: true },
         diagnostic: { dynamicRegistration: false, relatedDocumentSupport: false },
-        inlayHint: {},
+        inlayHint: { resolveSupport: { properties: ["tooltip", "label.tooltip"] } },
       },
       workspace: {
         applyEdit: true,

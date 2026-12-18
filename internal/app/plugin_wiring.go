@@ -95,6 +95,7 @@ func (a *App) WirePlugin(p *plugin.Plugin) {
 		_ = a.Screen.PostEvent(tcell.NewEventInterrupt(nil))
 	}
 	p.OpenFile = func(path string, line int, readonly bool) {
+		a.completion.flushAccepted()
 		absPath := path
 		if !filepath.IsAbs(path) {
 			if cwd, err := os.Getwd(); err == nil {
@@ -115,6 +116,7 @@ func (a *App) WirePlugin(p *plugin.Plugin) {
 		}
 	}
 	p.OpenDiff = func(title string, oldLines, newLines []string, filePath string, extended bool, diffText string) {
+		a.completion.flushAccepted()
 		path := filePath
 		if path == "" {
 			path = title
@@ -126,6 +128,7 @@ func (a *App) WirePlugin(p *plugin.Plugin) {
 		a.EditorGroup.OpenDiff(path, fd, oldLines, newLines, extended)
 	}
 	p.OpenReadOnly = func(title, filePath string, lines []string) {
+		a.completion.flushAccepted()
 		a.EditorGroup.OpenBufferReadOnly(title, filePath, lines)
 	}
 	p.Notify = func(message, level string) {
@@ -161,6 +164,7 @@ func (a *App) WirePlugin(p *plugin.Plugin) {
 		a.Status.EchoText = text
 	}
 	p.ExecCommand = func(id string) bool {
+		a.completion.flushAccepted()
 		return a.Reg.ExecuteWithSource(id, command.ExecutionSourcePlugin)
 	}
 	p.ShowCommandLine = func(opts plugin.CommandLineOptions) {

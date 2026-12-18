@@ -116,10 +116,12 @@ func DefaultAutocompleteSettings() AutocompleteSettings {
 
 type LSPServerConfig struct {
 	InitializationTimeout int               `json:"initializationTimeout,omitempty"`
+	IdleTimeout           int               `json:"idleTimeout,omitempty"`
 	InlayHints            *bool             `json:"inlayHints,omitempty"`
 	InlayHintsByLanguage  map[string]bool   `json:"inlayHintsByLanguage,omitempty"`
 	Command               []string          `json:"command"`
 	Languages             map[string]string `json:"languages,omitempty"`
+	Order                 int               `json:"order,omitempty"`
 	RootMarkers           []string          `json:"rootMarkers,omitempty"`
 	// InitializationOptions is sent verbatim as initializationOptions of the
 	// initialize request. Settings is sent as workspace/didChangeConfiguration
@@ -136,6 +138,7 @@ type LSPSettings struct {
 	Servers             map[string]LSPServerConfig `json:"servers,omitempty"`
 	SaveOnRename        bool                       `json:"saveOnRename"`
 	CodeActionsOnSave   []string                   `json:"codeActionsOnSave,omitempty"`
+	ProviderGracePeriod int                        `json:"providerGracePeriod"`
 	HoverDelay          int                        `json:"hoverDelay,omitempty"`
 	NotifyMissingServer *bool                      `json:"notifyMissingServer,omitempty"`
 	NotifyAvailability  *bool                      `json:"notifyAvailability,omitempty"`
@@ -170,8 +173,9 @@ func (l LSPSettings) IsInlayHintsEnabled(server, languageID string) bool {
 
 func DefaultLSPSettings() LSPSettings {
 	return LSPSettings{
-		HoverDelay: 500,
-		Servers:    make(map[string]LSPServerConfig),
+		HoverDelay:          500,
+		ProviderGracePeriod: 100,
+		Servers:             make(map[string]LSPServerConfig),
 	}
 }
 
@@ -762,6 +766,7 @@ func (s Settings) FormatterForExt(ext string) string {
 }
 
 func normalizeSettings(s *Settings) {
+	s.LSP.ProviderGracePeriod = max(0, s.LSP.ProviderGracePeriod)
 	if !slices.Contains(KeyboardModifiers, s.Keyboard.ModifierKey) {
 		s.Keyboard.ModifierKey = ModifierControl
 	}

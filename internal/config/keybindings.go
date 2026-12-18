@@ -76,7 +76,15 @@ func ParseKeyString(s string) ([]KeyCombo, error) {
 
 func parseSingleKey(s string) (KeyCombo, error) {
 	combo := KeyCombo{}
-	tokens := strings.Split(s, "+")
+	var tokens []string
+	switch {
+	case s == "+":
+		tokens = []string{"+"}
+	case strings.HasSuffix(s, "++"):
+		tokens = append(strings.Split(s[:len(s)-2], "+"), "+")
+	default:
+		tokens = strings.Split(s, "+")
+	}
 
 	for i, token := range tokens {
 		if i == len(tokens)-1 {

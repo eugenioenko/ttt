@@ -18,11 +18,12 @@ import (
 const hoverGraceMargin = 3
 
 type hoverKey struct {
-	Path, Language, Server, WorkDir, Diagnostic string
-	Line, Col, AnchorX, AnchorY                 int
-	Version                                     uint64
-	Manager                                     *lsp.Manager
-	Debug                                       debugHover
+	Path, Language, Diagnostic  string
+	IncludeLSP                  bool
+	Line, Col, AnchorX, AnchorY int
+	Version                     uint64
+	Manager                     *lsp.Manager
+	Debug                       debugHover
 }
 
 type hoverState struct {
@@ -78,9 +79,9 @@ func (a *App) scheduleHover(path, lang string, line, col, anchorX, anchorY int, 
 	}
 	a.ensureHoverTask()
 	debug := a.sourceDebugHover(path, line, col)
-	server := ""
+	source := documentRead{}
 	if includeLSP {
-		server, _, _ = a.lspResolve(path, lang)
+		source = a.documentRead(path, lang)
 	} else if debug.session == nil {
 		a.DismissHover()
 		return
@@ -88,23 +89,39 @@ func (a *App) scheduleHover(path, lang string, line, col, anchorX, anchorY int, 
 		diagText = ""
 	}
 	a.hover.debug = debug.session != nil
-	key := hoverKey{Path: path, Language: lang, Server: server, WorkDir: a.lspWorkDirFor(path, lang),
+	key := hoverKey{Path: path, Language: lang, IncludeLSP: includeLSP,
 		Line: line, Col: a.lspColumn(path, line, col), AnchorX: anchorX, AnchorY: anchorY, Diagnostic: diagText,
 		Version: a.EditorGroup.ActiveBuffer().Version(), Manager: a.LspManager, Debug: debug}
-	a.hover.task.ScheduleKey(key, func(ctx context.Context) (string, error) {
-		return readHover(ctx, key)
-	}, func(text string, err error) {
-		buf := a.EditorGroup.ActiveBuffer()
+	post := a.tasks.post
+	var shown string
+	show := func(text string) {
 		// Reloads and async edits can change the buffer without a mouse event.
-		if buf == nil || a.EditorGroup.ActiveFilePath() != key.Path || buf.Version() != key.Version {
+		buf := a.EditorGroup.ActiveBuffer()
+		if buf == nil || a.EditorGroup.ActiveFilePath() != key.Path || buf.Version() != key.Version || (len(source.targets) > 0 && !source.current(a)) {
 			return
 		}
-		a.EditorGroup.Hover = nil
-		if err == nil {
+		if shown != text || text == "" {
+			shown = text
+			a.EditorGroup.Hover = nil
 			a.ShowHover(text, key.AnchorX, key.AnchorY)
 		}
+	}
+	a.hover.task.ScheduleKey(key, func(ctx context.Context) (string, error) {
+		return a.readHover(ctx, key, source, func(text string) {
+			if post != nil {
+				_ = post(func() {
+					if ctx.Err() == nil {
+						show(text)
+					}
+				})
+			}
+		})
+	}, func(text string, err error) {
+		if err == nil {
+			show(text)
+		}
 	})
-	if a.hover.task.Pending() {
+	if h := a.EditorGroup.Hover; h != nil && a.hover.task.Pending() && (h.AnchorX != anchorX || h.AnchorY != anchorY) {
 		a.EditorGroup.Hover = nil
 	}
 }
@@ -234,8 +251,18 @@ func (a *App) TrackMouseHover(ev *tcell.EventMouse) {
 		if btn == 0 {
 			a.checkMouseHover(mx, my)
 		}
-	} else if !a.isMouseOverHover(mx, my) && !hover.IsDragging() {
-		a.DismissHover()
+	} else if !hover.IsDragging() {
+		if a.keepInlayHover(mx, my) {
+			return
+		}
+		if btn == 0 && a.onInlayPreview(mx, my) && (a.inlayHints.tooltipOpen() || !a.isMouseOverHover(mx, my)) {
+			a.DismissHover()
+			a.showInlayHintHover(mx, my)
+			return
+		}
+		if !a.isMouseOverHover(mx, my) {
+			a.DismissHover()
+		}
 	}
 }
 
@@ -252,12 +279,81 @@ func (a *App) debugButtonAt(x, y int) *widgets.ButtonWidget {
 	return nil
 }
 
+// showInlayHintHover shows the tooltip of the inline preview under the pointer,
+// resolving it first when the server left it for inlayHint/resolve. It reports
+// whether the pointer is on a preview, which has no buffer position to hover.
+func (a *App) showInlayHintHover(mx, my int) bool {
+	line, col, offset, ok := a.EditorGroup.Editor.PreviewAt(mx, my)
+	if !ok {
+		return false
+	}
+	path := a.EditorGroup.ActiveFilePath()
+	hint, hintOffset, ok := a.inlayHints.HintAt(path, line, col, offset)
+	if !ok {
+		a.DismissHover()
+		return true
+	}
+	if text := hintTooltip(hint, hintOffset); text != "" {
+		a.DismissHover()
+		a.ShowHover(text, mx, my)
+		a.inlayHints.showPart(inlayHoverPart{path: path, anchor: [2]int{line, col},
+			start: offset - hintOffset, part: hintPart(hint, hintOffset)})
+		return true
+	}
+	// A pending buffer hover must not replace the preview while its tooltip is
+	// resolving; the hint's own tooltip task keeps running for this hint.
+	if a.hover.task != nil {
+		a.hover.task.Stop()
+	}
+	a.inlayHints.ShowTooltip(path, [2]int{line, col}, hint, offset-hintOffset, hintOffset, mx, my)
+	return true
+}
+
+// inlayPartAt returns the preview part under a screen point, identifying the
+// tooltip that belongs to it.
+func (a *App) inlayPartAt(mx, my int) (inlayHoverPart, bool) {
+	if a.EditorGroup == nil || a.EditorGroup.Editor == nil {
+		return inlayHoverPart{}, false
+	}
+	line, col, offset, ok := a.EditorGroup.Editor.PreviewAt(mx, my)
+	if !ok {
+		return inlayHoverPart{}, false
+	}
+	path := a.EditorGroup.ActiveFilePath()
+	hint, hintOffset, ok := a.inlayHints.HintAt(path, line, col, offset)
+	if !ok {
+		return inlayHoverPart{}, false
+	}
+	return inlayHoverPart{path: path, anchor: [2]int{line, col},
+		start: offset - hintOffset, part: hintPart(hint, hintOffset)}, true
+}
+
+// keepInlayHover reports whether the open tooltip already belongs to the
+// preview part under the pointer.
+func (a *App) keepInlayHover(mx, my int) bool {
+	part, ok := a.inlayPartAt(mx, my)
+	return ok && a.inlayHints.hoveringPart(part)
+}
+
+// onInlayPreview reports whether the pointer is on inline preview text.
+func (a *App) onInlayPreview(mx, my int) bool {
+	if a.EditorGroup == nil || a.EditorGroup.Editor == nil {
+		return false
+	}
+	_, _, _, ok := a.EditorGroup.Editor.PreviewAt(mx, my)
+	return ok
+}
+
 func (a *App) checkMouseHover(mx, my int) {
 	includeLSP := a.Settings.LSP.IsHoverEnabled()
 	if a.EditorGroup.Editor == nil || (!includeLSP && a.activeDebugPeer() == nil) {
 		a.DismissHover()
 		return
 	}
+	if a.showInlayHintHover(mx, my) {
+		return
+	}
+	a.inlayHints.DismissHover()
 	line, col, ok := a.EditorGroup.Editor.TextPosAt(mx, my)
 	if !ok {
 		a.DismissHover()
@@ -360,35 +456,58 @@ func joinHoverText(diagnostic, text string) string {
 	}
 }
 
-func readHover(ctx context.Context, key hoverKey) (string, error) {
-	text := ""
-	if key.Server != "" {
-		client, err := key.Manager.ClientForLanguage(key.Server, key.WorkDir)
-		if ctx.Err() != nil {
-			return "", ctx.Err()
+func (a *App) readHover(ctx context.Context, key hoverKey, source documentRead, preview func(string)) (string, error) {
+	debug := key.Debug.evaluate(ctx, key.Path, key.Line)
+	merge := func(replies []string) string {
+		seen := map[string]bool{}
+		var text string
+		add := func(block string) {
+			block = strings.TrimSpace(block)
+			if block != "" && !seen[block] {
+				seen[block] = true
+				text = joinHoverText(text, block)
+			}
 		}
-		if err != nil {
-			slog.Error("lsp client", "err", err)
-		} else {
-			hover, err := client.HoverContext(ctx, FileURI(key.Path), key.Line, key.Col)
-			if ctx.Err() != nil {
-				return "", ctx.Err()
-			}
-			if err != nil {
-				slog.Error("lsp hover", "err", err)
-			} else if hover != nil {
-				text = hover.Contents.Value
-				slog.Debug("lsp hover response", "length", len(text))
-			}
+		add(debug)
+		add(key.Diagnostic)
+		for _, block := range replies {
+			add(block)
+		}
+		return text
+	}
+	if len(source.targets) == 0 {
+		return merge(nil), ctx.Err()
+	}
+	if local := merge(nil); local != "" {
+		preview(local)
+	}
+	uri := FileURI(key.Path)
+	progress := func(partial []string) {
+		if text := merge(partial); text != "" {
+			preview(text)
 		}
 	}
-	return joinHoverText(key.Debug.evaluate(ctx, key.Path, key.Line), joinHoverText(key.Diagnostic, text)), nil
+	replies, _ := readProviders(ctx, a, source, progress, func(ctx context.Context, d lspDocumentTarget, c *lsp.Client) (string, error) {
+		if !c.SupportsHover() {
+			return "", errProviderUnavailable
+		}
+		h, err := c.HoverContext(ctx, uri, key.Line, key.Col)
+		if err != nil || h == nil {
+			return "", err
+		}
+		slog.Debug("lsp hover response", "server", d.Server, "length", len(h.Contents.Value))
+		return h.Contents.Value, nil
+	})
+	return merge(replies), ctx.Err()
 }
 
+// stopHoverTask cancels a pending tooltip resolve, including an inlay hint's.
+// Callers stop it before navigation so no reply can open at a stale position.
 func (a *App) stopHoverTask() {
 	if a.hover.task != nil {
 		a.hover.task.Stop()
 	}
+	a.inlayHints.DismissHover()
 }
 
 func (a *App) DismissHover() {

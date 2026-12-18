@@ -27,6 +27,19 @@ func TestMain(m *testing.M) {
 }
 
 func runFakeServer(mode string) error {
+	switch mode {
+	case "garbage-and-hang":
+		_, _ = fmt.Fprint(os.Stdout, "Content-Length: 2\r\n\r\nxx")
+		for {
+			time.Sleep(time.Hour)
+		}
+	case "stderr-and-exit":
+		for i := range 4096 {
+			fmt.Fprintf(os.Stderr, "stderr line %d\n", i)
+		}
+		fmt.Fprintln(os.Stderr, "final stderr marker")
+		return nil
+	}
 	codec := jsonrpc.NewCodec(os.Stdin, os.Stdout)
 	reply := func(id json.RawMessage, result any) error {
 		return codec.Send(map[string]any{"jsonrpc": "2.0", "id": id, "result": result})
@@ -41,6 +54,12 @@ func runFakeServer(mode string) error {
 		}
 		switch msg.Method {
 		case "initialize":
+			if mode == "publish-and-exit" {
+				return codec.Send(map[string]any{
+					"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics",
+					"params": PublishDiagnosticsParams{URI: FileURI("/w/app.tsx"), Diagnostics: []Diagnostic{{Message: "early"}}},
+				})
+			}
 			if mode == "initialize-hang" {
 				fmt.Fprintln(os.Stderr, "initializing")
 				continue

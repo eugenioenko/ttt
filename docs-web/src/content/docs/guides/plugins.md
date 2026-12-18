@@ -182,7 +182,7 @@ Community plugins are maintained in the [ttt-plugins](https://github.com/eugenio
 
 ## Creating Plugins
 
-See the [Plugin Authoring Guide](/guides/plugin-authoring/) for the full API reference covering the widget system, editor API, filesystem API, system commands, networking, events, and more.
+Write plugins in [Lua](/guides/plugin-authoring/#minimal-example) or [TypeScript](/guides/plugin-authoring/#typescript-and-jsx). TypeScript compiles to Lua, so users install both kinds of plugins the same way. The [Plugin Authoring Guide](/guides/plugin-authoring/) covers the manifest, permissions, and API.
 
 ### Adding to the Community Registry
 

@@ -163,7 +163,7 @@ func (c *Conn) Call(ctx context.Context, method string, params any) (json.RawMes
 	c.pending[id] = ch
 	c.mu.Unlock()
 
-	err := c.codec.Send(Request{
+	err := c.codec.send(ctx, Request{
 		JSONRPC: "2.0",
 		ID:      &id,
 		Method:  method,

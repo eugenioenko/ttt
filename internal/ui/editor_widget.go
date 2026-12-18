@@ -120,6 +120,7 @@ type EditorPaneWidget struct {
 	phantoms                         map[int]int
 	phantomGen                       uint64
 	conflicts                        map[int]mergeConflict
+	conflictHeaders                  []int
 	conflictValid                    bool
 	conflictIncomplete               bool
 	conflictVer                      uint64
@@ -819,7 +820,8 @@ func (e *EditorPaneWidget) cursorInViewport() bool {
 	tabW := e.resolveTabSize()
 	col := bufColToVisualCol(e.Buf.Lines[line], e.Cursor.Col, tabW) +
 		ghostShiftBefore(e.previewsOnLine(line), e.Cursor.Col, tabW)
-	return col >= e.Viewport.LeftCol && col < e.Viewport.LeftCol+e.Viewport.Width
+	leftCol := e.rowLeftCol(line)
+	return col >= leftCol && col < leftCol+e.Viewport.Width
 }
 
 func (e *EditorPaneWidget) scrollViewportTo(line, col int) {
@@ -865,11 +867,18 @@ func (e *EditorPaneWidget) scrollViewportColumns(line, startCol, endCol int) {
 		e.hScrollPending = true
 		return
 	}
+	// A fixed-offset row (collapsed diff label) is drawn at column 0 whatever
+	// LeftCol is, so it never needs to scroll the viewport: keeping the offset
+	// preserves the horizontal position of the rows around it.
+	if e.DiffOverlay.kind(line) == diff.Collapsed {
+		return
+	}
 	tabW := e.resolveTabSize()
 	ghosts := e.previewsOnLine(line)
 	visStart := bufColToVisualCol(e.Buf.Lines[line], startCol, tabW) + ghostShiftBefore(ghosts, startCol, tabW)
 	visEnd := bufColToVisualCol(e.Buf.Lines[line], endCol, tabW) + ghostShiftBefore(ghosts, endCol, tabW)
-	if visEnd >= e.Viewport.LeftCol+e.Viewport.Width {
+	leftCol := e.rowLeftCol(line)
+	if visEnd-leftCol >= e.Viewport.Width {
 		e.Viewport.LeftCol = visEnd - e.Viewport.Width + 1
 	}
 	if visStart < e.Viewport.LeftCol {

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -38,13 +39,10 @@ func missingGoServerApp(t *testing.T) (*App, string) {
 func TestRestartReopensAfterTheInFlightSend(t *testing.T) {
 	a, path := missingGoServerApp(t)
 	inFlight := make(chan struct{})
-	a.DocVersions[path] = 3
-	a.lspSent[path] = inFlight
+	setTestLSPDocument(a, path, "go", &lspDocument{version: 3, tail: inFlight})
 
 	a.handleLSPServerStopped(&LSPServerStopped{Server: "go", WorkDir: filepath.Dir(path)})
-	a.DocVersionsMu.Lock()
-	reopened := a.lspSent[path]
-	a.DocVersionsMu.Unlock()
+	reopened := a.lspDocs.target(path, "go").sent
 	select {
 	case <-reopened:
 		t.Fatal("document was reopened before the send already in flight")
@@ -59,38 +57,29 @@ func TestRestartReopensAfterTheInFlightSend(t *testing.T) {
 }
 
 func TestOpenFromBeforeRestartIsNotSent(t *testing.T) {
-	a, path := missingGoServerApp(t)
-	oldRoot := filepath.Join(t.TempDir(), "old")
-	newRoot := filepath.Join(t.TempDir(), "new")
-	a.pinLSPRoot(path, "go", oldRoot)
-	a.DocVersionsMu.Lock()
-	epoch := a.lspEpochs["go"]
-	a.DocVersionsMu.Unlock()
-
-	cases := []struct {
-		name   string
-		root   string
-		epoch  int
-		pinned string
-		want   bool
-	}{
-		{"current", oldRoot, epoch, oldRoot, true},
-		{"restarted", oldRoot, epoch + 1, oldRoot, false},
-		{"moved root", oldRoot, epoch + 1, newRoot, false},
-		{"closed", oldRoot, epoch, "", false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			a.DocVersionsMu.Lock()
-			a.lspEpochs["go"] = tc.epoch
-			a.DocVersionsMu.Unlock()
-			a.unpinLSPRoot(path)
-			if tc.pinned != "" {
-				a.pinLSPRoot(path, "go", tc.pinned)
+	for _, action := range []string{"restart", "reopen", "close"} {
+		t.Run(action, func(t *testing.T) {
+			a, path, logPath := fakeRestartApp(t)
+			previous := make(chan struct{})
+			setTestLSPDocument(a, path, "go", &lspDocument{tail: previous, closing: true})
+			a.NotifyLSPOpen(path, "go", []string{"old"})
+			sent := a.lspDocs.target(path, "go").sent
+			switch action {
+			case "restart":
+				a.lspDocs.beginRestart("go", false)
+			case "reopen":
+				setTestLSPDocument(a, path, "go", &lspDocument{root: filepath.Dir(path)})
+			case "close":
+				a.NotifyLSPClose(path, "go")
 			}
-
-			if got := a.lspOpenStillCurrent("go", path, tc.root, epoch); got != tc.want {
-				t.Errorf("lspOpenStillCurrent = %v, want %v", got, tc.want)
+			close(previous)
+			select {
+			case <-sent:
+			case <-time.After(5 * time.Second):
+				t.Fatal("obsolete open did not finish")
+			}
+			if a.LspManager.ReadyClient("go") != nil || len(fakeSyncMethods(t, logPath)) != 0 {
+				t.Fatal("obsolete open started a client")
 			}
 		})
 	}
@@ -113,12 +102,13 @@ func TestDiagnosticsFromAnotherRootAreRejected(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			a.unpinLSPRoot(path)
+			a.NotifyLSPClose(path, "go")
 			if tc.pinned != "" {
-				a.pinLSPRoot(path, "go", tc.pinned)
+				setTestLSPDocument(a, path, "go", &lspDocument{root: tc.pinned})
 			}
-			if got := a.lspDiagnosticsStillCurrent(path, tc.root); got != tc.want {
-				t.Errorf("lspDiagnosticsStillCurrent = %v, want %v", got, tc.want)
+			a.applyLSPDiagnostics(&DiagnosticsResult{Path: path, Server: "go", Root: tc.root, doc: a.lspDocs.target(path, "go").doc, Diagnostics: []lsp.Diagnostic{{Message: "test"}}})
+			if got := len(a.EditorGroup.Editor.Diagnostics) > 0; got != tc.want {
+				t.Errorf("diagnostics applied = %v, want %v", got, tc.want)
 			}
 		})
 	}
@@ -126,15 +116,14 @@ func TestDiagnosticsFromAnotherRootAreRejected(t *testing.T) {
 
 func TestPulledDiagnosticsFromAnotherRootAreRejected(t *testing.T) {
 	a, path := missingGoServerApp(t)
-	a.DocVersions[path] = 1
-	a.pinLSPRoot(path, "go", "/new")
-	key := pullKey{path: path, version: 1}
+	setTestLSPDocument(a, path, "go", &lspDocument{version: 1, root: "/new"})
+	key := a.lspDocs.target(path, "go").pullKey()
 	diags := []lsp.Diagnostic{{Message: "stale"}}
 
-	if a.setPulledDiagnostics("go", key, pulledDiagnostics{diags: diags, replace: true, root: "/old"}) {
+	if a.pulls.set("go", key, pulledDiagnostics{diags: diags, replace: true, root: "/old"}) {
 		t.Fatal("applied a pull from a root the document left")
 	}
-	if !a.setPulledDiagnostics("go", key, pulledDiagnostics{diags: diags, replace: true, root: "/new"}) {
+	if !a.pulls.set("go", key, pulledDiagnostics{diags: diags, replace: true, root: "/new"}) {
 		t.Fatal("rejected a pull from the document's own root")
 	}
 }
@@ -173,9 +162,7 @@ func fakeRestartApp(t *testing.T) (*App, string, string) {
 
 func waitDocumentSent(t *testing.T, a *App, path string) {
 	t.Helper()
-	a.DocVersionsMu.Lock()
-	sent := a.lspSent[path]
-	a.DocVersionsMu.Unlock()
+	sent := a.lspDocs.target(path, "go").sent
 	select {
 	case <-sent:
 	case <-time.After(5 * time.Second):
@@ -229,16 +216,14 @@ func TestStopFromSupersededRestartDoesNotReopen(t *testing.T) {
 	waitDocumentSent(t, a, path)
 	opened := waitFakeSyncMethod(t, logPath, "textDocument/didOpen")
 
-	a.DocVersionsMu.Lock()
-	stale := a.lspEpochs["go"]
-	a.lspEpochs["go"] = stale + 1
-	sent := a.lspSent[path]
-	a.DocVersionsMu.Unlock()
-	a.handleLSPServerStopped(&LSPServerStopped{Server: "go", WorkDir: filepath.Dir(path), Epoch: stale})
+	stale := a.lspDocs.epoch("go")
+	a.lspDocs.beginRestart("go", false)
+	a.lspDocs.finishRestart("go")
+	setTestLSPDocument(a, path, "go", &lspDocument{epoch: stale + 1, version: 1, tail: make(chan struct{})})
+	sent := a.lspDocs.target(path, "go").sent
 
-	a.DocVersionsMu.Lock()
-	after := a.lspSent[path]
-	a.DocVersionsMu.Unlock()
+	a.handleLSPServerStopped(&LSPServerStopped{Server: "go", WorkDir: filepath.Dir(path), Epoch: stale})
+	after := a.lspDocs.target(path, "go").sent
 	if after != sent {
 		t.Fatal("a stop from a superseded restart reopened the document")
 	}
@@ -251,20 +236,12 @@ func TestReopenSupersededWhileWaitingDoesNotSend(t *testing.T) {
 	a, path, logPath := fakeRestartApp(t)
 	root := a.lspWorkDirFor(path, "go")
 	inFlight := make(chan struct{})
-	a.DocVersionsMu.Lock()
-	a.DocVersions[path] = 1
-	a.lspSent[path] = inFlight
-	a.DocVersionsMu.Unlock()
+	setTestLSPDocument(a, path, "go", &lspDocument{version: 1, tail: inFlight})
 
 	a.handleLSPServerStopped(&LSPServerStopped{Server: "go", WorkDir: root, Epoch: 0})
-	a.DocVersionsMu.Lock()
-	reopened := a.lspSent[path]
-	a.DocVersionsMu.Unlock()
-
+	reopened := a.lspDocs.target(path, "go").sent
 	// A later restart begins while the reopen waits for an in-flight send.
-	a.DocVersionsMu.Lock()
-	a.lspEpochs["go"] = 1
-	a.DocVersionsMu.Unlock()
+	a.lspDocs.beginRestart("go", false)
 	close(inFlight)
 	select {
 	case <-reopened:
@@ -283,15 +260,19 @@ func TestReopenSupersededWhileWaitingDoesNotSend(t *testing.T) {
 func TestChangeFromBeforeRestartIsNotSent(t *testing.T) {
 	for _, restarted := range []bool{false, true} {
 		t.Run(fmt.Sprintf("restarted=%v", restarted), func(t *testing.T) {
-			a, path := missingGoServerApp(t)
+			a, path, logPath := fakeRestartApp(t)
+			a.NotifyLSPOpen(path, "go", []string{"package a"})
+			waitDocumentSent(t, a, path)
+			d := a.lspDocs.target(path, "go")
 			previous := make(chan struct{})
-			a.DocVersions[path] = 1
-			a.lspSent[path] = previous
-
+			a.lspDocs.mu.Lock()
+			d.doc.tail = previous
+			a.lspDocs.mu.Unlock()
 			done := a.NotifyLSPChange(path, "go", []string{"package a", "var x"})
 			if restarted {
-				// The change is still queued while the old server stops.
-				a.RestartLSPServer()
+				a.lspDocs.beginRestart("go", false)
+				a.NotifyLSPChange(path, "go", []string{"package a", "var y"})
+				a.NotifyLSPSave(path, "go", []string{"package a", "var y"})
 			}
 			close(previous)
 			select {
@@ -299,13 +280,58 @@ func TestChangeFromBeforeRestartIsNotSent(t *testing.T) {
 			case <-time.After(5 * time.Second):
 				t.Fatal("change never finished")
 			}
-
-			// Sending asks the manager for a client, which fails for the
-			// missing binary; a dropped change never gets that far.
-			tried := a.LspManager.State("go") != lsp.ServerStopped
-			if tried == restarted {
-				t.Errorf("tried to send = %v after restarted = %v", tried, restarted)
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_, _, err := d.doc.client.Diagnostic(ctx, FileURI(path))
+			requireNoError(t, err)
+			methods := fakeSyncMethods(t, logPath)
+			want := []string{"textDocument/didOpen"}
+			if !restarted {
+				want = append(want, "textDocument/didChange")
+			}
+			if !slices.Equal(methods, want) {
+				t.Fatalf("notifications = %v, want %v", methods, want)
 			}
 		})
 	}
+}
+
+func TestLSPChangesCoalesceOnlyBetweenSaves(t *testing.T) {
+	a, path, logPath := fakeRestartApp(t)
+	block := make(chan struct{})
+	setTestLSPDocument(a, path, "go", &lspDocument{closing: true, tail: block})
+	a.NotifyLSPOpen(path, "go", []string{"start"})
+	first := a.NotifyLSPChange(path, "go", []string{"first"})
+	second := a.NotifyLSPChange(path, "go", []string{"second"})
+	a.NotifyLSPSave(path, "go", []string{"second"})
+	third := a.NotifyLSPChange(path, "go", []string{"third"})
+	close(block)
+	if first != second || second == third {
+		t.Fatal("expected one change batch on each side of the save")
+	}
+	waitDocumentSent(t, a, path)
+	d := a.lspDocs.target(path, "go")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, _, err := d.doc.client.Diagnostic(ctx, FileURI(path))
+	requireNoError(t, err)
+	want := []string{"textDocument/didOpen", "textDocument/didChange", "textDocument/didSave", "textDocument/didChange"}
+	if got := fakeSyncMethods(t, logPath); !slices.Equal(got, want) {
+		t.Fatalf("sync messages = %v, want %v", got, want)
+	}
+	data, err := os.ReadFile(logPath)
+	requireNoError(t, err)
+	lines := strings.Split(string(data), "\n")
+	checkChange := func(i, version int, text string) {
+		t.Helper()
+		var msg struct {
+			Params lsp.DidChangeTextDocumentParams
+		}
+		requireNoError(t, json.Unmarshal([]byte(lines[i]), &msg))
+		if p := msg.Params; p.TextDocument.Version != version || len(p.ContentChanges) != 1 || p.ContentChanges[0].Text != text {
+			t.Fatalf("change at index %d = %+v, want %q at version %d", i, p, text, version)
+		}
+	}
+	checkChange(1, 3, "second")
+	checkChange(3, 4, "third")
 }

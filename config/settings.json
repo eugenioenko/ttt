@@ -105,6 +105,7 @@
   },
   "lsp": {
     "saveOnRename": false,
+    "providerGracePeriod": 100,
     "hoverDelay": 500
   },
   "autocomplete": {

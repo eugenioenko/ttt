@@ -1,7 +1,9 @@
 package app
 
 import (
+	"context"
 	"fmt"
+	"sync/atomic"
 	"testing"
 
 	"github.com/eugenioenko/ttt/internal/git"
@@ -287,4 +289,308 @@ func TestCommitBoxRecallAndCommitUseDisplayedLogRepository(t *testing.T) {
 	if committedDir != "/a" || committedMessage != "repo a newest" {
 		t.Fatalf("committed %q to %q, want the recalled message to the displayed log repository /a", committedMessage, committedDir)
 	}
+}
+
+func TestCommitBoxPagingAfterRefreshContinuesSnapshotWithoutOverlap(t *testing.T) {
+	dir := testAppRepository(t)
+	// Create 12 commits total (on top of initial => 13 commits) so the first
+	// page holds 10 and older paging yields the remaining commits.
+	for index := 1; index <= 12; index++ {
+		msg := fmt.Sprintf("commit %02d", index)
+		if index == 2 || index == 12 {
+			// Repeated non-adjacent subject across the refresh boundary.
+			msg = "repeated subject"
+		}
+		testAppGit(t, dir, "commit", "--allow-empty", "-qm", msg)
+	}
+	cp := NewChangesPanel(dir)
+	cp.Refresh()
+	cp.Input.SetFocused(true)
+	typeIntoCommitBox(cp, "draft")
+
+	// Recall down to the oldest commit in the initial 10-commit snapshot
+	// ("commit 03", since commits are 12..1 + initial).
+	for press := 0; press < commitLogInitialLimit; press++ {
+		pressCommitHistoryKey(cp, tcell.KeyUp, tcell.ModNone)
+	}
+	wantCommitBoxText(t, cp, "commit 03")
+
+	// Two new commits land and refresh the displayed log while recall is active.
+	testAppGit(t, dir, "commit", "--allow-empty", "-qm", "external X")
+	testAppGit(t, dir, "commit", "--allow-empty", "-qm", "external Y")
+	cp.Refresh()
+	wantCommitBoxText(t, cp, "commit 03")
+
+	// Paging beyond the oldest recalled entry ("commit 03") must continue from
+	// the recall snapshot to "repeated subject" (commit 02), "commit 01", and
+	// "initial" without reintroducing entries from the refreshed page.
+	pressCommitHistoryKey(cp, tcell.KeyUp, tcell.ModNone)
+	wantCommitBoxText(t, cp, "commit 03")
+	pressCommitHistoryKey(cp, tcell.KeyUp, tcell.ModNone)
+	wantCommitBoxText(t, cp, "repeated subject")
+	pressCommitHistoryKey(cp, tcell.KeyUp, tcell.ModNone)
+	wantCommitBoxText(t, cp, "commit 01")
+	pressCommitHistoryKey(cp, tcell.KeyUp, tcell.ModNone)
+	wantCommitBoxText(t, cp, "initial")
+
+	// Navigating all the way back past the newest recalled entry ("repeated subject"
+	// from commit 12) must restore the original draft without external X/Y.
+	for step := 0; step < len(cp.commitHistoryMessages); step++ {
+		pressCommitHistoryKey(cp, tcell.KeyDown, tcell.ModNone)
+	}
+	wantCommitBoxText(t, cp, "draft")
+}
+
+func numberedHistoryEntries(prefix string, start, count int) []scm.HistoryEntry {
+	entries := make([]scm.HistoryEntry, 0, count)
+	for i := 0; i < count; i++ {
+		id := start + i + 1
+		ref := fmt.Sprintf("%040x", id)
+		entries = append(entries, scm.HistoryEntry{
+			Ref:     ref,
+			Label:   ref[:7],
+			Message: fmt.Sprintf("%s %02d", prefix, id),
+		})
+	}
+	return entries
+}
+
+func TestStaleCanceledRecallReadCannotCancelReplacementAtSameCoordinates(t *testing.T) {
+	root := t.TempDir()
+	const anchor = "anchor-1"
+	initial := numberedHistoryEntries("msg", 0, commitLogInitialLimit)
+	page1 := numberedHistoryEntries("msg", commitLogInitialLimit, 2)
+	page2 := numberedHistoryEntries("msg", commitLogInitialLimit+2, 2)
+
+	var recallCalls atomic.Int32
+	ctxACh := make(chan context.Context, 1)
+	ctxBCh := make(chan context.Context, 1)
+	releaseA := make(chan struct{})
+	releaseB := make(chan struct{})
+
+	repo := &historyRepository{testSCMRepository: testSCMRepository{root: root}}
+	repo.read = func(ctx context.Context, req scm.HistoryRequest) (scm.HistoryPage, error) {
+		switch req.Offset {
+		case 0:
+			return scm.HistoryPage{Anchor: anchor, Entries: initial, HasMore: true}, nil
+		case commitLogInitialLimit:
+			return scm.HistoryPage{Anchor: anchor, Entries: page1, HasMore: true}, nil
+		case commitLogInitialLimit + len(page1):
+			switch recallCalls.Add(1) {
+			case 1:
+				ctxACh <- ctx
+				<-releaseA
+				return scm.HistoryPage{}, ctx.Err()
+			default:
+				ctxBCh <- ctx
+				<-releaseB
+				return scm.HistoryPage{Anchor: anchor, Entries: page2, HasMore: false}, nil
+			}
+		default:
+			return scm.HistoryPage{}, fmt.Errorf("unexpected offset %d", req.Offset)
+		}
+	}
+
+	cp := NewChangesPanelWithProvider(&testSCMProvider{repo: repo}, root)
+	cp.groups = []changesGroup{{Dir: root, Repository: repo}}
+	poster := newTestEventPoster()
+	cp.Screen = poster
+	cp.Input.SetFocused(true)
+	defer cp.Shutdown()
+
+	awaitApply := func() *CommitLogResult {
+		t.Helper()
+		res := poster.await(t).(*CommitLogResult)
+		cp.ApplyCommitLog(res)
+		return res
+	}
+
+	// Load initial page (offset 10) and first older page (offset 12), then
+	// enter recall down to offset 12 and refresh the displayed log back to 10.
+	cp.refreshCommitLog()
+	awaitApply()
+	cp.loadOlderHistory()
+	awaitApply()
+	for i := 0; i < commitLogInitialLimit+len(page1); i++ {
+		pressCommitHistoryKey(cp, tcell.KeyUp, tcell.ModNone)
+	}
+	wantCommitBoxText(t, cp, page1[len(page1)-1].Message)
+	cp.RefreshHistory()
+	awaitApply()
+
+	// Start canceled recall request A at (root, anchor, 12), then reset by editing.
+	pressCommitHistoryKey(cp, tcell.KeyUp, tcell.ModNone)
+	ctxA := <-ctxACh
+	typeIntoCommitBox(cp, "!")
+	select {
+	case <-ctxA.Done():
+	default:
+		t.Fatal("editing did not cancel recall request A")
+	}
+
+	// Reload displayed log back to offset 12, re-enter recall to offset 12,
+	// refresh back to offset 10, and start replacement request B at the same coordinates.
+	cp.Input.Clear()
+	cp.loadOlderHistory()
+	awaitApply()
+	for i := 0; i < commitLogInitialLimit+len(page1); i++ {
+		pressCommitHistoryKey(cp, tcell.KeyUp, tcell.ModNone)
+	}
+	cp.RefreshHistory()
+	awaitApply()
+	pressCommitHistoryKey(cp, tcell.KeyUp, tcell.ModNone)
+	ctxB := <-ctxBCh
+	reqB := cp.commitHistoryRequest
+	if !cp.commitHistoryPagePending || reqB == 0 {
+		t.Fatalf("replacement recall request B did not start: pending=%v req=%d", cp.commitHistoryPagePending, reqB)
+	}
+
+	// Refreshing the displayed log must not invalidate active recall read B.
+	cp.RefreshHistory()
+	awaitApply()
+
+	// Stale canceled result A at the exact same coordinates must not cancel B or clear B's pending state.
+	close(releaseA)
+	resA := poster.await(t).(*CommitLogResult)
+	if !resA.Canceled {
+		t.Fatalf("expected canceled result for A, got %+v", resA)
+	}
+	cp.ApplyCommitLog(resA)
+
+	select {
+	case <-ctxB.Done():
+		t.Fatal("stale canceled recall result A canceled replacement request B")
+	default:
+	}
+	if !cp.commitHistoryPagePending || cp.commitHistoryCancel == nil || cp.commitHistoryRequest != reqB {
+		t.Fatalf("stale result A corrupted B state: pending=%v cancelNil=%v req=%d want=%d",
+			cp.commitHistoryPagePending, cp.commitHistoryCancel == nil, cp.commitHistoryRequest, reqB)
+	}
+
+	// Replacement request B still completes and appends page2.
+	close(releaseB)
+	resB := awaitApply()
+	if resB.Err != nil || resB.Canceled {
+		t.Fatalf("replacement request B failed: %+v", resB)
+	}
+	if cp.commitHistoryPagePending || cp.commitHistoryCancel != nil || cp.commitHistoryRequest != 0 {
+		t.Fatalf("completed request B left pending state: pending=%v cancelNil=%v req=%d",
+			cp.commitHistoryPagePending, cp.commitHistoryCancel == nil, cp.commitHistoryRequest)
+	}
+	pressCommitHistoryKey(cp, tcell.KeyUp, tcell.ModNone)
+	wantCommitBoxText(t, cp, page2[0].Message)
+}
+
+func TestDisplayedLogPageAdvancingRecallRetiresPendingRecallRead(t *testing.T) {
+	root := t.TempDir()
+	const anchor = "anchor-1"
+	initial := numberedHistoryEntries("msg", 0, commitLogInitialLimit)
+	page1 := numberedHistoryEntries("msg", commitLogInitialLimit, 2)
+	page2 := numberedHistoryEntries("msg", commitLogInitialLimit+2, 2)
+	page3 := numberedHistoryEntries("msg", commitLogInitialLimit+4, 1)
+
+	var offset12Calls atomic.Int32
+	ctxACh := make(chan context.Context, 1)
+	releaseA := make(chan struct{})
+
+	repo := &historyRepository{testSCMRepository: testSCMRepository{root: root}}
+	repo.read = func(ctx context.Context, req scm.HistoryRequest) (scm.HistoryPage, error) {
+		switch req.Offset {
+		case 0:
+			return scm.HistoryPage{Anchor: anchor, Entries: initial, HasMore: true}, nil
+		case commitLogInitialLimit:
+			return scm.HistoryPage{Anchor: anchor, Entries: page1, HasMore: true}, nil
+		case commitLogInitialLimit + len(page1):
+			if offset12Calls.Add(1) == 1 {
+				ctxACh <- ctx
+				<-releaseA
+				return scm.HistoryPage{}, ctx.Err()
+			}
+			return scm.HistoryPage{Anchor: anchor, Entries: page2, HasMore: true}, nil
+		case commitLogInitialLimit + len(page1) + len(page2):
+			return scm.HistoryPage{Anchor: anchor, Entries: page3, HasMore: false}, nil
+		default:
+			return scm.HistoryPage{}, fmt.Errorf("unexpected offset %d", req.Offset)
+		}
+	}
+
+	cp := NewChangesPanelWithProvider(&testSCMProvider{repo: repo}, root)
+	cp.groups = []changesGroup{{Dir: root, Repository: repo}}
+	poster := newTestEventPoster()
+	cp.Screen = poster
+	cp.Input.SetFocused(true)
+	defer cp.Shutdown()
+
+	awaitApply := func() *CommitLogResult {
+		t.Helper()
+		res := poster.await(t).(*CommitLogResult)
+		cp.ApplyCommitLog(res)
+		return res
+	}
+
+	cp.refreshCommitLog()
+	awaitApply()
+	cp.loadOlderHistory()
+	awaitApply()
+
+	typeIntoCommitBox(cp, "kept draft")
+	for i := 0; i < commitLogInitialLimit+len(page1); i++ {
+		pressCommitHistoryKey(cp, tcell.KeyUp, tcell.ModNone)
+	}
+	wantCommitBoxText(t, cp, page1[len(page1)-1].Message)
+	savedIndex := cp.commitHistoryIndex
+
+	// Refresh at the same HEAD resets displayed log to offset 10, then start recall read A at offset 12.
+	cp.RefreshHistory()
+	awaitApply()
+	pressCommitHistoryKey(cp, tcell.KeyUp, tcell.ModNone)
+	ctxA := <-ctxACh
+	if !cp.commitHistoryPagePending {
+		t.Fatal("recall read A did not start")
+	}
+
+	// While A is pending, advance the displayed log through offset 10 then offset 12.
+	cp.loadOlderHistory()
+	awaitApply()
+	if !cp.commitHistoryPagePending || ctxA.Err() != nil {
+		t.Fatal("earlier log page prematurely retired recall read A")
+	}
+	cp.loadOlderHistory()
+	awaitApply()
+
+	select {
+	case <-ctxA.Done():
+	default:
+		t.Fatal("displayed log page advancing recall did not cancel superseded recall read A")
+	}
+	if cp.commitHistoryPagePending || cp.commitHistoryCancel != nil || cp.commitHistoryRequest != 0 {
+		t.Fatalf("superseded recall read A remained pending: pending=%v cancelNil=%v req=%d",
+			cp.commitHistoryPagePending, cp.commitHistoryCancel == nil, cp.commitHistoryRequest)
+	}
+	if cp.commitHistoryIndex != savedIndex || cp.commitHistoryDraft != "kept draft" {
+		t.Fatalf("recall state changed: index=%d want=%d draft=%q", cp.commitHistoryIndex, savedIndex, cp.commitHistoryDraft)
+	}
+	wantCommitBoxText(t, cp, page1[len(page1)-1].Message)
+
+	// Late arrival of retired read A leaves recall unblocked at the new offset.
+	close(releaseA)
+	awaitApply()
+	if cp.commitHistoryPagePending || cp.commitHistoryOffset != commitLogInitialLimit+len(page1)+len(page2) {
+		t.Fatalf("late retired result A altered state: pending=%v offset=%d", cp.commitHistoryPagePending, cp.commitHistoryOffset)
+	}
+
+	// Refresh again so recall must page independently for offset 14 -> must succeed.
+	cp.RefreshHistory()
+	awaitApply()
+	for i := 0; i < len(page2)+1; i++ {
+		pressCommitHistoryKey(cp, tcell.KeyUp, tcell.ModNone)
+	}
+	awaitApply()
+	pressCommitHistoryKey(cp, tcell.KeyUp, tcell.ModNone)
+	wantCommitBoxText(t, cp, page3[0].Message)
+
+	for i := 0; i < len(cp.commitHistoryMessages); i++ {
+		pressCommitHistoryKey(cp, tcell.KeyDown, tcell.ModNone)
+	}
+	wantCommitBoxText(t, cp, "kept draft")
 }

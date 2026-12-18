@@ -186,6 +186,7 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 	}
 	editorW = e.wrapTextWidth(max(editorW, 1))
 
+	revealRow := showHScrollbar && h > 0 && h < e.Viewport.Height && !e.Passive && !e.followingScroll && e.cursorInViewport()
 	revealColumns := !e.Passive && !e.followingScroll && !e.WordWrap && editorW < e.Viewport.Width && e.cursorInViewport()
 	if e.Viewport.Width != editorW {
 		if e.WordWrap && !e.Embedded && e.WordWrapColumn > 0 && e.Viewport.Width > 0 {
@@ -197,6 +198,13 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 	}
 	e.Viewport.Width = editorW
 	e.Viewport.Height = h
+	if revealRow {
+		layout := e.layout()
+		row, _ := layout.rowOf(e.Cursor.Line, e.Cursor.Col)
+		if row >= e.topRow(layout)+h {
+			e.setTopRow(layout, row-h+1)
+		}
+	}
 	if revealColumns {
 		e.scrollViewportColumns(e.Cursor.Line, e.Cursor.Col, e.Cursor.Col)
 	}
@@ -401,11 +409,22 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 				suffix = " ⋯"
 			}
 
-			startCol, leftCol := 0, e.Viewport.LeftCol
+			startCol, leftCol := 0, e.rowLeftCol(lineIdx)
 			if e.WordWrap {
-				startCol, leftCol = segStartCol, 0
+				startCol = segStartCol
 			}
-			diffBg := e.diffLineBg(lineIdx)
+			lineBg := e.diffLineBg(lineIdx)
+			var textEffect term.Style
+			if lineBg == term.StyleHide || lineBg == term.StyleReverse {
+				textEffect, lineBg = lineBg, term.StyleDefault
+			}
+			var conflictBg term.Style
+			if len(layout.conflicts) > 0 {
+				conflictBg = e.conflictLineStyle(lineIdx)
+				if conflictBg != term.StyleDefault {
+					lineBg = conflictBg
+				}
+			}
 			var lineSpans []ColSpan
 			if e.DiffOverlay != nil {
 				lineSpans = e.DiffOverlay.Spans[lineIdx]
@@ -499,12 +518,13 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 					}
 				}
 				hide := false
-				textOnly := diffBg == term.StyleReverse || diffBg == term.StyleHide
-				if diffBg != 0 && !inAnySel && !isSearchHighlight && (bgStyle == 0 || bgStyle == term.StyleActiveLine) && (!textOnly || inText) {
-					if diffBg == term.StyleHide {
-						hide = true
-					} else {
-						bgStyle = diffBg
+				if !inAnySel && !isSearchHighlight {
+					if lineBg != 0 {
+						bgStyle = lineBg
+					}
+					hide = inText && textEffect == term.StyleHide
+					if inText && textEffect == term.StyleReverse {
+						bgStyle = term.StyleReverse
 					}
 				}
 				if len(lineSpans) > 0 && inText && !inAnySel && !isSearchHighlight {
@@ -547,7 +567,7 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 				ulStyle := e.diagStyleAt(lineIdx, colIdx)
 				cell := term.Cell{Ch: ch, Style: style, BgStyle: bgStyle, UlStyle: ulStyle}
 				if bgStyle == term.StyleReverse {
-					cell.BgStyle, cell.Attrs = 0, term.CellAttrReverse
+					cell.BgStyle, cell.Attrs = conflictBg, term.CellAttrReverse
 				}
 				if hide {
 					cell.Attrs |= term.CellAttrHide
@@ -650,10 +670,9 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 	}
 	curRow, curScreenCol := layout.rowOf(e.Cursor.Line, e.Cursor.Col)
 	if !e.WordWrap {
-		curScreenCol = bufColToVisualCol(e.Buf.Lines[e.Cursor.Line], e.Cursor.Col, tabW) - e.Viewport.LeftCol
+		curScreenCol = bufColToVisualCol(e.Buf.Lines[e.Cursor.Line], e.Cursor.Col, tabW) - e.rowLeftCol(e.Cursor.Line)
 	}
-	ghosts := e.ghostTextsAt(layout.rowInBlock(layout.rowToTop(curRow)), editorW)
-	curScreenCol += ghostShiftBefore(ghosts, e.Cursor.Col, tabW)
+	curScreenCol += e.ghostShiftAtRow(layout, curRow, e.Cursor.Col)
 	e.CursorX = curScreenCol + gutterW + r.X
 	e.CursorY = curRow - topRow + r.Y
 }
@@ -686,6 +705,15 @@ func (e *EditorPaneWidget) wrapTextWidth(editorW int) int {
 		w = min(w, e.WordWrapColumn)
 	}
 	return w
+}
+
+// rowLeftCol is the horizontal scroll offset text on the line is drawn at.
+// Collapsed diff rows start at column 0: their label is never scrolled.
+func (e *EditorPaneWidget) rowLeftCol(line int) int {
+	if e.WordWrap || e.DiffOverlay.kind(line) == diff.Collapsed {
+		return 0
+	}
+	return e.Viewport.LeftCol
 }
 
 func (e *EditorPaneWidget) diagStyleAt(line, col int) term.Style {
@@ -853,6 +881,11 @@ func (e *EditorPaneWidget) GhostHintAt(mx, my int) (string, HitRegion, bool) {
 		}
 	}
 	return "", HitRegion{}, false
+}
+
+func (e *EditorPaneWidget) ghostShiftAtRow(l *rowLayout, row, col int) int {
+	r := l.rowInBlock(l.rowToTop(row))
+	return ghostShiftBefore(e.ghostTextsAt(r, e.Viewport.Width), col, l.tabW)
 }
 
 // ghostShiftBefore is how far the previews anchored before col push the text

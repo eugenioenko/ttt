@@ -31,33 +31,128 @@ func commitMessagesFrom(existing []string, entries []scm.HistoryEntry) []string 
 	return messages
 }
 
+type commitHistoryPageState struct {
+	anchor  string
+	offset  int
+	hasMore bool
+	refs    map[string]struct{}
+}
+
+func cloneCommitHistoryRefs(refs map[string]struct{}) map[string]struct{} {
+	if len(refs) == 0 {
+		return nil
+	}
+	cloned := make(map[string]struct{}, len(refs))
+	for ref := range refs {
+		cloned[ref] = struct{}{}
+	}
+	return cloned
+}
+
+func commitHistoryRefsFrom(entries []scm.HistoryEntry) map[string]struct{} {
+	if len(entries) == 0 {
+		return nil
+	}
+	refs := make(map[string]struct{}, len(entries))
+	for _, entry := range entries {
+		if entry.Ref != "" {
+			refs[entry.Ref] = struct{}{}
+		}
+	}
+	return refs
+}
+
+func (cp *ChangesPanel) snapshotCommitHistory(dir string) {
+	old := cp.commitMessages[dir]
+	cp.commitHistoryMessages = append([]string(nil), old...)
+	state := cp.commitPaging[dir]
+	cp.commitHistoryAnchor = state.anchor
+	cp.commitHistoryOffset = state.offset
+	cp.commitHistoryHasMore = state.hasMore
+	cp.commitHistoryRefs = cloneCommitHistoryRefs(state.refs)
+}
+
+func (cp *ChangesPanel) filterNewRecallEntries(entries []scm.HistoryEntry) []scm.HistoryEntry {
+	if len(entries) == 0 {
+		return nil
+	}
+	if cp.commitHistoryRefs == nil {
+		cp.commitHistoryRefs = make(map[string]struct{}, len(entries))
+	}
+	filtered := make([]scm.HistoryEntry, 0, len(entries))
+	for _, entry := range entries {
+		if entry.Ref != "" {
+			if _, seen := cp.commitHistoryRefs[entry.Ref]; seen {
+				continue
+			}
+			cp.commitHistoryRefs[entry.Ref] = struct{}{}
+		}
+		filtered = append(filtered, entry)
+	}
+	return filtered
+}
+
 func (cp *ChangesPanel) storeCommitMessages(dir string, entries []scm.HistoryEntry) {
+	cp.storeCommitPage(dir, "", entries, false)
+}
+
+func (cp *ChangesPanel) storeCommitPage(dir, anchor string, entries []scm.HistoryEntry, hasMore bool) {
 	if cp.commitMessages == nil {
 		cp.commitMessages = make(map[string][]string)
+	}
+	if cp.commitPaging == nil {
+		cp.commitPaging = make(map[string]commitHistoryPageState)
 	}
 	// A refresh replacing the list must not move an in-progress recall: the
 	// index would then name a different message in the new list. Snapshot the
 	// list being recalled from so navigation keeps its position and draft.
 	if cp.commitHistoryActive && cp.commitHistoryDir == dir && len(cp.commitHistoryMessages) == 0 {
-		if old := cp.commitMessages[dir]; len(old) > 0 {
-			cp.commitHistoryMessages = append([]string(nil), old...)
+		if len(cp.commitMessages[dir]) > 0 {
+			cp.snapshotCommitHistory(dir)
 		}
 	}
 	cp.commitMessages[dir] = commitMessagesFrom(nil, entries)
+	cp.commitPaging[dir] = commitHistoryPageState{
+		anchor:  anchor,
+		offset:  len(entries),
+		hasMore: hasMore,
+		refs:    commitHistoryRefsFrom(entries),
+	}
 }
 
-func (cp *ChangesPanel) appendCommitMessages(dir string, entries []scm.HistoryEntry) {
+func (cp *ChangesPanel) appendCommitPage(dir, anchor string, offset int, entries []scm.HistoryEntry, hasMore bool) {
 	if cp.commitMessages == nil {
 		cp.commitMessages = make(map[string][]string)
 	}
+	if cp.commitPaging == nil {
+		cp.commitPaging = make(map[string]commitHistoryPageState)
+	}
 	old := cp.commitMessages[dir]
 	cp.commitMessages[dir] = commitMessagesFrom(old, entries)
+	state := cp.commitPaging[dir]
+	if state.refs == nil {
+		state.refs = make(map[string]struct{}, len(entries))
+	}
+	for _, entry := range entries {
+		if entry.Ref != "" {
+			state.refs[entry.Ref] = struct{}{}
+		}
+	}
+	state.anchor = anchor
+	state.offset = offset + len(entries)
+	state.hasMore = hasMore
+	cp.commitPaging[dir] = state
+
 	if cp.commitHistoryActive && cp.commitHistoryDir == dir {
 		if len(cp.commitHistoryMessages) == 0 && len(old) > 0 {
-			cp.commitHistoryMessages = append([]string(nil), old...)
+			cp.snapshotCommitHistory(dir)
 		}
-		if len(cp.commitHistoryMessages) > 0 {
-			cp.commitHistoryMessages = commitMessagesFrom(cp.commitHistoryMessages, entries)
+		if len(cp.commitHistoryMessages) > 0 && cp.commitHistoryAnchor == anchor && cp.commitHistoryOffset == offset {
+			cp.cancelRecallHistoryRead()
+			filtered := cp.filterNewRecallEntries(entries)
+			cp.commitHistoryMessages = commitMessagesFrom(cp.commitHistoryMessages, filtered)
+			cp.commitHistoryOffset = offset + len(entries)
+			cp.commitHistoryHasMore = hasMore
 		}
 	}
 }
@@ -84,11 +179,16 @@ func (cp *ChangesPanel) commitHistoryTargetDir() string {
 }
 
 func (cp *ChangesPanel) resetCommitHistoryNavigation() {
+	cp.cancelRecallHistoryRead()
 	cp.commitHistoryActive = false
 	cp.commitHistoryMessages = nil
 	cp.commitHistoryDir = ""
 	cp.commitHistoryDraft = ""
 	cp.commitHistoryIndex = 0
+	cp.commitHistoryAnchor = ""
+	cp.commitHistoryOffset = 0
+	cp.commitHistoryHasMore = false
+	cp.commitHistoryRefs = nil
 }
 
 func (cp *ChangesPanel) showCommitHistoryEntry(text string) {
@@ -125,7 +225,7 @@ func (cp *ChangesPanel) handleCommitHistoryKey(ev *tcell.EventKey) bool {
 		return true
 	}
 	if cp.commitHistoryActive && len(cp.commitHistoryMessages) == 0 {
-		cp.commitHistoryMessages = append([]string(nil), messages...)
+		cp.snapshotCommitHistory(dir)
 	}
 	if cp.commitHistoryActive && cp.commitHistoryIndex >= len(messages) {
 		cp.commitHistoryIndex = len(messages) - 1
@@ -134,14 +234,16 @@ func (cp *ChangesPanel) handleCommitHistoryKey(ev *tcell.EventKey) bool {
 		if !cp.commitHistoryActive {
 			cp.commitHistoryDraft = cp.Input.Text()
 			cp.commitHistoryDir = dir
-			cp.commitHistoryMessages = append([]string(nil), messages...)
+			cp.snapshotCommitHistory(dir)
 			cp.commitHistoryIndex = 0
 			cp.commitHistoryActive = true
 		} else if cp.commitHistoryIndex < len(messages)-1 {
 			cp.commitHistoryIndex++
 		} else {
-			if dir == cp.logDir {
+			if dir == cp.logDir && cp.commitHistoryAnchor == cp.logAnchor && cp.commitHistoryOffset == cp.logOffset {
 				cp.loadOlderHistory()
+			} else if cp.commitHistoryDir == dir && cp.commitHistoryHasMore && cp.commitHistoryAnchor != "" {
+				cp.loadOlderRecallHistory()
 			}
 			return true
 		}

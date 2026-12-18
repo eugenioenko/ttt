@@ -2,8 +2,8 @@ package app
 
 import (
 	"context"
-	"log/slog"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 
@@ -38,6 +38,7 @@ func (a *App) ApplySymbols(symbols []lsp.DocumentSymbol) {
 }
 
 type symbolsReply struct {
+	source  *documentRead
 	symbols []lsp.DocumentSymbol
 	status  string
 }
@@ -47,8 +48,8 @@ func (a *App) RequestDocumentSymbols(path, lang string) {
 	samePath := a.Symbols.Path == path
 	a.Symbols.Path = path
 	fallback := a.fallbackSymbols(path, lang)
-	serverKey, _, ok := a.lspResolve(path, lang)
-	if !ok {
+	source := a.documentRead(path, lang)
+	if len(source.targets) == 0 {
 		if len(fallback) == 0 && lang != "" && !strings.EqualFold(lang, "plaintext") {
 			a.Symbols.SetStatus(i18n.Format("status.noLanguageServerFor", i18n.Args{"lang": lang}))
 			return
@@ -56,16 +57,20 @@ func (a *App) RequestDocumentSymbols(path, lang string) {
 		a.ApplySymbols(fallback)
 		return
 	}
-	serverCfg := a.LspManager.ServerConfig(serverKey)
-	if len(serverCfg.Command) > 0 {
-		if _, err := exec.LookPath(serverCfg.Command[0]); err != nil {
-			if len(fallback) > 0 {
-				a.ApplySymbols(fallback)
-			} else {
-				a.Symbols.SetStatus(i18n.Format("status.isNotInstalled", i18n.Args{"program": serverCfg.Command[0]}))
-			}
+	if !slices.ContainsFunc(source.targets, func(d lspDocumentTarget) bool { return d.doc != nil }) {
+		if len(fallback) > 0 {
+			a.ApplySymbols(fallback)
 			return
 		}
+		command := source.manager.ServerConfig(source.targets[0].Server).Command
+		if len(command) > 0 {
+			if _, err := exec.LookPath(command[0]); err != nil {
+				a.Symbols.SetStatus(i18n.Format("status.isNotInstalled", i18n.Args{"program": command[0]}))
+				return
+			}
+		}
+		a.Symbols.SetStatus(i18n.Text("lsp.languageServerUnavailable"))
+		return
 	}
 	// Keep the current outline on same-file refreshes to avoid flicker on save.
 	if len(fallback) > 0 {
@@ -73,27 +78,24 @@ func (a *App) RequestDocumentSymbols(path, lang string) {
 	} else if !samePath || a.Symbols.Tree.ItemCount() == 0 {
 		a.Symbols.SetStatus(i18n.Text("status.loadingSymbols"))
 	}
-	workDir := a.lspWorkDirFor(path, lang)
-	manager := a.LspManager
-	lines := a.lspLines(path)
+	uri, lines := FileURI(path), a.lspLines(path)
 	a.scheduleSymbols(path, func(ctx context.Context) (symbolsReply, error) {
-		client, err := manager.ClientForLanguage(serverKey, workDir)
-		if err != nil {
-			slog.Error("lsp client", "err", err)
-			return symbolsReply{symbols: fallback, status: i18n.Text("lsp.languageServerUnavailable")}, nil
-		}
-		symbols, err := readSymbolsWithRetry(ctx, func(ctx context.Context) ([]lsp.DocumentSymbol, error) {
-			return client.DocumentSymbols(ctx, FileURI(path))
-		})
-		if err != nil {
-			if ctx.Err() != nil {
-				return symbolsReply{}, ctx.Err()
+		replies, err := readProviders(ctx, a, source, nil, func(ctx context.Context, _ lspDocumentTarget, c *lsp.Client) ([]lsp.DocumentSymbol, error) {
+			if !c.SupportsDocumentSymbols() {
+				return nil, errProviderUnavailable
 			}
-			slog.Error("lsp documentSymbol", "err", err)
-			return symbolsReply{symbols: fallback, status: lspStatusMessage(err)}, nil
+			return readSymbolsWithRetry(ctx, func(ctx context.Context) ([]lsp.DocumentSymbol, error) {
+				return c.DocumentSymbols(ctx, uri)
+			})
+		})
+		reply := symbolsReply{source: &source, symbols: fallback}
+		if err != nil {
+			reply.status = providerStatus(err)
+		} else if symbols := mergeSymbols(replies); len(symbols) > 0 {
+			runeSymbols(lines, symbols)
+			reply.symbols = symbols
 		}
-		runeSymbols(lines, symbols)
-		return symbolsReply{symbols: symbols}, nil
+		return reply, nil
 	})
 }
 
@@ -111,6 +113,10 @@ func (a *App) scheduleSymbols(path string, work func(context.Context) (symbolsRe
 
 func (a *App) applySymbolsReply(path string, reply symbolsReply) {
 	if path != a.EditorGroup.ActiveFilePath() {
+		return
+	}
+	if reply.source != nil && !reply.source.current(a) {
+		a.RefreshSymbols()
 		return
 	}
 	if len(reply.symbols) == 0 && reply.status != "" {

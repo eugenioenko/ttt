@@ -32,6 +32,17 @@ func contentFileError(path string, content Widget) error {
 	return nil
 }
 
+// Location coordinates refer to the current buffer. OpenFile would reload a
+// clean tab from disk and could replace the text after the caller validated it.
+func (g *EditorGroupWidget) OpenFileForNavigation(path string) error {
+	if i := g.workingFileTabIndex(path); i >= 0 {
+		g.tabs[i].Preview = false
+		g.SwitchTab(i)
+		return nil
+	}
+	return g.OpenFile(path)
+}
+
 func (g *EditorGroupWidget) OpenFile(path string) error {
 	if g.OpenFileElsewhere != nil && g.workingFileTabIndex(path) < 0 && g.OpenFileElsewhere(path) {
 		return nil
