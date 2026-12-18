@@ -35,6 +35,7 @@ const (
 )
 
 type settingField struct {
+	ID      string
 	Label   string
 	Kind    settingKind
 	Restart bool
@@ -343,7 +344,7 @@ func settingsCategories() []settingsCategory {
 		}},
 		{Title: i18n.Text("settings.sidebar"), Fields: []settingField{
 			section(i18n.Text("settings.layout")),
-			{Label: i18n.Text("settings.position"), Kind: settingEnum, Options: fixedOptions(sidebarPositionItems),
+			{ID: "sidebar.position", Label: i18n.Text("settings.position"), Kind: settingEnum, Options: fixedOptions(sidebarPositionItems),
 				GetString: func(s *config.Settings) string { return s.Sidebar.Position },
 				SetString: func(s *config.Settings, v string) { s.Sidebar.Position = v }},
 			section(i18n.Text("settings.look")),
@@ -527,6 +528,7 @@ type settingsView struct {
 	status             *widgets.LabelWidget
 	inputs             []func() string
 	selects            []*widgets.SelectWidget
+	sidebarPositionSel *widgets.SelectWidget
 	shortcuts          []func()
 	refresh            []func()
 	tools              *languageToolsView
@@ -816,6 +818,9 @@ func (v *settingsView) enumControl(f settingField) widgets.Widget {
 	if f.Kind == settingDisplayLanguage {
 		v.languageSelect = sel
 	}
+	if f.ID == "sidebar.position" {
+		v.sidebarPositionSel = sel
+	}
 	sel.FixedWidth = settingsControlCols
 	sel.SetSelectedID(f.GetString(&v.working))
 	v.refresh = append(v.refresh, func() { sel.SetSelectedID(f.GetString(&v.working)) })
@@ -901,6 +906,19 @@ func (v *settingsView) cancel() {
 func (v *settingsView) setStatus(msg string) {
 	if v.status != nil {
 		v.status.Config.Text = msg
+	}
+}
+
+// Keeps an open Settings form in step with a sidebar dock command, unless the
+// user has an unapplied edit to the position field.
+func (v *settingsView) syncSidebarPosition(pos string) {
+	if v.working.Sidebar.Position != v.baseline.Sidebar.Position {
+		return
+	}
+	v.working.Sidebar.Position = pos
+	v.baseline.Sidebar.Position = pos
+	if v.sidebarPositionSel != nil {
+		v.sidebarPositionSel.SetSelectedID(pos)
 	}
 }
 

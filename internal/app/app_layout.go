@@ -127,6 +127,9 @@ func (a *App) SetSidebarPosition(pos string) {
 	a.SplitPanel.SidebarRight = right
 	a.State.SidebarPosition = pos
 	a.Settings.Sidebar.Position = pos
+	if a.settingsView != nil {
+		a.settingsView.syncSidebarPosition(pos)
+	}
 	if stateChanged {
 		a.sidebarPositionStatePending = true
 		if err := config.SaveState(a.State); err != nil {
