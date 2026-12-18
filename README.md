@@ -128,7 +128,7 @@ Run `ttt` to open the current folder or `ttt path/to/file` to edit a file. The [
 | [Debugger (DAP)](docs-web/src/content/docs/guides/debugging.md) | Set breakpoints, step through code, and inspect variables. Save debug targets in [`launch.json`](docs-web/src/content/docs/reference/launch.md). |
 | [Markdown Preview](docs-web/src/content/docs/guides/editor.md#markdown-preview) | Preview unsaved edits and switch back without losing your place. |
 | [Themes](docs-web/src/content/docs/guides/themes.md) | Preview built-in themes or create your own color scheme. |
-| [Plugins](docs-web/src/content/docs/guides/plugins.md) | Install community plugins or [write your own in Lua](docs-web/src/content/docs/guides/plugin-authoring.md) to add commands and panels. |
+| [Plugins](docs-web/src/content/docs/guides/plugins.md) | Install community plugins or [write your own](docs-web/src/content/docs/guides/plugin-authoring.md) in Lua or TypeScript. |
 | [Keybindings](docs-web/src/content/docs/guides/keybindings.md) | Press `Ctrl+K Y` to customize shortcuts and multi-key chords. |
 
 ## Configuration
