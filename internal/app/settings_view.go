@@ -600,6 +600,12 @@ func (v *settingsView) closeLanguageTools() {
 // Only changed form values override live settings; untouched fields may have
 // changed through an Options toggle, theme selection, or settings reload.
 func (v *settingsView) commitTo(s *config.Settings) {
+	if v.app != nil && v.working.Sidebar.Position != v.baseline.Sidebar.Position {
+		// Make ApplySettings see the form's effective baseline, not the
+		// configured value, so an edit back to the configured side still moves
+		// the sidebar.
+		v.app.appliedSettings.Sidebar.Position = v.baseline.Sidebar.Position
+	}
 	v.commitLanguageTools(s)
 	for _, cat := range v.categories {
 		for _, f := range cat.Fields {
@@ -642,6 +648,9 @@ func (a *App) ShowSettings() {
 	}
 
 	v := &settingsView{app: a, working: *a.Settings, baseline: *a.Settings, categories: settingsCategories()}
+	effectivePos := a.effectiveSidebarPosition()
+	v.working.Sidebar.Position = effectivePos
+	v.baseline.Sidebar.Position = effectivePos
 	v.detachToolMaps()
 	a.settingsView = v
 
@@ -887,6 +896,9 @@ func (v *settingsView) apply() {
 	}
 	v.working = *v.app.Settings
 	v.baseline = v.working
+	effectivePos := v.app.effectiveSidebarPosition()
+	v.working.Sidebar.Position = effectivePos
+	v.baseline.Sidebar.Position = effectivePos
 	v.detachToolMaps()
 	for _, refresh := range v.refresh {
 		refresh()
@@ -907,6 +919,17 @@ func (v *settingsView) setStatus(msg string) {
 	if v.status != nil {
 		v.status.Config.Text = msg
 	}
+}
+
+func (a *App) effectiveSidebarPosition() string {
+	pos := a.State.SidebarPosition
+	if pos == "" {
+		pos = a.Settings.Sidebar.Position
+	}
+	if pos != config.SidebarPositionRight {
+		pos = config.SidebarPositionLeft
+	}
+	return pos
 }
 
 // Keeps an open Settings form in step with a sidebar dock command, unless the
