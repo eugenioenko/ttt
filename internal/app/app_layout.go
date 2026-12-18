@@ -183,24 +183,31 @@ func (a *App) persistPanelLayout() {
 	if w := a.ContentSplit.RightW; w >= ui.MinPanelWidth {
 		next.PanelWidth = w
 	}
-	if next.PanelHeight == a.State.PanelHeight && next.PanelWidth == a.State.PanelWidth && next.PanelVisible == a.State.PanelVisible {
+	if next.PanelHeight == a.State.PanelHeight && next.PanelWidth == a.State.PanelWidth && next.PanelVisible == a.State.PanelVisible && !a.panelStateUnsaved {
 		return
 	}
 	a.State = next
-	if err := config.SaveState(a.State); err != nil {
+	if err := a.savePanelState(); err != nil {
 		a.StatusError(i18n.Format("status.failedToSavePanelSize", i18n.Args{"error": err.Error()}))
 	}
 }
 
 func (a *App) setBottomPanelVisible(visible bool) {
 	a.ContentSplit.AnimateBottom(visible, a.animationDuration())
-	if a.State.PanelVisible == visible {
+	if a.State.PanelVisible == visible && !a.panelStateUnsaved {
 		return
 	}
 	a.State.PanelVisible = visible
-	if err := config.SaveState(a.State); err != nil {
+	if err := a.savePanelState(); err != nil {
 		a.StatusError(i18n.Format("status.failedToSavePanelVisibility", i18n.Args{"error": err.Error()}))
 	}
+}
+
+// savePanelState writes the state and keeps it pending until a save succeeds.
+func (a *App) savePanelState() error {
+	err := config.SaveState(a.State)
+	a.panelStateUnsaved = err != nil
+	return err
 }
 
 // Runs once commands are registered and the layout exists, because a shell
