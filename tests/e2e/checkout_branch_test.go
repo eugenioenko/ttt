@@ -19,11 +19,13 @@ func TestCheckoutBranchCommandSwitchesBranch(t *testing.T) {
 	if err := os.MkdirAll(repo, 0755); err != nil {
 		t.Fatal(err)
 	}
-	gitIn(t, repo, "init", "-q")
+	gitIn(t, repo, "init", "-q", "-b", "main")
 	requireNoError(t, os.WriteFile(filepath.Join(repo, "file.txt"), []byte("hello\n"), 0644))
 	gitIn(t, repo, "add", "file.txt")
 	gitIn(t, repo, "commit", "-q", "-m", "initial")
 	initial := git.BranchName(repo)
+	gitIn(t, repo, "branch", "bugfix")
+	gitIn(t, repo, "branch", "fix")
 	gitIn(t, repo, "branch", "feature/topic")
 
 	h.openFile(filepath.Join(repo, "file.txt"))
@@ -78,9 +80,9 @@ func TestCheckoutBranchCommandSwitchesBranch(t *testing.T) {
 	// Pasting into the filter works the same as typing.
 	h.exec("git.checkoutBranch")
 	h.assertContains("Checkout Branch")
-	h.app.PasteText("topic")
+	h.app.PasteText("fix")
 	h.redraw()
-	h.assertContains("feature/topic")
+	h.assertContains("bugfix")
 	h.assertNotContains("(current)")
 
 	h.pressKey(tcell.KeyEnter, tcell.ModNone)
@@ -89,10 +91,10 @@ func TestCheckoutBranchCommandSwitchesBranch(t *testing.T) {
 	if result.Err != nil {
 		t.Fatalf("checking out branch: %v", result.Err)
 	}
-	if got := git.BranchName(repo); got != "feature/topic" {
-		t.Errorf("current branch = %q, want %q", got, "feature/topic")
+	if got := git.BranchName(repo); got != "fix" {
+		t.Errorf("current branch = %q, want %q", got, "fix")
 	}
-	h.assertContains("Checked out feature/topic")
+	h.assertContains("Checked out fix")
 }
 
 func TestBranchPickerManyBranchesFuzzyFilter(t *testing.T) {

@@ -1,12 +1,8 @@
-package ui
+package fuzzy
 
 import "strings"
 
-// fuzzyMatch checks whether query matches candidate using fuzzy matching.
-// Characters must appear in order but not necessarily contiguously.
-// Returns whether it matched and a score (higher = better).
-// Matching is case-insensitive.
-func fuzzyMatch(query, candidate string) (bool, int) {
+func Match(query, candidate string) (bool, int) {
 	if query == "" {
 		return true, 0
 	}
@@ -22,7 +18,7 @@ func fuzzyMatch(query, candidate string) (bool, int) {
 			score += 100
 		}
 		// Bonus for matching at start of a word.
-		if idx > 0 && isWordBoundary(lowerCandidate[idx-1]) {
+		if idx > 0 && isWordBoundary(rune(lowerCandidate[idx-1])) {
 			score += 50
 		}
 		return true, score
@@ -51,7 +47,7 @@ func fuzzyMatch(query, candidate string) (bool, int) {
 			// Word boundary bonus: match at start of word.
 			if ci == 0 {
 				score += 20
-			} else if isWordBoundaryRune(candidateRunes[ci-1]) {
+			} else if isWordBoundary(candidateRunes[ci-1]) {
 				score += 15
 			}
 
@@ -78,10 +74,6 @@ func fuzzyMatch(query, candidate string) (bool, int) {
 	return true, score
 }
 
-func isWordBoundary(b byte) bool {
-	return b == ' ' || b == '/' || b == '\\' || b == '_' || b == '-' || b == '.' || b == ':'
-}
-
-func isWordBoundaryRune(r rune) bool {
+func isWordBoundary(r rune) bool {
 	return r == ' ' || r == '/' || r == '\\' || r == '_' || r == '-' || r == '.' || r == ':'
 }
