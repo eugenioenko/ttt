@@ -9,7 +9,6 @@ import (
 	"github.com/eugenioenko/ttt/internal/jsonrpc"
 	"io"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 )
@@ -374,37 +373,19 @@ func TestClientConnectionClosed(t *testing.T) {
 }
 
 func TestClientRejectsOversizedMessage(t *testing.T) {
+	header := fmt.Sprintf("Content-Length: %d\r\n\r\n", maxMessageSize+1)
+	logs := &clientLog{}
 	exited := make(chan struct{}, 1)
-	var mu sync.Mutex
-	var logs []string
-	c := newClient(
-		strings.NewReader("Content-Length: 1000000000000000\r\n\r\n"),
-		io.Discard,
-		ClientHooks{
-			OnExit: func() { exited <- struct{}{} },
-			OnLog: func(_, message string) {
-				mu.Lock()
-				logs = append(logs, message)
-				mu.Unlock()
-			},
-		},
-	)
+	c := newClient(strings.NewReader(header), io.Discard, ClientHooks{
+		OnLog:  logs.add,
+		OnExit: func() { exited <- struct{}{} },
+	})
 
-	select {
-	case <-exited:
-	case <-time.After(5 * time.Second):
-		t.Fatal("connection did not close on an oversized message")
+	waitFor(t, "unexpected exit", exited)
+	waitFor(t, "connection to close on an oversized message", c.conn.Done())
+	if !logs.contains("exceeds") {
+		t.Fatal("expected a size-limit error to be logged")
 	}
-	<-c.conn.Done()
-
-	mu.Lock()
-	defer mu.Unlock()
-	for _, message := range logs {
-		if strings.Contains(message, "exceeds") {
-			return
-		}
-	}
-	t.Fatalf("expected a size-limit error to be logged, got %q", logs)
 }
 
 func TestParseDocumentSymbolsHierarchical(t *testing.T) {
