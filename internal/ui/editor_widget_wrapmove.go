@@ -62,23 +62,54 @@ func (e *EditorPaneWidget) previewGeometry() uint64 {
 	width := e.Viewport.Width
 	var signature uint64
 	var buf [8]byte
+	add := func(line int, ghost ghostText) {
+		h := fnv.New64a()
+		binary.LittleEndian.PutUint64(buf[:], uint64(line))
+		h.Write(buf[:])
+		binary.LittleEndian.PutUint64(buf[:], uint64(ghost.col))
+		h.Write(buf[:])
+		binary.LittleEndian.PutUint64(buf[:], uint64(ghost.width(tabW)))
+		h.Write(buf[:])
+		signature ^= h.Sum64()
+	}
 	for line := range e.DiffOverlay.GhostText {
-		if l.visibleLine(line) != line || len(e.previewsOnLine(line)) == 0 {
+		if l.visibleLine(line) != line {
 			continue
 		}
+		ghosts := e.previewsOnLine(line)
+		if len(ghosts) == 0 {
+			continue
+		}
+		text := e.Buf.Lines[line]
 		segs := l.segments(line)
+		gi := 0
+		byteStart := 0
 		for i, startCol := range segs {
-			row := editorRow{bufLine: line, startCol: startCol, nextCol: nextSegment(segs, i), phantom: -1}
-			for _, ghost := range e.ghostTextsAt(row, width) {
-				h := fnv.New64a()
-				binary.LittleEndian.PutUint64(buf[:], uint64(line))
-				h.Write(buf[:])
-				binary.LittleEndian.PutUint64(buf[:], uint64(ghost.col))
-				h.Write(buf[:])
-				binary.LittleEndian.PutUint64(buf[:], uint64(ghost.width(tabW)))
-				h.Write(buf[:])
-				signature ^= h.Sum64()
+			nextCol := nextSegment(segs, i)
+			byteEnd := len(text)
+			if nextCol > 0 {
+				byteEnd = byteStart + runeByteOffset(text[byteStart:], nextCol-startCol)
 			}
+			for gi < len(ghosts) && ghosts[gi].col < startCol {
+				gi++
+			}
+			if gi >= len(ghosts) || (nextCol > 0 && ghosts[gi].col >= nextCol) {
+				byteStart = byteEnd
+				continue
+			}
+			// The previews are sorted by column, so each one belongs to exactly
+			// one wrapped row. Carry the byte offsets forward instead of
+			// rescanning the line prefix for every row.
+			used := wrapTextWidth(text[byteStart:byteEnd], tabW)
+			for ; gi < len(ghosts) && (nextCol == 0 || ghosts[gi].col < nextCol); gi++ {
+				ghost := ghosts[gi]
+				used += ghost.width(tabW)
+				if used > width {
+					break
+				}
+				add(line, ghost)
+			}
+			byteStart = byteEnd
 		}
 	}
 	return signature
