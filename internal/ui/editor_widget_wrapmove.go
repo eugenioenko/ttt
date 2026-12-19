@@ -47,25 +47,38 @@ func (e *EditorPaneWidget) goalColumn(line, col int, goal *cursor.Goal) int {
 	return goal.Column(line, col, x)
 }
 
-// previewGeometry signs the inline previews so a geometry change without a
-// buffer edit still invalidates the remembered cursor goals.
+// previewGeometry signs the inline previews that movement can see: the ones
+// ghostTextsAt keeps on the wrapped rows. It visits only preview-bearing lines,
+// so moving vertically never re-wraps unrelated lines. Lines hidden by a fold
+// or a hidden overlay region cannot be reached, so their previews are skipped.
+// Clipped previews are neither drawn nor do they shift text, so changes to
+// their geometry must not invalidate the remembered cursor goals.
 func (e *EditorPaneWidget) previewGeometry() uint64 {
-	if e.DiffOverlay == nil || e.DiffOverlay.stale {
+	if e.DiffOverlay == nil || e.DiffOverlay.stale || len(e.DiffOverlay.GhostText) == 0 {
 		return 0
 	}
 	tabW := e.resolveTabSize()
+	l := e.layout()
+	width := e.Viewport.Width
 	var signature uint64
 	var buf [8]byte
-	for line, ghosts := range e.DiffOverlay.GhostText {
-		for _, ghost := range ghosts {
-			h := fnv.New64a()
-			binary.LittleEndian.PutUint64(buf[:], uint64(line))
-			h.Write(buf[:])
-			binary.LittleEndian.PutUint64(buf[:], uint64(ghost.col))
-			h.Write(buf[:])
-			binary.LittleEndian.PutUint64(buf[:], uint64(ghost.width(tabW)))
-			h.Write(buf[:])
-			signature ^= h.Sum64()
+	for line := range e.DiffOverlay.GhostText {
+		if l.visibleLine(line) != line || len(e.previewsOnLine(line)) == 0 {
+			continue
+		}
+		segs := l.segments(line)
+		for i, startCol := range segs {
+			row := editorRow{bufLine: line, startCol: startCol, nextCol: nextSegment(segs, i), phantom: -1}
+			for _, ghost := range e.ghostTextsAt(row, width) {
+				h := fnv.New64a()
+				binary.LittleEndian.PutUint64(buf[:], uint64(line))
+				h.Write(buf[:])
+				binary.LittleEndian.PutUint64(buf[:], uint64(ghost.col))
+				h.Write(buf[:])
+				binary.LittleEndian.PutUint64(buf[:], uint64(ghost.width(tabW)))
+				h.Write(buf[:])
+				signature ^= h.Sum64()
+			}
 		}
 	}
 	return signature
