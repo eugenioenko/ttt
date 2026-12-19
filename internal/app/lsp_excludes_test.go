@@ -243,3 +243,47 @@ func TestApplySettingsReconcilesGlobalIgnore(t *testing.T) {
 		t.Fatal("file did not resolve again after the exclusion was removed")
 	}
 }
+
+func TestWorkspaceFolderChangeReconcilesExclusions(t *testing.T) {
+	t.Setenv(fakePullServerEnv, "intrafile")
+	logPath := filepath.Join(t.TempDir(), "sync.jsonl")
+	t.Setenv(fakePullSyncLogEnv, logPath)
+	a := prepareListenTestApp(t)
+	a.initTaskDelivery(a.Screen)
+	t.Cleanup(a.CloseTasks)
+	exe, err := os.Executable()
+	requireNoError(t, err)
+	a.Settings.LSP = config.LSPSettings{
+		Ignore: []string{"charts/**"},
+		Servers: map[string]config.LSPServerConfig{
+			"yaml": {Command: []string{exe}, Languages: map[string]string{".yaml": "yaml"}},
+		},
+	}
+	m := lsp.NewManager(&a.Settings.LSP)
+	t.Cleanup(m.Shutdown)
+	a.LspManager = m
+	m.Excludes = a.lspExcluded
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "charts", "values.yaml")
+	requireNoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	requireNoError(t, os.WriteFile(path, []byte("a: 1\n"), 0o644))
+	requireNoError(t, a.EditorGroup.OpenFile(path))
+	a.publishLSPExclusions(a.Settings.LSP)
+	a.NotifyLSPOpen(path, "YAML", []string{"a: 1"})
+	waitFakeSyncCount(t, logPath, "textDocument/didOpen", "values.yaml", 1)
+
+	// Adding the containing folder makes the relative ignore pattern match.
+	a.inlayHints.byFile[path] = inlayHintCache{}
+	a.Workspace.AddFolder(dir)
+	a.publishLSPExclusions(a.Settings.LSP)
+	waitFakeSyncCount(t, logPath, "textDocument/didClose", "values.yaml", 1)
+	if _, ok := a.inlayHints.byFile[path]; ok {
+		t.Fatal("excluded document kept cached inlay hints")
+	}
+
+	// Removing the folder makes it eligible again, so it reopens.
+	a.Workspace.RemoveFolder(dir)
+	a.publishLSPExclusions(a.Settings.LSP)
+	waitFakeSyncCount(t, logPath, "textDocument/didOpen", "values.yaml", 2)
+}

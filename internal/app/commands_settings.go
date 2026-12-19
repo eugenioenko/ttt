@@ -130,7 +130,6 @@ func (a *App) ApplySettings(s config.Settings) {
 	// Toggles edit *a.Settings in place, so without a copy prev would share the
 	// servers map with s and never see a server change.
 	a.appliedSettings.LSP.Servers = maps.Clone(s.LSP.Servers)
-	a.appliedSettings.LSP.Ignore = slices.Clone(s.LSP.Ignore)
 	for key, server := range a.appliedSettings.LSP.Servers {
 		server.InlayHintsByLanguage = maps.Clone(server.InlayHintsByLanguage)
 		a.appliedSettings.LSP.Servers[key] = server
@@ -243,8 +242,6 @@ func (a *App) ApplySettings(s config.Settings) {
 				a.NotifyLSPOpen(d.Path, d.Language, []string{d.Text})
 			}
 		}
-	} else if s.LSP.IsEnabled() && !slices.Equal(prev.LSP.Ignore, s.LSP.Ignore) {
-		a.reconcileLSPIgnore(prev.LSP, s.LSP)
 	}
 	if inlayChanged {
 		a.inlayHints.Schedule(true)
