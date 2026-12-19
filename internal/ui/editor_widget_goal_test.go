@@ -306,3 +306,50 @@ func TestVerticalGoalUsesVisualColumns(t *testing.T) {
 		})
 	}
 }
+
+func previewOverlay(rows map[int]string) *DiffOverlay {
+	ghosts := map[int][]ghostText{}
+	for line, text := range rows {
+		ghosts[line] = []ghostText{{col: 1, text: text}}
+	}
+	return &DiffOverlay{GhostText: ghosts}
+}
+
+func TestCursorGoalDropsStalePreviewGeometry(t *testing.T) {
+	e := newWrapEditor(12, "abcdef", "abcdef", "abcdef")
+	e.SetDiffOverlay(previewOverlay(map[int]string{0: "XXXX", 1: "XXXX", 2: "XXXX"}))
+	e.Cursor.Col = 3
+	pressWrapKey(e, tcell.KeyDown, 0)
+	assertCursor(t, e, 1, 3)
+
+	// The previews go away without a buffer edit.
+	e.SetDiffOverlay(&DiffOverlay{GhostText: map[int][]ghostText{}})
+	pressWrapKey(e, tcell.KeyDown, 0)
+	assertCursor(t, e, 2, 3)
+}
+
+func TestCursorGoalSurvivesUnchangedPreviewGeometry(t *testing.T) {
+	// The short middle row pulls the cursor to its end. Only a remembered goal
+	// brings it back to column 3 on the row below, so resetting it every move
+	// would leave it at column 2 instead.
+	e := newWrapEditor(12, "abcdef", "ab", "abcdef")
+	e.SetDiffOverlay(previewOverlay(map[int]string{0: "XXXX", 2: "XXXX"}))
+	e.Cursor.Col = 3
+	pressWrapKey(e, tcell.KeyDown, 0)
+	assertCursor(t, e, 1, 2)
+	pressWrapKey(e, tcell.KeyDown, 0)
+	assertCursor(t, e, 2, 3)
+}
+
+func TestCursorGoalIgnoresEqualWidthPreviewText(t *testing.T) {
+	e := newWrapEditor(12, "abcdef", "ab", "abcdef")
+	e.SetDiffOverlay(previewOverlay(map[int]string{0: "XXXX", 2: "XXXX"}))
+	e.Cursor.Col = 3
+	pressWrapKey(e, tcell.KeyDown, 0)
+	assertCursor(t, e, 1, 2)
+
+	// Same anchors, same rendered width, different label.
+	e.SetDiffOverlay(previewOverlay(map[int]string{0: "YYYY", 2: "YYYY"}))
+	pressWrapKey(e, tcell.KeyDown, 0)
+	assertCursor(t, e, 2, 3)
+}
