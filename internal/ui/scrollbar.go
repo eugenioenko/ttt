@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/internal/widgets"
 
 	"github.com/gdamore/tcell/v3"
 )
@@ -59,28 +60,47 @@ func (s *Scrollbar) Render(surface Surface, rx, ry int) {
 	}
 	thumbTop, thumbH := s.ThumbPos()
 	owners := s.slotOwners()
-	slots := s.ownerStyles(owners)
+	thin := widgets.ThinScrollbar(surface, Rect{X: s.X, Y: s.Y, W: 1, H: s.Height}, s.dragging)
+	var slots []term.Style
+	if !thin {
+		slots = s.ownerStyles(owners)
+	}
 	glyphs := blockGlyphs
 	if s.LegacyGlyphs {
 		glyphs = legacyGlyphs
 	}
 	for y := 0; y < s.Height; y++ {
 		onThumb := y >= thumbTop && y < thumbTop+thumbH
-		track := term.StyleScrollbar
-		if onThumb {
-			track = term.StyleScrollbarThumb
-		}
-		cell := term.Cell{Ch: '█', Style: track}
+		cell := widgets.VerticalScrollbarCell(thin, onThumb)
 		if owners != nil {
-			if !onThumb {
-				cell = markCell(track, slots[y*cellSlots:(y+1)*cellSlots], glyphs)
-			} else if top := s.topMark(owners[y*cellSlots : (y+1)*cellSlots]); top >= 0 {
+			row := owners[y*cellSlots : (y+1)*cellSlots]
+			if thin {
+				if top := s.topMark(row); top >= 0 {
+					cell.Style = thinMarkStyle(s.Marks[top].Style)
+				}
+			} else if !onThumb {
+				cell = markCell(cell.Style, slots[y*cellSlots:(y+1)*cellSlots], glyphs)
+			} else if top := s.topMark(row); top >= 0 {
 				// Marks never cover the thumb: it keeps the left half of the cell.
 				cell = term.Cell{Ch: '▐', Style: s.Marks[top].Style, BgStyle: term.StyleScrollbarThumbFill}
 			}
 		}
 		surface.SetCell(rx, ry+y, cell)
 	}
+}
+
+// Block marks fill the background too. Use the corresponding gutter color
+// so a thin mark preserves the line weight of the track or thumb.
+func thinMarkStyle(style term.Style) term.Style {
+	switch style {
+	case term.StyleScrollMarkAdded:
+		return term.StyleGutterAdded
+	case term.StyleScrollMarkModified:
+		return term.StyleGutterModified
+	case term.StyleScrollMarkDeleted:
+		return term.StyleGutterDeleted
+	}
+	return style
 }
 
 // cellSlots is how many marks fit in one track cell, one per eighth.
@@ -278,8 +298,7 @@ func (s *Scrollbar) HandleEvent(ev tcell.Event) (newTopItem int, consumed bool) 
 
 	if s.dragging {
 		if btn == tcell.ButtonNone {
-			s.dragging = false
-			s.onMark = false
+			s.cancelDrag()
 			return s.TopItem, false
 		}
 		if btn&tcell.Button1 != 0 {
@@ -309,6 +328,12 @@ func (s *Scrollbar) HandleEvent(ev tcell.Event) (newTopItem int, consumed bool) 
 	}
 
 	return s.TopItem, false
+}
+
+func (s *Scrollbar) cancelDrag() bool {
+	dragging := s.dragging
+	s.dragging, s.onMark = false, false
+	return dragging
 }
 
 func (s *Scrollbar) IsDragging() bool { return s.dragging }
@@ -371,12 +396,10 @@ func (s *HScrollbar) Render(surface Surface, rx, ry int) {
 		return
 	}
 	thumbLeft, thumbW := s.ThumbPos()
-	for x := 0; x < s.Width; x++ {
-		if x >= thumbLeft && x < thumbLeft+thumbW {
-			surface.SetCell(rx+x, ry, term.Cell{Ch: '▄', Style: term.StyleScrollbarThumb})
-		} else {
-			surface.SetCell(rx+x, ry, term.Cell{Ch: '▄', Style: term.StyleScrollbar})
-		}
+	thin := widgets.ThinScrollbar(surface, Rect{X: s.X, Y: s.Y, W: s.Width, H: 1}, s.dragging)
+	for x := range s.Width {
+		cell := widgets.HorizontalScrollbarCell(thin, x >= thumbLeft && x < thumbLeft+thumbW)
+		surface.SetCell(rx+x, ry, cell)
 	}
 }
 

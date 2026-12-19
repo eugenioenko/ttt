@@ -149,6 +149,7 @@ func (a *App) ApplySettings(s config.Settings) {
 	}
 	a.refreshDebugControls()
 	a.Root.SetControlModifiers(controlModifiers(s.Keyboard.ModifierKey))
+	a.Root.ThinScrollbars = s.Appearance.ScrollbarStyle == config.ScrollbarStyleThin
 	a.Root.HighlightDividers = s.Appearance.HighlightDividers
 	a.applyAnimationSettings(s)
 	if prev.Terminal.ForwardShortcuts != s.Terminal.ForwardShortcuts {

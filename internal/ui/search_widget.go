@@ -1039,7 +1039,8 @@ func (s *SearchWidget) activateSelected() {
 }
 
 func (s *SearchWidget) CancelPointerCapture() bool {
-	return cancelInputDrags(s.Input, s.ReplaceInput, s.Include, s.Exclude)
+	canceled := s.scrollbar.cancelDrag()
+	return cancelInputDrags(s.Input, s.ReplaceInput, s.Include, s.Exclude) || canceled
 }
 
 func (s *SearchWidget) OwnsPointerCapture() bool {

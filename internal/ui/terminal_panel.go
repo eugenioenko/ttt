@@ -190,7 +190,7 @@ func (tp *TerminalPanelWidget) Render(surface Surface) {
 
 func (tp *TerminalPanelWidget) HandleEvent(ev tcell.Event) EventResult {
 	if mev, ok := ev.(*tcell.EventMouse); ok {
-		if !tp.activeOwnsPointer() {
+		if !tp.OwnsPointerCapture() {
 			mx, my := mev.Position()
 			r := tp.GetRect()
 			if mx < r.X || mx >= r.X+r.W || my < r.Y || my >= r.Y+r.H {
@@ -223,7 +223,10 @@ func (tp *TerminalPanelWidget) HandleEvent(ev tcell.Event) EventResult {
 	return EventIgnored
 }
 
-func (tp *TerminalPanelWidget) activeOwnsPointer() bool {
-	owner, ok := tp.ActiveWidget().(widgets.PointerCaptureOwner)
-	return ok && owner.OwnsPointerCapture()
+func (tp *TerminalPanelWidget) CancelPointerCapture() bool {
+	return widgets.CancelPointerCapture(tp.ActiveWidget())
+}
+
+func (tp *TerminalPanelWidget) OwnsPointerCapture() bool {
+	return widgets.OwnsPointerCapture(tp.ActiveWidget())
 }

@@ -358,6 +358,7 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	root := ui.NewRoot(rootBox)
 	root.SetControlModifiers(controlModifiers(cfg.Settings.Keyboard.ModifierKey))
 	root.SetForwardShortcuts(cfg.Settings.Terminal.ForwardShortcuts)
+	root.ThinScrollbars = cfg.Settings.Appearance.ScrollbarStyle == config.ScrollbarStyleThin
 	root.HighlightDividers = cfg.Settings.Appearance.HighlightDividers
 	editorGroup.ControlModifiers = &root.ControlModifiers
 	output.ControlModifiers = &root.ControlModifiers

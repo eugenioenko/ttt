@@ -279,7 +279,7 @@ func (v *VerticalTabBar) PointerShapeAt(mx, my int) string {
 }
 
 func (tp *TerminalPanelWidget) PointerShapeAt(mx, my int) string {
-	if tp.activeOwnsPointer() {
+	if tp.OwnsPointerCapture() {
 		return widgets.PointerShapeAt(tp.ActiveWidget(), mx, my)
 	}
 	r := tp.GetRect()

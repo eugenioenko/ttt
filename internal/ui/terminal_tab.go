@@ -35,6 +35,10 @@ func (t *TerminalTabWidget) SetFocused(focused bool) { t.Terminal.SetFocused(foc
 
 func (t *TerminalTabWidget) WantsRawKeys() bool { return t.Terminal.WantsRawKeys() }
 
+func (t *TerminalTabWidget) CancelPointerCapture() bool {
+	return t.Terminal.CancelPointerCapture()
+}
+
 func (t *TerminalTabWidget) OwnsPointerCapture() bool { return t.Terminal.OwnsPointerCapture() }
 
 func (t *TerminalTabWidget) Close() {

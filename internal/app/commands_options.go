@@ -295,6 +295,8 @@ func initStyleText() {
 		"compact":    i18n.Text("options.compact"),
 		"extended":   i18n.Text("options.extended"),
 		"default":    i18n.Text("options.default"),
+		"full":       i18n.Text("options.full"),
+		"thin":       i18n.Text("options.thin"),
 		"rounded":    i18n.Text("options.rounded"),
 		"sharp":      i18n.Text("options.sharp"),
 		"double":     i18n.Text("options.double"),
@@ -327,6 +329,14 @@ func tabBarStyleItems() []widgets.SelectItem {
 func gutterStyleItems() []widgets.SelectItem {
 	items := make([]widgets.SelectItem, 0, len(config.GutterStyles))
 	for _, id := range config.GutterStyles {
+		items = append(items, widgets.SelectItem{ID: id, Label: styleLabels[id]})
+	}
+	return items
+}
+
+func scrollbarStyleItems() []widgets.SelectItem {
+	items := make([]widgets.SelectItem, 0, len(config.ScrollbarStyles))
+	for _, id := range config.ScrollbarStyles {
 		items = append(items, widgets.SelectItem{ID: id, Label: styleLabels[id]})
 	}
 	return items
@@ -382,6 +392,16 @@ func (a *App) ShowTabBarStylePicker() {
 func (a *App) SetTabBarStyle(style string) {
 	a.Settings.Editor.TabBarStyle = style
 	a.SaveAndApplySettings()
+}
+
+func (a *App) ShowScrollbarStylePicker() {
+	if a.Root.HasModalOverlay() {
+		return
+	}
+	a.ShowSelectDialog(i18n.Text("settings.scrollbarStyle"), scrollbarStyleItems(), func(style string) {
+		a.Settings.Appearance.ScrollbarStyle = style
+		a.SaveAndApplySettings()
+	}, nil)
 }
 
 func (a *App) SetBorderStyle(style string) {
@@ -540,6 +560,7 @@ func (a *App) BuildOptionsMenu() []ui.ContextMenuItem {
 			ui.MenuSep(),
 			{Label: i18n.Text("menu.gutterStyle"), Command: "options.gutterStyle"},
 			{Label: i18n.Text("menu.tabBarStyle"), Command: "options.tabBarStyle"},
+			{Label: i18n.Text("menu.scrollbarStyle"), Command: "options.scrollbarStyle"},
 			{Label: i18n.Text("menu.borderStyle"), Command: "options.borderStyle"},
 		}},
 		{Label: i18n.Text("menu.editor"), Submenu: []ui.ContextMenuItem{
@@ -911,6 +932,12 @@ func registerOptionsCommands(app *App) {
 		ID: "options.tabBarStyle", Title: i18n.Text("command.changeTabBarStyle"),
 		Keywords: []string{"preferences", "settings", "editor", "view", "tabs", "appearance"},
 		Handler:  app.ShowTabBarStylePicker,
+	})
+
+	reg.Register(command.Command{
+		ID: "options.scrollbarStyle", Title: i18n.Text("command.changeScrollbarStyle"),
+		Keywords: []string{"preferences", "settings", "appearance", "scrollbar", "thin", "full"},
+		Handler:  app.ShowScrollbarStylePicker,
 	})
 
 	reg.Register(command.Command{

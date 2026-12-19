@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/gdamore/tcell/v3"
 )
 
@@ -432,4 +433,46 @@ func TestCursorHiddenInGutterWhenHorizontallyScrolled(t *testing.T) {
 	if x, y, visible := h.app.Root.CursorPosition(); visible {
 		t.Fatalf("cursor in gutter reported visible at (%d,%d)", x, y)
 	}
+}
+
+func TestThinScrollbarsExpandIndependently(t *testing.T) {
+	h := newTestHarness(t, 100, 30)
+	defer h.stop()
+	path := filepath.Join(h.dir, "wide.txt")
+	requireNoError(t, os.WriteFile(path, []byte(strings.Repeat(strings.Repeat("x", 200)+"\n", 100)), 0644))
+	h.openFile(path)
+	h.redraw()
+
+	editor := h.app.EditorGroup.Editor
+	r := editor.GetRect()
+	x, y := r.X+r.W-1, r.Y+r.H-1
+	left := r.X + editor.GutterWidth()
+	check := func(want string) {
+		t.Helper()
+		frame := h.frame()
+		got := string([]rune{frame[r.Y][x].Ch, frame[y-1][x].Ch, frame[y][left].Ch, frame[y][x-1].Ch})
+		if got != want {
+			t.Fatalf("vertical and horizontal thumb/track = %q, want %q", got, want)
+		}
+	}
+	check("██▄▄")
+	h.exec("options.scrollbarStyle")
+	h.pressKey(tcell.KeyDown, tcell.ModNone)
+	h.pressKey(tcell.KeyEnter, tcell.ModNone)
+	if got := config.LoadSettings().Appearance.ScrollbarStyle; got != config.ScrollbarStyleThin {
+		t.Fatalf("saved scrollbar style = %q", got)
+	}
+	check("┃│━─")
+	h.mouseAt(x, y-1, tcell.ButtonNone)
+	check("██━─")
+	h.mouseAt(x-1, y, tcell.ButtonNone)
+	check("┃│▄▄")
+	h.mouseAt(x, r.Y, tcell.Button1)
+	h.mouseAt(x-5, r.Y+3, tcell.Button1)
+	check("██━─")
+	if editor.Viewport.TopLine == 0 {
+		t.Fatal("drag did not scroll")
+	}
+	h.mouseAt(x-5, r.Y+3, tcell.ButtonNone)
+	check("││━─")
 }

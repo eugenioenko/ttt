@@ -16,7 +16,8 @@ func (e *EditorPaneWidget) CancelPointerCapture() bool {
 		return false
 	}
 	e.mouseDown, e.conflictPress = false, false
-	e.scrollbar.dragging, e.hscrollbar.dragging = false, false
+	e.scrollbar.cancelDrag()
+	e.hscrollbar.dragging = false
 	e.cancelDragAutoScroll()
 	return true
 }

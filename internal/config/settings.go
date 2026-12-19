@@ -26,6 +26,7 @@ var (
 	GitFileViews        = []string{"tree", "list"}
 	IconModes           = []string{IconsNerdFont, IconsNone}
 	SidebarTabStyles    = []string{SidebarTabStyleLabel, SidebarTabStyleLabelIcon, SidebarTabStyleIcon}
+	ScrollbarStyles     = []string{ScrollbarStyleFull, ScrollbarStyleThin}
 	ScrollbarGlyphModes = []string{ScrollbarGlyphsBlocks, ScrollbarGlyphsLegacy}
 	ColorDepths         = []string{ColorDepthAuto, ColorDepthTruecolor, ColorDepth256}
 	SelectionStyles     = []string{SelectionStyleBackground, SelectionStyleInvert}
@@ -48,6 +49,8 @@ const (
 	SidebarTabStyleLabel     = "label"
 	SidebarTabStyleLabelIcon = "label-icon"
 	SidebarTabStyleIcon      = "icon"
+	ScrollbarStyleFull       = "full"
+	ScrollbarStyleThin       = "thin"
 	ScrollbarGlyphsBlocks    = "blocks"
 	ScrollbarGlyphsLegacy    = "legacy"
 	ColorDepthAuto           = "auto"
@@ -430,6 +433,7 @@ type AppearanceSettings struct {
 	Icons                      string            `json:"icons"`
 	Overrides                  map[string]string `json:"overrides,omitempty"`
 	Chevrons                   *LegacyChevrons   `json:"chevrons,omitempty"`
+	ScrollbarStyle             string            `json:"scrollbarStyle"`
 	ScrollbarGlyphs            string            `json:"scrollbarGlyphs"`
 	ColorDepth                 string            `json:"colorDepth"`
 	PointerShapes              *bool             `json:"pointerShapes,omitempty"`
@@ -460,6 +464,7 @@ func (a AppearanceSettings) AnimationDurationMs() int {
 func DefaultAppearanceSettings() AppearanceSettings {
 	return AppearanceSettings{
 		Icons:                      IconsNone,
+		ScrollbarStyle:             ScrollbarStyleFull,
 		ScrollbarGlyphs:            ScrollbarGlyphsBlocks,
 		ColorDepth:                 ColorDepthAuto,
 		PointerShapes:              boolPtr(true),
@@ -846,6 +851,9 @@ func normalizeSettings(s *Settings) {
 	}
 	if !slices.Contains(IconModes, s.Appearance.Icons) {
 		s.Appearance.Icons = IconsNone
+	}
+	if !slices.Contains(ScrollbarStyles, s.Appearance.ScrollbarStyle) {
+		s.Appearance.ScrollbarStyle = ScrollbarStyleFull
 	}
 	if !slices.Contains(ScrollbarGlyphModes, s.Appearance.ScrollbarGlyphs) {
 		s.Appearance.ScrollbarGlyphs = ScrollbarGlyphsBlocks
