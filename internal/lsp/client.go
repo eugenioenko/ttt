@@ -155,6 +155,10 @@ func (c *Client) connect(r io.Reader, w io.Writer) {
 		OnRequest:      c.answer,
 		OnCancel:       c.cancelRequest,
 		OnClose:        c.handleClose,
+		MaxBadMessages: 10,
+		OnBadMessage: func(err error) {
+			c.log("warn", "skipped "+err.Error())
+		},
 	})
 }
 

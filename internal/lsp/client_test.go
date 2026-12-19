@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"github.com/eugenioenko/ttt/internal/jsonrpc"
 	"io"
+	"strings"
 	"testing"
 	"time"
 )
@@ -642,4 +643,28 @@ func serveAsync(serve func() error) <-chan error {
 	done := make(chan error, 1)
 	go func() { done <- serve() }()
 	return done
+}
+
+func TestClientSkipsAndLogsUndecodableMessage(t *testing.T) {
+	clientR, serverW := io.Pipe()
+	t.Cleanup(func() { _ = serverW.Close() })
+	logs := make(chan string, 1)
+	c := newClient(clientR, io.Discard, ClientHooks{OnLog: func(level, message string) { logs <- level + ": " + message }})
+	got := make(chan string, 1)
+	c.OnDiagnostics = func(p PublishDiagnosticsParams) { got <- p.URI }
+	good := `{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///a.ts","diagnostics":[]}}`
+	go func() {
+		_, _ = fmt.Fprintf(serverW, "Content-Length: 1\r\n\r\n{Content-Length: %d\r\n\r\n%s", len(good), good)
+	}()
+	select {
+	case uri := <-got:
+		if uri != "file:///a.ts" {
+			t.Fatalf("diagnostics for %s, want file:///a.ts", uri)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("message after an undecodable one was not delivered")
+	}
+	if log := <-logs; !strings.HasPrefix(log, "warn: skipped undecodable message: ") {
+		t.Fatalf("log = %q", log)
+	}
 }
