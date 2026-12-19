@@ -372,6 +372,22 @@ func TestClientConnectionClosed(t *testing.T) {
 	}
 }
 
+func TestClientRejectsOversizedMessage(t *testing.T) {
+	header := fmt.Sprintf("Content-Length: %d\r\n\r\n", maxMessageSize+1)
+	logs := &clientLog{}
+	exited := make(chan struct{}, 1)
+	c := newClient(strings.NewReader(header), io.Discard, ClientHooks{
+		OnLog:  logs.add,
+		OnExit: func() { exited <- struct{}{} },
+	})
+
+	waitFor(t, "unexpected exit", exited)
+	waitFor(t, "connection to close on an oversized message", c.conn.Done())
+	if !logs.contains("exceeds") {
+		t.Fatal("expected a size-limit error to be logged")
+	}
+}
+
 func TestParseDocumentSymbolsHierarchical(t *testing.T) {
 	data := json.RawMessage(`[
 		{"name": "Server", "kind": 23, "range": {"start": {"line": 4, "character": 0}, "end": {"line": 9, "character": 1}},
