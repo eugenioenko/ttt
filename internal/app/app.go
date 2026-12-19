@@ -65,6 +65,7 @@ type App struct {
 	panelResizeFromClosed bool
 
 	Workspace           *workspace.Workspace
+	lspExclusions       lspExclusionState
 	Watcher             *watcher.Watcher
 	Explorer            *NavigationPanel
 	ExplorerContextNode *widgets.TreeNode
@@ -234,6 +235,9 @@ func (a *App) refreshWorkspaceWidgets() {
 	a.refreshDebugConfiguration()
 	a.updateEditorSessionWorkspace()
 	paths := a.Workspace.Paths()
+	if a.Settings != nil {
+		a.publishLSPExclusions(a.Settings.LSP)
+	}
 	a.RememberRecentFolders()
 	wasEmpty := len(a.Explorer.Roots) == 0
 
@@ -284,6 +288,10 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 	a.Renderer = renderer
 	a.LspManager = lspManager
 	lspManager.LanguageOf = highlight.LanguageForFilename
+	if a.Settings != nil {
+		a.publishLSPExclusions(a.Settings.LSP)
+	}
+	lspManager.Excludes = a.lspExcluded
 	a.ImageLayer = imageLayer
 	if a.Root != nil {
 		a.Root.ImageLayer = imageLayer

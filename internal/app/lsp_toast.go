@@ -25,6 +25,9 @@ func (a *App) suggestLanguageTools(path, lang string) {
 		if tool.Kind != langtools.KindLSP || !tool.Serves(ext, lang, "") {
 			continue
 		}
+		if a.lspServerExcluded(tool.Key, path) {
+			continue
+		}
 		key := "available:" + tool.Key
 		if a.LspNotified[key] {
 			return

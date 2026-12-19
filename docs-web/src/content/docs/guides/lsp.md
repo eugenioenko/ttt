@@ -322,6 +322,35 @@ Matching by highlighter name depends on which grammar highlights the file, and t
 }
 ```
 
+### Ignoring files: the `ignore` field
+
+A server skips files whose path matches a glob in its `ignore` list; no document is opened, no diagnostics are accepted, and no language-tools suggestion is shown for them. Patterns are matched against the path relative to the workspace folder containing the file, and against the absolute path. A leading `**/` matches zero or more path segments, any other `**` matches one or more, and `*` and `?` never cross `/`.
+
+A common use is disabling a server for a directory whose files use a dialect the server does not understand, such as Helm templates:
+
+```json
+{
+  "lsp": {
+    "servers": {
+      "yaml-language-server": {
+        "command": ["yaml-language-server", "--stdio"],
+        "ignore": ["charts/**", "**/templates/*.yaml"]
+      }
+    }
+  }
+}
+```
+
+The top-level `lsp.ignore` list applies to every language server, which is useful for paths that should receive no code assistance at all, such as vendored or generated directories:
+
+```json
+{
+  "lsp": {
+    "ignore": ["**/vendor/**", "**/generated/**"]
+  }
+}
+```
+
 ### Additional completion providers
 
 Keep your primary server configured in Language Tools. To add Tailwind CSS suggestions alongside TypeScript, install both servers and add this entry under `lsp.servers` in `settings.json`.
@@ -640,4 +669,6 @@ All LSP settings are nested under `lsp.*` in `settings.json`. Autocomplete setti
 | `lsp.codeActionsOnSave` | string[] | `[]` | Code actions to run before each save |
 | `lsp.notifyAvailability` | boolean | `true` | Suggest setting up a language server when one is available |
 | `lsp.notifyMissingServer` | boolean | `true` | Warn when a configured language server executable is missing |
+| `lsp.ignore` | string[] | `[]` | Glob patterns of files no language server should process. See [Ignoring files](#ignoring-files-the-ignore-field). |
 | `lsp.servers` | object | `{}` | Configured language servers. The built-in Language Tools catalog provides configurations to enable; it does not enable servers by default. |
+| `lsp.servers.<key>.ignore` | string[] | `[]` | Glob patterns of files this server should skip. See [Ignoring files](#ignoring-files-the-ignore-field). |
