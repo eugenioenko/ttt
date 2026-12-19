@@ -317,6 +317,7 @@ func (a *App) CheckoutBranchDialog() {
 	}
 	sel := widgets.NewSelectWidget(widgets.SelectConfig{
 		Items:           branchItems(branches),
+		Fuzzy:           true,
 		Placeholder:     i18n.Text("git.filterBranches"),
 		MaxVisibleItems: 30,
 		ShowDivider:     true,

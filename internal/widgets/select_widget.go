@@ -1,9 +1,11 @@
 package widgets
 
 import (
-	"github.com/eugenioenko/ttt/internal/icons"
+	"slices"
 	"strings"
 
+	"github.com/eugenioenko/ttt/internal/fuzzy"
+	"github.com/eugenioenko/ttt/internal/icons"
 	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/gdamore/tcell/v3"
 )
@@ -19,6 +21,7 @@ type SelectConfig struct {
 	Prefix      string
 	ShowDivider bool
 	Collapsible bool
+	Fuzzy       bool
 	// MaxVisibleItems caps the inline list height; zero uses the default.
 	MaxVisibleItems int
 	// OnOpen fires when the list opens, letting an owner close sibling selects.
@@ -300,41 +303,28 @@ func (s *SelectWidget) CursorPosition() (x, y int, visible bool) {
 }
 
 func (s *SelectWidget) filter() {
-	query := strings.ToLower(strings.TrimSpace(s.input.Text()))
+	query := strings.TrimSpace(s.input.Text())
 	s.filtered = s.filtered[:0]
-	if query == "" {
-		for i := range s.Config.Items {
-			s.filtered = append(s.filtered, i)
+	if s.Config.Fuzzy && query != "" {
+		ranks := make([]fuzzy.Result, len(s.Config.Items))
+		for i, item := range s.Config.Items {
+			if rank, ok := fuzzy.Rank(query, item.Label); ok {
+				s.filtered = append(s.filtered, i)
+				ranks[i] = rank
+			}
 		}
+		slices.SortStableFunc(s.filtered, func(i, j int) int {
+			return ranks[j].Compare(ranks[i])
+		})
 		return
 	}
-	// Substring matches keep their original order ahead of
-	// subsequence-only fuzzy matches, so typing a literal name
-	// behaves exactly as before.
-	var fuzzyOnly []int
-	for i, item := range s.Config.Items {
-		haystack := strings.ToLower(item.Label + " " + item.ID)
-		switch {
-		case strings.Contains(haystack, query):
-			s.filtered = append(s.filtered, i)
-		case fuzzyMatch(query, haystack):
-			fuzzyOnly = append(fuzzyOnly, i)
-		}
-	}
-	s.filtered = append(s.filtered, fuzzyOnly...)
-}
 
-// fuzzyMatch reports whether every rune of query appears in s in order, so
-// gaps between query runes are allowed ("fb" matches "foo/bar").
-func fuzzyMatch(query, s string) bool {
-	want := []rune(query)
-	matched := 0
-	for _, r := range s {
-		if matched < len(want) && r == want[matched] {
-			matched++
+	query = strings.ToLower(query)
+	for i, item := range s.Config.Items {
+		if query == "" || strings.Contains(strings.ToLower(item.Label), query) {
+			s.filtered = append(s.filtered, i)
 		}
 	}
-	return matched == len(want)
 }
 
 func (s *SelectWidget) visibleListH() int {

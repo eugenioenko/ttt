@@ -1,6 +1,7 @@
 package widgets
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/gdamore/tcell/v3"
@@ -112,31 +113,44 @@ func TestSelectFilteringCaseInsensitive(t *testing.T) {
 	}
 }
 
-func TestSelectFilteringFuzzySubsequence(t *testing.T) {
-	sw := NewSelectWidget(SelectConfig{
-		Items: makeSelectItems("feature/topic", "fix-bug", "main"),
-	})
-	sw.SetFocused(true)
-
-	// "ft" is not a substring of any label; it matches "feature/topic"
-	// only as an ordered subsequence with a gap.
-	sendRune(sw, 'f')
-	sendRune(sw, 't')
-	if len(sw.filtered) != 1 || sw.Config.Items[sw.filtered[0]].Label != "feature/topic" {
-		t.Fatalf("filtered for 'ft' = %v, want [feature/topic]", sw.filtered)
+func TestSelectFiltersVisibleLabelsOnly(t *testing.T) {
+	items := []SelectItem{{ID: "0", Label: "Extract method"}, {ID: "main", Label: "main"}}
+	for _, fuzzy := range []bool{false, true} {
+		sw := NewSelectWidget(SelectConfig{Items: items, Fuzzy: fuzzy})
+		for _, query := range []string{"0", "mm", "aim"} {
+			sw.input.SetText(query)
+			if len(sw.filtered) != 0 {
+				t.Errorf("fuzzy=%t query %q matched %v, want none", fuzzy, query, sw.filtered)
+			}
+		}
+		sw.input.SetText("extract")
+		if got := sw.SelectedID(); got != "0" {
+			t.Errorf("fuzzy=%t selected ID = %q, want 0", fuzzy, got)
+		}
 	}
+}
 
-	sendKey(sw, tcell.KeyBackspace2)
-	sendKey(sw, tcell.KeyBackspace2)
-	sendRune(sw, 'f')
-	sendRune(sw, 'b')
-	if len(sw.filtered) != 1 || sw.Config.Items[sw.filtered[0]].Label != "fix-bug" {
-		t.Fatalf("filtered for 'fb' = %v, want [fix-bug]", sw.filtered)
-	}
-
-	sendRune(sw, 'z')
-	if len(sw.filtered) != 0 {
-		t.Fatalf("filtered for 'fbz' = %v, want none", sw.filtered)
+func TestSelectFuzzyFilteringIsOptIn(t *testing.T) {
+	items := makeSelectItems("bugfix", "feature/backup", "fix", "hotfix")
+	for _, tc := range []struct {
+		fuzzy bool
+		query string
+		want  []int
+	}{
+		{false, "fb", nil},
+		{false, "FIX", []int{0, 2, 3}},
+		{true, "fb", []int{1}},
+		{true, "FIX", []int{2, 0, 3}},
+	} {
+		sw := NewSelectWidget(SelectConfig{Items: items, Fuzzy: tc.fuzzy})
+		sw.input.SetText(tc.query)
+		if !slices.Equal(sw.filtered, tc.want) {
+			t.Errorf("fuzzy=%t query %q matched %v, want %v", tc.fuzzy, tc.query, sw.filtered, tc.want)
+		}
+		sw.input.SetText("")
+		if !slices.Equal(sw.filtered, []int{0, 1, 2, 3}) {
+			t.Errorf("clearing %q left items in order %v", tc.query, sw.filtered)
+		}
 	}
 }
 
