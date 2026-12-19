@@ -72,6 +72,8 @@ func TestMatchRanking(t *testing.T) {
 	}{
 		{"fb", "fb", "feature/backup"},
 		{"fix", "fix", "bugfix"},
+		{"feature/checkout-branch", "feature/checkout-branch", "feature/checkout--branch"},
+		{"feature/checkout-branch", "myfeature/checkout-branch", "feature/checkout--branch"},
 		{"fix", "bug/fix", "bugfix"},
 		{"fb", "feature/backup", "featureXbackup"},
 		{"ftb", "ft-backup", "f-t-backup"},

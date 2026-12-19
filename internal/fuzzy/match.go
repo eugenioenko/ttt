@@ -2,6 +2,8 @@ package fuzzy
 
 import "strings"
 
+const substringScore = 1000
+
 func Match(query, candidate string) (bool, int) {
 	if query == "" {
 		return true, 0
@@ -12,7 +14,7 @@ func Match(query, candidate string) (bool, int) {
 
 	// Fast path: exact substring match gets highest priority.
 	if idx := strings.Index(lowerCandidate, lowerQuery); idx >= 0 {
-		score := 1000
+		score := substringScore
 		// Bonus for matching at start of string.
 		if idx == 0 {
 			score += 100
@@ -71,7 +73,8 @@ func Match(query, candidate string) (bool, int) {
 	// Penalty for longer candidates (prefer shorter, more specific matches).
 	score -= len(candidateRunes) / 4
 
-	return true, score
+	// Long consecutive runs can otherwise outrank a literal substring.
+	return true, min(score, substringScore-1)
 }
 
 func isWordBoundary(r rune) bool {
