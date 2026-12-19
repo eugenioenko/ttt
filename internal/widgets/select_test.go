@@ -24,6 +24,59 @@ func sendKey(w Widget, key tcell.Key) EventResult {
 	return w.HandleEvent(ev)
 }
 
+func TestSelectSetSelectedIDScrollsSelectedIntoView(t *testing.T) {
+	labels := make([]string, 50)
+	for i := range labels {
+		labels[i] = "item" + string(rune('0'+i/10)) + string(rune('0'+i%10))
+	}
+	sw := NewSelectWidget(SelectConfig{Items: makeSelectItems(labels...), ShowDivider: true})
+	sw.SetRect(Rect{X: 0, Y: 0, W: 40, H: 12})
+
+	sw.SetSelectedID("item40")
+	if got := sw.SelectedID(); got != "item40" {
+		t.Fatalf("selected = %q, want item40", got)
+	}
+	visibleH := sw.visibleListH()
+	if sw.scrollTop > 40 || 40 >= sw.scrollTop+visibleH {
+		t.Fatalf("selected 40 outside viewport scrollTop=%d visibleH=%d", sw.scrollTop, visibleH)
+	}
+}
+
+func TestSelectWheelScrollSurvivesRender(t *testing.T) {
+	labels := make([]string, 50)
+	for i := range labels {
+		labels[i] = "item" + string(rune('0'+i/10)) + string(rune('0'+i%10))
+	}
+	sw := NewSelectWidget(SelectConfig{Items: makeSelectItems(labels...), ShowDivider: true})
+	sw.SetRect(Rect{X: 0, Y: 0, W: 40, H: 12})
+	sw.SetFocused(true)
+
+	sw.HandleEvent(tcell.NewEventMouse(5, 5, tcell.WheelDown, tcell.ModNone))
+	if sw.scrollTop != 3 {
+		t.Fatalf("scrollTop after wheel = %d, want 3", sw.scrollTop)
+	}
+	sw.Render(newTestSurface(40, 12))
+	if sw.scrollTop != 3 {
+		t.Fatalf("scrollTop after render = %d, want explicit wheel scroll preserved", sw.scrollTop)
+	}
+}
+
+func TestSelectSetSelectedIDBeforeLayoutRevealsOnRect(t *testing.T) {
+	labels := make([]string, 50)
+	for i := range labels {
+		labels[i] = "item" + string(rune('0'+i/10)) + string(rune('0'+i%10))
+	}
+	sw := NewSelectWidget(SelectConfig{Items: makeSelectItems(labels...), ShowDivider: true})
+
+	sw.SetSelectedID("item40")
+	sw.SetRect(Rect{X: 0, Y: 0, W: 40, H: 12})
+
+	visibleH := sw.visibleListH()
+	if sw.scrollTop > 40 || 40 >= sw.scrollTop+visibleH {
+		t.Fatalf("selected 40 not revealed after layout: scrollTop=%d visibleH=%d", sw.scrollTop, visibleH)
+	}
+}
+
 func TestSelectFilteringShowsAll(t *testing.T) {
 	sw := NewSelectWidget(SelectConfig{
 		Items: makeSelectItems("Apple", "Banana", "Cherry"),
@@ -56,6 +109,34 @@ func TestSelectFilteringCaseInsensitive(t *testing.T) {
 		if label != "Apple" && label != "Apricot" {
 			t.Errorf("unexpected filtered item: %s", label)
 		}
+	}
+}
+
+func TestSelectFilteringFuzzySubsequence(t *testing.T) {
+	sw := NewSelectWidget(SelectConfig{
+		Items: makeSelectItems("feature/topic", "fix-bug", "main"),
+	})
+	sw.SetFocused(true)
+
+	// "ft" is not a substring of any label; it matches "feature/topic"
+	// only as an ordered subsequence with a gap.
+	sendRune(sw, 'f')
+	sendRune(sw, 't')
+	if len(sw.filtered) != 1 || sw.Config.Items[sw.filtered[0]].Label != "feature/topic" {
+		t.Fatalf("filtered for 'ft' = %v, want [feature/topic]", sw.filtered)
+	}
+
+	sendKey(sw, tcell.KeyBackspace2)
+	sendKey(sw, tcell.KeyBackspace2)
+	sendRune(sw, 'f')
+	sendRune(sw, 'b')
+	if len(sw.filtered) != 1 || sw.Config.Items[sw.filtered[0]].Label != "fix-bug" {
+		t.Fatalf("filtered for 'fb' = %v, want [fix-bug]", sw.filtered)
+	}
+
+	sendRune(sw, 'z')
+	if len(sw.filtered) != 0 {
+		t.Fatalf("filtered for 'fbz' = %v, want none", sw.filtered)
 	}
 }
 

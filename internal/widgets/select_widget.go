@@ -19,6 +19,8 @@ type SelectConfig struct {
 	Prefix      string
 	ShowDivider bool
 	Collapsible bool
+	// MaxVisibleItems caps the inline list height; zero uses the default.
+	MaxVisibleItems int
 	// OnOpen fires when the list opens, letting an owner close sibling selects.
 	OnOpen    func()
 	OnSelect  func(id string)
@@ -44,7 +46,16 @@ type SelectWidget struct {
 	open                      bool
 	suppress                  bool
 	currentID                 string
+	revealSelected            bool
 	pointerCaptureInvalidated func()
+}
+
+func (s *SelectWidget) SetRect(r Rect) {
+	s.BaseWidget.SetRect(r)
+	if s.revealSelected && s.visibleListH() > 0 {
+		s.ensureVisible(s.visibleListH())
+		s.revealSelected = false
+	}
 }
 
 func NewSelectWidget(config SelectConfig) *SelectWidget {
@@ -73,6 +84,8 @@ func NewSelectWidget(config SelectConfig) *SelectWidget {
 	s.filter()
 	return s
 }
+
+func (s *SelectWidget) SelectedID() string { return s.selectedID() }
 
 func (s *SelectWidget) SetItems(items []SelectItem) {
 	s.Config.Items = items
@@ -105,10 +118,18 @@ func (s *SelectWidget) syncSelectedToCurrent() {
 	for fi, idx := range s.filtered {
 		if s.Config.Items[idx].ID == s.currentID {
 			s.selected = fi
-			return
+			break
 		}
 	}
+	if visibleH := s.visibleListH(); visibleH > 0 {
+		s.ensureVisible(visibleH)
+		s.revealSelected = false
+	} else {
+		s.revealSelected = true
+	}
 }
+
+func (s *SelectWidget) FocusedInput() *InputWidget { return s.input }
 
 func (s *SelectWidget) selectedID() string {
 	if s.selected >= 0 && s.selected < len(s.filtered) {
@@ -125,7 +146,10 @@ func (s *SelectWidget) Height() int {
 	if s.Config.ShowDivider {
 		h += 2
 	}
-	max := 11
+	max := s.Config.MaxVisibleItems
+	if max <= 0 {
+		max = 11
+	}
 	if h > max {
 		h = max
 	}
@@ -278,11 +302,39 @@ func (s *SelectWidget) CursorPosition() (x, y int, visible bool) {
 func (s *SelectWidget) filter() {
 	query := strings.ToLower(strings.TrimSpace(s.input.Text()))
 	s.filtered = s.filtered[:0]
-	for i, item := range s.Config.Items {
-		if query == "" || strings.Contains(strings.ToLower(item.Label), query) {
+	if query == "" {
+		for i := range s.Config.Items {
 			s.filtered = append(s.filtered, i)
 		}
+		return
 	}
+	// Substring matches keep their original order ahead of
+	// subsequence-only fuzzy matches, so typing a literal name
+	// behaves exactly as before.
+	var fuzzyOnly []int
+	for i, item := range s.Config.Items {
+		haystack := strings.ToLower(item.Label + " " + item.ID)
+		switch {
+		case strings.Contains(haystack, query):
+			s.filtered = append(s.filtered, i)
+		case fuzzyMatch(query, haystack):
+			fuzzyOnly = append(fuzzyOnly, i)
+		}
+	}
+	s.filtered = append(s.filtered, fuzzyOnly...)
+}
+
+// fuzzyMatch reports whether every rune of query appears in s in order, so
+// gaps between query runes are allowed ("fb" matches "foo/bar").
+func fuzzyMatch(query, s string) bool {
+	want := []rune(query)
+	matched := 0
+	for _, r := range s {
+		if matched < len(want) && r == want[matched] {
+			matched++
+		}
+	}
+	return matched == len(want)
 }
 
 func (s *SelectWidget) visibleListH() int {
@@ -360,6 +412,10 @@ func (s *SelectWidget) Render(surface Surface) {
 		return
 	}
 
+	if s.revealSelected {
+		s.ensureVisible(listH)
+		s.revealSelected = false
+	}
 	rangeModel := newScrollRange(listH, len(s.filtered), s.scrollTop)
 	s.scrollTop = rangeModel.offset
 
