@@ -74,14 +74,15 @@ func TestMatchRanking(t *testing.T) {
 		{"fix", "fix", "bugfix"},
 		{"feature/checkout-branch", "feature/checkout-branch", "feature/checkout--branch"},
 		{"feature/checkout-branch", "myfeature/checkout-branch", "feature/checkout--branch"},
+		{"feature/checkout-branch", "feature/checkout--branch", "f-eature/checkout--branch"},
 		{"fix", "bug/fix", "bugfix"},
 		{"fb", "feature/backup", "featureXbackup"},
 		{"ftb", "ft-backup", "f-t-backup"},
 	} {
-		okHigher, higher := Match(tc.query, tc.higher)
-		okLower, lower := Match(tc.query, tc.lower)
-		if !okHigher || !okLower || higher <= lower {
-			t.Errorf("query %q should rank %q (%d) above %q (%d)", tc.query, tc.higher, higher, tc.lower, lower)
+		higher, okHigher := Rank(tc.query, tc.higher)
+		lower, okLower := Rank(tc.query, tc.lower)
+		if !okHigher || !okLower || higher.Compare(lower) <= 0 {
+			t.Errorf("query %q should rank %q (%+v) above %q (%+v)", tc.query, tc.higher, higher, tc.lower, lower)
 		}
 	}
 }

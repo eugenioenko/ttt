@@ -1,7 +1,6 @@
 package widgets
 
 import (
-	"cmp"
 	"slices"
 	"strings"
 
@@ -307,15 +306,15 @@ func (s *SelectWidget) filter() {
 	query := strings.TrimSpace(s.input.Text())
 	s.filtered = s.filtered[:0]
 	if s.Config.Fuzzy && query != "" {
-		scores := make([]int, len(s.Config.Items))
+		ranks := make([]fuzzy.Result, len(s.Config.Items))
 		for i, item := range s.Config.Items {
-			if ok, score := fuzzy.Match(query, item.Label); ok {
+			if rank, ok := fuzzy.Rank(query, item.Label); ok {
 				s.filtered = append(s.filtered, i)
-				scores[i] = score
+				ranks[i] = rank
 			}
 		}
 		slices.SortStableFunc(s.filtered, func(i, j int) int {
-			return cmp.Compare(scores[j], scores[i])
+			return ranks[j].Compare(ranks[i])
 		})
 		return
 	}

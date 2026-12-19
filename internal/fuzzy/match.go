@@ -1,20 +1,41 @@
 package fuzzy
 
-import "strings"
+import (
+	"cmp"
+	"strings"
+)
 
-const substringScore = 1000
+type Result struct {
+	Score     int
+	Substring bool
+}
+
+// Long runs of consecutive matches can outscore a literal substring.
+func (r Result) Compare(other Result) int {
+	if r.Substring != other.Substring {
+		if r.Substring {
+			return 1
+		}
+		return -1
+	}
+	return cmp.Compare(r.Score, other.Score)
+}
 
 func Match(query, candidate string) (bool, int) {
+	result, ok := Rank(query, candidate)
+	return ok, result.Score
+}
+
+func Rank(query, candidate string) (Result, bool) {
 	if query == "" {
-		return true, 0
+		return Result{}, true
 	}
 
 	lowerQuery := strings.ToLower(query)
 	lowerCandidate := strings.ToLower(candidate)
 
-	// Fast path: exact substring match gets highest priority.
 	if idx := strings.Index(lowerCandidate, lowerQuery); idx >= 0 {
-		score := substringScore
+		score := 1000
 		// Bonus for matching at start of string.
 		if idx == 0 {
 			score += 100
@@ -23,7 +44,7 @@ func Match(query, candidate string) (bool, int) {
 		if idx > 0 && isWordBoundary(rune(lowerCandidate[idx-1])) {
 			score += 50
 		}
-		return true, score
+		return Result{Score: score, Substring: true}, true
 	}
 
 	// Fuzzy match: each query character must appear in order.
@@ -64,7 +85,7 @@ func Match(query, candidate string) (bool, int) {
 	}
 
 	if qi < len(queryRunes) {
-		return false, 0
+		return Result{}, false
 	}
 
 	// Base score for a fuzzy match.
@@ -73,8 +94,7 @@ func Match(query, candidate string) (bool, int) {
 	// Penalty for longer candidates (prefer shorter, more specific matches).
 	score -= len(candidateRunes) / 4
 
-	// Long consecutive runs can otherwise outrank a literal substring.
-	return true, min(score, substringScore-1)
+	return Result{Score: score}, true
 }
 
 func isWordBoundary(r rune) bool {
