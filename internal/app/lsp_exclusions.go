@@ -61,6 +61,8 @@ func (a *App) lspExcluded(server, path string) bool {
 // hints clear, and newly included ones reopen with the current editor text.
 func (a *App) reconcileLSPExclusions(prev, next lspExclusionSnapshot) {
 	foldersChanged := !slices.Equal(prev.folders, next.folders)
+	a.clearNewlyExcludedDiagnostics(prev, next)
+	refresh := make(map[string]bool)
 	for _, d := range a.openEditorDocuments() {
 		globalWas := prev.excluded("", d.Path)
 		globalNow := next.excluded("", d.Path)
@@ -77,18 +79,39 @@ func (a *App) reconcileLSPExclusions(prev, next lspExclusionSnapshot) {
 		if globalNow || !foldersChanged {
 			continue
 		}
+		changed := false
 		for _, p := range a.lspCandidates(d.Path, d.Language) {
 			wasExcluded := prev.excluded(p.Server, d.Path)
 			excluded := next.excluded(p.Server, d.Path)
 			if wasExcluded == excluded {
 				continue
 			}
+			changed = true
 			if excluded {
 				a.closeLSPDocumentForServer(d.Path, p.Server)
 				continue
 			}
 			a.NotifyLSPOpen(d.Path, d.Language, a.lspLines(d.Path))
-			a.refreshLSPFeaturesForServer(p.Server)
+		}
+		if !changed {
+			continue
+		}
+		for _, p := range a.lspProviders(d.Path, d.Language) {
+			refresh[p.Server] = true
+		}
+	}
+	for server := range refresh {
+		a.refreshLSPFeaturesForServer(server)
+	}
+}
+
+// clearNewlyExcludedDiagnostics also covers paths with no open tab, which the
+// document loop never visits and which later publications cannot clear.
+func (a *App) clearNewlyExcludedDiagnostics(prev, next lspExclusionSnapshot) {
+	for key := range a.lspDiagPublishers {
+		if next.excluded(key.server, key.path) && !prev.excluded(key.server, key.path) {
+			a.pulls.closeDocumentServer(key.path, key.server)
+			a.clearLSPDiagnostics(key)
 		}
 	}
 }

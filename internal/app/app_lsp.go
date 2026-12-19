@@ -93,6 +93,7 @@ func (a *App) lspServerExcluded(server, path string) bool {
 func (a *App) applyLSPDiagnostics(v *DiagnosticsResult) {
 	d := a.lspDocs.target(v.Path, v.Server)
 	if !a.Settings.LSP.IsEnabled() || a.lspDocs.isRestarting(v.Server) || d.doc != v.doc ||
+		a.lspServerExcluded(v.Server, v.Path) ||
 		(v.client != nil && !a.LspManager.IsCurrentClient(v.Server, v.Root, v.client)) ||
 		(d.doc != nil && (d.root != v.Root || (v.Version != nil && *v.Version != d.version))) {
 		return

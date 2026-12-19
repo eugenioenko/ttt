@@ -364,3 +364,39 @@ func TestWorkspaceFolderChangeReconcilesPerServerExclusions(t *testing.T) {
 	waitFakeSyncCount(t, logPath, "textDocument/didOpen", "values.yaml", 2)
 	waitInlayHintRequest(t, inlayLog, "values.yaml")
 }
+
+func TestExclusionClearsDiagnosticsForPathWithoutOpenTab(t *testing.T) {
+	a, _ := excludedLSPApp(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "charts", "values.yaml")
+	yaml := lspDiagnosticsSource("yaml")
+	other := lspDiagnosticsSource("other")
+	a.EditorGroup.SetDiagnosticsSource(yaml, path, []ui.Diagnostic{{Message: "workspace"}})
+	a.recordLSPDiagPublisher(lspDiagKey{"yaml", yaml, path}, "", nil, true)
+	a.EditorGroup.SetDiagnosticsSource(other, path, []ui.Diagnostic{{Message: "kept"}})
+	a.recordLSPDiagPublisher(lspDiagKey{"other", other, path}, "", nil, true)
+
+	a.Workspace.AddFolder(dir)
+	a.publishLSPExclusions(a.Settings.LSP)
+
+	if got := a.EditorGroup.DiagnosticsForSource(yaml, path); len(got) != 0 {
+		t.Fatalf("excluded server diagnostics survived: %v", got)
+	}
+	if got := a.EditorGroup.DiagnosticsForSource(other, path); len(got) != 1 {
+		t.Fatalf("eligible server diagnostics were cleared: %v", got)
+	}
+}
+
+func TestApplyLSPDiagnosticsRejectsExcludedPath(t *testing.T) {
+	a, _ := excludedLSPApp(t)
+	dir := t.TempDir()
+	a.Workspace.AddFolder(dir)
+	a.publishLSPExclusions(a.Settings.LSP)
+	path := filepath.Join(dir, "charts", "values.yaml")
+
+	a.applyLSPDiagnostics(&DiagnosticsResult{Server: "yaml", Path: path, Diagnostics: []lsp.Diagnostic{{Message: "late"}}})
+
+	if got := a.EditorGroup.DiagnosticsForSource(lspDiagnosticsSource("yaml"), path); len(got) != 0 {
+		t.Fatalf("excluded path stored diagnostics: %v", got)
+	}
+}
