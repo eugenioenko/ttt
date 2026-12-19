@@ -257,6 +257,9 @@ func (a *App) ApplySettings(s config.Settings) {
 
 	a.applyIcons(s.Appearance)
 	a.applySidebarTabStyle(s.Sidebar.TabStyle)
+	if prev.Sidebar.Position != s.Sidebar.Position || a.sidebarPositionStatePending || a.sidebarPositionSettingsPending {
+		a.SetSidebarPosition(s.Sidebar.Position)
+	}
 	a.applyGrammarSettings(s.Editor.Grammars)
 	for _, group := range a.editorGroups() {
 		group.ApplyFileWordWrap()

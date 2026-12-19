@@ -365,6 +365,18 @@ func registerViewCommands(app *App) {
 	})
 
 	reg.Register(command.Command{
+		ID: "sidebar.dockLeft", Title: i18n.Text("command.viewDockSidebarLeft"),
+		Keywords: []string{"view", "sidebar", "dock", "position", "side", "left"},
+		Handler:  func() { app.SetSidebarPosition(config.SidebarPositionLeft) },
+	})
+
+	reg.Register(command.Command{
+		ID: "sidebar.dockRight", Title: i18n.Text("command.viewDockSidebarRight"),
+		Keywords: []string{"view", "sidebar", "dock", "position", "side", "right"},
+		Handler:  func() { app.SetSidebarPosition(config.SidebarPositionRight) },
+	})
+
+	reg.Register(command.Command{
 		ID: "view.scrollUp", Title: i18n.Text("command.scrollUp"),
 		Keywords: []string{"view", "scroll", "page", "half", "up"},
 		Handler:  app.ScrollUp,
