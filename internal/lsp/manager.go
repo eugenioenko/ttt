@@ -395,6 +395,12 @@ func (m *Manager) Providers(filePath, languageName string) []Provider {
 	return m.providers(filePath, languageName)
 }
 
+// Candidates lists the servers that match a file regardless of exclusions, so
+// callers can detect a server that is configured for it but currently ignored.
+func (m *Manager) Candidates(filePath, languageName string) []Provider {
+	return m.matchingProviders(filePath, languageName, false)
+}
+
 // documentProviders serves server messages, which name a file only by URI, so
 // they reach the same servers the file's own requests do.
 func (m *Manager) documentProviders(path string) []Provider {
@@ -411,11 +417,15 @@ func (m *Manager) documentProviders(path string) []Provider {
 // language name, and both kinds share the file. Map iteration must not decide
 // which server owns a file, so providers are sorted by order, then by key.
 func (m *Manager) providers(filePath, languageName string) []Provider {
+	return m.matchingProviders(filePath, languageName, true)
+}
+
+func (m *Manager) matchingProviders(filePath, languageName string, skipExcluded bool) []Provider {
 	ext := strings.ToLower(filepath.Ext(filePath))
 	key := strings.ToLower(languageName)
 	var providers []Provider
 	for name, cfg := range m.config.Servers {
-		if m.excludes(name, filePath) {
+		if skipExcluded && m.excludes(name, filePath) {
 			continue
 		}
 		if langID, found := cfg.Languages[ext]; found && ext != "" {

@@ -210,7 +210,7 @@ func TestInlayHintDisableDropsQueuedRepliesAndClearsAllFiles(t *testing.T) {
 	reply := inlayHintsReply{hints: []lsp.InlayHint{{Label: lsp.InlayHintLabel{Value: "HINT"}}}}
 	for _, path := range paths {
 		d := a.lspDocs.target(path, "go")
-		key := inlayKey{path: path, version: d.version, epoch: d.epoch, root: d.root, languageID: "go"}
+		key := inlayKey{path: path, version: d.version, epoch: d.epoch, root: d.root, languageID: "go", doc: d.doc}
 		a.applyInlayHints(key, "go", reply, nil)
 	}
 	if a.EditorGroup.Editor.DiffOverlay == nil {
@@ -232,7 +232,7 @@ func TestInlayHintDisableDropsQueuedRepliesAndClearsAllFiles(t *testing.T) {
 	deliver()
 	for _, path := range paths {
 		d := a.lspDocs.target(path, "go")
-		key := inlayKey{path: path, version: d.version, epoch: d.epoch, root: d.root, languageID: "go"}
+		key := inlayKey{path: path, version: d.version, epoch: d.epoch, root: d.root, languageID: "go", doc: d.doc}
 		a.applyInlayHints(key, "go", reply, nil)
 		requireNoError(t, a.EditorGroup.OpenFile(path))
 		if a.EditorGroup.Editor.DiffOverlay != nil {
@@ -288,5 +288,25 @@ func TestInlayHintClearAllKeepsBufferHover(t *testing.T) {
 	a.inlayHints.ClearAll()
 	if a.hoverEditorGroup().Hover == nil {
 		t.Fatal("clearing inlay hints closed an unrelated hover")
+	}
+}
+
+func TestInlayReplyFromClosedDocumentIsDropped(t *testing.T) {
+	a, paths := fakePullServersApp(t, false, "a.go")
+	path := paths[0]
+	old := a.lspDocs.target(path, "go")
+	if old.doc == nil {
+		t.Fatal("document was not open")
+	}
+	key := inlayKey{path: path, version: old.version, epoch: old.epoch, root: old.root, languageID: "go", doc: old.doc}
+
+	a.NotifyLSPClose(path, "go")
+	a.NotifyLSPOpen(path, "go", []string{"package a", ""})
+	a.inlayHints.ClearAll()
+
+	reply := inlayHintsReply{hints: []lsp.InlayHint{{Label: lsp.InlayHintLabel{Value: "STALE"}}}}
+	a.applyInlayHints(key, "go", reply, nil)
+	if a.EditorGroup.Editor.DiffOverlay != nil {
+		t.Fatal("an inlay reply from the closed document was applied after reopen")
 	}
 }

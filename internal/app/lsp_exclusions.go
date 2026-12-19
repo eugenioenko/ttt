@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"sync"
 
 	"github.com/eugenioenko/ttt/internal/config"
@@ -59,24 +60,56 @@ func (a *App) lspExcluded(server, path string) bool {
 // snapshot: newly excluded documents close so their diagnostics and inlay
 // hints clear, and newly included ones reopen with the current editor text.
 func (a *App) reconcileLSPExclusions(prev, next lspExclusionSnapshot) {
+	foldersChanged := !slices.Equal(prev.folders, next.folders)
 	for _, d := range a.openEditorDocuments() {
-		wasExcluded := prev.excluded("", d.Path)
-		excluded := next.excluded("", d.Path)
-		switch {
-		case !wasExcluded && excluded:
-			a.inlayHints.Clear(d.Path)
-			a.NotifyLSPClose(d.Path, d.Language)
-		case wasExcluded && !excluded:
-			server, _, ok := a.lspResolve(d.Path, d.Language)
-			if !ok {
+		globalWas := prev.excluded("", d.Path)
+		globalNow := next.excluded("", d.Path)
+		if globalWas != globalNow {
+			if globalNow {
+				a.inlayHints.Clear(d.Path)
+				a.NotifyLSPClose(d.Path, d.Language)
+			} else {
+				a.NotifyLSPOpen(d.Path, d.Language, a.lspLines(d.Path))
+				a.refreshLSPFeatures(d.Path, d.Language)
+			}
+			continue
+		}
+		if globalNow || !foldersChanged {
+			continue
+		}
+		for _, p := range a.lspCandidates(d.Path, d.Language) {
+			wasExcluded := prev.excluded(p.Server, d.Path)
+			excluded := next.excluded(p.Server, d.Path)
+			if wasExcluded == excluded {
 				continue
 			}
-			lines := a.lspLines(d.Path)
-			if a.lspDocs.target(d.Path, server).doc != nil {
-				a.NotifyLSPChange(d.Path, d.Language, lines)
-			} else {
-				a.NotifyLSPOpen(d.Path, d.Language, lines)
+			if excluded {
+				a.closeLSPDocumentForServer(d.Path, p.Server)
+				continue
 			}
+			a.NotifyLSPOpen(d.Path, d.Language, a.lspLines(d.Path))
+			a.refreshLSPFeaturesForServer(p.Server)
 		}
 	}
+}
+
+func (a *App) closeLSPDocumentForServer(path, server string) {
+	if a.inlayHints != nil {
+		if cached, ok := a.inlayHints.byFile[path]; ok && cached.server == server {
+			a.inlayHints.Clear(path)
+		}
+	}
+	a.lspDocs.closeDocument(a, path, server)
+	a.clearServerDocumentDiagnostics(path, server)
+}
+
+func (a *App) refreshLSPFeatures(path, lang string) {
+	for _, p := range a.lspProviders(path, lang) {
+		a.refreshLSPFeaturesForServer(p.Server)
+	}
+}
+
+func (a *App) refreshLSPFeaturesForServer(server string) {
+	a.pulls.pullOpenDocuments(server, "", true)
+	a.inlayHints.Refresh(server)
 }

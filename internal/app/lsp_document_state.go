@@ -110,6 +110,21 @@ func (s *lspDocumentState) closeDocuments(a *App, path string) {
 	}
 }
 
+func (s *lspDocumentState) closeDocument(a *App, path, server string) {
+	key := lspDocumentKey{path, server}
+	s.mu.Lock()
+	d := s.docs[key]
+	if d == nil || d.closing {
+		s.mu.Unlock()
+		return
+	}
+	d.closing = true
+	root := d.root
+	s.queueSync(a, key, d, "didClose", func(c *lsp.Client) error { return c.DidClose(FileURI(path)) })
+	s.mu.Unlock()
+	a.scheduleLSPIdleStop(server, root)
+}
+
 func (s *lspDocumentState) open(a *App, key lspDocumentKey, languageID, text string) lspDocumentTarget {
 	root := a.resolveLSPRoot(key.path, key.server, a.lspWorkDir(key.path))
 	s.mu.Lock()

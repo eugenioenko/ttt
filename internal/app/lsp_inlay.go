@@ -23,13 +23,15 @@ const (
 const inlayHintsSource = "lsp:inlayHints"
 
 // inlayKey identifies the document state a hint request answers for; see
-// pullKey for why the version alone is not enough.
+// pullKey for why the version alone is not enough. doc pins the request to the
+// document object, so a reply for a closed and reopened document is rejected.
 type inlayKey struct {
 	path       string
 	version    int
 	epoch      int
 	root       string
 	languageID string
+	doc        *lspDocument
 }
 
 type inlayHintsReply struct {
@@ -396,7 +398,7 @@ func (a *App) scheduleInlayHints(task *asynctask.Task[inlayHintsReply], path, la
 		return
 	}
 	docRange := a.documentRange(path)
-	key := inlayKey{path: path, version: target.version, epoch: target.epoch, root: target.root, languageID: languageID}
+	key := inlayKey{path: path, version: target.version, epoch: target.epoch, root: target.root, languageID: languageID, doc: target.doc}
 	task.Schedule(func(ctx context.Context) (inlayHintsReply, error) {
 		client, err := a.lspDocumentClient(ctx, a.LspManager, target)
 		if err != nil || client == nil {
@@ -431,7 +433,7 @@ func (a *App) documentRange(path string) lsp.Range {
 func (a *App) inlayKeyCurrent(key inlayKey, server string) bool {
 	d := a.lspDocs.target(key.path, server)
 	return a.Settings.LSP.IsEnabled() && a.Settings.LSP.IsInlayHintsEnabled(server, key.languageID) &&
-		d.doc != nil && d.version == key.version && d.epoch == key.epoch && d.root == key.root
+		d.doc != nil && d.doc == key.doc && d.version == key.version && d.epoch == key.epoch && d.root == key.root
 }
 
 func (a *App) applyInlayHints(key inlayKey, serverKey string, reply inlayHintsReply, err error) {

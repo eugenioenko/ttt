@@ -53,6 +53,10 @@ func (dp *diagnosticPulls) closeDocument(path string) {
 	maps.DeleteFunc(dp.last, func(k lspDocumentKey, _ pullKey) bool { return k.path == path })
 }
 
+func (dp *diagnosticPulls) closeDocumentServer(path, server string) {
+	delete(dp.last, lspDocumentKey{path, server})
+}
+
 func (dp *diagnosticPulls) stopServer(server string) {
 	dp.forgetServer(server)
 	if task := dp.active[server]; task != nil {

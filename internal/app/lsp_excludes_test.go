@@ -12,6 +12,7 @@ import (
 
 	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/lsp"
+	"github.com/eugenioenko/ttt/internal/ui"
 )
 
 type fakeSyncEntry struct {
@@ -201,7 +202,11 @@ func globalIgnoreLSPApp(t *testing.T) (*App, string, string) {
 	exe, err := os.Executable()
 	requireNoError(t, err)
 	a.Settings.LSP = config.LSPSettings{Servers: map[string]config.LSPServerConfig{
-		"yaml": {Command: []string{exe}, Languages: map[string]string{".yaml": "yaml"}},
+		"yaml": {
+			Command:              []string{exe},
+			Languages:            map[string]string{".yaml": "yaml"},
+			InlayHintsByLanguage: map[string]bool{"yaml": true},
+		},
 	}}
 	m := lsp.NewManager(&a.Settings.LSP)
 	t.Cleanup(m.Shutdown)
@@ -218,6 +223,8 @@ func globalIgnoreLSPApp(t *testing.T) (*App, string, string) {
 
 func TestApplySettingsReconcilesGlobalIgnore(t *testing.T) {
 	a, dir, logPath := globalIgnoreLSPApp(t)
+	inlayLog := filepath.Join(t.TempDir(), "inlay.log")
+	t.Setenv(fakeInlayLogEnv, inlayLog)
 	path := filepath.Join(dir, "charts", "values.yaml")
 	requireNoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
 	requireNoError(t, os.WriteFile(path, []byte("a: 1\n"), 0o644))
@@ -239,8 +246,23 @@ func TestApplySettingsReconcilesGlobalIgnore(t *testing.T) {
 	included.LSP.Servers = maps.Clone(a.Settings.LSP.Servers)
 	a.ApplySettings(included)
 	waitFakeSyncCount(t, logPath, "textDocument/didOpen", "values.yaml", 2)
+	waitInlayHintRequest(t, inlayLog, "values.yaml")
 	if _, _, ok := a.lspResolve(path, "YAML"); !ok {
 		t.Fatal("file did not resolve again after the exclusion was removed")
+	}
+}
+
+func waitInlayHintRequest(t *testing.T, logPath, name string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if inlayHintRequests(t, logPath)[name] > 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no inlay hint request for %s; got %v", name, inlayHintRequests(t, logPath))
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }
 
@@ -286,4 +308,59 @@ func TestWorkspaceFolderChangeReconcilesExclusions(t *testing.T) {
 	a.Workspace.RemoveFolder(dir)
 	a.publishLSPExclusions(a.Settings.LSP)
 	waitFakeSyncCount(t, logPath, "textDocument/didOpen", "values.yaml", 2)
+}
+
+func TestWorkspaceFolderChangeReconcilesPerServerExclusions(t *testing.T) {
+	t.Setenv(fakePullServerEnv, "intrafile")
+	logPath := filepath.Join(t.TempDir(), "sync.jsonl")
+	t.Setenv(fakePullSyncLogEnv, logPath)
+	inlayLog := filepath.Join(t.TempDir(), "inlay.log")
+	t.Setenv(fakeInlayLogEnv, inlayLog)
+	a := prepareListenTestApp(t)
+	a.initTaskDelivery(a.Screen)
+	t.Cleanup(a.CloseTasks)
+	exe, err := os.Executable()
+	requireNoError(t, err)
+	a.Settings.LSP = config.LSPSettings{Servers: map[string]config.LSPServerConfig{
+		"yaml": {
+			Command:              []string{exe},
+			Languages:            map[string]string{".yaml": "yaml"},
+			InlayHintsByLanguage: map[string]bool{"yaml": true},
+			Ignore:               []string{"charts/**"},
+		},
+	}}
+	m := lsp.NewManager(&a.Settings.LSP)
+	t.Cleanup(m.Shutdown)
+	a.LspManager = m
+	m.Excludes = a.lspExcluded
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "charts", "values.yaml")
+	requireNoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	requireNoError(t, os.WriteFile(path, []byte("a: 1\n"), 0o644))
+	requireNoError(t, a.EditorGroup.OpenFile(path))
+	a.publishLSPExclusions(a.Settings.LSP)
+	a.NotifyLSPOpen(path, "YAML", []string{"a: 1"})
+	waitFakeSyncCount(t, logPath, "textDocument/didOpen", "values.yaml", 1)
+
+	// State published before the folder made the server exclude the file.
+	source := lspDiagnosticsSource("yaml")
+	a.EditorGroup.SetDiagnosticsSource(source, path, []ui.Diagnostic{{Message: "stale"}})
+	a.recordLSPDiagPublisher(lspDiagKey{"yaml", source, path}, "", nil, true)
+	a.inlayHints.byFile[path] = inlayHintCache{server: "yaml"}
+
+	a.Workspace.AddFolder(dir)
+	a.publishLSPExclusions(a.Settings.LSP)
+	waitFakeSyncCount(t, logPath, "textDocument/didClose", "values.yaml", 1)
+	if got := a.EditorGroup.DiagnosticsForSource(source, path); len(got) != 0 {
+		t.Fatalf("yaml diagnostics survived exclusion: %v", got)
+	}
+	if _, ok := a.inlayHints.byFile[path]; ok {
+		t.Fatal("yaml inlay hints survived exclusion")
+	}
+
+	a.Workspace.RemoveFolder(dir)
+	a.publishLSPExclusions(a.Settings.LSP)
+	waitFakeSyncCount(t, logPath, "textDocument/didOpen", "values.yaml", 2)
+	waitInlayHintRequest(t, inlayLog, "values.yaml")
 }

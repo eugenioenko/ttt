@@ -69,6 +69,13 @@ func (a *App) lspProviders(path, lang string) []lsp.Provider {
 	return a.LspManager.Providers(path, lang)
 }
 
+func (a *App) lspCandidates(path, lang string) []lsp.Provider {
+	if a.LspManager == nil || !a.Settings.LSP.IsEnabled() {
+		return nil
+	}
+	return a.LspManager.Candidates(path, lang)
+}
+
 func (a *App) lspGlobalExcluded(path string) bool {
 	if a.LspManager == nil {
 		return false
