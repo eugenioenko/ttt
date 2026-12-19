@@ -202,7 +202,7 @@ func TestEditorLinkReleaseClearsDiffOwners(t *testing.T) {
 				configure(pane, "")
 			}
 			if detail != nil {
-				detail.configurePaneLinks = configure
+				detail.configureDiffPane = configure
 			}
 			r.SetSize(80, 20)
 			grid := makeGrid(80, 20)

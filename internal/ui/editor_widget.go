@@ -43,6 +43,7 @@ type EditorPaneWidget struct {
 	TabSize                          int
 	UseTabs                          bool
 	LineNumbers                      bool
+	HighlightActiveLine              bool
 	IndentGuides                     bool
 	DisableFirstIndentGuideHighlight bool
 	FullLineSelection                bool
@@ -159,15 +160,16 @@ type EditorPaneWidget struct {
 
 func NewEditorPaneWidget(buf *buffer.Buffer, cur *cursor.Cursor, vp *view.Viewport) *EditorPaneWidget {
 	return &EditorPaneWidget{
-		Buf:               buf,
-		Cursor:            cur,
-		Viewport:          vp,
-		AutoDedent:        true,
-		AutoIndent:        true,
-		AutoClosing:       config.DefaultAutoClosingSettings(),
-		ScrollbarGitMarks: true,
-		bracketColorDirty: true,
-		conflictHover:     [2]int{-1, -1},
+		Buf:                 buf,
+		Cursor:              cur,
+		Viewport:            vp,
+		AutoDedent:          true,
+		AutoIndent:          true,
+		AutoClosing:         config.DefaultAutoClosingSettings(),
+		ScrollbarGitMarks:   true,
+		HighlightActiveLine: true,
+		bracketColorDirty:   true,
+		conflictHover:       [2]int{-1, -1},
 	}
 }
 

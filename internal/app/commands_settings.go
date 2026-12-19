@@ -363,6 +363,7 @@ func applyEditorGroupSettings(group *ui.EditorGroupWidget, s, prev config.Settin
 		group.Editor.NativeLinks = s.Links.Native
 		group.Editor.TabSize = s.Editor.TabSize
 		group.Editor.LineNumbers = s.Editor.LineNumbers
+		group.Editor.HighlightActiveLine = s.Editor.IsHighlightActiveLineEnabled()
 		group.Editor.IndentGuides = s.Editor.IndentGuides
 		group.Editor.GutterStyle = s.Editor.GutterStyle
 		group.Editor.LegacyScrollbarGlyphs = s.Appearance.ScrollbarGlyphs == config.ScrollbarGlyphsLegacy

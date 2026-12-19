@@ -228,7 +228,9 @@ Other resize allowances are intentionally retained until a separate change is re
 
 ## Line Numbers
 
-Line numbers are shown in the gutter with current-line highlighting. The gutter style can be set to `minimal`, `compact` (default), or `extended` via the `editor.gutterStyle` setting. Toggle line numbers on or off with the `lineNumbers` setting.
+By default, the editor highlights the cursor line and its gutter using the theme’s `editor.activeLine` style. To turn this off, uncheck **Options → Editor → Highlight Active Line** or **Settings → Editor → Display → Highlight active line**. You can also set `editor.highlightActiveLine` to `false` in `settings.json`.
+
+Line numbers are shown in the gutter by default. The gutter style can be set to `minimal`, `compact` (default), or `extended` via the `editor.gutterStyle` setting. Toggle line numbers on or off with the `lineNumbers` setting.
 
 ## Git Blame
 

@@ -187,6 +187,7 @@ All editor settings are nested under the `editor` key.
 | `editor.autoClosing.inStrings` | bool | `false` | Allow new pairs inside strings identified by the language grammar |
 | `editor.autoClosing.plainText` | bool | `false` | Also enable pairing in plain text, unnamed buffers, and files with no recognized grammar |
 | `editor.lineNumbers` | bool | `true` | Show line numbers in the gutter |
+| `editor.highlightActiveLine` | bool | `true` | Use the theme’s active line highlight in the editor and gutter |
 | `editor.indentGuides` | bool | `false` | Draw vertical guides at each indentation level |
 | `editor.showTrailingNewline` | bool | `true` | Show an empty last line when the file ends with a newline |
 | `editor.cursorStyle` | string | `""` | Cursor style: `"block"`, `"underline"`, or `"bar"` |
@@ -593,6 +594,7 @@ When `editor.formatOnSave` is `true`, external formatters take priority over LSP
     "autoIndent": true,
     "autoDedent": true,
     "lineNumbers": true,
+    "highlightActiveLine": true,
     "cursorStyle": "",
     "formatOnSave": false,
     "insertFinalNewline": true,

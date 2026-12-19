@@ -57,6 +57,11 @@ func (a *App) ToggleLineNumbers() {
 	a.SaveAndApplySettings()
 }
 
+func (a *App) ToggleHighlightActiveLine() {
+	a.Settings.Editor.HighlightActiveLine = boolPtr(!a.Settings.Editor.IsHighlightActiveLineEnabled())
+	a.SaveAndApplySettings()
+}
+
 func (a *App) ToggleIndentGuides() {
 	a.Settings.Editor.IndentGuides = !a.Settings.Editor.IndentGuides
 	a.SaveAndApplySettings()
@@ -545,6 +550,7 @@ func (a *App) BuildOptionsMenu() []ui.ContextMenuItem {
 		{Label: i18n.Text("menu.editor"), Submenu: []ui.ContextMenuItem{
 			{Label: i18n.Text("menu.wordWrap"), Command: "options.toggleWordWrap", Checked: wordWrapChecked},
 			{Label: i18n.Text("menu.lineNumbers"), Command: "options.toggleLineNumbers", Checked: lineNumbersChecked},
+			{Label: i18n.Text("menu.highlightActiveLine"), Command: "options.toggleHighlightActiveLine", Checked: menuChecked(a.Settings.Editor.IsHighlightActiveLineEnabled())},
 			{Label: i18n.Text("menu.indentGuides"), Command: "options.toggleIndentGuides", Checked: indentGuidesChecked},
 			{Label: i18n.Text("menu.highlightFirstIndentGuide"), Command: "options.toggleHighlightFirstIndentGuide", Checked: menuChecked(a.Settings.Editor.IsHighlightFirstIndentGuideEnabled())},
 			{Label: i18n.Text("menu.syntaxHighlight"), Command: "options.toggleSyntaxHighlight", Checked: syntaxChecked},
@@ -703,6 +709,12 @@ func registerOptionsCommands(app *App) {
 		ID: "options.toggleLineNumbers", Title: i18n.Text("command.toggleLineNumbers"),
 		Keywords: []string{"preferences", "settings", "editor", "view"},
 		Handler:  app.ToggleLineNumbers,
+	})
+
+	reg.Register(command.Command{
+		ID: "options.toggleHighlightActiveLine", Title: i18n.Text("command.toggleHighlightActiveLine"),
+		Keywords: []string{"preferences", "settings", "editor", "view", "cursor"},
+		Handler:  app.ToggleHighlightActiveLine,
 	})
 
 	reg.Register(command.Command{

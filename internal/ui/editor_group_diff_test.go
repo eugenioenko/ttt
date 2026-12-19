@@ -93,3 +93,26 @@ func TestEditorGroupDiffTabLabelsPreserveViewType(t *testing.T) {
 	g.OpenDiffTab("main.go (staged)", "", "main.go", diff.FileDiff{}, nil, nil, false)
 	check("main.go (staged)", "main.go (staged)", false)
 }
+
+func TestHighlightActiveLineInDiff(t *testing.T) {
+	g := NewEditorGroupWidget(nil, 4, true, "compact")
+	t.Cleanup(g.CloseAllTabs)
+	fd := diff.Parse("--- a/test.txt\n+++ b/test.txt\n@@ -1,2 +1,2 @@\n same\n-old\n+new\n")
+	g.OpenDiff("test.txt", fd, nil, nil, false)
+	g.SetFocused(true)
+	g.SetRect(Rect{W: 80, H: 10})
+	grid := makeGrid(80, 10)
+	surface := NewRenderSurface(grid, g.GetRect())
+	for _, enabled := range []bool{false, true} {
+		g.Editor.HighlightActiveLine = enabled
+		g.Render(surface)
+		p := g.ActiveDiffWidget().right
+		x, y := p.GetRect().X+p.GutterWidth(), p.GetRect().Y
+		if got := grid[y][x].BgStyle == term.StyleActiveLine; got != enabled {
+			t.Errorf("context row highlighted = %v, want %v", got, enabled)
+		}
+		if got := grid[y+1][x].BgStyle; got != term.StyleDiffAdded {
+			t.Errorf("added row background = %v, want diff tint", got)
+		}
+	}
+}

@@ -54,6 +54,7 @@
     "diffColorGutterNumbers": false,
     "diffScrollbarGitMarks": false,
     "lineNumbers": true,
+    "highlightActiveLine": true,
     "selectionStyle": "background",
     "formatOnSave": false,
     "insertFinalNewline": true,

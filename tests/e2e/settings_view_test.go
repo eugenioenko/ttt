@@ -9,6 +9,7 @@ import (
 
 	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/icons"
+	"github.com/eugenioenko/ttt/internal/ui"
 	"github.com/eugenioenko/ttt/internal/widgets"
 	"github.com/gdamore/tcell/v3"
 )
@@ -53,6 +54,28 @@ func TestSettingsViewReflectsCurrentValues(t *testing.T) {
 	if !rowHas(h, "Line numbers", uncheckedBox) {
 		t.Errorf("line numbers should render unchecked:\n%s", h.screenText())
 	}
+}
+
+func TestHighlightActiveLineSettingsAndOptions(t *testing.T) {
+	h := openSettings(t)
+	defer h.stop()
+	const command = "options.toggleHighlightActiveLine"
+	check := func(enabled bool, state int) {
+		t.Helper()
+		item, found := findMenuCommand(h.app.BuildOptionsMenu(), command)
+		if !found || item.Checked != state {
+			t.Fatalf("active line menu item = %+v, want state %v", item, state)
+		}
+		if h.app.EditorGroup.Editor.HighlightActiveLine != enabled || config.LoadSettings().Editor.IsHighlightActiveLineEnabled() != enabled {
+			t.Fatalf("expected applied and saved highlightActiveLine = %v", enabled)
+		}
+	}
+	check(true, ui.MenuChecked)
+	clickRowControl(t, h, "Highlight active line", checkedBox)
+	h.exec("settings.apply")
+	check(false, ui.MenuUnchecked)
+	h.exec(command)
+	check(true, ui.MenuChecked)
 }
 
 func TestSettingsTerminalPaddingAcceptsZeroAndLiveApplies(t *testing.T) {

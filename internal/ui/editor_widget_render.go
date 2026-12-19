@@ -300,11 +300,12 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 			continue
 		}
 
+		highlightLine := e.HighlightActiveLine && lineIdx == e.Cursor.Line && !e.Passive
 		if gutterW > 0 && e.DiffOverlay.diffGutter() {
 			e.renderDiffGutterRow(surface, y, gutterW, lineIdx, isWrapContinuation)
 		} else if gutterW > 0 {
 			gutterStyle := term.StyleLineNumber
-			if lineIdx < totalLines && lineIdx == e.Cursor.Line && !e.Passive {
+			if lineIdx < totalLines && highlightLine {
 				gutterStyle = term.StyleActiveLine
 			}
 			bookmarkBg := gutterStyle
@@ -451,6 +452,14 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 			if bracketColors != nil && lineIdx < len(bracketColors) {
 				lineBrackets = bracketColors[lineIdx]
 			}
+			if e.HighlightActiveLine && multiActive {
+				for _, mc := range allCursors {
+					if mc.Line == lineIdx {
+						highlightLine = true
+						break
+					}
+				}
+			}
 			nativeLinks := e.nativeLinksForRow(lineIdx, segmentByte, screenCells)
 			var nativeLink term.Hyperlink
 			linkFirst := len(e.links.cells)
@@ -501,21 +510,8 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 					bgStyle = term.StyleSelection
 					inAnySel = true
 				}
-				if !inAnySel {
-					isCursorLine := false
-					if multiActive {
-						for _, mc := range allCursors {
-							if mc.Line == lineIdx {
-								isCursorLine = true
-								break
-							}
-						}
-					} else {
-						isCursorLine = lineIdx == e.Cursor.Line && !e.Passive
-					}
-					if isCursorLine && !isSearchHighlight {
-						bgStyle = term.StyleActiveLine
-					}
+				if highlightLine && !inAnySel && !isSearchHighlight {
+					bgStyle = term.StyleActiveLine
 				}
 				hide := false
 				if !inAnySel && !isSearchHighlight {
