@@ -101,7 +101,7 @@ type App struct {
 
 	Changes                   *ChangesPanel
 	Repository                *RepositoryState
-	runningRepoOp             string // Progress label, empty when idle.
+	repoTask                  repoTaskRunner
 	pendingCurrentChangesOpen bool
 	mergeCompletion           *asynctask.Task[mergeStageTarget]
 	diffOpenWorktreePath      string

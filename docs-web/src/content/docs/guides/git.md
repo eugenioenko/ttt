@@ -32,6 +32,13 @@ TTT refreshes repository status after editor and source-control mutations. It al
 - Type a message and press Enter to commit all staged files
 - With the commit box focused, **Up** and **Down** cycle through that repository's earlier commit messages, newest first, like shell history. Down past the newest message restores what was in the box before the first **Up** (usually empty, since a commit clears it). Reaching the oldest loaded message loads the next history page, so cycling continues into older commits. Editing a recalled message ends the cycle; the box keeps the edited text.
 
+## Switching Branches
+
+- Click the branch name in the status bar, run **Git: Checkout Branch** from the command palette, or use **Checkout Branch** in the Changes panel menu to open the branch picker for the active file's repository; create a new branch with **Git: New Branch** as before
+- Type to fuzzy-filter the list by branch name, then press Enter to switch; the current branch is marked `(current)`. Remote-tracking branches with no local counterpart are listed too (as `origin/topic`); checking one out creates a local tracking branch
+- Switching runs `git switch` in the background, so a checkout that conflicts with uncommitted changes reports an error instead of switching; on success the Changes panel, gutter, and status bar refresh to the new branch
+- Branch switching is a git operation and is not available in jj workspaces, matching **Git: New Branch**
+
 ## Remote Operations
 
 - **Pull**, **Push**, **Sync** (pull then push) from the sidebar actions button

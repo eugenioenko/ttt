@@ -12,6 +12,7 @@ import (
 	"github.com/eugenioenko/ttt/internal/github"
 	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/scm"
+	"github.com/eugenioenko/ttt/internal/ui"
 	"github.com/eugenioenko/ttt/internal/widgets"
 	"github.com/eugenioenko/ttt/internal/workspace"
 )
@@ -248,7 +249,7 @@ func (a *App) RefreshChanges() {
 	a.Changes.Refresh()
 }
 
-func (a *App) NewBranchDialog() {
+func (a *App) gitRepoDirs() []string {
 	groups := a.Changes.Groups()
 	dirs := make([]string, 0, len(groups))
 	seen := make(map[string]bool)
@@ -263,6 +264,11 @@ func (a *App) NewBranchDialog() {
 		seen[dir] = true
 		dirs = append(dirs, dir)
 	}
+	return dirs
+}
+
+func (a *App) NewBranchDialog() {
+	dirs := a.gitRepoDirs()
 	if len(dirs) == 0 {
 		a.StatusWarn(i18n.Text("status.noGitRepositoriesInChangesPanel"))
 		return
@@ -276,6 +282,66 @@ func (a *App) NewBranchDialog() {
 			Ops:      []RepoOp{OpCreateBranch(name)},
 		})
 	})
+}
+
+func (a *App) CheckoutBranchDialog() {
+	if a.Root != nil && a.Root.HasModalOverlay() {
+		return
+	}
+	root := a.SyncRepositoryBranch()
+	if a.Repository != nil {
+		root, _ = a.Repository.ActiveRepository()
+	}
+	noActiveFile := a.EditorGroup == nil || a.EditorGroup.ActiveFilePath() == "" || a.EditorGroup.IsActiveVirtual()
+	if root == "" && noActiveFile {
+		if dirs := a.gitRepoDirs(); len(dirs) == 1 {
+			root = dirs[0]
+		}
+	}
+	if root == "" {
+		a.StatusWarn(i18n.Text("status.notAGitRepository"))
+		return
+	}
+	if a.isJJDir(root) {
+		a.StatusWarn(i18n.Text("status.notAvailableInJJRepositories"))
+		return
+	}
+	branches, err := git.Branches(root)
+	if err != nil {
+		a.StatusError(i18n.Format("status.error", i18n.Args{"error": err.Error()}))
+		return
+	}
+	if len(branches) == 0 {
+		a.StatusWarn(i18n.Text("git.noBranches"))
+		return
+	}
+	sel := widgets.NewSelectWidget(widgets.SelectConfig{
+		Items:           branchItems(branches),
+		Placeholder:     i18n.Text("git.filterBranches"),
+		MaxVisibleItems: 30,
+		ShowDivider:     true,
+		OnSelect: func(name string) {
+			a.DismissDialog()
+			if name == "" || name == git.BranchName(root) {
+				return
+			}
+			a.RunRepoTask(RepoTask{
+				Progress: i18n.Format("git.checkingOutBranch", i18n.Args{"name": name}),
+				Done:     i18n.Format("git.checkedOutBranch", i18n.Args{"name": name}),
+				Dirs:     []string{root},
+				Ops:      []RepoOp{OpCheckoutBranch(name)},
+			})
+		},
+		OnDismiss: func() { a.DismissDialog() },
+	})
+
+	dialog := widgets.NewDialogWidget(60)
+	dialog.Title = i18n.Text("git.checkoutBranch")
+	dialog.Borders = *a.Borders
+	dialog.SetContent(sel)
+	dialog.OnDismiss = sel.Config.OnDismiss
+	dialog.Build()
+	a.ShowDialog(ui.NewWidgetAdapter(dialog))
 }
 
 func registerGitCommands(app *App) {
@@ -438,6 +504,12 @@ func registerGitCommands(app *App) {
 		Title:    i18n.Text("command.gitNewBranch"),
 		Keywords: []string{"git", "branch", "create"},
 		Handler:  app.NewBranchDialog,
+	})
+	reg.Register(command.Command{
+		ID:       "git.checkoutBranch",
+		Title:    i18n.Text("command.gitCheckoutBranch"),
+		Keywords: []string{"git", "branch", "switch", "checkout"},
+		Handler:  app.CheckoutBranchDialog,
 	})
 
 	reg.Register(command.Command{
