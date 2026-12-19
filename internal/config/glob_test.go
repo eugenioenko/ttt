@@ -33,6 +33,16 @@ func TestLSPGlobMatch(t *testing.T) {
 	}
 }
 
+func TestLSPExcludedMatchesDotDotNames(t *testing.T) {
+	settings := LSPSettings{Ignore: []string{"..generated/**"}}
+	if !settings.LSPExcluded("", "/w/..generated/out.go", "/w") {
+		t.Fatal("a name starting with two dots must still match relative to the base")
+	}
+	if settings.LSPExcluded("", "/outside/out.go", "/w") {
+		t.Fatal("a path outside the base must not be matched")
+	}
+}
+
 func TestLSPExcluded(t *testing.T) {
 	settings := LSPSettings{
 		Ignore: []string{"**/generated/**"},

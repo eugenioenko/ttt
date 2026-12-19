@@ -3,6 +3,8 @@ package app
 import (
 	"strings"
 	"sync"
+
+	"github.com/eugenioenko/ttt/internal/config"
 )
 
 // EnsureLSPOpen covers tabs opened from CLI args before callbacks were wired.
@@ -36,9 +38,35 @@ func (a *App) NotifyLSPClose(path, _ string) {
 	a.clearDocumentDiagnostics(path)
 }
 
+// reconcileLSPIgnore keeps open documents in sync when the global ignore list
+// changes: excluded documents close so their diagnostics clear, and newly
+// included ones reopen with the current editor text.
+func (a *App) reconcileLSPIgnore(prev, next config.LSPSettings) {
+	for _, d := range a.openEditorDocuments() {
+		base := a.lspExclusionBase(d.Path)
+		wasExcluded := prev.LSPExcluded("", d.Path, base)
+		excluded := next.LSPExcluded("", d.Path, base)
+		switch {
+		case !wasExcluded && excluded:
+			a.NotifyLSPClose(d.Path, d.Language)
+		case wasExcluded && !excluded:
+			server, _, ok := a.lspResolve(d.Path, d.Language)
+			if !ok {
+				continue
+			}
+			lines := a.lspLines(d.Path)
+			if a.lspDocs.target(d.Path, server).doc != nil {
+				a.NotifyLSPChange(d.Path, d.Language, lines)
+			} else {
+				a.NotifyLSPOpen(d.Path, d.Language, lines)
+			}
+		}
+	}
+}
+
 func (a *App) syncLSPDocuments(path, lang string, lines []string, method string) <-chan struct{} {
 	providers := a.lspProviders(path, lang)
-	if len(providers) == 0 && method == "didOpen" && !a.lspPathExcluded(path) {
+	if len(providers) == 0 && method == "didOpen" && !a.lspGlobalExcluded(path) {
 		a.suggestLanguageTools(path, lang)
 	}
 	text := sync.OnceValue(func() string { return strings.Join(lines, "\n") })

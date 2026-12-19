@@ -442,14 +442,14 @@ func (m *Manager) acceptsDiagnostics(server, path string) bool {
 		}
 	}
 	// Workspace diagnostics can include files with no configured extension,
-	// but never files a server is configured to ignore.
-	return len(providers) == 0 && !m.ExcludesAny(path)
+	// but never files this server is configured to ignore.
+	return len(providers) == 0 && !m.excludes(server, path)
 }
 
 func (m *Manager) ownsDocument(server, path string) bool {
 	providers := m.documentProviders(path)
 	if len(providers) == 0 {
-		return !m.ExcludesAny(path)
+		return !m.excludes(server, path)
 	}
 	return providers[0].Server == server
 }
@@ -458,13 +458,29 @@ func (m *Manager) excludes(server, path string) bool {
 	return m.Excludes != nil && m.Excludes(server, path)
 }
 
-// ExcludesAny reports whether any configured server ignores the file.
+// ExcludesGlobal reports whether a global exclusion applies to the file. It is
+// evaluated independently of the configured servers, which may be empty.
+func (m *Manager) ExcludesGlobal(path string) bool {
+	return m.excludes("", path)
+}
+
+// ExcludesServer reports whether server ignores the file, including global
+// exclusions. Other servers' ignore lists are not considered.
+func (m *Manager) ExcludesServer(server, path string) bool {
+	return m.excludes(server, path)
+}
+
+// ExcludesAny reports whether a global exclusion or any configured server
+// ignores the file.
 func (m *Manager) ExcludesAny(path string) bool {
 	if m.Excludes == nil {
 		return false
 	}
+	if m.excludes("", path) {
+		return true
+	}
 	for name := range m.config.Servers {
-		if m.Excludes(name, path) {
+		if m.excludes(name, path) {
 			return true
 		}
 	}

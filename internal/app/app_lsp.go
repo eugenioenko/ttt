@@ -69,11 +69,18 @@ func (a *App) lspProviders(path, lang string) []lsp.Provider {
 	return a.LspManager.Providers(path, lang)
 }
 
-func (a *App) lspPathExcluded(path string) bool {
+func (a *App) lspGlobalExcluded(path string) bool {
 	if a.LspManager == nil {
 		return false
 	}
-	return a.LspManager.ExcludesAny(path)
+	return a.LspManager.ExcludesGlobal(path)
+}
+
+func (a *App) lspServerExcluded(server, path string) bool {
+	if a.LspManager == nil {
+		return false
+	}
+	return a.LspManager.ExcludesServer(server, path)
 }
 
 func (a *App) applyLSPDiagnostics(v *DiagnosticsResult) {

@@ -2,8 +2,10 @@ package app
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -83,20 +85,37 @@ func excludedLSPApp(t *testing.T) (*App, string) {
 	m := lsp.NewManager(&a.Settings.LSP)
 	t.Cleanup(m.Shutdown)
 	a.LspManager = m
-	m.Excludes = func(server, path string) bool {
-		base := ""
-		if f := a.Workspace.FolderForFile(path); f != nil {
-			base = f.Path
-		}
-		return a.Settings.LSP.LSPExcluded(server, path, base)
-	}
+	a.publishLSPExclusions(a.Settings.LSP)
+	m.Excludes = a.lspExcluded
 	return a, logPath
+}
+
+func waitFakeSyncCount(t *testing.T, logPath, method, want string, count int) []fakeSyncEntry {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		entries := fakeSyncEntries(t, logPath)
+		seen := 0
+		for _, e := range entries {
+			if e.Method == method && strings.Contains(e.URI, want) {
+				seen++
+			}
+		}
+		if seen >= count {
+			return entries
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("fake server logged %s for %s %d times, want %d; got %v", method, want, seen, count, entries)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 }
 
 func TestExcludedFileSkipsLSPAndToast(t *testing.T) {
 	a, logPath := excludedLSPApp(t)
 	dir := t.TempDir()
 	a.Workspace.AddFolder(dir)
+	a.publishLSPExclusions(a.Settings.LSP)
 	ok := filepath.Join(dir, "ok.yaml")
 	excluded := filepath.Join(dir, "charts", "values.yaml")
 	py := filepath.Join(dir, "notes.py")
@@ -126,5 +145,101 @@ func TestExcludedFileSkipsLSPAndToast(t *testing.T) {
 	a.NotifyLSPOpen(py, "Python", []string{"print(1)"})
 	if a.Root.Toast == nil {
 		t.Fatal("expected a language-tools suggestion for notes.py")
+	}
+}
+
+func TestUnrelatedServerIgnoreDoesNotSuppressSuggestion(t *testing.T) {
+	a, _ := excludedLSPApp(t)
+	dir := t.TempDir()
+	a.Workspace.AddFolder(dir)
+	a.publishLSPExclusions(a.Settings.LSP)
+	path := filepath.Join(dir, "charts", "notes.py")
+	requireNoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	requireNoError(t, os.WriteFile(path, []byte("print(1)\n"), 0o644))
+
+	requireNoError(t, a.EditorGroup.OpenFile(path))
+	a.NotifyLSPOpen(path, "Python", []string{"print(1)"})
+	if a.Root.Toast == nil {
+		t.Fatal("an unrelated server's ignore pattern suppressed the suggestion")
+	}
+}
+
+func TestGlobalIgnoreSuppressesSuggestionWithoutServers(t *testing.T) {
+	a := prepareListenTestApp(t)
+	a.initTaskDelivery(a.Screen)
+	t.Cleanup(a.CloseTasks)
+	a.Settings.LSP = config.LSPSettings{
+		Ignore:  []string{"charts/**"},
+		Servers: map[string]config.LSPServerConfig{},
+	}
+	m := lsp.NewManager(&a.Settings.LSP)
+	t.Cleanup(m.Shutdown)
+	a.LspManager = m
+	m.Excludes = a.lspExcluded
+	dir := t.TempDir()
+	a.Workspace.AddFolder(dir)
+	a.publishLSPExclusions(a.Settings.LSP)
+	path := filepath.Join(dir, "charts", "values.yaml")
+	requireNoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	requireNoError(t, os.WriteFile(path, []byte("a: 1\n"), 0o644))
+
+	requireNoError(t, a.EditorGroup.OpenFile(path))
+	a.NotifyLSPOpen(path, "YAML", []string{"a: 1"})
+	if a.Root.Toast != nil {
+		t.Fatal("a global ignore pattern must suppress the suggestion without servers")
+	}
+}
+
+func globalIgnoreLSPApp(t *testing.T) (*App, string, string) {
+	t.Helper()
+	t.Setenv(fakePullServerEnv, "intrafile")
+	logPath := filepath.Join(t.TempDir(), "sync.jsonl")
+	t.Setenv(fakePullSyncLogEnv, logPath)
+	a := prepareListenTestApp(t)
+	a.initTaskDelivery(a.Screen)
+	t.Cleanup(a.CloseTasks)
+	exe, err := os.Executable()
+	requireNoError(t, err)
+	a.Settings.LSP = config.LSPSettings{Servers: map[string]config.LSPServerConfig{
+		"yaml": {Command: []string{exe}, Languages: map[string]string{".yaml": "yaml"}},
+	}}
+	m := lsp.NewManager(&a.Settings.LSP)
+	t.Cleanup(m.Shutdown)
+	a.LspManager = m
+	m.Excludes = a.lspExcluded
+	dir := t.TempDir()
+	a.Workspace.AddFolder(dir)
+	a.publishLSPExclusions(a.Settings.LSP)
+	a.appliedSettings = *a.Settings
+	a.appliedSettings.LSP.Servers = maps.Clone(a.Settings.LSP.Servers)
+	a.appliedSettings.LSP.Ignore = slices.Clone(a.Settings.LSP.Ignore)
+	return a, dir, logPath
+}
+
+func TestApplySettingsReconcilesGlobalIgnore(t *testing.T) {
+	a, dir, logPath := globalIgnoreLSPApp(t)
+	path := filepath.Join(dir, "charts", "values.yaml")
+	requireNoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	requireNoError(t, os.WriteFile(path, []byte("a: 1\n"), 0o644))
+	requireNoError(t, a.EditorGroup.OpenFile(path))
+	a.NotifyLSPOpen(path, "YAML", []string{"a: 1"})
+	waitFakeSyncCount(t, logPath, "textDocument/didOpen", "values.yaml", 1)
+
+	excluded := *a.Settings
+	excluded.LSP.Ignore = []string{"charts/**"}
+	excluded.LSP.Servers = maps.Clone(a.Settings.LSP.Servers)
+	a.ApplySettings(excluded)
+	waitFakeSyncCount(t, logPath, "textDocument/didClose", "values.yaml", 1)
+	if _, _, ok := a.lspResolve(path, "YAML"); ok {
+		t.Fatal("excluded file still resolves to a server")
+	}
+
+	included := *a.Settings
+	included.LSP.Ignore = nil
+	included.LSP.Servers = maps.Clone(a.Settings.LSP.Servers)
+	a.ApplySettings(included)
+	waitFakeSyncCount(t, logPath, "textDocument/didOpen", "values.yaml", 2)
+	if _, _, ok := a.lspResolve(path, "YAML"); !ok {
+		t.Fatal("file did not resolve again after the exclusion was removed")
 	}
 }

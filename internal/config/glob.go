@@ -66,7 +66,8 @@ func (l LSPSettings) LSPExcluded(server, path, baseDir string) bool {
 	}
 	paths := []string{filepath.ToSlash(path)}
 	if baseDir != "" {
-		if rel, err := filepath.Rel(baseDir, path); err == nil && !strings.HasPrefix(rel, "..") {
+		if rel, err := filepath.Rel(baseDir, path); err == nil && rel != ".." &&
+			!strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			paths = append(paths, filepath.ToSlash(rel))
 		}
 	}

@@ -85,16 +85,23 @@ func (w *Workspace) Paths() []string {
 }
 
 func (w *Workspace) FolderForFile(absPath string) *Folder {
+	return FolderForFileIn(w.Folders, absPath)
+}
+
+// FolderForFileIn returns the folder with the longest path prefix of absPath.
+// The returned pointer refers to folders, so callers must keep that slice
+// stable for as long as the result is used.
+func FolderForFileIn(folders []Folder, absPath string) *Folder {
 	var best *Folder
 	bestLen := 0
 	sep := string(filepath.Separator)
-	for i := range w.Folders {
-		prefix := w.Folders[i].Path
+	for i := range folders {
+		prefix := folders[i].Path
 		if !strings.HasSuffix(prefix, sep) {
 			prefix += sep
 		}
 		if strings.HasPrefix(absPath, prefix) && len(prefix) > bestLen {
-			best = &w.Folders[i]
+			best = &folders[i]
 			bestLen = len(prefix)
 		}
 	}
