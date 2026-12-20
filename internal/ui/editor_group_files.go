@@ -63,6 +63,19 @@ func (g *EditorGroupWidget) OpenFileWithErrorHandler(path string, reportError fu
 	return g.openFile(path, reportError, false)
 }
 
+// hasContentView reports whether any related group already shows a content
+// tab for path (the rejected uncommitted content is not in any tab yet).
+func (g *EditorGroupWidget) hasContentView(path string) bool {
+	for _, group := range g.relatedGroups() {
+		for _, other := range group.tabs {
+			if other.Content != nil && other.FilePath == path {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (g *EditorGroupWidget) openFile(path string, reportError func(string), createNew bool) error {
 	if g.OpenFileElsewhere != nil && g.workingFileTabIndex(path) < 0 && g.OpenFileElsewhere(path) {
 		return nil
@@ -117,7 +130,7 @@ func (g *EditorGroupWidget) openFile(path string, reportError func(string), crea
 					if closer, ok := content.(interface{ Close() }); ok {
 						closer.Close()
 					}
-					if g.OnContentTabClose != nil {
+					if g.OnContentTabClose != nil && !g.hasContentView(path) {
 						g.OnContentTabClose(path)
 					}
 					err = fmt.Errorf("%s: %w", i18n.Format("editorGroup.openFileFailed", i18n.Args{"path": path}), err)
