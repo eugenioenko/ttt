@@ -9,6 +9,11 @@ import (
 	"strings"
 )
 
+// rev-parse probe behind a var so tests can simulate a git refusal.
+var revParseCheckout = func(dir string) ([]byte, error) {
+	return remoteGitCommand("-C", dir, "rev-parse", "--is-inside-work-tree", "--show-prefix").CombinedOutput()
+}
+
 // Git can ignore an empty .git directory and discover an enclosing repository.
 func isGitCheckout(dir string) (bool, error) {
 	gitPath := filepath.Join(dir, ".git")
@@ -22,7 +27,7 @@ func isGitCheckout(dir string) (bool, error) {
 	if !info.IsDir() && !info.Mode().IsRegular() {
 		return false, nil
 	}
-	out, err := remoteGitCommand("-C", dir, "rev-parse", "--is-inside-work-tree", "--show-prefix").CombinedOutput()
+	out, err := revParseCheckout(dir)
 	if err == nil {
 		// At the root, the working-tree check is true and the prefix line is empty.
 		return strings.ReplaceAll(string(out), "\r\n", "\n") == "true\n\n", nil

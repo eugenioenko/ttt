@@ -48,13 +48,25 @@ func TestIsGitCheckout(t *testing.T) {
 	}
 }
 
+// stubOwnershipRefusal makes the rev-parse probe fail the way git refuses a
+// repository owned by someone else. Real ownership cannot be staged portably
+// in a test, and GIT_TEST_ASSUME_DIFFERENT_OWNER is not honored by every git.
+func stubOwnershipRefusal(t *testing.T) {
+	t.Helper()
+	orig := revParseCheckout
+	t.Cleanup(func() { revParseCheckout = orig })
+	revParseCheckout = func(string) ([]byte, error) {
+		return []byte("fatal: detected dubious ownership in repository at 'plugin'\n"), errors.New("exit status 128")
+	}
+}
+
 func TestIsGitCheckoutOwnershipRefusalIsAnError(t *testing.T) {
 	origin := makeUpstreamPlugin(t, "", "1.0.0")
 	parent := t.TempDir()
 	clone := filepath.Join(parent, "clone")
 	fetchGitRun(t, parent, "clone", "-q", origin, clone)
 
-	t.Setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
+	stubOwnershipRefusal(t)
 	checkout, err := isGitCheckout(clone)
 	if checkout {
 		t.Error("checkout = true under an ownership refusal, want false")

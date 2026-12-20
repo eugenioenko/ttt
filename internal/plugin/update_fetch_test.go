@@ -176,7 +176,7 @@ func TestFetchOwnershipRefusalPreservesCheckout(t *testing.T) {
 	}
 	m.registry.AddOrUpdate("p", "", upstream, "", "1.0.0", PermissionSet{})
 
-	t.Setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
+	stubOwnershipRefusal(t)
 	err := m.PrepareUpdate("p").Fetch()
 	if err == nil || !strings.Contains(err.Error(), "dubious ownership") {
 		t.Fatalf("Fetch error = %v, want dubious ownership refusal", err)
