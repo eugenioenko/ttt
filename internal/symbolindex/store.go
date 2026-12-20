@@ -31,7 +31,7 @@ func Load(path string) (*Store, error) {
 	if err != nil {
 		return NewStore(), err
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	var stored diskStore
 	if err := json.NewDecoder(file).Decode(&stored); err != nil {
 		return NewStore(), err
