@@ -3,6 +3,7 @@ package ui
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/eugenioenko/ttt/internal/core/fold"
@@ -352,4 +353,75 @@ func TestCursorGoalIgnoresEqualWidthPreviewText(t *testing.T) {
 	e.SetDiffOverlay(previewOverlay(map[int]string{0: "YYYY", 2: "YYYY"}))
 	pressWrapKey(e, tcell.KeyDown, 0)
 	assertCursor(t, e, 2, 3)
+}
+
+func TestCursorGoalIgnoresClippedPreviewWidthChange(t *testing.T) {
+	e := newWrapEditor(12, "abcdef", "ab", "abcdef")
+	e.SetDiffOverlay(previewOverlay(map[int]string{1: strings.Repeat("X", 20)}))
+	e.Cursor.Col = 3
+	pressWrapKey(e, tcell.KeyDown, 0)
+	assertCursor(t, e, 1, 2)
+
+	// Both previews are wider than the row, so neither is drawn or shifts the
+	// cursor. Their widths must not reset the remembered goal.
+	e.SetDiffOverlay(previewOverlay(map[int]string{1: strings.Repeat("X", 21)}))
+	pressWrapKey(e, tcell.KeyDown, 0)
+	assertCursor(t, e, 2, 3)
+}
+
+func TestCursorGoalResetsWhenClippedPreviewBecomesVisible(t *testing.T) {
+	e := newWrapEditor(12, "abcdef", "ab", "abcdef")
+	e.SetDiffOverlay(previewOverlay(map[int]string{1: strings.Repeat("X", 20)}))
+	e.Cursor.Col = 3
+	pressWrapKey(e, tcell.KeyDown, 0)
+	assertCursor(t, e, 1, 2)
+
+	// The preview now fits and shifts the text, so the goal is stale.
+	e.SetDiffOverlay(previewOverlay(map[int]string{1: "XX"}))
+	pressWrapKey(e, tcell.KeyDown, 0)
+	assertCursor(t, e, 2, 4)
+}
+
+func TestCursorGoalResetsWhenVisiblePreviewIsClipped(t *testing.T) {
+	e := newWrapEditor(12, "abcdef", "ab", "abcdef")
+	e.SetDiffOverlay(previewOverlay(map[int]string{1: "XX"}))
+	e.Cursor.Col = 3
+	pressWrapKey(e, tcell.KeyDown, 0)
+	assertCursor(t, e, 1, 1)
+
+	// The preview disappears from the row, so its shift no longer applies.
+	e.SetDiffOverlay(previewOverlay(map[int]string{1: strings.Repeat("X", 20)}))
+	pressWrapKey(e, tcell.KeyDown, 0)
+	assertCursor(t, e, 2, 1)
+}
+
+func TestCursorGoalResetsWhenVisiblePreviewChangesWidth(t *testing.T) {
+	e := newWrapEditor(12, "abcdef", "ab", "abcdef")
+	e.SetDiffOverlay(previewOverlay(map[int]string{1: "XX"}))
+	e.Cursor.Col = 3
+	pressWrapKey(e, tcell.KeyDown, 0)
+	assertCursor(t, e, 1, 1)
+
+	e.SetDiffOverlay(previewOverlay(map[int]string{1: "XXX"}))
+	pressWrapKey(e, tcell.KeyDown, 0)
+	assertCursor(t, e, 2, 1)
+}
+
+func TestCursorGoalIgnoresHiddenLinePreviewWidthChange(t *testing.T) {
+	e := newWrapEditor(12, "abcdef", "ab", "ab", "abcdef")
+	overlay := func(preview string) *DiffOverlay {
+		o := previewOverlay(map[int]string{2: preview})
+		o.Hidden = []diffHiddenRange{{start: 2, end: 2}}
+		return o
+	}
+	e.SetDiffOverlay(overlay("XX"))
+	e.Cursor.Col = 3
+	pressWrapKey(e, tcell.KeyDown, 0)
+	assertCursor(t, e, 1, 2)
+
+	// The preview is on a hidden line, so it is never drawn and its width
+	// must not reset the remembered goal.
+	e.SetDiffOverlay(overlay("XXX"))
+	pressWrapKey(e, tcell.KeyDown, 0)
+	assertCursor(t, e, 3, 3)
 }

@@ -47,25 +47,69 @@ func (e *EditorPaneWidget) goalColumn(line, col int, goal *cursor.Goal) int {
 	return goal.Column(line, col, x)
 }
 
-// previewGeometry signs the inline previews so a geometry change without a
-// buffer edit still invalidates the remembered cursor goals.
+// previewGeometry signs the inline previews that movement can see: the ones
+// ghostTextsAt keeps on the wrapped rows. It visits only preview-bearing lines,
+// so moving vertically never re-wraps unrelated lines. Lines hidden by a fold
+// or a hidden overlay region cannot be reached, so their previews are skipped.
+// Clipped previews are neither drawn nor do they shift text, so changes to
+// their geometry must not invalidate the remembered cursor goals.
 func (e *EditorPaneWidget) previewGeometry() uint64 {
-	if e.DiffOverlay == nil || e.DiffOverlay.stale {
+	if e.DiffOverlay == nil || e.DiffOverlay.stale || len(e.DiffOverlay.GhostText) == 0 {
 		return 0
 	}
 	tabW := e.resolveTabSize()
+	l := e.layout()
+	width := e.Viewport.Width
 	var signature uint64
 	var buf [8]byte
-	for line, ghosts := range e.DiffOverlay.GhostText {
-		for _, ghost := range ghosts {
-			h := fnv.New64a()
-			binary.LittleEndian.PutUint64(buf[:], uint64(line))
-			h.Write(buf[:])
-			binary.LittleEndian.PutUint64(buf[:], uint64(ghost.col))
-			h.Write(buf[:])
-			binary.LittleEndian.PutUint64(buf[:], uint64(ghost.width(tabW)))
-			h.Write(buf[:])
-			signature ^= h.Sum64()
+	add := func(line int, ghost ghostText) {
+		h := fnv.New64a()
+		binary.LittleEndian.PutUint64(buf[:], uint64(line))
+		h.Write(buf[:])
+		binary.LittleEndian.PutUint64(buf[:], uint64(ghost.col))
+		h.Write(buf[:])
+		binary.LittleEndian.PutUint64(buf[:], uint64(ghost.width(tabW)))
+		h.Write(buf[:])
+		signature ^= h.Sum64()
+	}
+	for line := range e.DiffOverlay.GhostText {
+		if l.visibleLine(line) != line {
+			continue
+		}
+		ghosts := e.previewsOnLine(line)
+		if len(ghosts) == 0 {
+			continue
+		}
+		text := e.Buf.Lines[line]
+		segs := l.segments(line)
+		gi := 0
+		byteStart := 0
+		for i, startCol := range segs {
+			nextCol := nextSegment(segs, i)
+			byteEnd := len(text)
+			if nextCol > 0 {
+				byteEnd = byteStart + runeByteOffset(text[byteStart:], nextCol-startCol)
+			}
+			for gi < len(ghosts) && ghosts[gi].col < startCol {
+				gi++
+			}
+			if gi >= len(ghosts) || (nextCol > 0 && ghosts[gi].col >= nextCol) {
+				byteStart = byteEnd
+				continue
+			}
+			// The previews are sorted by column, so each one belongs to exactly
+			// one wrapped row. Carry the byte offsets forward instead of
+			// rescanning the line prefix for every row.
+			used := wrapTextWidth(text[byteStart:byteEnd], tabW)
+			for ; gi < len(ghosts) && (nextCol == 0 || ghosts[gi].col < nextCol); gi++ {
+				ghost := ghosts[gi]
+				used += ghost.width(tabW)
+				if used > width {
+					break
+				}
+				add(line, ghost)
+			}
+			byteStart = byteEnd
 		}
 	}
 	return signature
