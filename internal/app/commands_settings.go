@@ -63,6 +63,12 @@ func (a *App) ReloadSettings() {
 		a.StatusWarn(i18n.Format("settings.loadFailed", i18n.Args{"error": err.Error()}))
 		return
 	}
+	// A docked position whose settings save is still pending was never written
+	// to this file, so the value on disk is stale. Keep the live position and
+	// let ApplySettings retry the save instead of undoing the saved state.
+	if a.sidebarPositionSettingsPending {
+		s.Sidebar.Position = a.effectiveSidebarPosition()
+	}
 	a.ApplySettings(s)
 	a.StatusNotify(i18n.Text("status.settingsReloaded"))
 }
