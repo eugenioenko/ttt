@@ -126,6 +126,10 @@ func (a *App) recordCursorJump(g *ui.EditorGroupWidget, line, col int) {
 }
 
 func (a *App) renameHistoryPath(oldPath, newPath string) {
+	a.activeView = a.navigationView()
+	if oldPath == "" || oldPath == newPath {
+		return
+	}
 	prefix := oldPath + string(filepath.Separator)
 	for i, entry := range a.history.entries {
 		if entry.path == oldPath {
@@ -134,7 +138,6 @@ func (a *App) renameHistoryPath(oldPath, newPath string) {
 			a.history.entries[i].path = filepath.Join(newPath, tail)
 		}
 	}
-	a.activeView = a.navigationView()
 }
 
 func (a *App) NavigateBack()    { a.navigateHistory(-1) }

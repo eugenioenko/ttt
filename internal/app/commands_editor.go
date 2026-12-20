@@ -281,6 +281,10 @@ func (a *App) saveFileAs(path string, onSaved func()) {
 		path, _ = a.EditorGroup.TabInfo(targets[0])
 	}
 	oldPath := a.EditorGroup.ActiveFilePath()
+	// A snapshot may share its path with a different working buffer.
+	if a.EditorGroup.IsActiveVirtual() || a.EditorGroup.ActiveBuffer() != a.EditorGroup.BufferForPath(oldPath) {
+		oldPath = ""
+	}
 	if a.EditorGroup.SaveAs(path) {
 		a.renameHistoryPath(oldPath, path)
 		path, lang := a.editorPathLang()

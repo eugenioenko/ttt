@@ -210,3 +210,20 @@ func TestNavigationHistoryAfterLeavingInlineDiff(t *testing.T) {
 	a.NavigateBack()
 	checkLocation(t, a, second, 18, 3)
 }
+
+func TestNavigationHistorySaveSnapshot(t *testing.T) {
+	for _, shared := range []bool{false, true} {
+		a, first, second := historyTestApp(t)
+		path := ""
+		if shared {
+			path = first
+		}
+		a.EditorGroup.OpenBufferReadOnly("snapshot", path, []string{"snapshot"})
+		a.saveFileAs(second, nil)
+		if a.EditorGroup.ActiveFilePath() != second {
+			t.Fatal("snapshot save failed")
+		}
+		a.NavigateBack()
+		checkLocation(t, a, first, 10, 4)
+	}
+}
