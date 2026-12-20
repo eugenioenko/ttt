@@ -310,6 +310,47 @@ func TestWorkspaceFolderChangeReconcilesExclusions(t *testing.T) {
 	waitFakeSyncCount(t, logPath, "textDocument/didOpen", "values.yaml", 2)
 }
 
+func TestNestedWorkspaceFolderChangeReconcilesExclusions(t *testing.T) {
+	a, logPath := excludedLSPApp(t)
+	a.Settings.LSP.Ignore = []string{"charts/**"}
+	a.Settings.LSP.Servers["yaml"] = config.LSPServerConfig{
+		Command:   a.Settings.LSP.Servers["yaml"].Command,
+		Languages: map[string]string{".yaml": "yaml"},
+	}
+	root := t.TempDir()
+	sub := filepath.Join(root, "sub")
+	excluded := filepath.Join(sub, "charts", "a.yaml")
+	kept := filepath.Join(sub, "kept.yaml")
+	requireNoError(t, os.MkdirAll(filepath.Dir(excluded), 0o755))
+	for _, path := range []string{excluded, kept} {
+		requireNoError(t, os.WriteFile(path, []byte("a: 1\n"), 0o644))
+	}
+	a.EditorGroup.PreviewTabs = false
+	a.Workspace.AddFolder(root)
+	a.publishLSPExclusions(a.Settings.LSP)
+	for _, path := range []string{excluded, kept} {
+		requireNoError(t, a.EditorGroup.OpenFile(path))
+		a.NotifyLSPOpen(path, "YAML", []string{"a: 1"})
+	}
+	waitFakeSyncCount(t, logPath, "textDocument/didOpen", "a.yaml", 1)
+	waitFakeSyncCount(t, logPath, "textDocument/didOpen", "kept.yaml", 1)
+
+	a.Workspace.AddFolder(sub)
+	a.publishLSPExclusions(a.Settings.LSP)
+	waitFakeSyncCount(t, logPath, "textDocument/didClose", "a.yaml", 1)
+
+	a.Workspace.RemoveFolder(sub)
+	a.publishLSPExclusions(a.Settings.LSP)
+	waitFakeSyncCount(t, logPath, "textDocument/didOpen", "a.yaml", 2)
+
+	for _, e := range fakeSyncEntries(t, logPath) {
+		if strings.HasSuffix(e.URI, "kept.yaml") && e.Method != "textDocument/didOpen" {
+			t.Fatalf("unchanged document got %s", e.Method)
+		}
+	}
+	waitFakeSyncCount(t, logPath, "textDocument/didOpen", "kept.yaml", 1)
+}
+
 func TestWorkspaceFolderChangeReconcilesPerServerExclusions(t *testing.T) {
 	t.Setenv(fakePullServerEnv, "intrafile")
 	logPath := filepath.Join(t.TempDir(), "sync.jsonl")
