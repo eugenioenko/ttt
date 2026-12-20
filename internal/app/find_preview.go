@@ -63,6 +63,7 @@ func (a *App) wireFindPreview(bar *ui.FindBarSearch) {
 		a.startFindPreview(query, opts, nil, apply)
 	}
 	var lastPreview editorLocation
+	var previewRevision uint64
 	bar.OnNavigate = func(match ui.FindMatch) {
 		lastPreview = editorLocation{}
 		group.NavigateSearchMatch(match, bar.Current)
@@ -72,10 +73,11 @@ func (a *App) wireFindPreview(bar *ui.FindBarSearch) {
 		group.PreviewSearchMatch(match, bar.Current)
 		to := a.navigationView().location()
 		if from != to {
-			if !a.navigating && from != lastPreview {
+			if !a.navigating && (from != lastPreview || previewRevision != a.history.revision) {
 				a.history.record(from, to)
 			}
 			lastPreview = to
+			previewRevision = a.history.revision
 		}
 	}
 	bar.OnActive = group.SetSearchActive
