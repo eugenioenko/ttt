@@ -105,6 +105,9 @@ func (g *EditorGroupWidget) openFile(path string, reportError func(string), crea
 				if err := g.reloadTab(&g.tabs[i], path); err != nil && !errors.Is(err, os.ErrNotExist) {
 					err = fmt.Errorf("%s: %w", i18n.Format("editorGroup.reloadFileFailed", i18n.Args{"path": path}), err)
 					reportError(err.Error())
+					if !createNew {
+						return err
+					}
 					g.tabs[i].Preview = false
 					g.SwitchTab(i)
 					return err
