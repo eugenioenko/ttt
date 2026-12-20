@@ -119,24 +119,29 @@ func (a *App) navigateToDiffSearchMatch(path string, line, col int) bool {
 	if !activated {
 		return false
 	}
-	if dv := a.EditorGroup.ActiveDiffWidget(); dv != nil {
-		if dv.Loading {
-			a.Root.SetFocus(a.EditorGroup)
-			return true
-		}
-		row := line - 1
-		sideRight, paneCol, changed := false, col, false
-		if lefts, rights := dv.LeftLines(), dv.RightLines(); row >= 0 && row < len(lefts) && row < len(rights) {
-			sideRight, paneCol, changed = diffSearchPaneTarget(lefts[row], rights[row], col)
-		}
-		if changed {
-			dv.ScrollToLineOnSide(row, sideRight)
-		} else {
-			dv.ScrollToLine(row)
-		}
-		placeDiffCursorCol(dv, paneCol)
-		dv.ApplySearchHighlight(a.Search.Input.Text(), a.Search.Options)
+	// SwitchToTabByPath also matches an ordinary file tab, so a real file
+	// named like a diff tab can activate here without a diff widget. Leave
+	// that case to the caller, which positions the editor cursor.
+	dv := a.EditorGroup.ActiveDiffWidget()
+	if dv == nil {
+		return false
 	}
+	if dv.Loading {
+		a.Root.SetFocus(a.EditorGroup)
+		return true
+	}
+	row := line - 1
+	sideRight, paneCol, changed := false, col, false
+	if lefts, rights := dv.LeftLines(), dv.RightLines(); row >= 0 && row < len(lefts) && row < len(rights) {
+		sideRight, paneCol, changed = diffSearchPaneTarget(lefts[row], rights[row], col)
+	}
+	if changed {
+		dv.ScrollToLineOnSide(row, sideRight)
+	} else {
+		dv.ScrollToLine(row)
+	}
+	placeDiffCursorCol(dv, paneCol)
+	dv.ApplySearchHighlight(a.Search.Input.Text(), a.Search.Options)
 	a.Root.SetFocus(a.EditorGroup)
 	return true
 }

@@ -170,7 +170,7 @@ func TestNavigateToSearchMatchOpensRealFileNamedLikeADiffTab(t *testing.T) {
 		t.Run(suffix, func(t *testing.T) {
 			a, _, _ := historyTestApp(t)
 			path := filepath.Join(t.TempDir(), "notes"+suffix)
-			if err := os.WriteFile(path, []byte("alpha\nneedle here\nomega\n"), 0o644); err != nil {
+			if err := os.WriteFile(path, []byte("alpha\nneedle here\nneedle again\n"), 0o644); err != nil {
 				t.Fatal(err)
 			}
 
@@ -181,6 +181,14 @@ func TestNavigateToSearchMatchOpensRealFileNamedLikeADiffTab(t *testing.T) {
 			}
 			if got := a.EditorGroup.Editor.Cursor.Line; got != 1 {
 				t.Fatalf("cursor line = %d, want 1", got)
+			}
+
+			// A second selection while the file's tab is already open must
+			// still move the cursor to the match.
+			a.EditorGroup.GoToLine(1)
+			a.NavigateToSearchMatch(path, 3, 0)
+			if got := a.EditorGroup.Editor.Cursor.Line; got != 2 {
+				t.Fatalf("cursor line after second selection = %d, want 2", got)
 			}
 		})
 	}
