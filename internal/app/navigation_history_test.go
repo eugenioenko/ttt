@@ -307,3 +307,17 @@ func TestNavigationHistoryFindPreviews(t *testing.T) {
 		})
 	}
 }
+
+func TestNavigationHistoryPreviewAfterBack(t *testing.T) {
+	a, first, _ := historyTestApp(t)
+	bar := a.newFindBar()
+	bar.OnPreview(ui.FindMatch{Line: 14})
+	a.EditorGroup.GoToLine(30)
+	a.NavigateBack()
+	checkLocation(t, a, first, 15, 1)
+	bar.OnPreview(ui.FindMatch{Line: 19})
+	a.NavigateForward()
+	checkLocation(t, a, first, 20, 1)
+	a.NavigateBack()
+	checkLocation(t, a, first, 15, 1)
+}

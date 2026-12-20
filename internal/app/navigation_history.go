@@ -20,14 +20,16 @@ type editorLocation struct {
 type navigationHistory struct {
 	// The current slot follows the live cursor. Temporary views leave it
 	// in place so returning to the editor preserves both directions.
-	entries []editorLocation
-	index   int
+	entries  []editorLocation
+	index    int
+	revision uint64
 }
 
 func (h *navigationHistory) record(from, to editorLocation) {
 	if from == to {
 		return
 	}
+	h.revision++
 	if len(h.entries) == 0 {
 		if from.path == "" {
 			return
@@ -63,6 +65,7 @@ func (h *navigationHistory) step(direction int, current editorLocation, restore 
 	for ; i >= 0 && i < len(h.entries); i += direction {
 		target := h.entries[i]
 		if target != current && restore(target) {
+			h.revision++
 			h.index = i
 			return
 		}

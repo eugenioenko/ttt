@@ -103,10 +103,17 @@ func TestNavigationHistorySidebarKeys(t *testing.T) {
 	if a.EditorGroup.ActiveFileName() != "alpha.txt" {
 		t.Fatal("Search results swallowed Back")
 	}
-	h.exec("sidebar.outline")
+	h.exec("sidebar.search")
+	h.pressKey(tcell.KeyUp, tcell.ModNone)
+	h.pressKey(tcell.KeyEnter, tcell.ModNone)
 	h.pressKey(tcell.KeyRight, tcell.ModAlt)
 	if a.EditorGroup.ActiveFileName() != "beta.txt" {
-		t.Fatal("Outline swallowed Forward")
+		t.Fatal("Search swallowed Forward after toggling a file header")
+	}
+	h.exec("sidebar.outline")
+	h.pressKey(tcell.KeyLeft, tcell.ModAlt)
+	if a.EditorGroup.ActiveFileName() != "alpha.txt" {
+		t.Fatal("Outline swallowed Back")
 	}
 }
 
