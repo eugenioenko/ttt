@@ -53,6 +53,19 @@ func (a *App) applyLSPDiagnostics(v *DiagnosticsResult) bool {
 	return true
 }
 
+func (a *App) applyPendingDiagnosticsOnOpen(d lspDocumentTarget) {
+	key := lspDiagKey{d.Server, lspDiagnosticsSource(d.Server), d.path}
+	pending := a.workspaceDiags.pending[key]
+	if pending == nil || pending.doc != nil {
+		return
+	}
+	// A push-only server may not repeat the report after didOpen. The
+	// worker can still be reading the original report, so rebind a copy.
+	report := *pending
+	report.doc = d.doc
+	a.applyLSPDiagnostics(&report)
+}
+
 type workspaceDiagnostics struct {
 	// Keep in-flight reports here too, so a replacement or clear invalidates
 	// the old result even when the server sends no document version.

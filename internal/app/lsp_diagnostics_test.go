@@ -112,3 +112,42 @@ func TestWorkspaceDiagnosticsBatchUpdates(t *testing.T) {
 		t.Fatalf("got %d problems in %d refreshes, want first report then one batch", len(a.Problems.Items), refreshes)
 	}
 }
+
+func TestWorkspaceDiagnosticsOpenBeforeDelivery(t *testing.T) {
+	for _, tc := range []string{"current", "another root", "old version"} {
+		t.Run(tc, func(t *testing.T) {
+			a, active, _ := fakeRestartApp(t)
+			t.Cleanup(a.CloseTasks)
+			a.NotifyLSPOpen(active, "go", a.EditorGroup.ActiveBuffer().Lines)
+			waitDocumentSent(t, a, active)
+			root := a.lspDocs.target(active, "go").root
+			path := filepath.Join(filepath.Dir(active), "other.go")
+			requireNoError(t, os.WriteFile(path, []byte("package a\n// 😀😀 target\n"), 0600))
+			report := &DiagnosticsResult{Server: "go", Path: path, Root: root,
+				Diagnostics: []lsp.Diagnostic{{Range: utf16Edit(1, 8, 14, "").Range, Message: "example"}}}
+			switch tc {
+			case "current":
+				report.client = a.LspManager.ReadyClient("go", root)
+			case "another root":
+				report.Root = t.TempDir()
+			case "old version":
+				version := 0
+				report.Version = &version
+			}
+			drain := queueTaskDelivery(t, a)
+			a.applyLSPDiagnostics(report)
+			a.EditorGroup.OnFileOpen = a.NotifyLSPOpen
+			requireNoError(t, a.EditorGroup.OpenFile(path))
+			waitDocumentSent(t, a, path)
+			drain()
+			got := a.EditorGroup.Editor.Diagnostics
+			if tc == "current" {
+				if len(got) != 1 || got[0].StartCol != 6 || len(a.Problems.Items) != 1 {
+					t.Fatalf("lost workspace diagnostic on open: %+v", got)
+				}
+			} else if len(got) != 0 || len(a.Problems.Items) != 0 {
+				t.Fatalf("applied stale diagnostics on open: %+v", got)
+			}
+		})
+	}
+}
