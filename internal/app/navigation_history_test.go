@@ -179,3 +179,34 @@ func TestNavigationHistoryWorkspaceAndSaveAs(t *testing.T) {
 	a.NavigateBack()
 	checkLocation(t, a, second, 1, 1)
 }
+
+func TestNavigationHistoryFolderlessWorkspace(t *testing.T) {
+	a, first, second := historyTestApp(t)
+	a.Workspace.FilePath = filepath.Join(filepath.Dir(first), "project.ttt")
+	a.Explorer.OnOpenFile(second)
+	a.Workspace.RemoveFolder(filepath.Dir(first))
+	a.refreshWorkspaceWidgets()
+	a.NavigateBack()
+	checkLocation(t, a, first, 10, 4)
+	a.CloseWorkspace()
+	if a.Workspace.FilePath != "" || len(a.history.entries) != 0 {
+		t.Fatal("closing a folderless workspace retained the workspace or its history")
+	}
+}
+
+func TestNavigationHistoryAfterLeavingInlineDiff(t *testing.T) {
+	a, first, second := historyTestApp(t)
+	g := a.EditorGroup
+	g.CommitActiveTab()
+	a.Explorer.OnOpenFile(second)
+	if !g.EnableInlineDiff(second, nil) {
+		t.Fatal("could not enable inline diff")
+	}
+	g.SwitchToTabByPath(first)
+	g.SwitchToTabByPath(second)
+	a.ToggleInlineDiff()
+	g.PlaceCursor(18, 3)
+	g.SwitchToTabByPath(first)
+	a.NavigateBack()
+	checkLocation(t, a, second, 18, 3)
+}

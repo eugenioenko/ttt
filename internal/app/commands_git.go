@@ -122,7 +122,7 @@ func (a *App) RemoveWorkspaceFolder() {
 }
 
 func (a *App) CloseWorkspace() {
-	if len(a.Workspace.Paths()) == 0 {
+	if len(a.Workspace.Folders) == 0 && a.Workspace.FilePath == "" {
 		return
 	}
 	a.resetNavigationHistory()

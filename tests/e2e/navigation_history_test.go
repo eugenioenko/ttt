@@ -16,7 +16,7 @@ func TestNavigationHistoryKeysAndMouse(t *testing.T) {
 	g := h.app.EditorGroup
 	requireNoError(t, g.OpenFile(path))
 	g.CommitActiveTab()
-	h.app.FocusEditor()
+	h.app.FocusSidebar()
 	h.redraw()
 	x, y := g.Editor.CursorX, g.Editor.CursorY
 	h.click(x, y+3)

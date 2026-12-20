@@ -35,7 +35,18 @@ func (a *App) editorTabGroupAt(x, y int) *ui.EditorGroupWidget {
 func (a *App) wireEditorGroupActivation(g *ui.EditorGroupWidget) {
 	a.nextGroupID++
 	g.GroupID = a.nextGroupID
-	g.BeginTabNavigation = a.beginEditorJump
+	g.BeginMouseActivation = func() func() {
+		if g == a.EditorGroup {
+			return nil
+		}
+		// The same click can both focus a split and jump inside it.
+		return a.beginEditorJump()
+	}
+	g.OnFileViewChange = func() {
+		if g == a.EditorGroup {
+			a.activeView = a.navigationView()
+		}
+	}
 	g.Editor.OnCursorJump = func(line, col int) { a.recordCursorJump(g, line, col) }
 	g.OnActivate = func() {
 		a.activateEditorGroup(g)

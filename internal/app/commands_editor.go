@@ -130,6 +130,11 @@ func (a *App) CloseTab() {
 	)
 }
 
+func (a *App) ReopenClosedTab() {
+	defer a.beginEditorJump()()
+	a.EditorGroup.ReopenClosedTab()
+}
+
 func (a *App) CloseOtherTabs() {
 	if !a.EditorGroup.HasDirtyOtherTabs() {
 		a.EditorGroup.CloseOtherTabs()
@@ -840,7 +845,7 @@ func registerEditorCommands(app *App) {
 	reg.Register(command.Command{
 		ID: "tab.reopenClosed", Title: i18n.Text("command.viewReopenClosedTab"),
 		Keywords: []string{"tab", "reopen", "restore", "undo", "close"},
-		Handler:  func() { app.EditorGroup.ReopenClosedTab() },
+		Handler:  app.ReopenClosedTab,
 	})
 
 	reg.Register(command.Command{
