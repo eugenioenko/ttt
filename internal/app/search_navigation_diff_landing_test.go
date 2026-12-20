@@ -162,3 +162,16 @@ func TestNavigateToSearchMatchClosedStagedDiffOpensNothing(t *testing.T) {
 		t.Fatalf("active path = %q, want %q", got, first)
 	}
 }
+
+func TestNavigateToSearchMatchClosedStagedDiffIgnoresPRFileOfSameName(t *testing.T) {
+	a, first, _ := historyTestApp(t)
+	a.Changes.PRGroups = []prGroup{{
+		PRDiffs: map[string]string{
+			"file.txt (staged)": "--- a/file.txt (staged)\n+++ b/file.txt (staged)\n@@ -1 +1 @@\n-old\n+new\n",
+		},
+	}}
+	a.NavigateToSearchMatch("file.txt (staged)", 1, 0)
+	if got := a.EditorGroup.ActiveFilePath(); got != first {
+		t.Fatalf("active path = %q, want %q", got, first)
+	}
+}

@@ -70,7 +70,7 @@ func isDiffTabPath(path string) bool {
 func (a *App) NavigateToSearchMatch(path string, line, col int) {
 	if isDiffTabPath(path) {
 		activated := a.switchToDiffTab(path)
-		if !activated {
+		if !activated && strings.HasSuffix(path, " (diff)") {
 			filePath := strings.TrimSuffix(path, " (diff)")
 			for _, g := range a.Changes.Groups() {
 				if !g.IsPR {
