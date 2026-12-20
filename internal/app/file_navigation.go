@@ -12,11 +12,11 @@ func (a *App) openFileLink(path string, line, col int) {
 	a.FocusEditor()
 }
 
-func (a *App) navigateToLocation(file string, line, _ int) {
+func (a *App) navigateToLocation(file string, line, col int) {
 	defer a.beginEditorJump()()
 	if err := a.EditorGroup.OpenFile(file); err != nil {
 		return
 	}
-	a.EditorGroup.GoToLine(line + 1)
+	a.EditorGroup.GoToLineCol(line+1, col+1)
 	a.Root.SetFocus(a.EditorGroup)
 }
