@@ -266,6 +266,9 @@ func (g *EditorGroupWidget) stepFind(delta int) {
 	p.ResetCursorGoal()
 	p.Selection.Clear()
 	p.ExpandFoldContaining(m.Line)
+	if p.OnCursorJump != nil {
+		defer p.OnCursorJump(p.Cursor.Line, p.Cursor.Col)
+	}
 	p.Cursor.Line, p.Cursor.Col = m.Line, m.Col
 	p.scrollViewport()
 }
@@ -335,6 +338,9 @@ func (g *EditorGroupWidget) NavigateSearchMatch(match FindMatch, index int) {
 	p.ResetCursorGoal()
 	p.Selection.Clear()
 	p.ExpandFoldContaining(match.Line)
+	if p.OnCursorJump != nil {
+		defer p.OnCursorJump(p.Cursor.Line, p.Cursor.Col)
+	}
 	p.Cursor.Line, p.Cursor.Col = match.Line, match.Col
 	p.EnsureCursorVisible()
 }

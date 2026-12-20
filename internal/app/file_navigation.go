@@ -1,8 +1,7 @@
 package app
 
-import ()
-
 func (a *App) openFileLink(path string, line, col int) {
+	defer a.beginEditorJump()()
 	if err := a.EditorGroup.OpenFile(path); err != nil {
 		a.StatusWarn(err.Error())
 		return
@@ -14,6 +13,7 @@ func (a *App) openFileLink(path string, line, col int) {
 }
 
 func (a *App) navigateToLocation(file string, line, _ int) {
+	defer a.beginEditorJump()()
 	if err := a.EditorGroup.OpenFile(file); err != nil {
 		return
 	}

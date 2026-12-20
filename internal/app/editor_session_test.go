@@ -61,6 +61,10 @@ func TestEditorSessionRestoresTabsPositionsAndPins(t *testing.T) {
 	if line, col := g.ActiveCursor(); line != 49 || col != 3 || g.Editor.Viewport.TopLine != 45 {
 		t.Fatalf("restored cursor %d:%d, scroll %d", line, col, g.Editor.Viewport.TopLine)
 	}
+	restored.NavigateBack()
+	if g.ActiveFilePath() != first {
+		t.Fatal("restoring tabs populated navigation history")
+	}
 	if disabled := sessionTestApp(t, dir, false); disabled.EditorGroup.TabCount() != 1 || disabled.EditorGroup.ActiveFilePath() != "untitled" {
 		t.Fatal("disabled setting restored tabs")
 	}

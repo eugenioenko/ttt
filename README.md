@@ -118,6 +118,7 @@ Run `ttt` to open the current folder or `ttt path/to/file` to edit a file. The [
 | Feature | Description |
 | --- | --- |
 | [Editor](docs-web/src/content/docs/guides/editor.md) | Use syntax highlighting, multiple cursors, code folding, and split panes. |
+| Navigation history | Use `Alt+Left` and `Alt+Right` to go back and forward across files and splits. |
 | [Workspaces](docs-web/src/content/docs/guides/workspaces.md#multi-folder-workspaces) | Open several project folders together and save them as a workspace. |
 | [File Explorer](docs-web/src/content/docs/guides/workspaces.md#file-explorer) | Browse, filter, and manage files from the sidebar. |
 | [Search](docs-web/src/content/docs/guides/search.md) | Find and replace text across files with regex and file filters. |

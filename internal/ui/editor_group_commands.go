@@ -145,6 +145,7 @@ func (g *EditorGroupWidget) GoToLine(line int) {
 }
 
 func (g *EditorGroupWidget) GoToLineCol(line, col int) {
+	previousLine, previousCol := g.ActiveCursor()
 	g.ShowMarkdownSource()
 	if !g.PlaceCursor(line, col) {
 		return
@@ -162,6 +163,9 @@ func (g *EditorGroupWidget) GoToLineCol(line, col int) {
 	}
 	p.scrollViewport()
 	g.syncMergeNavigation()
+	if p.OnCursorJump != nil {
+		p.OnCursorJump(previousLine, previousCol)
+	}
 }
 
 func (g *EditorGroupWidget) syncMergeNavigation() {

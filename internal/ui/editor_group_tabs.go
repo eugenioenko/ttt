@@ -335,6 +335,9 @@ func (g *EditorGroupWidget) ReopenClosedTab() bool {
 		if info, err := os.Stat(c.path); err != nil || info.IsDir() {
 			continue
 		}
+		if g.BeginTabNavigation != nil {
+			defer g.BeginTabNavigation()()
+		}
 		if g.OpenFile(c.path) != nil {
 			continue
 		}

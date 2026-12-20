@@ -55,6 +55,7 @@ func (a *App) NavigateToSearchMatch(path string, line, col int) {
 		a.Root.SetFocus(a.EditorGroup)
 		return
 	}
+	defer a.beginEditorJump()()
 	if err := a.EditorGroup.OpenFile(path); err != nil {
 		return
 	}

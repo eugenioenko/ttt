@@ -275,7 +275,9 @@ func (a *App) saveFileAs(path string, onSaved func()) {
 		// Keep the open document's URI when the requested path is an alias.
 		path, _ = a.EditorGroup.TabInfo(targets[0])
 	}
+	oldPath := a.EditorGroup.ActiveFilePath()
 	if a.EditorGroup.SaveAs(path) {
+		a.renameHistoryPath(oldPath, path)
 		path, lang := a.editorPathLang()
 		server, _, ok := a.lspResolve(path, lang)
 		if len(targets) > 0 || (ok && a.lspDocs.target(path, server).doc != nil) {
@@ -722,6 +724,18 @@ func registerEditorCommands(app *App) {
 		ID: "editor.hover", Title: i18n.Text("command.showHover"),
 		Keywords: []string{"editor", "tooltip", "info"},
 		Handler:  app.ShowCursorHover,
+	})
+
+	reg.Register(command.Command{
+		ID: "editor.navigateBack", Title: i18n.Text("command.navigateBack"),
+		Keywords: []string{"editor", "navigate", "history", "previous location"},
+		Handler:  app.NavigateBack,
+	})
+
+	reg.Register(command.Command{
+		ID: "editor.navigateForward", Title: i18n.Text("command.navigateForward"),
+		Keywords: []string{"editor", "navigate", "history", "next location"},
+		Handler:  app.NavigateForward,
 	})
 
 	reg.Register(command.Command{
