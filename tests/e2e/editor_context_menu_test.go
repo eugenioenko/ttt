@@ -1,7 +1,10 @@
 package e2e
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/eugenioenko/ttt/internal/core/clipboard"
@@ -58,20 +61,67 @@ func TestEditorContextMenuPasteAtClickedWord(t *testing.T) {
 	defer h.stop()
 	pasteText(h, pasteKeys("helper()\nother()"))
 	h.app.EditorGroup.PlaceCursor(1, 2)
+	h.app.EditorGroup.AddCursor(0, 4)
 	clipboard.DisableSystem()
 	clipboard.Set("new_")
 	editor := h.app.EditorGroup.Editor
 	r := editor.GetRect()
 	h.rightClick(r.X+editor.GutterWidth(), r.Y+1)
-	menu := focusedContextMenu(t, h)
-	menu.Selected = slices.IndexFunc(menu.Items, func(item ui.ContextMenuItem) bool {
-		return item.Command == "editor.paste"
-	})
-	if menu.Selected < 0 {
-		t.Fatal("editor context menu did not contain Paste")
-	}
-	h.pressKey(tcell.KeyEnter, tcell.ModNone)
+	runEditorContextCommand(t, h, "editor.paste")
 	if got := editorText(h); got != "helper()\nnew_other()" {
 		t.Fatalf("text after Paste = %q", got)
 	}
+}
+
+func TestEditorContextMenuCutSecondarySelection(t *testing.T) {
+	h := newTestHarness(t, 120, 30)
+	defer h.stop()
+	clipboard.DisableSystem()
+	pasteText(h, pasteKeys("b1\nb2\nb3"))
+	g := h.app.EditorGroup
+	g.PlaceCursor(1, 2)
+	g.Editor.Selection.Start(0, 0)
+	h.exec("multicursor.selectNext")
+	h.exec("multicursor.selectNext")
+	if n := g.MultiCursorCount(); n != 3 {
+		t.Fatalf("got %d cursors, want 3", n)
+	}
+	r := g.Editor.GetRect()
+	h.rightClick(r.X+g.Editor.GutterWidth(), r.Y+2)
+	runEditorContextCommand(t, h, "editor.cut")
+	if got := editorText(h); got != "1\n2\n3" {
+		t.Fatalf("text after Cut = %q", got)
+	}
+}
+
+func TestEditorContextMenuNavigationHistory(t *testing.T) {
+	h := newTestHarness(t, 120, 40)
+	defer h.stop()
+	path := filepath.Join(h.dir, "history.txt")
+	requireNoError(t, os.WriteFile(path, []byte(strings.Repeat("hello\n", 20)), 0600))
+	h.openFile(path)
+	h.redraw()
+	g := h.app.EditorGroup
+	r := g.Editor.GetRect()
+	x := r.X + g.Editor.GutterWidth()
+	h.click(x+2, r.Y+3)
+	h.rightClick(x, r.Y+13)
+	focusedContextMenu(t, h)
+	h.pressKey(tcell.KeyEscape, tcell.ModNone)
+	h.pressKey(tcell.KeyLeft, tcell.ModAlt)
+	if line, col := g.ActiveCursor(); line != 3 || col != 2 {
+		t.Fatalf("Back after right-click landed at (%d, %d), want (3, 2)", line, col)
+	}
+}
+
+func runEditorContextCommand(t *testing.T, h *testHarness, command string) {
+	t.Helper()
+	menu := focusedContextMenu(t, h)
+	menu.Selected = slices.IndexFunc(menu.Items, func(item ui.ContextMenuItem) bool {
+		return item.Command == command
+	})
+	if menu.Selected < 0 {
+		t.Fatalf("editor context menu did not contain %s", command)
+	}
+	h.pressKey(tcell.KeyEnter, tcell.ModNone)
 }
