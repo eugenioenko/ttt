@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -229,3 +232,53 @@ func TestConnCloseReleasesCallsBeforeOnClose(t *testing.T) {
 type writerFunc func([]byte) (int, error)
 
 func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
+
+func frame(body string) string {
+	return fmt.Sprintf("Content-Length: %d\r\n\r\n%s", len(body), body)
+}
+
+func TestConnSkipsUndecodableMessages(t *testing.T) {
+	bad := frame("{")
+	good := func(method string) string { return frame(`{"jsonrpc":"2.0","method":"` + method + `"}`) }
+	for _, tc := range []struct {
+		name      string
+		maxBad    int
+		input     string
+		delivered []string
+		skipped   int
+		closeErr  string
+	}{
+		{name: "bad message then a good one", maxBad: 10, input: bad + frame("[]") + frame(`{"error":"a string"}`) + good("a"), delivered: []string{"a"}, skipped: 3, closeErr: "eof"},
+		{name: "eleventh bad message in a row closes", maxBad: 10, input: strings.Repeat(bad, 11) + good("a"), skipped: 10, closeErr: "decode"},
+		{name: "good message resets the count", maxBad: 10, input: strings.Repeat(bad, 10) + good("a") + strings.Repeat(bad, 10) + good("b"), delivered: []string{"a", "b"}, skipped: 20, closeErr: "eof"},
+		{name: "zero limit closes on the first", maxBad: 0, input: bad + good("a"), closeErr: "decode"},
+		{name: "bad Content-Length closes", maxBad: 10, input: "Content-Length: x\r\n\r\n{}" + good("a"), closeErr: "framing"},
+		{name: "missing Content-Length closes", maxBad: 10, input: "X: 1\r\n\r\n" + good("a"), closeErr: "framing"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var delivered []string
+			skipped := 0
+			var closeErr error
+			conn := NewConn(strings.NewReader(tc.input), io.Discard, Options{
+				MaxBadMessages: tc.maxBad,
+				OnBadMessage:   func(error) { skipped++ },
+				OnNotification: func(method string, _ json.RawMessage) { delivered = append(delivered, method) },
+				OnClose:        func(err error) { closeErr = err },
+			})
+			<-conn.Done()
+			if !slices.Equal(delivered, tc.delivered) || skipped != tc.skipped {
+				t.Fatalf("delivered %v and skipped %d, want %v and %d", delivered, skipped, tc.delivered, tc.skipped)
+			}
+			var decodeErr *DecodeError
+			got := "framing"
+			if errors.Is(closeErr, io.EOF) {
+				got = "eof"
+			} else if errors.As(closeErr, &decodeErr) {
+				got = "decode"
+			}
+			if got != tc.closeErr {
+				t.Fatalf("closed with %v, want a %s error", closeErr, tc.closeErr)
+			}
+		})
+	}
+}

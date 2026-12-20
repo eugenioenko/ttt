@@ -96,6 +96,7 @@ type EditorPaneWidget struct {
 	BookmarkOverlay                  func(int) (Bookmark, bool)
 	Bookmarks                        map[int]Bookmark
 	OnBookmarkChange                 func(line int, action string, b Bookmark)
+	OnCursorJump                     func(line, col int)
 	OnGutterClick                    func(line int) bool
 	mergeTextEdit                    func(mergeConflict, int, []string) undo.EditCommand
 	ReadOnly                         bool
@@ -270,6 +271,9 @@ func (e *EditorPaneWidget) computeMaxLineWidth() int {
 				e.previewLineWidths = map[int]int{}
 			}
 			for _, ghost := range ghosts {
+				if ghost.noExtent {
+					continue
+				}
 				lw += ghost.width(tabW)
 			}
 			e.previewLineWidths[i] = lw
@@ -322,6 +326,9 @@ func (e *EditorPaneWidget) syncPreviewWidths(prev, next *DiffOverlay) {
 		}
 		w := bufColToVisualCol(e.Buf.Lines[line], len([]rune(e.Buf.Lines[line])), tabW)
 		for _, ghost := range ghosts {
+			if ghost.noExtent {
+				continue
+			}
 			w += ghost.width(tabW)
 		}
 		e.previewLineWidths[line] = w

@@ -24,7 +24,12 @@ type Decoration struct {
 	Note                string
 	GhostText           string
 	GhostAtCol          bool
-	Style               term.Style
+	// GhostNoExtent clips the preview at the pane edge instead of widening
+	// the editor's horizontal scroll extent. GhostHover is the tooltip shown
+	// when the pointer rests on the preview.
+	GhostNoExtent bool
+	GhostHover    string
+	Style         term.Style
 }
 
 // noteMaxWidth keeps notes readable in a wide pane.
@@ -122,7 +127,10 @@ func decorationOverlay(decos []Decoration, lines []string, tabSize int) *DiffOve
 				}
 				col = d.StartCol
 			}
-			o.GhostText[d.StartLine] = insertGhost(o.GhostText[d.StartLine], ghostText{col: col, text: d.GhostText})
+			o.GhostText[d.StartLine] = insertGhost(o.GhostText[d.StartLine], ghostText{
+				col: col, text: d.GhostText, noExtent: d.GhostNoExtent,
+				hover: d.GhostHover,
+			})
 			continue
 		}
 		if d.Note != "" {
@@ -210,10 +218,12 @@ func (g *EditorGroupWidget) mergedDecorations(path string, buf *buffer.Buffer, t
 		for line, spans := range part.Spans {
 			merged.Spans[line] = append(merged.Spans[line], spans...)
 		}
-		// A later source replaces the line's previews, so the sources cannot
-		// overlap their text at the same anchors.
 		for line, ghosts := range part.GhostText {
-			merged.GhostText[line] = ghosts
+			previews := merged.GhostText[line]
+			for _, ghost := range ghosts {
+				previews = insertGhost(previews, ghost)
+			}
+			merged.GhostText[line] = previews
 		}
 		for line, notes := range part.NoteTexts {
 			merged.NoteTexts[line] = append(merged.NoteTexts[line], notes...)

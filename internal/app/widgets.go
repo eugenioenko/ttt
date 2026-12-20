@@ -325,6 +325,11 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	} else if cfg.Settings.Sidebar.Width >= ui.MinSidebarWidth {
 		splitPanel.DividerPos = cfg.Settings.Sidebar.Width
 	}
+	sidebarPos := state.SidebarPosition
+	if sidebarPos == "" {
+		sidebarPos = cfg.Settings.Sidebar.Position
+	}
+	splitPanel.SidebarRight = sidebarPos == config.SidebarPositionRight
 	panelPos := state.PanelPosition
 	if panelPos == "" {
 		panelPos = cfg.Settings.Panel.Position
@@ -413,6 +418,9 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	// Rebuild the Diagnostics panel whenever any source (LSP or a plugin)
 	// changes its diagnostics.
 	app.EditorGroup.OnDiagnosticsChanged = app.refreshProblems
+	app.Problems.OnNavigate = func(path string, line, col int) {
+		app.openFileLink(path, line+1, col+1)
+	}
 	app.EditorGroup.FileHandler = app.openWithFileHandler
 	app.EditorGroup.OnFileHandled = app.fileHandlerTabOpened
 	app.EditorGroup.LinkWorkDir = app.Workspace.Primary
@@ -432,7 +440,9 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	editorGroup.FoldTask = NewTask[[]fold.Range](app, asynctask.TaskOptions{})
 	editorGroup.FoldDelay = NewTask[struct{}](app, asynctask.TaskOptions{Delay: ui.FoldRecomputeDelay})
 	root.DividerHoverTask = NewTask[struct{}](app, asynctask.TaskOptions{Delay: ui.DividerHighlightDelay})
+	app.appliedSettings.Editor.InlineBlame = cfg.Settings.Editor.InlineBlame
 	app.appliedSettings.Terminal.ForwardShortcuts = cfg.Settings.Terminal.ForwardShortcuts
+	app.appliedSettings.Sidebar.Position = cfg.Settings.Sidebar.Position
 	app.appliedSettings.LSP.Enabled = cfg.Settings.LSP.Enabled
 	app.appliedSettings.LSP.Servers = maps.Clone(cfg.Settings.LSP.Servers)
 	if stateErr != nil {

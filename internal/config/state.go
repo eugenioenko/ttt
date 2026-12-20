@@ -30,6 +30,7 @@ type State struct {
 	Breakpoints            map[string]map[string][]SavedBreakpoint `json:"breakpoints,omitempty"`
 	PanelPosition          string                                  `json:"panelPosition,omitempty"`
 	SidebarWidth           int                                     `json:"sidebarWidth,omitempty"`
+	SidebarPosition        string                                  `json:"sidebarPosition,omitempty"`
 	SidebarHidden          bool                                    `json:"sidebarHidden,omitempty"`
 	SidebarPanelOrder      []string                                `json:"sidebarPanelOrder,omitempty"`
 	CommitHistoryHeight    int                                     `json:"commitHistoryHeight,omitempty"`

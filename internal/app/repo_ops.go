@@ -11,12 +11,40 @@ import (
 	"github.com/gdamore/tcell/v3"
 )
 
+// repoTaskRunner owns the single running repository task: its progress
+// label and cancellation. Start, completion, and shutdown all go through
+// it so the guard and the context can never drift apart.
+type repoTaskRunner struct {
+	progress string
+	cancel   context.CancelFunc
+}
+
+func (r *repoTaskRunner) running() string { return r.progress }
+
+func (r *repoTaskRunner) start(progress string) context.Context {
+	ctx, cancel := context.WithCancel(context.Background())
+	r.progress = progress
+	r.cancel = cancel
+	return ctx
+}
+
+func (r *repoTaskRunner) stop() {
+	if r.cancel != nil {
+		r.cancel()
+	}
+	r.progress = ""
+	r.cancel = nil
+}
+
 // RepoOp is one source-control operation applied to a repository directory.
 // Operations are values rather than hard-wired calls so another backend can
 // supply its own without touching the runner.
 type RepoOp struct {
 	Name string
 	Run  func(dir string) error
+	// RunCtx, when set, replaces Run and receives the task context,
+	// cancelled on shutdown so a hung subprocess cannot block forever.
+	RunCtx func(ctx context.Context, dir string) error
 	// GitOnly ops run the git CLI directly. They skip jj workspaces, where a
 	// colocated .git would otherwise let them mutate the repository behind jj.
 	GitOnly bool
@@ -33,6 +61,15 @@ func OpCommit(message string) RepoOp {
 
 func OpCreateBranch(name string) RepoOp {
 	return RepoOp{Name: "branch", Run: func(dir string) error { return git.CheckoutNewBranch(dir, name) }, GitOnly: true}
+}
+
+func OpCheckoutBranch(name string) RepoOp {
+	return RepoOp{
+		Name:    "checkout",
+		Run:     func(dir string) error { return git.CheckoutBranch(dir, name) },
+		RunCtx:  func(ctx context.Context, dir string) error { return git.CheckoutBranchContext(ctx, dir, name) },
+		GitOnly: true,
+	}
 }
 
 // isJJDir discovers afresh rather than trusting the panel's cached repository,
@@ -85,8 +122,8 @@ type RepoOpResult struct {
 // refuses concurrent writes to a repo with an index.lock error, which would
 // surface as a spurious failure rather than the queueing a user expects.
 func (a *App) RunRepoTask(task RepoTask) {
-	if a.runningRepoOp != "" {
-		a.StatusWarn(i18n.Format("status.isAlreadyRunning", i18n.Args{"runningRepoOp": a.runningRepoOp}))
+	if running := a.repoTask.running(); running != "" {
+		a.StatusWarn(i18n.Format("status.isAlreadyRunning", i18n.Args{"runningRepoOp": running}))
 		return
 	}
 	if len(task.Dirs) == 0 || len(task.Ops) == 0 {
@@ -97,7 +134,7 @@ func (a *App) RunRepoTask(task RepoTask) {
 		return
 	}
 
-	a.runningRepoOp = task.Progress
+	ctx := a.repoTask.start(task.Progress)
 	a.setRepoOpSegment(task.Progress + "…")
 
 	screen := a.Screen
@@ -105,7 +142,11 @@ func (a *App) RunRepoTask(task RepoTask) {
 		var failed error
 		for _, dir := range task.Dirs {
 			for _, op := range task.Ops {
-				if err := op.Run(dir); err != nil {
+				run := op.Run
+				if op.RunCtx != nil {
+					run = func(dir string) error { return op.RunCtx(ctx, dir) }
+				}
+				if err := run(dir); err != nil {
 					failed = fmt.Errorf("%s: %w", op.Name, err)
 					break
 				}
@@ -120,7 +161,7 @@ func (a *App) RunRepoTask(task RepoTask) {
 
 // HandleRepoOpResult finishes a background task on the main thread.
 func (a *App) HandleRepoOpResult(r *RepoOpResult) {
-	a.runningRepoOp = ""
+	a.repoTask.stop()
 	a.setRepoOpSegment("")
 	a.invalidateAllRepositories(repositoryResourcesForTask(r.Task))
 
@@ -137,7 +178,7 @@ func (a *App) HandleRepoOpResult(r *RepoOpResult) {
 func repositoryResourcesForTask(task RepoTask) RepositoryResource {
 	resources := RepositoryWorktree
 	for _, op := range task.Ops {
-		if op.Name == "commit" || op.Name == "pull" || op.Name == "branch" {
+		if op.Name == "commit" || op.Name == "pull" || op.Name == "branch" || op.Name == "checkout" {
 			resources |= RepositoryHistory
 		}
 	}

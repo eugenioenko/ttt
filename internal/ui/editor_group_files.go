@@ -32,6 +32,15 @@ func contentFileError(path string, content Widget) error {
 	return nil
 }
 
+// OpenFile would create an empty document or replace a preview with a viewer.
+func CanReopenTextFile(path string) bool {
+	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	kind, _ := sniffFileKind(path)
+	return kind == fileKindText
+}
+
 // Location coordinates refer to the current buffer. OpenFile would reload a
 // clean tab from disk and could replace the text after the caller validated it.
 func (g *EditorGroupWidget) OpenFileForNavigation(path string) error {
@@ -136,6 +145,7 @@ func (g *EditorGroupWidget) OpenFile(path string) error {
 	}
 	g.rebuildHighlighter(&newTab)
 	g.restoreMarkdownPreview(&newTab)
+	newTab.Diagnostics = g.mergedDiagnostics(path)
 	newTab.Annotations = g.mergedDecorations(path, newBuf, tabSize)
 	if t := g.activeTab(); g.canReplaceTab(t) && (isFileViewerTab(t) || (t.Content == nil && t.Buf != nil && !t.Buf.Dirty)) {
 		g.notifyContentTabClose(*t)

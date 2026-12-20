@@ -771,6 +771,10 @@ func rowText(line string, startByte int, r editorRow) string {
 type ghostText struct {
 	col  int
 	text string
+	// noExtent keeps a hint from widening the editor's horizontal scroll
+	// extent: it is clipped at the pane edge like the cursor line's decoration.
+	noExtent bool
+	hover    string
 }
 
 func (g ghostText) width(tabW int) int {
@@ -801,6 +805,9 @@ func (e *EditorPaneWidget) previewsWidth(line int) int {
 	tabW := e.resolveTabSize()
 	total := 0
 	for _, ghost := range ghosts {
+		if ghost.noExtent {
+			continue
+		}
 		total += ghost.width(tabW)
 	}
 	return total
@@ -833,12 +840,46 @@ func (e *EditorPaneWidget) ghostTextsAt(row editorRow, width int) []ghostText {
 	line := e.Buf.Lines[row.bufLine]
 	used := wrapTextWidth(rowText(line, runeByteOffset(line, row.startCol), row), tabW)
 	for i, ghost := range visible {
+		if ghost.noExtent {
+			continue
+		}
 		used += ghost.width(tabW)
 		if used > width {
 			return visible[:i]
 		}
 	}
 	return visible
+}
+
+// GhostHintAt reports the tooltip attached to an inline preview under the
+// pointer. Only previews with a hover payload are hit.
+func (e *EditorPaneWidget) GhostHintAt(mx, my int) (string, HitRegion, bool) {
+	r := e.GetRect()
+	gutterW := e.GutterWidth()
+	if e.Buf == nil || mx < r.X+gutterW || mx >= r.X+r.W || my < r.Y || my >= r.Y+r.H {
+		return "", HitRegion{}, false
+	}
+	row := e.rowAt(my - r.Y)
+	ghosts := e.ghostTextsAt(row, e.Viewport.Width)
+	if len(ghosts) == 0 {
+		return "", HitRegion{}, false
+	}
+	tabW := e.resolveTabSize()
+	startCol, leftCol := 0, e.Viewport.LeftCol
+	segmentByte := 0
+	if e.WordWrap {
+		startCol, leftCol = row.startCol, 0
+		segmentByte = runeByteOffset(e.Buf.Lines[row.bufLine], startCol)
+	}
+	segment := rowText(e.Buf.Lines[row.bufLine], segmentByte, row)
+	for i, span := range ghostRanges(ghosts, segment, startCol, tabW, leftCol) {
+		start := max(r.X+gutterW, r.X+gutterW+span.start)
+		end := min(r.X+r.W, r.X+gutterW+span.end)
+		if ghosts[i].hover != "" && mx >= start && mx < end {
+			return ghosts[i].hover, HitRegion{X: start, Y: my, W: end - start}, true
+		}
+	}
+	return "", HitRegion{}, false
 }
 
 func (e *EditorPaneWidget) ghostShiftAtRow(l *rowLayout, row, col int) int {
@@ -896,10 +937,14 @@ func (e *EditorPaneWidget) renderLineSegmentToScreen(text string, spans []highli
 	ghostIdx := 0
 	for {
 		for ghostIdx < len(ghosts) && ghosts[ghostIdx].col == bufCol {
+			start := visCol + shift - leftCol
 			for _, ch := range ghosts[ghostIdx].text {
 				x := visCol + shift - leftCol
 				cw := textwidth.Rune(ch)
 				if x >= width || x+cw > width {
+					if ghosts[ghostIdx].noExtent && byteCol == len(text) {
+						return cells, start
+					}
 					return cells, -1
 				}
 				if x >= 0 {

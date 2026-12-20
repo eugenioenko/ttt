@@ -26,6 +26,7 @@ var (
 	GitFileViews        = []string{"tree", "list"}
 	IconModes           = []string{IconsNerdFont, IconsNone}
 	SidebarTabStyles    = []string{SidebarTabStyleLabel, SidebarTabStyleLabelIcon, SidebarTabStyleIcon}
+	SidebarPositions    = []string{SidebarPositionLeft, SidebarPositionRight}
 	ScrollbarGlyphModes = []string{ScrollbarGlyphsBlocks, ScrollbarGlyphsLegacy}
 	ColorDepths         = []string{ColorDepthAuto, ColorDepthTruecolor, ColorDepth256}
 	SelectionStyles     = []string{SelectionStyleBackground, SelectionStyleInvert}
@@ -48,6 +49,8 @@ const (
 	SidebarTabStyleLabel     = "label"
 	SidebarTabStyleLabelIcon = "label-icon"
 	SidebarTabStyleIcon      = "icon"
+	SidebarPositionLeft      = "left"
+	SidebarPositionRight     = "right"
 	ScrollbarGlyphsBlocks    = "blocks"
 	ScrollbarGlyphsLegacy    = "legacy"
 	ColorDepthAuto           = "auto"
@@ -224,6 +227,7 @@ type EditorSettings struct {
 	FocusOnOpen             bool               `json:"focusOnOpen"`
 	SyntaxHighlight         *bool              `json:"syntaxHighlight,omitempty"`
 	GitGutter               *bool              `json:"gitGutter,omitempty"`
+	InlineBlame             bool               `json:"inlineBlame"`
 	ScrollbarGitMarks       *bool              `json:"scrollbarGitMarks,omitempty"`
 	AutoDedent              *bool              `json:"autoDedent,omitempty"`
 	AutoIndent              *bool              `json:"autoIndent,omitempty"`
@@ -507,10 +511,11 @@ type SidebarSettings struct {
 	Width               int      `json:"width,omitempty"`
 	CommitHistoryHeight int      `json:"commitHistoryHeight,omitempty"`
 	TabStyle            string   `json:"tabStyle,omitempty"`
+	Position            string   `json:"position,omitempty"`
 }
 
 func DefaultSidebarSettings() SidebarSettings {
-	return SidebarSettings{TabStyle: SidebarTabStyleLabel}
+	return SidebarSettings{TabStyle: SidebarTabStyleLabel, Position: SidebarPositionLeft}
 }
 
 type PanelSettings struct {
@@ -827,6 +832,9 @@ func normalizeSettings(s *Settings) {
 	}
 	if !slices.Contains(SidebarTabStyles, s.Sidebar.TabStyle) {
 		s.Sidebar.TabStyle = SidebarTabStyleLabel
+	}
+	if !slices.Contains(SidebarPositions, s.Sidebar.Position) {
+		s.Sidebar.Position = SidebarPositionLeft
 	}
 	s.Appearance.migrateChevrons()
 	switch s.Editor.MergeToolbarPosition {

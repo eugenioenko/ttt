@@ -68,7 +68,6 @@ func (a *App) lspProviders(path, lang string) []lsp.Provider {
 	}
 	return a.LspManager.Providers(path, lang)
 }
-
 func (a *App) lspCandidates(path, lang string) []lsp.Provider {
 	if a.LspManager == nil || !a.Settings.LSP.IsEnabled() {
 		return nil
@@ -88,23 +87,4 @@ func (a *App) lspServerExcluded(server, path string) bool {
 		return false
 	}
 	return a.LspManager.ExcludesServer(server, path)
-}
-
-func (a *App) applyLSPDiagnostics(v *DiagnosticsResult) {
-	d := a.lspDocs.target(v.Path, v.Server)
-	if !a.Settings.LSP.IsEnabled() || a.lspDocs.isRestarting(v.Server) || d.doc != v.doc ||
-		a.lspServerExcluded(v.Server, v.Path) ||
-		(v.client != nil && !a.LspManager.IsCurrentClient(v.Server, v.Root, v.client)) ||
-		(d.doc != nil && (d.root != v.Root || (v.Version != nil && *v.Version != d.version))) {
-		return
-	}
-	source := lspDiagnosticsSource(v.Server)
-	a.recordLSPDiagPublisher(lspDiagKey{v.Server, source, v.Path}, v.Root, v.client, len(v.Diagnostics) > 0)
-	var lines []string
-	if len(v.Diagnostics) > 0 {
-		lines = a.lspLines(v.Path)
-	}
-	for _, group := range a.editorGroups() {
-		group.SetDiagnosticsSource(source, v.Path, LspToUIDiagnostics(v.Diagnostics, lines))
-	}
 }

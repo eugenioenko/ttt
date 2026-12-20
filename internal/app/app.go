@@ -72,6 +72,10 @@ type App struct {
 
 	EditorGroup     *ui.EditorGroupWidget // Tracks the active group for editor commands.
 	EditorSplit     *ui.EditorLayoutWidget
+	history         navigationHistory
+	activeView      navigationView
+	navigating      bool
+	nextGroupID     int
 	largeFiles      largeFileState
 	fileLinks       *asynctask.Task[map[string]string]
 	resolveFileLink func(string, string) string
@@ -100,18 +104,20 @@ type App struct {
 	findStale     bool
 	quickOpen     *quickOpenState
 
-	Changes                   *ChangesPanel
-	Repository                *RepositoryState
-	runningRepoOp             string // Progress label, empty when idle.
-	pendingCurrentChangesOpen bool
-	mergeCompletion           *asynctask.Task[mergeStageTarget]
-	diffOpenWorktreePath      string
-	diffOpenTask              *asynctask.Task[*diffOpenResult]
-	inlineDiffRepos           map[string]inlineDiffRepo
-	blame                     statusBlameState
-	gitGutterDebounce         *asynctask.Task[struct{}]
-	gitGutterTask             *asynctask.Task[*gitGutterResult]
-	gutterConflict            struct {
+	Changes                        *ChangesPanel
+	Repository                     *RepositoryState
+	repoTask                       repoTaskRunner
+	pendingCurrentChangesOpen      bool
+	sidebarPositionStatePending    bool
+	sidebarPositionSettingsPending bool
+	mergeCompletion                *asynctask.Task[mergeStageTarget]
+	diffOpenWorktreePath           string
+	diffOpenTask                   *asynctask.Task[*diffOpenResult]
+	inlineDiffRepos                map[string]inlineDiffRepo
+	blame                          statusBlameState
+	gitGutterDebounce              *asynctask.Task[struct{}]
+	gitGutterTask                  *asynctask.Task[*gitGutterResult]
+	gutterConflict                 struct {
 		path       string
 		markerSize int
 	}
@@ -172,6 +178,7 @@ type App struct {
 	References             *ui.ReferencesWidget
 	Problems               *ui.ProblemsWidget
 	pulls                  diagnosticPulls
+	workspaceDiags         workspaceDiagnostics
 	inlayHints             *inlayHintOwner
 	// Publishing clients for diagnostic cleanup. UI goroutine only.
 	lspDiagPublishers map[lspDiagKey]lspDiagPublisher
@@ -357,7 +364,6 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 			a.NotifyLSPOpen(path, lang, a.EditorGroup.Editor.Buf.Lines)
 		}
 	}
-	a.Problems.OnNavigate = a.navigateToLocation
 	a.References.OnNavigate = a.navigateToLocation
 	a.EditorGroup.Editor.OnChange = func() {
 		path, lang := a.editorPathLang()

@@ -80,6 +80,7 @@ type SearchWidget struct {
 	// default triangle.
 	ChevronCollapsed rune
 	ChevronExpanded  rune
+	resultsFocused   bool
 	debouncing       bool
 	searchGen        uint64
 	searchCancel     context.CancelFunc
@@ -129,7 +130,10 @@ func NewSearchWidget() *SearchWidget {
 	onChange := func(string) { s.scheduleSearch() }
 	s.Include.Config.OnChange = onChange
 	s.Exclude.Config.OnChange = onChange
-	s.ReplaceInput.Config.OnChange = func(string) { s.CancelReplacement() }
+	s.ReplaceInput.Config.OnChange = func(string) {
+		s.resultsFocused = false
+		s.CancelReplacement()
+	}
 	s.Input.Actions = []widgets.InputAction{
 		{Label: "Aa", OnClick: func() {
 			s.Options.CaseSensitive = !s.Options.CaseSensitive
@@ -211,6 +215,9 @@ func (s *SearchWidget) Focusable() bool { return true }
 
 func (s *SearchWidget) SetFocused(focused bool) {
 	s.focused = focused
+	if !focused {
+		s.resultsFocused = false
+	}
 	s.syncInputFocus()
 }
 
@@ -265,6 +272,7 @@ func (s *SearchWidget) cancelSearch() {
 }
 
 func (s *SearchWidget) scheduleSearch() {
+	s.resultsFocused = false
 	s.CancelReplacement()
 	s.debouncing = true
 	s.Groups = nil
@@ -286,6 +294,7 @@ func (s *SearchWidget) scheduleSearch() {
 }
 
 func (s *SearchWidget) runSearchSync() {
+	s.resultsFocused = false
 	s.cancelSearch()
 	s.Error = ""
 	if s.Input.Text() == "" {
@@ -788,6 +797,7 @@ func (s *SearchWidget) HandleEvent(ev tcell.Event) EventResult {
 	case *tcell.EventMouse:
 		btn := tev.Buttons()
 		if btn&tcell.Button1 != 0 {
+			s.resultsFocused = false
 			mx, my := tev.Position()
 			r := s.GetRect()
 			localX := mx - r.X
@@ -861,6 +871,7 @@ func (s *SearchWidget) HandleEvent(ev tcell.Event) EventResult {
 				}
 				s.Selected = idx
 				s.activateSelected()
+				s.resultsFocused = true
 			}
 			return EventConsumed
 		}
@@ -883,7 +894,12 @@ func (s *SearchWidget) HandleEvent(ev tcell.Event) EventResult {
 			return EventConsumed
 		}
 	case *tcell.EventKey:
-		if tev.Modifiers()&tcell.ModAlt != 0 && tev.Key() == tcell.KeyRune {
+		key := tev.Key()
+		if s.resultsFocused && tev.Modifiers() == tcell.ModAlt && (key == tcell.KeyLeft || key == tcell.KeyRight) {
+			return EventIgnored
+		}
+		s.resultsFocused = len(s.FlatList) > 0 && (key == tcell.KeyUp || key == tcell.KeyDown || key == tcell.KeyEnter)
+		if tev.Modifiers()&tcell.ModAlt != 0 && key == tcell.KeyRune {
 			switch term.KeyRune(tev) {
 			case 'c':
 				s.Options.CaseSensitive = !s.Options.CaseSensitive
@@ -897,7 +913,7 @@ func (s *SearchWidget) HandleEvent(ev tcell.Event) EventResult {
 				return EventConsumed
 			}
 		}
-		switch tev.Key() {
+		switch key {
 		case tcell.KeyEscape:
 			if s.replacing {
 				s.CancelReplacement()
