@@ -124,7 +124,7 @@ The line number area displays diff indicators that show which lines have been ad
 
 ## Git Blame
 
-The status bar shows inline blame info for the current line: author, relative time, and commit summary.
+The status bar shows the current line’s author and commit age. Run **Toggle Inline Git Blame** from the command palette or set `editor.inlineBlame` to `true` to also show them beside the line. Hover over the inline text for commit details and a button to copy the full SHA.
 
 ## Jujutsu (jj)
 

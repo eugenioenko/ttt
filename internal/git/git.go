@@ -669,7 +669,12 @@ func CommitMessageContext(ctx context.Context, dir, hash string) (string, error)
 
 type BlameInfo struct {
 	Author string
-	Time   time.Time
+	Email  string
+	Hash   string
+	// ShortHash is the seven-character prefix used in blame hints.
+	ShortHash string
+	Summary   string
+	Time      time.Time
 }
 
 func BlameLine(ctx context.Context, dir, file string, line int) *BlameInfo {
@@ -697,19 +702,30 @@ func blameLine(ctx context.Context, dir, file string, line int, contents *string
 	}
 
 	// Lines not committed yet carry the all-zero object ID.
-	if hash, _, _ := strings.Cut(string(out), " "); strings.Trim(hash, "0") == "" {
+	hash, _, _ := strings.Cut(string(out), " ")
+	if strings.Trim(hash, "0") == "" {
 		return nil
 	}
 
-	info := &BlameInfo{}
+	info := &BlameInfo{Hash: hash}
+	if len(hash) > 7 {
+		info.ShortHash = hash[:7]
+	} else {
+		info.ShortHash = hash
+	}
 	for _, l := range strings.Split(string(out), "\n") {
 		if strings.HasPrefix(l, "author ") {
 			info.Author = strings.TrimPrefix(l, "author ")
+		} else if strings.HasPrefix(l, "author-mail ") {
+			mail := strings.TrimPrefix(l, "author-mail ")
+			info.Email = strings.Trim(mail, "<>")
 		} else if strings.HasPrefix(l, "author-time ") {
 			ts, err := strconv.ParseInt(strings.TrimPrefix(l, "author-time "), 10, 64)
 			if err == nil {
 				info.Time = time.Unix(ts, 0)
 			}
+		} else if strings.HasPrefix(l, "summary ") {
+			info.Summary = strings.TrimPrefix(l, "summary ")
 		}
 	}
 

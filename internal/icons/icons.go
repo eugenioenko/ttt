@@ -23,7 +23,10 @@ const (
 	PendingBreakpoint Name = "breakpoint-pending"
 	DebugExecution    Name = "debug-execution"
 	Branch            Name = "branch"
+	GitMerge          Name = "git-merge"
 	Commit            Name = "commit"
+	BlameAuthor       Name = "blame-author"
+	Copy              Name = "copy"
 	Lock              Name = "lock"
 	Pinned            Name = "pinned"
 
@@ -99,7 +102,10 @@ var table = map[Name]glyphs{
 	PendingBreakpoint: {Plain: "◦", Nerd: "\uf1db"},
 	DebugExecution:    {Plain: "▶", Nerd: "\uf04b"},
 	Branch:            {Plain: "⎇", Nerd: "\ue702"},
+	GitMerge:          {Plain: "⎇", Nerd: "\uf419"},
 	Commit:            {Plain: "●", Nerd: "\ueafc"},
+	BlameAuthor:       {Plain: "♙", Nerd: "\ueb99"},
+	Copy:              {Plain: "❐", Nerd: "\U000f018f"},
 	Lock:              {Plain: "⚿", Nerd: ""},
 	Pinned:            {Plain: "♦", Nerd: ""},
 

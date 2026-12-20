@@ -59,6 +59,7 @@
     "insertFinalNewline": true,
     "trimTrailingWhitespace": false,
     "focusOnOpen": false,
+    "inlineBlame": false,
     "tabBarStyle": "extended",
     "gutterStyle": "compact",
     "borderStyle": "rounded",
