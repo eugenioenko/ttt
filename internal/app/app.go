@@ -103,20 +103,18 @@ type App struct {
 	findStale     bool
 	quickOpen     *quickOpenState
 
-	Changes                        *ChangesPanel
-	Repository                     *RepositoryState
-	repoTask                       repoTaskRunner
-	pendingCurrentChangesOpen      bool
-	sidebarPositionStatePending    bool
-	sidebarPositionSettingsPending bool
-	mergeCompletion                *asynctask.Task[mergeStageTarget]
-	diffOpenWorktreePath           string
-	diffOpenTask                   *asynctask.Task[*diffOpenResult]
-	inlineDiffRepos                map[string]inlineDiffRepo
-	blame                          statusBlameState
-	gitGutterDebounce              *asynctask.Task[struct{}]
-	gitGutterTask                  *asynctask.Task[*gitGutterResult]
-	gutterConflict                 struct {
+	Changes                   *ChangesPanel
+	Repository                *RepositoryState
+	repoTask                  repoTaskRunner
+	pendingCurrentChangesOpen bool
+	mergeCompletion           *asynctask.Task[mergeStageTarget]
+	diffOpenWorktreePath      string
+	diffOpenTask              *asynctask.Task[*diffOpenResult]
+	inlineDiffRepos           map[string]inlineDiffRepo
+	blame                     statusBlameState
+	gitGutterDebounce         *asynctask.Task[struct{}]
+	gitGutterTask             *asynctask.Task[*gitGutterResult]
+	gutterConflict            struct {
 		path       string
 		markerSize int
 	}

@@ -89,8 +89,7 @@
     "useTrash": true
   },
   "sidebar": {
-    "tabStyle": "label",
-    "position": "left"
+    "tabStyle": "label"
   },
   "git": {
     "fileView": "list",

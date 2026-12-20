@@ -1,6 +1,7 @@
 package app
 
 import (
+	"os"
 	"testing"
 
 	"github.com/eugenioenko/ttt/internal/command"
@@ -8,6 +9,44 @@ import (
 	"github.com/eugenioenko/ttt/internal/ui"
 	"github.com/eugenioenko/ttt/internal/workspace"
 )
+
+func TestSidebarPositionUsesStateOnly(t *testing.T) {
+	previous := config.OverrideConfigDir
+	config.OverrideConfigDir = t.TempDir()
+	t.Cleanup(func() { config.OverrideConfigDir = previous })
+
+	a := buildTestApp(t, config.DefaultSettings())
+	path := a.settingsFilePath()
+	const externalEdit = `{"editor":{"tabSize":7},"sidebar":{"position":"right"}}`
+	if err := os.WriteFile(path, []byte(externalEdit), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.SetSidebarPosition(config.SidebarPositionRight)
+	if got := config.LoadState().SidebarPosition; got != config.SidebarPositionRight {
+		t.Fatalf("saved sidebar position = %q, want right", got)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != externalEdit {
+		t.Error("docking overwrote external edits to settings.json")
+	}
+
+	settings, err := config.ReadSettingsFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !buildTestApp(t, settings).SplitPanel.SidebarRight {
+		t.Error("sidebar did not reopen on the right")
+	}
+	if err := os.Remove(config.ConfigFilePath("state.json")); err != nil {
+		t.Fatal(err)
+	}
+	if buildTestApp(t, settings).SplitPanel.SidebarRight {
+		t.Error("legacy sidebar.position overrode the default after deleting state.json")
+	}
+}
 
 func TestSidebarWidthRestoresAndPersists(t *testing.T) {
 	config.OverrideConfigDir = t.TempDir()

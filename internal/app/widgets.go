@@ -325,11 +325,7 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	} else if cfg.Settings.Sidebar.Width >= ui.MinSidebarWidth {
 		splitPanel.DividerPos = cfg.Settings.Sidebar.Width
 	}
-	sidebarPos := state.SidebarPosition
-	if sidebarPos == "" {
-		sidebarPos = cfg.Settings.Sidebar.Position
-	}
-	splitPanel.SidebarRight = sidebarPos == config.SidebarPositionRight
+	splitPanel.SidebarRight = state.SidebarPosition == config.SidebarPositionRight
 	panelPos := state.PanelPosition
 	if panelPos == "" {
 		panelPos = cfg.Settings.Panel.Position
@@ -441,7 +437,6 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	editorGroup.FoldDelay = NewTask[struct{}](app, asynctask.TaskOptions{Delay: ui.FoldRecomputeDelay})
 	root.DividerHoverTask = NewTask[struct{}](app, asynctask.TaskOptions{Delay: ui.DividerHighlightDelay})
 	app.appliedSettings.Terminal.ForwardShortcuts = cfg.Settings.Terminal.ForwardShortcuts
-	app.appliedSettings.Sidebar.Position = cfg.Settings.Sidebar.Position
 	app.appliedSettings.LSP.Enabled = cfg.Settings.LSP.Enabled
 	app.appliedSettings.LSP.Servers = maps.Clone(cfg.Settings.LSP.Servers)
 	if stateErr != nil {
