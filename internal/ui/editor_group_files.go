@@ -53,10 +53,17 @@ func (g *EditorGroupWidget) OpenFileForNavigation(path string) error {
 }
 
 func (g *EditorGroupWidget) OpenFile(path string) error {
-	return g.OpenFileWithErrorHandler(path, g.reportError)
+	return g.openFile(path, g.reportError, true)
 }
 
+// OpenFileWithErrorHandler opens an existing file and reports errors through
+// reportError. Unlike OpenFile it never creates a new document for a path
+// that does not exist; an already-open buffer still navigates.
 func (g *EditorGroupWidget) OpenFileWithErrorHandler(path string, reportError func(string)) error {
+	return g.openFile(path, reportError, false)
+}
+
+func (g *EditorGroupWidget) openFile(path string, reportError func(string), createNew bool) error {
 	if g.OpenFileElsewhere != nil && g.workingFileTabIndex(path) < 0 && g.OpenFileElsewhere(path) {
 		return nil
 	}
@@ -110,7 +117,7 @@ func (g *EditorGroupWidget) OpenFileWithErrorHandler(path string, reportError fu
 	newBuf := &buffer.Buffer{Lines: []string{""}, ShowTrailingNewline: g.ShowTrailingNewline}
 	ec := g.applySaveSettings(newBuf, path)
 	if err := newBuf.LoadFile(path); err != nil {
-		if !errors.Is(err, os.ErrNotExist) {
+		if !errors.Is(err, os.ErrNotExist) || !createNew {
 			err = fmt.Errorf("%s: %w", i18n.Format("editorGroup.openFileFailed", i18n.Args{"path": path}), err)
 			reportError(err.Error())
 			return err

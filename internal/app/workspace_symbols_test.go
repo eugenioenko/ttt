@@ -587,6 +587,44 @@ func TestWorkspaceSymbolPickerSelectionOfSpecialFileRefused(t *testing.T) {
 	}
 }
 
+func TestWorkspaceSymbolTargetsByPathWithoutLanguage(t *testing.T) {
+	a := completionTestApp(t, "a.go", "package test\n")
+	a.LspManager = lsp.NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{
+		"go": {Command: []string{"fake-gopls"}, Languages: map[string]string{".go": "go"}},
+	}})
+	targets := a.workspaceSymbolTargets(a.EditorGroup.ActiveFilePath(), "")
+	if len(targets) != 1 || targets[0].Server != "go" {
+		t.Fatalf("targets with empty language = %+v, want the .go server matched by extension", targets)
+	}
+}
+
+func TestWorkspaceSymbolQueryRecomputesTargets(t *testing.T) {
+	a := completionTestApp(t, "a.go", "package test\n")
+	path := a.EditorGroup.ActiveFilePath()
+	exe, err := os.Executable()
+	requireNoError(t, err)
+	a.LspManager = lsp.NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{
+		"primary": {Command: []string{exe, "fake-completion:symbols-merge"}, Languages: map[string]string{".go": "go"}},
+	}})
+	t.Cleanup(a.LspManager.Shutdown)
+	a.NotifyLSPOpen(path, "go", a.editorBuffer().Lines)
+	// Let the async didOpen sync finish before swapping managers below.
+	if doc := a.lspDocs.target(path, "primary").doc; doc != nil && doc.tail != nil {
+		<-doc.tail
+	}
+	a.ShowWorkspaceSymbolSearch()
+	if a.workspaceSymbols.picker == nil {
+		t.Fatal("workspace symbol picker did not open")
+	}
+	// Simulate the configured servers going away after the picker opened:
+	// the next query must recompute targets instead of using the captured ones.
+	a.LspManager = lsp.NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{}})
+	a.workspaceSymbols.picker.Input.SetText("DefaultAlias")
+	if got := a.workspaceSymbols.picker.SymbolStatus(); got != "No language server configured for the workspace" {
+		t.Fatalf("picker status = %q, want no-server status from recomputed targets", got)
+	}
+}
+
 func TestWorkspaceSymbolMultipleProviders(t *testing.T) {
 	for _, mode := range []string{"merge", "empty", "error", "select", "dismiss"} {
 		t.Run(mode, func(t *testing.T) {

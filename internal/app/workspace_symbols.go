@@ -72,8 +72,15 @@ func (a *App) ShowWorkspaceSymbolSearch() {
 		r.picker.SetSymbolStatus("")
 		r.picker.SetSymbols(nil)
 		if query != "" {
+			// Recompute per query: a server restart since the picker opened
+			// replaces the document targets this query must use.
+			fresh := a.workspaceSymbolTargets(path, lang)
+			if len(fresh) == 0 {
+				r.picker.SetSymbolStatus(i18n.Text("status.noLanguageServerForWorkspace"))
+				return
+			}
 			r.picker.SetSymbolStatus(i18n.Text("search.searching"))
-			a.startWorkspaceSymbolQuery(targets, query)
+			a.startWorkspaceSymbolQuery(fresh, query)
 		}
 	}
 }
@@ -180,7 +187,7 @@ func (a *App) startWorkspaceSymbolQuery(targets []lspDocumentTarget, query strin
 }
 
 func (a *App) workspaceSymbolTargets(path, lang string) []lspDocumentTarget {
-	if path != "" && lang != "" {
+	if path != "" {
 		targets := a.lspDocumentTargets(path, lang)
 		for i := range targets {
 			if targets[i].sent == nil {
