@@ -57,6 +57,7 @@ func (a *App) CloseTasks() {
 	a.cancelNavigation()
 	a.completion.shutdown()
 	a.lspDocs.shutdown()
+	a.workspaceSymbols.shutdown()
 	a.closeToast("")
 	if run := a.debugger.run; run != nil {
 		run.relaunch = false

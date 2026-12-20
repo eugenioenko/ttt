@@ -73,15 +73,16 @@ type App struct {
 	Explorer            *NavigationPanel
 	ExplorerContextNode *widgets.TreeNode
 
-	EditorGroup     *ui.EditorGroupWidget // Tracks the active group for editor commands.
-	EditorSplit     *ui.EditorLayoutWidget
-	history         navigationHistory
-	activeView      navigationView
-	navigating      bool
-	nextGroupID     int
-	largeFiles      largeFileState
-	fileLinks       *asynctask.Task[map[string]string]
-	resolveFileLink func(string, string) string
+	EditorGroup      *ui.EditorGroupWidget // Tracks the active group for editor commands.
+	EditorSplit      *ui.EditorLayoutWidget
+	workspaceSymbols workspaceSymbolRequests
+	history          navigationHistory
+	activeView       navigationView
+	navigating       bool
+	nextGroupID      int
+	largeFiles       largeFileState
+	fileLinks        *asynctask.Task[map[string]string]
+	resolveFileLink  func(string, string) string
 
 	// Apply `path:line[:col]` targets after the first render, when viewport height is known.
 	PendingFileTargets      []FileTarget

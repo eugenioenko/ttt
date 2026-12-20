@@ -40,8 +40,13 @@ type Client struct {
 	folderChanges       bool
 
 	initializationTimeout time.Duration
+	projectInitDone       chan struct{}
+	projectInitOnce       sync.Once
+	projectInitAwaited    atomic.Bool
+	projectInitFallback   atomic.Bool
 
 	hover              bool
+	workspaceSymbols   bool
 	codeActions        CodeActionOptions
 	locationProviders  map[string]BoolOrObject
 	references         bool
@@ -155,6 +160,7 @@ func (w serverInput) abort() {
 
 func (c *Client) connect(r io.Reader, w io.Writer) {
 	c.configure(nil, nil)
+	c.projectInitDone = make(chan struct{})
 	// Closing stdin is the only way to release a write blocked on a server
 	// that stopped reading, so keep it when the transport supports it.
 	if closer, ok := w.(io.Closer); ok {
@@ -223,6 +229,10 @@ func (c *Client) handleClose(err error) {
 
 func (c *Client) handleNotification(method string, params json.RawMessage) {
 	slog.Debug("lsp notification", "method", method)
+	if method == "workspace/projectInitializationComplete" {
+		c.projectInitOnce.Do(func() { close(c.projectInitDone) })
+		return
+	}
 	if method == "textDocument/publishDiagnostics" && c.OnDiagnostics != nil {
 		var p PublishDiagnosticsParams
 		if err := json.Unmarshal(params, &p); err == nil {
@@ -301,6 +311,10 @@ func (c *Client) callContext(ctx context.Context, method string, params any) (js
 			timeout = c.initializationTimeout
 		}
 	}
+	return c.callContextTimeout(ctx, method, params, timeout)
+}
+
+func (c *Client) callContextTimeout(ctx context.Context, method string, params any, timeout time.Duration) (json.RawMessage, error) {
 	timeoutCtx, cancel := context.WithTimeoutCause(ctx, timeout, errRequestTimeout)
 	defer cancel()
 	result, err := c.conn.Call(timeoutCtx, method, params)
@@ -480,6 +494,7 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 	if p := caps.SemanticTokensProvider; p != nil && bool(p.Full) && len(p.Legend.TokenTypes) > 0 {
 		c.semanticTokens = p
 	}
+	c.workspaceSymbols = bool(caps.WorkspaceSymbolProvider)
 	c.formatting = bool(caps.DocumentFormattingProvider)
 	c.rangeFormatting = bool(caps.DocumentRangeFormattingProvider)
 
@@ -917,6 +932,33 @@ func (c *Client) DocumentSymbols(ctx context.Context, uri string) ([]DocumentSym
 		return nil, nil
 	}
 	return parseDocumentSymbols(result)
+}
+
+func (c *Client) SupportsWorkspaceSymbols() bool {
+	return c.workspaceSymbols
+}
+
+// WorkspaceSymbols searches symbols across the project. A server that did not
+// advertise workspaceSymbolProvider is never asked, as the protocol requires.
+func (c *Client) WorkspaceSymbols(ctx context.Context, query string) ([]WorkspaceSymbol, error) {
+	if !c.workspaceSymbols {
+		return nil, nil
+	}
+	if err := c.awaitProjectInitialization(ctx); err != nil {
+		return nil, err
+	}
+	timeout := requestTimeout
+	if c.projectInitAwaited.Load() {
+		timeout = 10 * time.Minute
+	}
+	result, err := c.callContextTimeout(ctx, "workspace/symbol", WorkspaceSymbolParams{Query: query}, timeout)
+	if err != nil {
+		return nil, boundWorkspaceSymbolError(err)
+	}
+	if isNullResult(result) {
+		return nil, nil
+	}
+	return parseWorkspaceSymbols(result)
 }
 
 func parseDocumentSymbols(result json.RawMessage) ([]DocumentSymbol, error) {
