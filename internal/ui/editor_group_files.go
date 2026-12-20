@@ -114,6 +114,12 @@ func (g *EditorGroupWidget) openFile(path string, reportError func(string), crea
 		if g.FileHandler != nil {
 			if content := g.FileHandler(path, head); content != nil {
 				if _, err := os.Stat(path); err != nil && !createNew {
+					if closer, ok := content.(interface{ Close() }); ok {
+						closer.Close()
+					}
+					if g.OnContentTabClose != nil {
+						g.OnContentTabClose(path)
+					}
 					err = fmt.Errorf("%s: %w", i18n.Format("editorGroup.openFileFailed", i18n.Args{"path": path}), err)
 					reportError(err.Error())
 					return err
