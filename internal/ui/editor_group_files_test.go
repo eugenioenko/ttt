@@ -328,3 +328,46 @@ func TestOpenFileWithErrorHandlerRejectsUnreadableImageWithoutTab(t *testing.T) 
 		t.Fatal("OpenFile no longer commits the error tab for an unreadable image")
 	}
 }
+
+func TestOpenFileWithErrorHandlerRejectsMissingBinaryPluginTarget(t *testing.T) {
+	setup := func(t *testing.T) (*EditorGroupWidget, string) {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), "data.bin")
+		requireNoError(t, os.WriteFile(path, []byte{0x00, 0x01, 0x02}, 0644))
+		g := NewEditorGroupWidget(nil, 4, false, "extended")
+		// The handler deletes the target (as a racing external process would
+		// after sniffing/stat) and still claims it without reading the disk.
+		g.FileHandler = func(p string, _ []byte) Widget {
+			_ = os.Remove(p)
+			return NewBinaryFileWidget(p)
+		}
+		return g, path
+	}
+	hasTab := func(g *EditorGroupWidget, path string) bool {
+		for _, tab := range g.tabs {
+			if tab.FilePath == path {
+				return true
+			}
+		}
+		return false
+	}
+
+	g, path := setup(t)
+	var reported string
+	if err := g.OpenFileWithErrorHandler(path, func(msg string) { reported = msg }); err == nil {
+		t.Fatal("symbol-specific load of a missing plugin-claimed binary unexpectedly succeeded")
+	}
+	if reported == "" {
+		t.Fatal("missing-target error was not reported through the handler")
+	}
+	if hasTab(g, path) {
+		t.Fatal("missing plugin-claimed target opened a tab, want no tab")
+	}
+
+	// Ordinary OpenFile still lets the handler commit its tab.
+	g2, path2 := setup(t)
+	requireNoError(t, g2.OpenFile(path2))
+	if !hasTab(g2, path2) {
+		t.Fatal("OpenFile no longer commits the plugin-claimed tab")
+	}
+}
