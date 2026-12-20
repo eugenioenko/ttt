@@ -61,3 +61,40 @@ func TestNavigationHistoryClickIntoAnotherSplit(t *testing.T) {
 		t.Fatal("one click produced two navigation steps")
 	}
 }
+
+func TestNavigationHistorySidebarKeys(t *testing.T) {
+	h := newTestHarness(t, 120, 40)
+	a := h.app
+	requireNoError(t, a.EditorGroup.OpenFile(filepath.Join(h.dir, "alpha.txt")))
+	a.Explorer.OnOpenFile(filepath.Join(h.dir, "beta.txt"))
+	a.Root.SetFocus(a.Explorer.Adapter)
+	h.pressKey(tcell.KeyLeft, tcell.ModAlt)
+	if a.EditorGroup.ActiveFileName() != "alpha.txt" {
+		t.Fatal("Explorer swallowed Back")
+	}
+	h.exec("sidebar.search")
+	h.pressKey(tcell.KeyRight, tcell.ModAlt)
+	if a.EditorGroup.ActiveFileName() != "beta.txt" {
+		t.Fatal("Search swallowed Forward")
+	}
+}
+
+func TestNavigationHistoryFileEdges(t *testing.T) {
+	h := newTestHarness(t, 120, 32)
+	g := h.app.EditorGroup
+	path := filepath.Join(h.dir, "edges.txt")
+	requireNoError(t, os.WriteFile(path, []byte("start\nmiddle\nend\n"), 0600))
+	requireNoError(t, g.OpenFile(path))
+	h.app.FocusEditor()
+	g.PlaceCursor(2, 3)
+	for _, key := range []tcell.Key{tcell.KeyHome, tcell.KeyEnd} {
+		h.pressKey(key, tcell.ModCtrl)
+		if line, _ := g.ActiveCursor(); line == 1 {
+			t.Fatalf("Ctrl+%v didn't jump", key)
+		}
+		h.pressKey(tcell.KeyLeft, tcell.ModAlt)
+		if line, col := g.ActiveCursor(); line != 1 || col != 2 {
+			t.Fatalf("Back after Ctrl+%v landed at %d:%d", key, line, col)
+		}
+	}
+}

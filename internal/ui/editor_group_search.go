@@ -329,6 +329,13 @@ func (g *EditorGroupWidget) SearchPane() *EditorPaneWidget {
 }
 
 func (g *EditorGroupWidget) NavigateSearchMatch(match FindMatch, index int) {
+	if p := g.SearchPane(); p.OnCursorJump != nil && g.ActiveMarkdownPreview() == nil {
+		defer p.OnCursorJump(p.Cursor.Line, p.Cursor.Col)
+	}
+	g.PreviewSearchMatch(match, index)
+}
+
+func (g *EditorGroupWidget) PreviewSearchMatch(match FindMatch, index int) {
 	g.SetSearchActive(index)
 	if md := g.ActiveMarkdownPreview(); md != nil {
 		md.ScrollToSearchMatch(widgets.MarkdownSearchMatch(match))
@@ -338,9 +345,6 @@ func (g *EditorGroupWidget) NavigateSearchMatch(match FindMatch, index int) {
 	p.ResetCursorGoal()
 	p.Selection.Clear()
 	p.ExpandFoldContaining(match.Line)
-	if p.OnCursorJump != nil {
-		defer p.OnCursorJump(p.Cursor.Line, p.Cursor.Col)
-	}
 	p.Cursor.Line, p.Cursor.Col = match.Line, match.Col
 	p.EnsureCursorVisible()
 }

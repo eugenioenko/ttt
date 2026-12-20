@@ -883,6 +883,9 @@ func (s *SearchWidget) HandleEvent(ev tcell.Event) EventResult {
 			return EventConsumed
 		}
 	case *tcell.EventKey:
+		if tev.Modifiers() == tcell.ModAlt && (tev.Key() == tcell.KeyLeft || tev.Key() == tcell.KeyRight) {
+			return EventIgnored
+		}
 		if tev.Modifiers()&tcell.ModAlt != 0 && tev.Key() == tcell.KeyRune {
 			switch term.KeyRune(tev) {
 			case 'c':

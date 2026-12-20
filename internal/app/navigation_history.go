@@ -18,46 +18,52 @@ type editorLocation struct {
 }
 
 type navigationHistory struct {
+	// The current slot follows the live cursor. Temporary views leave it
+	// in place so returning to the editor preserves both directions.
 	entries []editorLocation
-	// The live cursor sits between entries[:index] (Back) and entries[index:] (Forward).
-	index int
+	index   int
 }
 
 func (h *navigationHistory) record(from, to editorLocation) {
 	if from == to {
 		return
 	}
-	h.entries = h.entries[:h.index]
-	if from.path == "" || (h.index > 0 && h.entries[h.index-1] == from) {
+	if len(h.entries) == 0 {
+		if from.path == "" {
+			return
+		}
+		h.entries = append(h.entries, from)
+	} else if from.path != "" {
+		h.entries[h.index] = from
+	}
+	if to.path == "" || to == h.entries[h.index] {
 		return
 	}
-	if h.index == navigationLimit {
-		h.entries = slices.Delete(h.entries, 0, 1)
+	if h.index > 0 && h.entries[h.index-1] == h.entries[h.index] {
 		h.index--
 	}
-	h.entries = append(h.entries, from)
-	h.index++
+	h.entries = append(h.entries[:h.index+1], to)
+	if h.index == navigationLimit {
+		h.entries = slices.Delete(h.entries, 0, 1)
+	} else {
+		h.index++
+	}
 }
 
 func (h *navigationHistory) step(direction int, current editorLocation, restore func(editorLocation) bool) {
-	for {
-		i := h.index
-		if direction < 0 {
-			i--
-		}
-		if i < 0 || i >= len(h.entries) {
-			return
-		}
+	if len(h.entries) == 0 {
+		return
+	}
+	i := h.index + direction
+	if current.path != "" {
+		h.entries[h.index] = current
+	} else if direction < 0 {
+		i = h.index
+	}
+	for ; i >= 0 && i < len(h.entries); i += direction {
 		target := h.entries[i]
-		restored := target != current && restore(target)
-		if restored && current.path != "" {
-			h.entries[i] = current
-			h.index += direction
-			return
-		}
-		h.entries = slices.Delete(h.entries, i, i+1)
-		h.index = i
-		if restored {
+		if target != current && restore(target) {
+			h.index = i
 			return
 		}
 	}
@@ -144,7 +150,7 @@ func (a *App) NavigateBack()    { a.navigateHistory(-1) }
 func (a *App) NavigateForward() { a.navigateHistory(1) }
 
 func (a *App) navigateHistory(direction int) {
-	if a.navigating || a.EditorGroup == nil {
+	if a.navigating || a.EditorGroup == nil || a.EditorGroup.IsInlineDiffActive() {
 		return
 	}
 	a.completion.flushAccepted()
@@ -164,8 +170,9 @@ func (a *App) restoreLocation(target editorLocation) bool {
 			group = g
 		}
 	}
-	if group == a.EditorGroup && group.ActiveFilePath() == target.path {
-		if line, col := group.ActiveCursor(); line == target.line && col == target.col {
+	if group == a.EditorGroup && group.IsActiveEditableFile(target.path) {
+		line, col := group.ActiveBuffer().ClampPosition(target.line, target.col)
+		if curLine, curCol := group.ActiveCursor(); curLine == line && curCol == col {
 			return false
 		}
 	}

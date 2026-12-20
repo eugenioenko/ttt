@@ -7,8 +7,10 @@ import (
 	"testing"
 
 	"github.com/eugenioenko/ttt/internal/config"
+	"github.com/eugenioenko/ttt/internal/core/undo"
 	"github.com/eugenioenko/ttt/internal/lsp"
 	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/gdamore/tcell/v3"
 )
 
 func TestNavigationHistoryLimitAndBranch(t *testing.T) {
@@ -17,17 +19,17 @@ func TestNavigationHistoryLimitAndBranch(t *testing.T) {
 	for i := range navigationLimit + 1 {
 		h.record(at(i), at(i+1))
 	}
-	if len(h.entries) != navigationLimit || h.entries[0] != at(1) {
+	if h.index != navigationLimit || h.entries[0] != at(1) {
 		t.Fatal("expected oldest entry to be evicted")
 	}
 	restore := func(target editorLocation) bool { return target.line == navigationLimit }
 	h.step(-1, at(800), restore)
 	h.record(at(navigationLimit), at(navigationLimit))
-	if h.entries[h.index] != at(800) {
+	if h.entries[h.index+1] != at(800) {
 		t.Fatal("no-op jump lost the live forward position")
 	}
 	h.record(at(navigationLimit-1), at(900))
-	if h.index != len(h.entries) || h.index != navigationLimit-1 {
+	if h.index != len(h.entries)-1 || h.index != navigationLimit-1 {
 		t.Fatal("branch retained forward entries or duplicated the previous location")
 	}
 }
@@ -225,5 +227,70 @@ func TestNavigationHistorySaveSnapshot(t *testing.T) {
 		}
 		a.NavigateBack()
 		checkLocation(t, a, first, 10, 4)
+	}
+}
+
+func TestNavigationHistoryTemporaryViews(t *testing.T) {
+	a, first, _ := historyTestApp(t)
+	g := a.EditorGroup
+	g.GoToLine(20)
+	g.GoToLine(30)
+	a.NavigateBack()
+	g.NewFile()
+	g.CloseTab()
+	a.NavigateForward()
+	checkLocation(t, a, first, 30, 1)
+}
+
+func TestNavigationHistoryWhileInlineDiffOpen(t *testing.T) {
+	a, first, _ := historyTestApp(t)
+	g := a.EditorGroup
+	g.GoToLine(20)
+	g.GoToLine(30)
+	if !g.EnableInlineDiff(first, nil) {
+		t.Fatal("could not enable diff")
+	}
+	a.NavigateBack()
+	a.NavigateBack()
+	a.ToggleInlineDiff()
+	a.NavigateBack()
+	checkLocation(t, a, first, 20, 1)
+}
+
+func TestNavigationHistoryClampedTargets(t *testing.T) {
+	a, first, _ := historyTestApp(t)
+	g := a.EditorGroup
+	g.GoToLine(39)
+	g.GoToLine(38)
+	g.GoToLine(20)
+	g.Editor.ExecCommand(&undo.DeleteSelectionCommand{StartLine: 19, EndLine: len(g.ActiveBuffer().Lines) - 1})
+	a.NavigateBack()
+	checkLocation(t, a, first, 10, 4)
+	a.NavigateForward()
+	checkLocation(t, a, first, 20, 1)
+}
+
+func TestNavigationHistoryFindPreviews(t *testing.T) {
+	for _, command := range []string{"search.find", "search.replace"} {
+		t.Run(command, func(t *testing.T) {
+			h := newSearchRefreshHarness(t)
+			a := h.app
+			g := a.EditorGroup
+			path := g.ActiveFilePath()
+			g.ActiveBuffer().SetText("2\n20\n200\n200\nstart")
+			g.PlaceCursor(5, 2)
+			h.exec(command)
+			for _, r := range "200" {
+				h.pressRune(r)
+			}
+			checkLocation(t, a, path, 3, 1)
+			h.exec("search.findNext")
+			checkLocation(t, a, path, 4, 1)
+			h.pressKey(tcell.KeyEscape, tcell.ModNone)
+			a.NavigateBack()
+			checkLocation(t, a, path, 3, 1)
+			a.NavigateBack()
+			checkLocation(t, a, path, 5, 2)
+		})
 	}
 }

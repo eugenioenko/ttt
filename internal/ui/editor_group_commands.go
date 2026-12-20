@@ -134,9 +134,9 @@ func (g *EditorGroupWidget) PlaceCursor(line, col int) bool {
 	}
 	p := g.SearchPane()
 	p.ResetCursorGoal()
-	bufLine := p.Buf.ClampLine(line - 1)
+	bufLine, bufCol := p.Buf.ClampPosition(line-1, col-1)
 	p.ExpandFoldContaining(bufLine)
-	p.Cursor.Line, p.Cursor.Col = bufLine, min(max(0, col-1), len([]rune(p.Buf.Lines[bufLine])))
+	p.Cursor.Line, p.Cursor.Col = bufLine, bufCol
 	return true
 }
 
