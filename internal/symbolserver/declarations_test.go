@@ -10,6 +10,7 @@ import (
 )
 
 func TestDeclarationPreview(t *testing.T) {
+	requireRipgrep(t)
 	root := t.TempDir()
 	path := filepath.Join(root, "Symbols.cs")
 	const source = "/* 😀 */ public interface IDataContext {}\n" +
@@ -46,6 +47,7 @@ func TestDeclarationPreview(t *testing.T) {
 }
 
 func TestClosedDeclarationFileSizeBoundary(t *testing.T) {
+	requireRipgrep(t)
 	const limit = 2 << 20
 	for _, tc := range []struct {
 		name string
