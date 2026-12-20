@@ -201,6 +201,13 @@ type App struct {
 	updateStartupTask *asynctask.Task[update.Release]
 }
 
+// change runs on the live state first and then on a fresh disk copy.
+// Compute which fields changed before calling updateState.
+func (a *App) updateState(change func(*config.State)) error {
+	change(&a.State)
+	return config.UpdateState(change)
+}
+
 func (a *App) eventLoopDoneSignal() chan struct{} {
 	a.eventLoopDoneOnce.Do(func() {
 		a.eventLoopDone = make(chan struct{})

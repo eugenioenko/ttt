@@ -9,10 +9,9 @@ import (
 )
 
 func (a *App) persistSidebarPanelOrder(ids []string) {
-	a.State.SidebarPanelOrder = slices.Clone(ids)
-	disk := config.LoadState()
-	disk.SidebarPanelOrder = a.State.SidebarPanelOrder
-	if err := config.SaveState(disk); err != nil {
+	order := slices.Clone(ids)
+	err := a.updateState(func(s *config.State) { s.SidebarPanelOrder = order })
+	if err != nil {
 		a.StatusError(i18n.Format("status.failedToSaveSidebarOrder", i18n.Args{"error": err.Error()}))
 	}
 }
