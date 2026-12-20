@@ -85,19 +85,35 @@ func (a *App) resizeSidebar(w int) {
 	a.SplitPanel.DividerPos = w
 }
 
+func sidebarWidth(saved, configured int) int {
+	if saved >= ui.MinSidebarWidth {
+		return saved
+	}
+	if configured >= ui.MinSidebarWidth {
+		return configured
+	}
+	return ui.DefaultSidebarWidth
+}
+
 // Widths below MinSidebarWidth are not saved: dragging the sidebar closed
 // passes through them, and restoring one would reopen it as a sliver.
 func (a *App) persistSidebarLayout() {
-	next := a.State
-	next.SidebarHidden = !a.Sidebar.Visible
-	if w := a.SplitPanel.DividerPos; w >= ui.MinSidebarWidth {
-		next.SidebarWidth = w
-	}
-	if next.SidebarHidden == a.State.SidebarHidden && next.SidebarWidth == a.State.SidebarWidth {
+	hidden := !a.Sidebar.Visible
+	width := a.SplitPanel.DividerPos
+	resized := width >= ui.MinSidebarWidth && width != sidebarWidth(a.State.SidebarWidth, a.Settings.Sidebar.Width)
+	if hidden == a.State.SidebarHidden && !resized {
 		return
 	}
-	a.State = next
-	if err := config.SaveState(a.State); err != nil {
+	disk := config.LoadState()
+	if hidden != a.State.SidebarHidden {
+		a.State.SidebarHidden = hidden
+		disk.SidebarHidden = hidden
+	}
+	if resized {
+		a.State.SidebarWidth = width
+		disk.SidebarWidth = width
+	}
+	if err := config.SaveState(disk); err != nil {
 		a.StatusError(i18n.Format("status.failedToSaveSidebarLayout", i18n.Args{"error": err.Error()}))
 	}
 }
@@ -117,7 +133,9 @@ func (a *App) SetSidebarPosition(pos string) {
 	}
 	a.SplitPanel.SidebarRight = pos == config.SidebarPositionRight
 	a.State.SidebarPosition = pos
-	if err := config.SaveState(a.State); err != nil {
+	disk := config.LoadState()
+	disk.SidebarPosition = a.State.SidebarPosition
+	if err := config.SaveState(disk); err != nil {
 		a.StatusError(i18n.Format("status.failedToSaveSidebarPosition", i18n.Args{"error": err.Error()}))
 	}
 }
@@ -136,7 +154,9 @@ func (a *App) SetPanelPosition(pos ui.SplitPosition) {
 		name = "right"
 	}
 	a.State.PanelPosition = name
-	if err := config.SaveState(a.State); err != nil {
+	disk := config.LoadState()
+	disk.PanelPosition = a.State.PanelPosition
+	if err := config.SaveState(disk); err != nil {
 		a.StatusError(i18n.Format("status.failedToSavePanelPosition", i18n.Args{"error": err.Error()}))
 	}
 }
@@ -183,22 +203,37 @@ func (a *App) finishPanelResize() {
 	a.persistPanelLayout()
 }
 
+func panelSizeChanged(size, saved, minimum, fallback int) bool {
+	if saved < minimum {
+		saved = fallback
+	}
+	return size >= minimum && size != saved
+}
+
 // Visibility is saved even while panel.restoreVisibility is off, so turning
 // the setting on restores the panel at the next launch.
 func (a *App) persistPanelLayout() {
-	next := a.State
-	next.PanelVisible = a.ContentSplit.ShowBottom
-	if h := a.ContentSplit.BottomH; h >= ui.MinPanelHeight {
-		next.PanelHeight = h
-	}
-	if w := a.ContentSplit.RightW; w >= ui.MinPanelWidth {
-		next.PanelWidth = w
-	}
-	if next.PanelHeight == a.State.PanelHeight && next.PanelWidth == a.State.PanelWidth && next.PanelVisible == a.State.PanelVisible {
+	visible := a.ContentSplit.ShowBottom
+	height, width := a.ContentSplit.BottomH, a.ContentSplit.RightW
+	heightChanged := panelSizeChanged(height, a.State.PanelHeight, ui.MinPanelHeight, ui.DefaultPanelHeight)
+	widthChanged := panelSizeChanged(width, a.State.PanelWidth, ui.MinPanelWidth, ui.DefaultPanelWidth)
+	if visible == a.State.PanelVisible && !heightChanged && !widthChanged {
 		return
 	}
-	a.State = next
-	if err := config.SaveState(a.State); err != nil {
+	disk := config.LoadState()
+	if visible != a.State.PanelVisible {
+		a.State.PanelVisible = visible
+		disk.PanelVisible = visible
+	}
+	if heightChanged {
+		a.State.PanelHeight = height
+		disk.PanelHeight = height
+	}
+	if widthChanged {
+		a.State.PanelWidth = width
+		disk.PanelWidth = width
+	}
+	if err := config.SaveState(disk); err != nil {
 		a.StatusError(i18n.Format("status.failedToSavePanelSize", i18n.Args{"error": err.Error()}))
 	}
 }
@@ -209,7 +244,9 @@ func (a *App) setBottomPanelVisible(visible bool) {
 		return
 	}
 	a.State.PanelVisible = visible
-	if err := config.SaveState(a.State); err != nil {
+	disk := config.LoadState()
+	disk.PanelVisible = a.State.PanelVisible
+	if err := config.SaveState(disk); err != nil {
 		a.StatusError(i18n.Format("status.failedToSavePanelVisibility", i18n.Args{"error": err.Error()}))
 	}
 }

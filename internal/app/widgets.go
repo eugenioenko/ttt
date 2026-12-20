@@ -319,12 +319,7 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	splitPanel.Left = sidebar
 	splitPanel.Right = contentSplit
 	splitPanel.Borders = borders
-	splitPanel.DividerPos = ui.DefaultSidebarWidth
-	if state.SidebarWidth >= ui.MinSidebarWidth {
-		splitPanel.DividerPos = state.SidebarWidth
-	} else if cfg.Settings.Sidebar.Width >= ui.MinSidebarWidth {
-		splitPanel.DividerPos = cfg.Settings.Sidebar.Width
-	}
+	splitPanel.DividerPos = sidebarWidth(state.SidebarWidth, cfg.Settings.Sidebar.Width)
 	splitPanel.SidebarRight = state.SidebarPosition == config.SidebarPositionRight
 	panelPos := state.PanelPosition
 	if panelPos == "" {

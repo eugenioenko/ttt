@@ -199,7 +199,9 @@ func (a *App) persistCommitHistoryHeight() {
 		return
 	}
 	a.State.CommitHistoryHeight = height
-	if err := config.SaveState(a.State); err != nil {
+	disk := config.LoadState()
+	disk.CommitHistoryHeight = a.State.CommitHistoryHeight
+	if err := config.SaveState(disk); err != nil {
 		a.StatusError(i18n.Format("status.failedToSaveCommitHistoryHeight", i18n.Args{"error": err.Error()}))
 	}
 }

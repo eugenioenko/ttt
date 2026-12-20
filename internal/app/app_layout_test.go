@@ -2,6 +2,7 @@ package app
 
 import (
 	"os"
+	"reflect"
 	"testing"
 
 	"github.com/eugenioenko/ttt/internal/command"
@@ -45,6 +46,58 @@ func TestSidebarPositionUsesStateOnly(t *testing.T) {
 	}
 	if buildTestApp(t, settings).SplitPanel.SidebarRight {
 		t.Error("legacy sidebar.position overrode the default after deleting state.json")
+	}
+}
+
+func TestLayoutSavesPreserveChangesFromAnotherWindow(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		save func(*App)
+		want config.State
+	}{
+		{"sidebar position", func(a *App) { a.SetSidebarPosition(config.SidebarPositionRight) }, config.State{SidebarPosition: "right"}},
+		{"sidebar visibility", (*App).HideSidebar, config.State{SidebarHidden: true}},
+		{"sidebar order", func(a *App) {
+			a.persistSidebarPanelOrder([]string{"search", "explorer"})
+		}, config.State{SidebarPanelOrder: []string{"search", "explorer"}}},
+		{"panel position", func(a *App) { a.SetPanelPosition(ui.SplitRight) }, config.State{PanelPosition: "right"}},
+		{"panel visibility", (*App).ShowBottomPanel, config.State{PanelVisible: true}},
+		{"panel height", func(a *App) {
+			a.ContentSplit.BottomH = 14
+			a.persistPanelLayout()
+		}, config.State{PanelHeight: 14}},
+		{"commit history", func(a *App) {
+			a.Changes.SetHistoryHeight(12)
+			a.persistCommitHistoryHeight()
+		}, config.State{CommitHistoryHeight: 12}},
+		{"plugins", func(a *App) {
+			a.PluginsPanel = &PluginsPanel{Split: ui.NewContentSplitWidget()}
+			a.PluginsPanel.Split.BottomH = 9
+			a.persistPluginsInstalledHeight()
+		}, config.State{PluginsInstalledHeight: 9}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			previous := config.OverrideConfigDir
+			config.OverrideConfigDir = t.TempDir()
+			t.Cleanup(func() { config.OverrideConfigDir = previous })
+
+			a := buildTestApp(t, config.DefaultSettings())
+			t.Cleanup(func() { a.CloseTasks(); a.EditorGroup.CloseAllTabs() })
+			other := config.State{SidebarWidth: 33, PanelWidth: 50, RecentCommands: []string{"file.save"}}
+			requireNoError(t, config.SaveState(other))
+
+			tc.save(a)
+
+			got, err := config.ReadState()
+			requireNoError(t, err)
+			want := tc.want
+			want.RecentCommands = other.RecentCommands
+			want.SidebarWidth = other.SidebarWidth
+			want.PanelWidth = other.PanelWidth
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("saved state = %+v, want %+v", got, want)
+			}
+		})
 	}
 }
 
