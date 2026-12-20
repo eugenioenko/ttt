@@ -76,7 +76,9 @@ func isRegularFile(path string) bool {
 }
 
 func (a *App) NavigateToSearchMatch(path string, line, col int) {
-	if isDiffTabPath(path) {
+	// A real file named like a diff tab is opened as a file, inside the
+	// navigation jump below, unless a diff tab with that name is open.
+	if isDiffTabPath(path) && (a.hasDiffTab(path) || !isRegularFile(path)) {
 		if a.navigateToDiffSearchMatch(path, line, col) || !isRegularFile(path) {
 			return
 		}
@@ -144,6 +146,16 @@ func (a *App) navigateToDiffSearchMatch(path string, line, col int) bool {
 	dv.ApplySearchHighlight(a.Search.Input.Text(), a.Search.Options)
 	a.Root.SetFocus(a.EditorGroup)
 	return true
+}
+
+// hasDiffTab reports whether any editor group has a diff tab for path.
+func (a *App) hasDiffTab(path string) bool {
+	for _, group := range a.editorGroups() {
+		if group.DiffWidgetByTab(path) != nil {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *App) switchToDiffTab(path string) bool {

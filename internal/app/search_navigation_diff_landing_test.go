@@ -168,7 +168,7 @@ func TestNavigateToSearchMatchClosedStagedDiffOpensNothing(t *testing.T) {
 func TestNavigateToSearchMatchOpensRealFileNamedLikeADiffTab(t *testing.T) {
 	for _, suffix := range []string{" (staged)", " (diff)"} {
 		t.Run(suffix, func(t *testing.T) {
-			a, _, _ := historyTestApp(t)
+			a, first, _ := historyTestApp(t)
 			path := filepath.Join(t.TempDir(), "notes"+suffix)
 			if err := os.WriteFile(path, []byte("alpha\nneedle here\nneedle again\n"), 0o644); err != nil {
 				t.Fatal(err)
@@ -190,6 +190,14 @@ func TestNavigateToSearchMatchOpensRealFileNamedLikeADiffTab(t *testing.T) {
 			if got := a.EditorGroup.Editor.Cursor.Line; got != 2 {
 				t.Fatalf("cursor line after second selection = %d, want 2", got)
 			}
+
+			// Coming from another file, one Back must return to that file,
+			// not stop at the already open tab's previous cursor.
+			a.EditorGroup.OpenFile(first)
+			a.EditorGroup.PlaceCursor(5, 2)
+			a.NavigateToSearchMatch(path, 2, 0)
+			a.NavigateBack()
+			checkLocation(t, a, first, 5, 2)
 		})
 	}
 }
