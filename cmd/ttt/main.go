@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"os"
 	"os/signal"
 	"runtime/debug"
@@ -297,7 +298,6 @@ Docs: https://tttedit.dev
 
 	flags := parseFlags()
 	cfg := config.Load(flags.configFile)
-	configureCSharpSymbolServers(&cfg.Settings.LSP, executable)
 	stdinPiped := stdinIsPiped()
 	if cfg.Settings.ReuseWindow && !flags.noForward && !stdinPiped {
 		if files, folders := app.ForwardableTargets(); len(files) > 0 || len(folders) > 0 {
@@ -373,7 +373,13 @@ Docs: https://tttedit.dev
 		clipboard.SetOSCWriter(tty)
 	}
 
-	lspManager := lsp.NewManager(&cfg.Settings.LSP)
+	// The combined fastnav entry lives only in the manager's copy: injecting
+	// it into cfg.Settings would persist a synthetic server (with this
+	// executable's absolute path) into settings.json on the next save.
+	lspSettings := cfg.Settings.LSP
+	lspSettings.Servers = maps.Clone(cfg.Settings.LSP.Servers)
+	configureCSharpSymbolServers(&lspSettings, executable)
+	lspManager := lsp.NewManager(&lspSettings)
 	defer lspManager.Shutdown()
 
 	renderer := &render.Renderer{}
