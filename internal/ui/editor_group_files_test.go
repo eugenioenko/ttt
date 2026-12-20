@@ -392,3 +392,52 @@ func TestOpenFileWithErrorHandlerRejectsMissingBinaryPluginTarget(t *testing.T) 
 		t.Fatal("committed handler tab was rolled back by ordinary OpenFile")
 	}
 }
+
+func TestOpenFileWithErrorHandlerRollbackKeepsOtherContentView(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "shared.bin")
+	requireNoError(t, os.WriteFile(path, []byte{0x00, 0x01, 0x02}, 0644))
+
+	g1 := NewEditorGroupWidget(nil, 4, false, "extended")
+	g2 := NewEditorGroupWidget(nil, 4, false, "extended")
+	related := func() []*EditorGroupWidget { return []*EditorGroupWidget{g1, g2} }
+	g1.RelatedGroups = related
+	g2.RelatedGroups = related
+
+	calls := 0
+	closedA, closedB := false, false
+	callbacks := 0
+	handler := func(p string, _ []byte) Widget {
+		calls++
+		if calls == 1 {
+			return closableBinaryWidget{BinaryFileWidget: NewBinaryFileWidget(p), closed: &closedA}
+		}
+		_ = os.Remove(p)
+		return closableBinaryWidget{BinaryFileWidget: NewBinaryFileWidget(p), closed: &closedB}
+	}
+	g1.FileHandler = handler
+	g2.FileHandler = handler
+	g2.OnContentTabClose = func(string) { callbacks++ }
+
+	requireNoError(t, g1.OpenFile(path))
+	if err := g2.OpenFileWithErrorHandler(path, func(string) {}); err == nil {
+		t.Fatal("second opening of a missing plugin-claimed target unexpectedly succeeded")
+	}
+	if !closedB {
+		t.Fatal("rejected second handler content was not closed")
+	}
+	if callbacks != 0 {
+		t.Fatalf("OnContentTabClose fired %d times, want 0 while the first split still shows the file", callbacks)
+	}
+	if closedA {
+		t.Fatal("the still-open first panel was closed")
+	}
+	found := false
+	for _, tab := range g1.tabs {
+		if tab.FilePath == path && tab.Content != nil {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("first split no longer shows the plugin panel")
+	}
+}
