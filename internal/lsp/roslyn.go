@@ -118,6 +118,46 @@ func (c *Client) OpenRoslynWorkspace(ctx context.Context, root string) error {
 	return nil
 }
 
+func (c *Client) Warmed() bool {
+	if c == nil || !c.projectInitAwaited.Load() {
+		return true
+	}
+	return c.warmed.Load()
+}
+
+func (c *Client) ProjectInitializationPending() bool {
+	return c != nil && c.projectInitAwaited.Load() && !c.projectInitFallback.Load() &&
+		!c.projectInitializationConfirmed()
+}
+
+func (c *Client) ProjectInitializationUnconfirmed() bool {
+	return c != nil && c.projectInitFallback.Load() && !c.projectInitializationConfirmed()
+}
+
+func (c *Client) projectInitializationConfirmed() bool {
+	if !c.projectInitAwaited.Load() {
+		return false
+	}
+	select {
+	case <-c.projectInitDone:
+		return true
+	default:
+		return false
+	}
+}
+
+func (c *Client) markWarmed() {
+	if !c.warmed.Swap(true) {
+		c.notifyProjectStateChange()
+	}
+}
+
+func (c *Client) notifyProjectStateChange() {
+	if c.hooks.OnProjectStateChange != nil {
+		c.hooks.OnProjectStateChange()
+	}
+}
+
 // Roslyn can answer workspace/symbol with an empty list while loading.
 // Older servers might omit the completion notification, so bound the wait.
 func (c *Client) awaitProjectInitialization(ctx context.Context) error {
@@ -134,7 +174,9 @@ func (c *Client) awaitProjectInitialization(ctx context.Context) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-timer.C:
-		c.projectInitFallback.Store(true)
+		if !c.projectInitFallback.Swap(true) {
+			c.notifyProjectStateChange()
+		}
 		c.log("info", "timed out waiting for Roslyn project initialization; querying anyway")
 		return ctx.Err()
 	}

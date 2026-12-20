@@ -9,6 +9,7 @@ import (
 	"io"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -16,9 +17,11 @@ import (
 type Options struct {
 	CaseSensitive bool
 	UseRegex      bool
+	Multiline     bool
 	Include       string
 	Exclude       string
 	Query         string
+	MaxFileBytes  int // Zero leaves the file size unrestricted.
 }
 
 // Match is one ripgrep match.
@@ -77,6 +80,12 @@ func BaseArgs(opts Options, capped bool) []string {
 	}
 	if !opts.UseRegex {
 		args = append(args, "--fixed-strings")
+	}
+	if opts.Multiline {
+		args = append(args, "--multiline")
+	}
+	if opts.MaxFileBytes > 0 {
+		args = append(args, "--max-filesize", strconv.Itoa(opts.MaxFileBytes))
 	}
 	for _, g := range splitGlobs(opts.Include) {
 		args = append(args, "--glob", g)

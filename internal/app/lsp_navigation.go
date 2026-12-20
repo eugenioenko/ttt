@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/eugenioenko/ttt/v2/internal/i18n"
 	"github.com/eugenioenko/ttt/v2/internal/lsp"
 	"github.com/eugenioenko/ttt/v2/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 
 	"github.com/gdamore/tcell/v3"
 )
@@ -144,12 +146,13 @@ func (a *App) jumpToLocation(loc lsp.Location) {
 
 type navigationRequest struct {
 	cancel    context.CancelFunc
+	method    string
 	group     *ui.EditorGroupWidget
 	buf       *buffer.Buffer
 	version   uint64
 	line, col int
 	targets   []lspDocumentTarget
-	menu      *ui.LocationMenu
+	menu      ui.Widget
 }
 
 func (r *navigationRequest) current(a *App) bool {
@@ -189,7 +192,7 @@ func (a *App) requestLocation(method, path, lang string, line, col int) {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	r := &navigationRequest{cancel: cancel, group: a.EditorGroup, buf: buf, version: buf.Version(), line: line, col: col, targets: targets}
+	r := &navigationRequest{cancel: cancel, method: method, group: a.EditorGroup, buf: buf, version: buf.Version(), line: line, col: col, targets: targets}
 	a.navigation = r
 	ms := min(int64(max(0, a.Settings.LSP.ProviderGracePeriod)), math.MaxInt64/int64(time.Millisecond))
 	grace := time.Duration(ms) * time.Millisecond
@@ -215,7 +218,7 @@ func (a *App) requestLocation(method, path, lang string, line, col int) {
 		}
 		result := &LocationResult{request: r, Locations: collectLocations(query, replies, len(targets), grace)}
 		stop()
-		if len(result.Locations) > 1 {
+		if len(result.Locations) > 1 && method != "textDocument/implementation" {
 			result.columns = locationColumns(ctx, result.Locations)
 		}
 		if ctx.Err() == nil {
@@ -240,6 +243,10 @@ func (a *App) handleLocations(result *LocationResult) {
 	}
 	a.CloseAutocomplete()
 	a.DismissSignatureHelp()
+	if r.method == "textDocument/implementation" {
+		a.showImplementationList(r, result.Locations)
+		return
+	}
 	x, y, _ := a.EditorGroup.CursorPosition()
 	type destination struct {
 		buf     *buffer.Buffer
@@ -282,4 +289,75 @@ func (a *App) handleLocations(result *LocationResult) {
 	}
 	a.Root.PushOverlay(ui.Overlay{Widget: menu, Modal: true})
 	a.Root.SetFocus(menu)
+}
+
+func (a *App) showImplementationList(r *navigationRequest, locs []lsp.Location) {
+	type target struct {
+		path    string
+		loc     lsp.Location
+		buf     *buffer.Buffer
+		version uint64
+	}
+	items := make([]widgets.SelectItem, 0, min(len(locs), maxWorkspaceSymbolPickerEntries))
+	targets := make([]target, 0, cap(items))
+	documents := make(map[string][]string)
+	for _, loc := range locs {
+		if len(items) == cap(items) {
+			break
+		}
+		path, ok := lsp.FilePathFromURI(loc.URI)
+		if !ok {
+			continue
+		}
+		lines, seen := documents[path]
+		if !seen {
+			lines = a.lspLines(path)
+			documents[path] = lines
+		}
+		name := filepath.Base(path)
+		start, end := loc.Range.Start, loc.Range.End
+		if start.Line >= 0 && start.Line < len(lines) && end.Line == start.Line {
+			line := lines[start.Line]
+			from, to := lsp.UTF16ToRune(line, start.Character), lsp.UTF16ToRune(line, end.Character)
+			if from < to {
+				name = string([]rune(line)[from:to])
+			}
+		}
+		label := fmt.Sprintf("%s — %s:%d", name, a.workspaceSymbolPath(path), start.Line+1)
+		items = append(items, widgets.SelectItem{ID: strconv.Itoa(len(targets)), Label: lsp.SanitizeLSPText(label, maxWorkspaceSymbolLabelRunes)})
+		dst := target{path: path, loc: loc, buf: a.editorBufferForPath(path)}
+		if dst.buf != nil {
+			dst.version = dst.buf.Version()
+		}
+		targets = append(targets, dst)
+	}
+	if len(items) == 0 {
+		a.cancelNavigation()
+		return
+	}
+	sel := widgets.NewSelectWidget(widgets.SelectConfig{
+		Items: items, ShowDivider: true, OnDismiss: a.cancelNavigation,
+		OnSelect: func(id string) {
+			idx, err := strconv.Atoi(id)
+			if err != nil || idx < 0 || idx >= len(targets) {
+				a.cancelNavigation()
+				return
+			}
+			dst := targets[idx]
+			buf := a.editorBufferForPath(dst.path)
+			current := r.current(a) && buf == dst.buf && (buf == nil || buf.Version() == dst.version)
+			a.cancelNavigation()
+			if current {
+				a.applyLocationResultAt(dst.path, dst.loc)
+			}
+		},
+	})
+	dialog := widgets.NewDialogWidget(90)
+	dialog.Title = i18n.Text("command.goToImplementation")
+	dialog.Borders = *a.Borders
+	dialog.SetContent(sel)
+	dialog.OnDismiss = a.cancelNavigation
+	dialog.Build()
+	r.menu = ui.NewWidgetAdapter(dialog)
+	a.ShowDialog(r.menu)
 }

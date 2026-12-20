@@ -119,6 +119,7 @@ func DefaultAutocompleteSettings() AutocompleteSettings {
 type LSPServerConfig struct {
 	InitializationTimeout int               `json:"initializationTimeout,omitempty"`
 	IdleTimeout           int               `json:"idleTimeout,omitempty"`
+	HideStatusIndicator   bool              `json:"-"`
 	InlayHints            *bool             `json:"inlayHints,omitempty"`
 	InlayHintsByLanguage  map[string]bool   `json:"inlayHintsByLanguage,omitempty"`
 	Command               []string          `json:"command"`
