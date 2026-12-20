@@ -435,6 +435,7 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	app.appliedSettings.Terminal.ForwardShortcuts = cfg.Settings.Terminal.ForwardShortcuts
 	app.appliedSettings.LSP.Enabled = cfg.Settings.LSP.Enabled
 	app.appliedSettings.LSP.Servers = maps.Clone(cfg.Settings.LSP.Servers)
+	app.appliedSettings.LSP.Ignore = cfg.Settings.LSP.Ignore
 	if stateErr != nil {
 		app.StatusWarn(i18n.Format("state.loadFailed", i18n.Args{"error": stateErr.Error()}))
 	}
