@@ -136,9 +136,6 @@ func (s *ExplorerSearchWidget) Render(surface Surface) {
 }
 func (s *ExplorerSearchWidget) HandleEvent(ev tcell.Event) widgets.EventResult {
 	if key, ok := ev.(*tcell.EventKey); ok {
-		if key.Modifiers() == tcell.ModAlt && (key.Key() == tcell.KeyLeft || key.Key() == tcell.KeyRight) {
-			return widgets.EventIgnored
-		}
 		if key.Key() == tcell.KeyRune && key.Modifiers() == tcell.ModNone && term.KeyRune(key) == '/' && (!s.visible || !s.editing) {
 			s.ShowSearch()
 			return widgets.EventConsumed

@@ -150,7 +150,7 @@ func (a *App) NavigateBack()    { a.navigateHistory(-1) }
 func (a *App) NavigateForward() { a.navigateHistory(1) }
 
 func (a *App) navigateHistory(direction int) {
-	if a.navigating || a.EditorGroup == nil || a.EditorGroup.IsInlineDiffActive() {
+	if a.navigating || a.EditorGroup == nil {
 		return
 	}
 	a.completion.flushAccepted()

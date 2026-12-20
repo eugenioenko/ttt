@@ -286,7 +286,11 @@ func (a *App) saveFileAs(path string, onSaved func()) {
 		oldPath = ""
 	}
 	if a.EditorGroup.SaveAs(path) {
-		a.renameHistoryPath(oldPath, path)
+		if oldPath == "" {
+			a.trackEditorChange()
+		} else {
+			a.renameHistoryPath(oldPath, path)
+		}
 		path, lang := a.editorPathLang()
 		server, _, ok := a.lspResolve(path, lang)
 		if len(targets) > 0 || (ok && a.lspDocs.target(path, server).doc != nil) {

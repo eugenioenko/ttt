@@ -204,13 +204,26 @@ func TestNavigationHistoryAfterLeavingInlineDiff(t *testing.T) {
 	if !g.EnableInlineDiff(second, nil) {
 		t.Fatal("could not enable inline diff")
 	}
-	g.SwitchToTabByPath(first)
+	a.NavigateBack()
+	checkLocation(t, a, first, 10, 4)
 	g.SwitchToTabByPath(second)
 	a.ToggleInlineDiff()
 	g.PlaceCursor(18, 3)
 	g.SwitchToTabByPath(first)
 	a.NavigateBack()
 	checkLocation(t, a, second, 18, 3)
+}
+
+func TestNavigationHistoryFirstSave(t *testing.T) {
+	a, first, _ := historyTestApp(t)
+	a.EditorGroup.GoToLine(20)
+	a.EditorGroup.NewFile()
+	saved := filepath.Join(filepath.Dir(first), "new.txt")
+	a.saveFileAs(saved, nil)
+	a.NavigateBack()
+	checkLocation(t, a, first, 20, 1)
+	a.NavigateForward()
+	checkLocation(t, a, saved, 1, 1)
 }
 
 func TestNavigationHistorySaveSnapshot(t *testing.T) {

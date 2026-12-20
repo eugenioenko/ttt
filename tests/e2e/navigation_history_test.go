@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eugenioenko/ttt/internal/ui"
 	"github.com/gdamore/tcell/v3"
 )
 
@@ -68,14 +69,44 @@ func TestNavigationHistorySidebarKeys(t *testing.T) {
 	requireNoError(t, a.EditorGroup.OpenFile(filepath.Join(h.dir, "alpha.txt")))
 	a.Explorer.OnOpenFile(filepath.Join(h.dir, "beta.txt"))
 	a.Root.SetFocus(a.Explorer.Adapter)
+	a.Explorer.Search.ShowSearch()
+	h.pressKey(tcell.KeyLeft, tcell.ModAlt)
+	if a.Root.Focused != a.Explorer.Adapter {
+		t.Fatal("Back took focus from the Explorer filter")
+	}
+	a.Explorer.Search.HideSearch()
 	h.pressKey(tcell.KeyLeft, tcell.ModAlt)
 	if a.EditorGroup.ActiveFileName() != "alpha.txt" {
 		t.Fatal("Explorer swallowed Back")
 	}
 	h.exec("sidebar.search")
 	h.pressKey(tcell.KeyRight, tcell.ModAlt)
+	if a.Root.Focused != a.Search {
+		t.Fatal("Forward took focus from the search input")
+	}
+	path := filepath.Join(h.dir, "beta.txt")
+	a.Search.ApplyBatch(&ui.SearchBatch{Done: true, Groups: []ui.SearchFileGroup{{
+		FilePath: path, RelPath: "beta.txt", Expanded: true,
+		Matches: []ui.SearchMatch{{FilePath: path, LineNum: 1, LineText: "b", ColEnd: 1}},
+	}}})
+	h.redraw()
+	for y, row := range strings.Split(h.screenText(), "\n") {
+		if x := displayColumnOf(row, "1: b"); x >= 0 {
+			h.click(x, y)
+			break
+		}
+	}
+	if a.EditorGroup.ActiveFileName() != "beta.txt" || a.Root.Focused != a.Search {
+		t.Fatal("expected a clicked match to open beta and keep Search focused")
+	}
+	h.pressKey(tcell.KeyLeft, tcell.ModAlt)
+	if a.EditorGroup.ActiveFileName() != "alpha.txt" {
+		t.Fatal("Search results swallowed Back")
+	}
+	h.exec("sidebar.outline")
+	h.pressKey(tcell.KeyRight, tcell.ModAlt)
 	if a.EditorGroup.ActiveFileName() != "beta.txt" {
-		t.Fatal("Search swallowed Forward")
+		t.Fatal("Outline swallowed Forward")
 	}
 }
 
