@@ -409,6 +409,17 @@ func (m *Manager) Providers(filePath, languageName string) []Provider {
 	return m.providers(filePath, languageName)
 }
 
+func (m *Manager) ConfiguredServers() []string {
+	servers := make([]string, 0, len(m.config.Servers))
+	for key, cfg := range m.config.Servers {
+		if len(cfg.Command) != 0 {
+			servers = append(servers, key)
+		}
+	}
+	sort.Slice(servers, func(i, j int) bool { return m.serverBefore(servers[i], servers[j]) })
+	return servers
+}
+
 // documentProviders serves server messages, which name a file only by URI, so
 // they reach the same servers the file's own requests do.
 func (m *Manager) documentProviders(path string) []Provider {
@@ -438,14 +449,16 @@ func (m *Manager) providers(filePath, languageName string) []Provider {
 			providers = append(providers, Provider{name, key})
 		}
 	}
-	sort.Slice(providers, func(i, j int) bool {
-		oi, oj := m.config.Servers[providers[i].Server].Order, m.config.Servers[providers[j].Server].Order
-		if oi != oj {
-			return oi < oj
-		}
-		return providers[i].Server < providers[j].Server
-	})
+	sort.Slice(providers, func(i, j int) bool { return m.serverBefore(providers[i].Server, providers[j].Server) })
 	return providers
+}
+
+func (m *Manager) serverBefore(a, b string) bool {
+	first, second := m.config.Servers[a].Order, m.config.Servers[b].Order
+	if first != second {
+		return first < second
+	}
+	return a < b
 }
 
 func (m *Manager) acceptsDiagnostics(server, path string) bool {

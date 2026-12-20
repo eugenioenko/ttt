@@ -40,6 +40,9 @@ func (a *App) ClosePluginDrawer() {
 }
 
 func (a *App) DismissDialog() {
+	if a.workspaceSymbols.picker != nil && a.Root.TopOverlayWidget() == a.workspaceSymbols.picker {
+		a.workspaceSymbols.invalidate()
+	}
 	if a.quickOpen != nil && a.Root.TopOverlayWidget() == a.quickOpen.palette {
 		a.releaseTask(a.quickOpen.task)
 		a.quickOpen = nil
