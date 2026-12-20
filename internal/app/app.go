@@ -175,6 +175,7 @@ type App struct {
 	References             *ui.ReferencesWidget
 	Problems               *ui.ProblemsWidget
 	pulls                  diagnosticPulls
+	workspaceDiags         workspaceDiagnostics
 	inlayHints             *inlayHintOwner
 	// Publishing clients for diagnostic cleanup. UI goroutine only.
 	lspDiagPublishers map[lspDiagKey]lspDiagPublisher
@@ -353,7 +354,6 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 			a.NotifyLSPOpen(path, lang, a.EditorGroup.Editor.Buf.Lines)
 		}
 	}
-	a.Problems.OnNavigate = a.navigateToLocation
 	a.References.OnNavigate = a.navigateToLocation
 	a.EditorGroup.Editor.OnChange = func() {
 		path, lang := a.editorPathLang()
