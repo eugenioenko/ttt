@@ -71,6 +71,10 @@ type App struct {
 
 	EditorGroup     *ui.EditorGroupWidget // Tracks the active group for editor commands.
 	EditorSplit     *ui.EditorLayoutWidget
+	history         navigationHistory
+	activeView      navigationView
+	navigating      bool
+	nextGroupID     int
 	largeFiles      largeFileState
 	fileLinks       *asynctask.Task[map[string]string]
 	resolveFileLink func(string, string) string
@@ -101,7 +105,7 @@ type App struct {
 
 	Changes                        *ChangesPanel
 	Repository                     *RepositoryState
-	runningRepoOp                  string // Progress label, empty when idle.
+	repoTask                       repoTaskRunner
 	pendingCurrentChangesOpen      bool
 	sidebarPositionStatePending    bool
 	sidebarPositionSettingsPending bool

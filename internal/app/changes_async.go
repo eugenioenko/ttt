@@ -658,6 +658,7 @@ func (a *App) cancelCommitDetailRequest(tabID string, incarnation uint64) {
 }
 
 func (a *App) ShutdownGitReads() {
+	a.repoTask.stop()
 	a.cancelPendingDiff()
 	a.commitDetailMu.Lock()
 	requests := a.commitDetailRequests

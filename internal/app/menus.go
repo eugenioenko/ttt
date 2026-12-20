@@ -494,6 +494,9 @@ func editorContextMenuItems(hasServer, hasFormatter bool, client *lsp.Client) []
 // synthetic command ids.
 func openEditorContextMenu(app *App, mx, my int) {
 	line, col, word, ok := app.EditorGroup.PositionAt(mx, my)
+	if ok {
+		app.EditorGroup.Editor.PlaceContextMenuCursor(line, col)
+	}
 
 	path, lang := app.editorPathLang()
 	serverKey, _, hasServer := app.lspResolve(path, lang)

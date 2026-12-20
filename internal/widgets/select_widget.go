@@ -1,9 +1,11 @@
 package widgets
 
 import (
-	"github.com/eugenioenko/ttt/internal/icons"
+	"slices"
 	"strings"
 
+	"github.com/eugenioenko/ttt/internal/fuzzy"
+	"github.com/eugenioenko/ttt/internal/icons"
 	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/gdamore/tcell/v3"
 )
@@ -19,6 +21,9 @@ type SelectConfig struct {
 	Prefix      string
 	ShowDivider bool
 	Collapsible bool
+	Fuzzy       bool
+	// MaxVisibleItems caps the inline list height; zero uses the default.
+	MaxVisibleItems int
 	// OnOpen fires when the list opens, letting an owner close sibling selects.
 	OnOpen    func()
 	OnSelect  func(id string)
@@ -44,7 +49,16 @@ type SelectWidget struct {
 	open                      bool
 	suppress                  bool
 	currentID                 string
+	revealSelected            bool
 	pointerCaptureInvalidated func()
+}
+
+func (s *SelectWidget) SetRect(r Rect) {
+	s.BaseWidget.SetRect(r)
+	if s.revealSelected && s.visibleListH() > 0 {
+		s.ensureVisible(s.visibleListH())
+		s.revealSelected = false
+	}
 }
 
 func NewSelectWidget(config SelectConfig) *SelectWidget {
@@ -73,6 +87,8 @@ func NewSelectWidget(config SelectConfig) *SelectWidget {
 	s.filter()
 	return s
 }
+
+func (s *SelectWidget) SelectedID() string { return s.selectedID() }
 
 func (s *SelectWidget) SetItems(items []SelectItem) {
 	s.Config.Items = items
@@ -105,10 +121,18 @@ func (s *SelectWidget) syncSelectedToCurrent() {
 	for fi, idx := range s.filtered {
 		if s.Config.Items[idx].ID == s.currentID {
 			s.selected = fi
-			return
+			break
 		}
 	}
+	if visibleH := s.visibleListH(); visibleH > 0 {
+		s.ensureVisible(visibleH)
+		s.revealSelected = false
+	} else {
+		s.revealSelected = true
+	}
 }
+
+func (s *SelectWidget) FocusedInput() *InputWidget { return s.input }
 
 func (s *SelectWidget) selectedID() string {
 	if s.selected >= 0 && s.selected < len(s.filtered) {
@@ -125,7 +149,10 @@ func (s *SelectWidget) Height() int {
 	if s.Config.ShowDivider {
 		h += 2
 	}
-	max := 11
+	max := s.Config.MaxVisibleItems
+	if max <= 0 {
+		max = 11
+	}
 	if h > max {
 		h = max
 	}
@@ -276,8 +303,23 @@ func (s *SelectWidget) CursorPosition() (x, y int, visible bool) {
 }
 
 func (s *SelectWidget) filter() {
-	query := strings.ToLower(strings.TrimSpace(s.input.Text()))
+	query := strings.TrimSpace(s.input.Text())
 	s.filtered = s.filtered[:0]
+	if s.Config.Fuzzy && query != "" {
+		ranks := make([]fuzzy.Result, len(s.Config.Items))
+		for i, item := range s.Config.Items {
+			if rank, ok := fuzzy.Rank(query, item.Label); ok {
+				s.filtered = append(s.filtered, i)
+				ranks[i] = rank
+			}
+		}
+		slices.SortStableFunc(s.filtered, func(i, j int) int {
+			return ranks[j].Compare(ranks[i])
+		})
+		return
+	}
+
+	query = strings.ToLower(query)
 	for i, item := range s.Config.Items {
 		if query == "" || strings.Contains(strings.ToLower(item.Label), query) {
 			s.filtered = append(s.filtered, i)
@@ -360,6 +402,10 @@ func (s *SelectWidget) Render(surface Surface) {
 		return
 	}
 
+	if s.revealSelected {
+		s.ensureVisible(listH)
+		s.revealSelected = false
+	}
 	rangeModel := newScrollRange(listH, len(s.filtered), s.scrollTop)
 	s.scrollTop = rangeModel.offset
 

@@ -640,6 +640,7 @@ func (g *EditorGroupWidget) syncTabs() {
 	if path := documentPath(t); path != "" {
 		g.lastDocumentPath = path
 	}
+	wasInDiff := g.editorInDiff
 	if t.Content != nil || g.Editor.Buf != t.Buf {
 		g.Editor.goalContext = cursorGoalContext{}
 	}
@@ -751,6 +752,8 @@ func (g *EditorGroupWidget) syncTabs() {
 		if g.OnActiveTabChange != nil {
 			g.OnActiveTabChange()
 		}
+	} else if wasInDiff != g.editorInDiff && g.OnFileViewChange != nil {
+		g.OnFileViewChange()
 	}
 }
 

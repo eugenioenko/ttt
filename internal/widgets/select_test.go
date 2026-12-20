@@ -1,6 +1,7 @@
 package widgets
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/gdamore/tcell/v3"
@@ -22,6 +23,59 @@ func sendRune(w Widget, r rune) EventResult {
 func sendKey(w Widget, key tcell.Key) EventResult {
 	ev := tcell.NewEventKey(key, "", tcell.ModNone)
 	return w.HandleEvent(ev)
+}
+
+func TestSelectSetSelectedIDScrollsSelectedIntoView(t *testing.T) {
+	labels := make([]string, 50)
+	for i := range labels {
+		labels[i] = "item" + string(rune('0'+i/10)) + string(rune('0'+i%10))
+	}
+	sw := NewSelectWidget(SelectConfig{Items: makeSelectItems(labels...), ShowDivider: true})
+	sw.SetRect(Rect{X: 0, Y: 0, W: 40, H: 12})
+
+	sw.SetSelectedID("item40")
+	if got := sw.SelectedID(); got != "item40" {
+		t.Fatalf("selected = %q, want item40", got)
+	}
+	visibleH := sw.visibleListH()
+	if sw.scrollTop > 40 || 40 >= sw.scrollTop+visibleH {
+		t.Fatalf("selected 40 outside viewport scrollTop=%d visibleH=%d", sw.scrollTop, visibleH)
+	}
+}
+
+func TestSelectWheelScrollSurvivesRender(t *testing.T) {
+	labels := make([]string, 50)
+	for i := range labels {
+		labels[i] = "item" + string(rune('0'+i/10)) + string(rune('0'+i%10))
+	}
+	sw := NewSelectWidget(SelectConfig{Items: makeSelectItems(labels...), ShowDivider: true})
+	sw.SetRect(Rect{X: 0, Y: 0, W: 40, H: 12})
+	sw.SetFocused(true)
+
+	sw.HandleEvent(tcell.NewEventMouse(5, 5, tcell.WheelDown, tcell.ModNone))
+	if sw.scrollTop != 3 {
+		t.Fatalf("scrollTop after wheel = %d, want 3", sw.scrollTop)
+	}
+	sw.Render(newTestSurface(40, 12))
+	if sw.scrollTop != 3 {
+		t.Fatalf("scrollTop after render = %d, want explicit wheel scroll preserved", sw.scrollTop)
+	}
+}
+
+func TestSelectSetSelectedIDBeforeLayoutRevealsOnRect(t *testing.T) {
+	labels := make([]string, 50)
+	for i := range labels {
+		labels[i] = "item" + string(rune('0'+i/10)) + string(rune('0'+i%10))
+	}
+	sw := NewSelectWidget(SelectConfig{Items: makeSelectItems(labels...), ShowDivider: true})
+
+	sw.SetSelectedID("item40")
+	sw.SetRect(Rect{X: 0, Y: 0, W: 40, H: 12})
+
+	visibleH := sw.visibleListH()
+	if sw.scrollTop > 40 || 40 >= sw.scrollTop+visibleH {
+		t.Fatalf("selected 40 not revealed after layout: scrollTop=%d visibleH=%d", sw.scrollTop, visibleH)
+	}
 }
 
 func TestSelectFilteringShowsAll(t *testing.T) {
@@ -55,6 +109,47 @@ func TestSelectFilteringCaseInsensitive(t *testing.T) {
 		label := sw.Config.Items[idx].Label
 		if label != "Apple" && label != "Apricot" {
 			t.Errorf("unexpected filtered item: %s", label)
+		}
+	}
+}
+
+func TestSelectFiltersVisibleLabelsOnly(t *testing.T) {
+	items := []SelectItem{{ID: "0", Label: "Extract method"}, {ID: "main", Label: "main"}}
+	for _, fuzzy := range []bool{false, true} {
+		sw := NewSelectWidget(SelectConfig{Items: items, Fuzzy: fuzzy})
+		for _, query := range []string{"0", "mm", "aim"} {
+			sw.input.SetText(query)
+			if len(sw.filtered) != 0 {
+				t.Errorf("fuzzy=%t query %q matched %v, want none", fuzzy, query, sw.filtered)
+			}
+		}
+		sw.input.SetText("extract")
+		if got := sw.SelectedID(); got != "0" {
+			t.Errorf("fuzzy=%t selected ID = %q, want 0", fuzzy, got)
+		}
+	}
+}
+
+func TestSelectFuzzyFilteringIsOptIn(t *testing.T) {
+	items := makeSelectItems("bugfix", "feature/backup", "fix", "hotfix")
+	for _, tc := range []struct {
+		fuzzy bool
+		query string
+		want  []int
+	}{
+		{false, "fb", nil},
+		{false, "FIX", []int{0, 2, 3}},
+		{true, "fb", []int{1}},
+		{true, "FIX", []int{2, 0, 3}},
+	} {
+		sw := NewSelectWidget(SelectConfig{Items: items, Fuzzy: tc.fuzzy})
+		sw.input.SetText(tc.query)
+		if !slices.Equal(sw.filtered, tc.want) {
+			t.Errorf("fuzzy=%t query %q matched %v, want %v", tc.fuzzy, tc.query, sw.filtered, tc.want)
+		}
+		sw.input.SetText("")
+		if !slices.Equal(sw.filtered, []int{0, 1, 2, 3}) {
+			t.Errorf("clearing %q left items in order %v", tc.query, sw.filtered)
 		}
 	}
 }
