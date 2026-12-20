@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -55,8 +56,8 @@ func TestReloadSettingsKeepsPositionWhileSettingsSavePending(t *testing.T) {
 // A pending sidebar save that fails again on reload must leave its warning on
 // the status bar, not have it replaced by a success notice.
 func TestReloadSettingsKeepsSaveWarningWhenRetryFails(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root can write to a read-only directory")
+	if runtime.GOOS == "windows" {
+		t.Skip("a directory chmod does not block writes on Windows")
 	}
 	previous := config.OverrideConfigDir
 	config.OverrideConfigDir = t.TempDir()
@@ -85,6 +86,12 @@ func TestReloadSettingsKeepsSaveWarningWhenRetryFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	// Root and some filesystems ignore the mode; skip rather than assert a pass.
+	probe := filepath.Join(dir, "probe.tmp")
+	if err := os.WriteFile(probe, nil, 0o644); err == nil {
+		_ = os.Remove(probe)
+		t.Skip("the directory still accepts writes after chmod")
+	}
 	a.sidebarPositionSettingsPending = true
 
 	a.ReloadSettings()
