@@ -100,6 +100,10 @@ func (g *EditorGroupWidget) openFile(path string, reportError func(string), crea
 	switch kind, head := sniffFileKind(path); kind {
 	case fileKindImage:
 		content := NewImageViewWidget(path)
+		if err := contentFileError(path, content); err != nil && !createNew {
+			reportError(err.Error())
+			return err
+		}
 		g.openContentFileTab(path, content)
 		return contentFileError(path, content)
 	case fileKindBinary:
@@ -111,6 +115,10 @@ func (g *EditorGroupWidget) openFile(path string, reportError func(string), crea
 			}
 		}
 		content := NewBinaryFileWidget(path)
+		if err := contentFileError(path, content); err != nil && !createNew {
+			reportError(err.Error())
+			return err
+		}
 		g.openContentFileTab(path, content)
 		return contentFileError(path, content)
 	}
