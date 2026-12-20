@@ -115,6 +115,11 @@ func (b *Buffer) ClampLine(line int) int {
 	return line
 }
 
+func (b *Buffer) ClampPosition(line, col int) (int, int) {
+	line = b.ClampLine(line)
+	return line, min(max(0, col), len([]rune(b.Lines[line])))
+}
+
 // InsertRune inserts a rune at the given line and column.
 func (b *Buffer) InsertRune(line, col int, r rune) {
 	if line < 0 || line >= len(b.Lines) {

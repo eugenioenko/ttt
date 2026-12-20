@@ -312,6 +312,8 @@
   "command.moveLineUp": "Move Line Up",
   "command.moveWordLeft": "Move Word Left",
   "command.moveWordRight": "Move Word Right",
+  "command.navigateBack": "Go Back",
+  "command.navigateForward": "Go Forward",
   "command.openFold": "Open Fold",
   "command.outputClear": "Output: Clear",
   "command.outputCopySelectedLine": "Output: Copy Selected Line",

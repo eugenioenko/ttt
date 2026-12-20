@@ -65,6 +65,7 @@ func (a *App) openFolderPath(abs string) {
 		a.StatusError(i18n.Format("status.notADirectory", i18n.Args{"abs": abs}))
 		return
 	}
+	a.resetNavigationHistory()
 	a.Workspace.Folders = nil
 	a.Workspace.FilePath = ""
 	a.Workspace.AddFolder(abs)
@@ -121,9 +122,10 @@ func (a *App) RemoveWorkspaceFolder() {
 }
 
 func (a *App) CloseWorkspace() {
-	if len(a.Workspace.Paths()) == 0 {
+	if len(a.Workspace.Folders) == 0 && a.Workspace.FilePath == "" {
 		return
 	}
+	a.resetNavigationHistory()
 	a.Workspace.Folders = nil
 	a.Workspace.FilePath = ""
 	a.refreshWorkspaceWidgets()
@@ -141,6 +143,7 @@ func (a *App) OpenWorkspace() {
 			a.StatusError(i18n.Format("status.error", i18n.Args{"error": err.Error()}))
 			return
 		}
+		a.resetNavigationHistory()
 		a.Workspace.Folders = ws.Folders
 		a.Workspace.FilePath = ws.FilePath
 		a.refreshWorkspaceWidgets()

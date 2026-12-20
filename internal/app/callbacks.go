@@ -88,6 +88,7 @@ func registerWidgetCallbacks(app *App) {
 	}
 
 	revealSymbol := func(line, col int) {
+		defer app.beginEditorJump()()
 		app.EditorGroup.GoToLine(line + 1)
 		if app.EditorGroup.IsEditorActive() {
 			editor := app.EditorGroup.Editor

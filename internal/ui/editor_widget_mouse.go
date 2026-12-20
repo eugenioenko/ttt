@@ -140,6 +140,9 @@ func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 		}
 
 		if !e.mouseDown {
+			if e.OnCursorJump != nil && (line-e.Cursor.Line >= 10 || e.Cursor.Line-line >= 10) {
+				defer e.OnCursorJump(e.Cursor.Line, e.Cursor.Col)
+			}
 			e.mouseDown = true
 			e.mouseDownX = mx
 			e.mouseDownY = my
