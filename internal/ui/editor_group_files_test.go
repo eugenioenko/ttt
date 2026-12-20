@@ -329,17 +329,29 @@ func TestOpenFileWithErrorHandlerRejectsUnreadableImageWithoutTab(t *testing.T) 
 	}
 }
 
+type closableBinaryWidget struct {
+	*BinaryFileWidget
+	closed *bool
+}
+
+func (w closableBinaryWidget) Close() { *w.closed = true }
+
 func TestOpenFileWithErrorHandlerRejectsMissingBinaryPluginTarget(t *testing.T) {
+	var callbackPath string
+	var closed bool
 	setup := func(t *testing.T) (*EditorGroupWidget, string) {
 		t.Helper()
 		path := filepath.Join(t.TempDir(), "data.bin")
 		requireNoError(t, os.WriteFile(path, []byte{0x00, 0x01, 0x02}, 0644))
 		g := NewEditorGroupWidget(nil, 4, false, "extended")
+		closed = false
+		callbackPath = ""
+		g.OnContentTabClose = func(id string) { callbackPath = id }
 		// The handler deletes the target (as a racing external process would
 		// after sniffing/stat) and still claims it without reading the disk.
 		g.FileHandler = func(p string, _ []byte) Widget {
 			_ = os.Remove(p)
-			return NewBinaryFileWidget(p)
+			return closableBinaryWidget{BinaryFileWidget: NewBinaryFileWidget(p), closed: &closed}
 		}
 		return g, path
 	}
@@ -363,11 +375,20 @@ func TestOpenFileWithErrorHandlerRejectsMissingBinaryPluginTarget(t *testing.T) 
 	if hasTab(g, path) {
 		t.Fatal("missing plugin-claimed target opened a tab, want no tab")
 	}
+	if !closed {
+		t.Fatal("uncommitted handler content was not closed on rejection")
+	}
+	if callbackPath != path {
+		t.Fatalf("OnContentTabClose got %q, want %q (handler registration rollback)", callbackPath, path)
+	}
 
 	// Ordinary OpenFile still lets the handler commit its tab.
 	g2, path2 := setup(t)
 	requireNoError(t, g2.OpenFile(path2))
 	if !hasTab(g2, path2) {
 		t.Fatal("OpenFile no longer commits the plugin-claimed tab")
+	}
+	if closed || callbackPath != "" {
+		t.Fatal("committed handler tab was rolled back by ordinary OpenFile")
 	}
 }
