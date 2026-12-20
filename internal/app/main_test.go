@@ -26,6 +26,10 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(0)
 	}
+	if mode := os.Getenv(fakeDAPConfigureEnv); mode != "" {
+		simulateConfiguringAdapter(mode)
+		os.Exit(0)
+	}
 
 	// Tests that clear config.OverrideConfigDir fall back to the user home.
 	home, err := os.MkdirTemp("", "ttt-app-home-*")
