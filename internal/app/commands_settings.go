@@ -246,6 +246,13 @@ func (a *App) ApplySettings(s config.Settings) {
 		a.inlayHints.Schedule(true)
 	}
 
+	if s.Editor.InlineBlame != prev.Editor.InlineBlame {
+		if s.Editor.InlineBlame {
+			a.SyncBlame()
+		} else {
+			a.stopBlame()
+		}
+	}
 	if s.Editor.IsGitGutterEnabled() != prev.Editor.IsGitGutterEnabled() {
 		if !s.Editor.IsGitGutterEnabled() && a.EditorGroup.Editor != nil {
 			for _, group := range a.editorGroups() {

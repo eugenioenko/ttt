@@ -773,9 +773,8 @@ type ghostText struct {
 	text string
 	// noExtent keeps a hint from widening the editor's horizontal scroll
 	// extent: it is clipped at the pane edge like the cursor line's decoration.
-	noExtent      bool
-	useForeground bool
-	hover         string
+	noExtent bool
+	hover    string
 }
 
 func (g ghostText) width(tabW int) int {
@@ -939,10 +938,6 @@ func (e *EditorPaneWidget) renderLineSegmentToScreen(text string, spans []highli
 	for {
 		for ghostIdx < len(ghosts) && ghosts[ghostIdx].col == bufCol {
 			start := visCol + shift - leftCol
-			style := term.StyleMuted
-			if ghosts[ghostIdx].useForeground {
-				style = term.StyleDefault
-			}
 			for _, ch := range ghosts[ghostIdx].text {
 				x := visCol + shift - leftCol
 				cw := textwidth.Rune(ch)
@@ -953,7 +948,7 @@ func (e *EditorPaneWidget) renderLineSegmentToScreen(text string, spans []highli
 					return cells, -1
 				}
 				if x >= 0 {
-					cells[x] = screenCell{ch: ch, style: style, bufCol: -1, runeCol: -1, width: cw}
+					cells[x] = screenCell{ch: ch, style: term.StyleMuted, bufCol: -1, runeCol: -1, width: cw}
 				}
 				shift += cw
 			}

@@ -40,6 +40,9 @@ type statusBlameState struct {
 }
 
 func (a *App) SyncBlame() {
+	if !a.Settings.Editor.InlineBlame {
+		return
+	}
 	repoDir := a.SyncRepositoryBranch()
 	buf := a.EditorGroup.ActiveBuffer()
 	filePath := a.EditorGroup.ActiveFilePath()
@@ -148,12 +151,11 @@ func (a *App) setBlameDecoration(path string, line int, text, tooltip string) {
 		return
 	}
 	a.EditorGroup.SetDecorations(blameSource, path, []ui.Decoration{{
-		StartLine:          line,
-		EndLine:            line,
-		GhostText:          text,
-		GhostNoExtent:      true,
-		GhostUseForeground: true,
-		GhostHover:         tooltip,
+		StartLine:     line,
+		EndLine:       line,
+		GhostText:     text,
+		GhostNoExtent: true,
+		GhostHover:    tooltip,
 	}})
 }
 

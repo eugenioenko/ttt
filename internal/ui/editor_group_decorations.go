@@ -27,10 +27,9 @@ type Decoration struct {
 	// GhostNoExtent clips the preview at the pane edge instead of widening
 	// the editor's horizontal scroll extent. GhostHover is the tooltip shown
 	// when the pointer rests on the preview.
-	GhostNoExtent      bool
-	GhostUseForeground bool
-	GhostHover         string
-	Style              term.Style
+	GhostNoExtent bool
+	GhostHover    string
+	Style         term.Style
 }
 
 // noteMaxWidth keeps notes readable in a wide pane.
@@ -130,7 +129,7 @@ func decorationOverlay(decos []Decoration, lines []string, tabSize int) *DiffOve
 			}
 			o.GhostText[d.StartLine] = insertGhost(o.GhostText[d.StartLine], ghostText{
 				col: col, text: d.GhostText, noExtent: d.GhostNoExtent,
-				hover: d.GhostHover, useForeground: d.GhostUseForeground,
+				hover: d.GhostHover,
 			})
 			continue
 		}

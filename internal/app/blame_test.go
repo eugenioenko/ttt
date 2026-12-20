@@ -21,6 +21,13 @@ import (
 
 func newBlameTestHarness(t *testing.T) *gitGutterTestHarness {
 	t.Helper()
+	h := newDefaultBlameHarness(t)
+	h.a.Settings.Editor.InlineBlame = true
+	return h
+}
+
+func newDefaultBlameHarness(t *testing.T) *gitGutterTestHarness {
+	t.Helper()
 	h := newGitGutterTestHarness(t)
 	h.a.Repository.SetDirs([]string{filepath.Dir(h.a.EditorGroup.ActiveFilePath())})
 	h.a.Repository.RefreshNow(RepositoryWorktree)
@@ -48,6 +55,38 @@ func settleBlame(t *testing.T, h *gitGutterTestHarness) {
 	h.clock.advance(blameDelay)
 	h.run(t)()
 	h.run(t)()
+}
+
+func TestInlineBlameOptIn(t *testing.T) {
+	h := newDefaultBlameHarness(t)
+	a := h.a
+	a.settingsFile = filepath.Join(t.TempDir(), "settings.json")
+	a.SyncBlame()
+	h.clock.advance(blameDelay)
+	if a.Settings.Editor.InlineBlame || len(h.work) != 0 {
+		t.Fatal("default settings scheduled blame")
+	}
+
+	a.ToggleInlineBlame()
+	settleBlame(t, h)
+	saved, err := a.readSettings()
+	if err != nil || !saved.Editor.InlineBlame || !strings.Contains(blameEditorRow(t, a, 0), "Test") {
+		t.Fatalf("enabling blame should persist and annotate the current line: %v", err)
+	}
+	a.ToggleInlineBlame()
+	if blameText(a) != "" || a.blame.info != nil || strings.Contains(blameEditorRow(t, a, 0), "Test") {
+		t.Fatal("disabling blame left an annotation visible")
+	}
+
+	a.ApplySettings(saved)
+	h.clock.advance(blameDelay)
+	h.run(t)()
+	deliver := h.run(t)
+	a.ReloadSettings()
+	deliver()
+	if a.Settings.Editor.InlineBlame || blameText(a) != "" || a.blame.info != nil {
+		t.Fatal("late result restored disabled blame")
+	}
 }
 
 func TestBlameKeyDeduplicatesPendingAndCompletedWork(t *testing.T) {

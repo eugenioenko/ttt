@@ -261,6 +261,11 @@ func (a *App) ToggleLSPInlayHints() {
 	a.SaveAndApplySettings()
 }
 
+func (a *App) ToggleInlineBlame() {
+	a.Settings.Editor.InlineBlame = !a.Settings.Editor.InlineBlame
+	a.SaveAndApplySettings()
+}
+
 func (a *App) ToggleGitGutter() {
 	enabled := !a.Settings.Editor.IsGitGutterEnabled()
 	a.Settings.Editor.GitGutter = &enabled
@@ -557,6 +562,7 @@ func (a *App) BuildOptionsMenu() []ui.ContextMenuItem {
 			ui.MenuSep(),
 			{Label: i18n.Text("menu.gitGutter"), Command: "options.toggleGitGutter", Checked: gitGutterChecked},
 			{Label: i18n.Text("menu.scrollbarGitMarks"), Command: "options.toggleScrollbarGitMarks", Checked: menuChecked(a.Settings.Editor.IsScrollbarGitMarksEnabled())},
+			{Label: i18n.Text("menu.inlineBlame"), Command: "options.toggleInlineBlame", Checked: menuChecked(a.Settings.Editor.InlineBlame)},
 		}},
 		{Label: i18n.Text("settings.explorer"), Submenu: []ui.ContextMenuItem{
 			{Label: i18n.Text("menu.showHiddenFiles"), Command: "options.toggleExplorerShowHiddenFiles", Checked: menuChecked(a.Settings.Explorer.ShowHidden)},
@@ -888,6 +894,12 @@ func registerOptionsCommands(app *App) {
 		ID: "options.toggleGitGutter", Title: i18n.Text("command.toggleGitGutter"),
 		Keywords: []string{"preferences", "settings", "editor", "view", "git"},
 		Handler:  app.ToggleGitGutter,
+	})
+
+	reg.Register(command.Command{
+		ID: "options.toggleInlineBlame", Title: i18n.Text("command.toggleInlineBlame"),
+		Keywords: []string{"preferences", "settings", "editor", "git", "author", "commit"},
+		Handler:  app.ToggleInlineBlame,
 	})
 
 	reg.Register(command.Command{

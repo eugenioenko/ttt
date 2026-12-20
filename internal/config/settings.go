@@ -218,6 +218,7 @@ type EditorSettings struct {
 	FocusOnOpen             bool               `json:"focusOnOpen"`
 	SyntaxHighlight         *bool              `json:"syntaxHighlight,omitempty"`
 	GitGutter               *bool              `json:"gitGutter,omitempty"`
+	InlineBlame             bool               `json:"inlineBlame"`
 	ScrollbarGitMarks       *bool              `json:"scrollbarGitMarks,omitempty"`
 	AutoDedent              *bool              `json:"autoDedent,omitempty"`
 	AutoIndent              *bool              `json:"autoIndent,omitempty"`

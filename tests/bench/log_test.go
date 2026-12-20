@@ -164,6 +164,10 @@ func BenchmarkLog(b *testing.B) {
 		}
 	}
 	b.Run("128MiB_edit", func(b *testing.B) {
+		configDir := b.TempDir()
+		if err := os.WriteFile(filepath.Join(configDir, "settings.json"), []byte(`{"editor":{"inlineBlame":true}}`), 0o644); err != nil {
+			b.Fatal(err)
+		}
 		path := logRepo(b, dir, 128)
 		script := "wait-for " + logMarker + "; type x;" + strings.Repeat(" key down;", 20) + " quit"
 		var peak float64
