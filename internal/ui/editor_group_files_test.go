@@ -497,3 +497,46 @@ func TestOpenFileWithErrorHandlerRejectsBrokenExistingContentTab(t *testing.T) {
 		t.Fatal("OpenFile no longer clears Preview on the broken tab")
 	}
 }
+
+func TestOpenFileWithErrorHandlerFailedReloadKeepsActiveTab(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("chmod 0000 does not prevent reads on this platform or user")
+	}
+	path := filepath.Join(t.TempDir(), "file.txt")
+	requireNoError(t, os.WriteFile(path, []byte("hello"), 0600))
+
+	g := NewEditorGroupWidget(nil, 4, false, "extended")
+	requireNoError(t, g.OpenFile(path))
+	targetIdx := g.active
+	g.NewFile()
+	activeBefore := g.active
+	g.tabs[targetIdx].Preview = true
+
+	requireNoError(t, os.Chmod(path, 0000))
+	t.Cleanup(func() { _ = os.Chmod(path, 0600) })
+
+	var reported string
+	if err := g.OpenFileWithErrorHandler(path, func(msg string) { reported = msg }); err == nil {
+		t.Fatal("symbol-specific reload of an unreadable file unexpectedly succeeded")
+	}
+	if reported == "" {
+		t.Fatal("reload error was not reported through the handler")
+	}
+	if g.active != activeBefore {
+		t.Fatalf("rejected reload switched the active tab %d -> %d", activeBefore, g.active)
+	}
+	if !g.tabs[targetIdx].Preview {
+		t.Fatal("rejected reload cleared Preview on the target tab")
+	}
+
+	// Ordinary OpenFile still switches to the tab and returns the error.
+	if err := g.OpenFile(path); err == nil {
+		t.Fatal("reload of an unreadable file unexpectedly succeeded")
+	}
+	if g.active != targetIdx {
+		t.Fatalf("OpenFile active tab = %d, want %d", g.active, targetIdx)
+	}
+	if g.tabs[targetIdx].Preview {
+		t.Fatal("OpenFile no longer clears Preview on the target tab")
+	}
+}
