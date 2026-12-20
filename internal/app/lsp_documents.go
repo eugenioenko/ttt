@@ -54,6 +54,9 @@ func (a *App) syncLSPDocuments(path, lang string, lines []string, method string)
 				continue
 			}
 			d = a.lspDocs.open(a, key, p.LanguageID, text())
+			if method == "didOpen" {
+				a.applyPendingDiagnosticsOnOpen(d)
+			}
 		} else if method == "didChange" {
 			d.sent = a.lspDocs.change(a, key, d.doc, text())
 		}

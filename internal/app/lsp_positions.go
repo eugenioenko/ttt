@@ -15,6 +15,10 @@ func (a *App) lspLines(path string) []string {
 			return slices.Clone(buf.Lines)
 		}
 	}
+	return readLSPLines(path)
+}
+
+func readLSPLines(path string) []string {
 	info, err := os.Stat(path)
 	if err != nil || !info.Mode().IsRegular() {
 		return nil

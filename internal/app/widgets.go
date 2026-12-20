@@ -413,6 +413,9 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	// Rebuild the Diagnostics panel whenever any source (LSP or a plugin)
 	// changes its diagnostics.
 	app.EditorGroup.OnDiagnosticsChanged = app.refreshProblems
+	app.Problems.OnNavigate = func(path string, line, col int) {
+		app.openFileLink(path, line+1, col+1)
+	}
 	app.EditorGroup.FileHandler = app.openWithFileHandler
 	app.EditorGroup.OnFileHandled = app.fileHandlerTabOpened
 	app.EditorGroup.LinkWorkDir = app.Workspace.Primary
