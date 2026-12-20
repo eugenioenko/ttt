@@ -10,14 +10,60 @@ import (
 )
 
 // Git can ignore an empty .git directory and discover an enclosing repository.
-func isGitCheckout(dir string) bool {
-	info, err := os.Stat(filepath.Join(dir, ".git"))
-	if err != nil || (!info.IsDir() && !info.Mode().IsRegular()) {
+func isGitCheckout(dir string) (bool, error) {
+	gitPath := filepath.Join(dir, ".git")
+	info, err := os.Stat(gitPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("stat git metadata in %s: %w", dir, err)
+	}
+	if !info.IsDir() && !info.Mode().IsRegular() {
+		return false, nil
+	}
+	out, err := remoteGitCommand("-C", dir, "rev-parse", "--is-inside-work-tree", "--show-prefix").CombinedOutput()
+	if err == nil {
+		// At the root, the working-tree check is true and the prefix line is empty.
+		return strings.ReplaceAll(string(out), "\r\n", "\n") == "true\n\n", nil
+	}
+	// A failed rev-parse on real git metadata (e.g. a dubious-ownership
+	// refusal) must not be read as a plain copy: Fetch would clone over the
+	// checkout and lose local changes. Empty or invalid metadata is a plain
+	// copy and keeps the fallback path.
+	if !hasGitHead(dir, gitPath, info) && !isGitAccessError(string(out)) {
+		return false, nil
+	}
+	return false, fmt.Errorf("git rev-parse failed in %s: %s: %w", dir, strings.TrimSpace(string(out)), err)
+}
+
+func isGitAccessError(out string) bool {
+	lower := strings.ToLower(out)
+	return strings.Contains(lower, "dubious ownership") ||
+		strings.Contains(lower, "unsafe repository") ||
+		strings.Contains(lower, "owned by someone else") ||
+		strings.Contains(lower, "permission denied")
+}
+
+func hasGitHead(dir, gitPath string, info os.FileInfo) bool {
+	if info.IsDir() {
+		_, err := os.Stat(filepath.Join(gitPath, "HEAD"))
+		return err == nil
+	}
+	data, err := os.ReadFile(gitPath)
+	if err != nil {
 		return false
 	}
-	out, err := remoteGitCommand("-C", dir, "rev-parse", "--is-inside-work-tree", "--show-prefix").Output()
-	// At the root, the working-tree check is true and the prefix line is empty.
-	return err == nil && strings.ReplaceAll(string(out), "\r\n", "\n") == "true\n\n"
+	line, _, _ := strings.Cut(strings.TrimSpace(string(data)), "\n")
+	target := strings.TrimSpace(strings.TrimPrefix(line, "gitdir:"))
+	if target == "" || target == line {
+		return false
+	}
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(dir, target)
+	}
+	_, err = os.Stat(filepath.Join(target, "HEAD"))
+	return err == nil
 }
 
 func replacePluginDirectory(dst string, prepare func(string) error) error {

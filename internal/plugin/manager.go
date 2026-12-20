@@ -583,18 +583,35 @@ func copyDir(src, dst string) error {
 	for _, e := range entries {
 		srcPath := filepath.Join(src, e.Name())
 		dstPath := filepath.Join(dst, e.Name())
-		if e.IsDir() {
+		info, err := os.Lstat(srcPath)
+		if err != nil {
+			return err
+		}
+		switch {
+		case info.Mode()&os.ModeSymlink != 0:
+			// Preserve the link itself: reading a directory symlink as a
+			// file fails, and dereferencing changes the plugin's layout.
+			target, err := os.Readlink(srcPath)
+			if err != nil {
+				return err
+			}
+			if err := os.Symlink(target, dstPath); err != nil {
+				return err
+			}
+		case info.IsDir():
 			if err := copyDir(srcPath, dstPath); err != nil {
 				return err
 			}
-		} else {
+		case info.Mode().IsRegular():
 			data, err := os.ReadFile(srcPath)
 			if err != nil {
 				return err
 			}
-			if err := os.WriteFile(dstPath, data, 0644); err != nil {
+			if err := os.WriteFile(dstPath, data, info.Mode().Perm()); err != nil {
 				return err
 			}
+		default:
+			return fmt.Errorf("copy %s: unsupported file type %s", srcPath, info.Mode().Type())
 		}
 	}
 	return nil
@@ -745,7 +762,11 @@ func (u *PluginUpdate) Fetch() error {
 	if u.repoPath != "" {
 		return u.fetchFromClone()
 	}
-	if !isGitCheckout(u.dir) {
+	checkout, err := isGitCheckout(u.dir)
+	if err != nil {
+		return err
+	}
+	if !checkout {
 		if u.repo == "" {
 			return errors.New(i18n.Text("plugins.updateNotInstalledFromRepo"))
 		}

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -40,9 +41,76 @@ func TestIsGitCheckout(t *testing.T) {
 		{filepath.Join(clone, "submodule"), true},
 		{filepath.Join(parent, "missing"), false},
 	} {
-		if got := isGitCheckout(tc.dir); got != tc.want {
-			t.Errorf("isGitCheckout(%q) = %v, want %v", tc.dir, got, tc.want)
+		got, err := isGitCheckout(tc.dir)
+		if err != nil || got != tc.want {
+			t.Errorf("isGitCheckout(%q) = %v, %v; want %v, nil", tc.dir, got, err, tc.want)
 		}
+	}
+}
+
+func TestIsGitCheckoutOwnershipRefusalIsAnError(t *testing.T) {
+	origin := makeUpstreamPlugin(t, "", "1.0.0")
+	parent := t.TempDir()
+	clone := filepath.Join(parent, "clone")
+	fetchGitRun(t, parent, "clone", "-q", origin, clone)
+
+	t.Setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
+	checkout, err := isGitCheckout(clone)
+	if checkout {
+		t.Error("checkout = true under an ownership refusal, want false")
+	}
+	if err == nil || !strings.Contains(err.Error(), "dubious ownership") {
+		t.Fatalf("error = %v, want dubious ownership refusal", err)
+	}
+}
+
+func TestCopyDirPreservesModesAndSymlinks(t *testing.T) {
+	src := t.TempDir()
+	write := func(name, text string, perm os.FileMode) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(src, name), []byte(text), perm); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("plain.txt", "plain", 0o644)
+	write("helper.sh", "#!/bin/sh\n", 0o755)
+	if err := os.Mkdir(filepath.Join(src, "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(filepath.Join("bin", "data.txt"), "data", 0o644)
+	if runtime.GOOS != "windows" {
+		if err := os.Symlink("bin", filepath.Join(src, "tools")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("plain.txt", filepath.Join(src, "alias.txt")); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	dst := filepath.Join(t.TempDir(), "copy")
+	if err := copyDir(src, dst); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(filepath.Join(dst, "bin", "data.txt")); err != nil || string(data) != "data" {
+		t.Errorf("bin/data.txt = %q, %v", data, err)
+	}
+	if runtime.GOOS == "windows" {
+		return
+	}
+	if info, err := os.Stat(filepath.Join(dst, "helper.sh")); err != nil || info.Mode()&0o100 == 0 {
+		t.Errorf("helper.sh is not executable after copy: %v", err)
+	}
+	for _, link := range []string{"tools", "alias.txt"} {
+		info, err := os.Lstat(filepath.Join(dst, link))
+		if err != nil {
+			t.Fatalf("lstat %s: %v", link, err)
+		}
+		if info.Mode()&os.ModeSymlink == 0 {
+			t.Errorf("%s is not a symbolic link after copy", link)
+		}
+	}
+	if target, err := os.Readlink(filepath.Join(dst, "tools")); err != nil || target != "bin" {
+		t.Errorf("tools -> %q, %v; want bin", target, err)
 	}
 }
 

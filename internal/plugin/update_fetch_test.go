@@ -108,8 +108,8 @@ func TestFetchUpdatePlainCopyWithRepoClonesAndReplaces(t *testing.T) {
 	if err != nil || manifest.Version != "2.0.0" {
 		t.Errorf("installed manifest = %v, %q, want version 2.0.0", err, manifest.Version)
 	}
-	if !isGitCheckout(dir) {
-		t.Fatal("replaced installation should be a git checkout for the next update")
+	if checkout, err := isGitCheckout(dir); err != nil || !checkout {
+		t.Fatalf("replaced installation should be a git checkout for the next update: %v, %v", checkout, err)
 	}
 	if status := fetchGitRun(t, dir, "status", "--porcelain"); status != "" {
 		t.Errorf("checkout is dirty after replacement:\n%s", status)
@@ -155,7 +155,36 @@ func TestFetchUpdateSubdirPluginClonesAndReplaces(t *testing.T) {
 	if err != nil || manifest.Version != "2.0.0" {
 		t.Errorf("installed manifest = %v, %q, want version 2.0.0", err, manifest.Version)
 	}
-	if isGitCheckout(dir) {
-		t.Error("subdirectory installation should stay a plain copy, without .git")
+	if checkout, err := isGitCheckout(dir); err != nil || checkout {
+		t.Errorf("subdirectory installation should stay a plain copy, without .git: %v, %v", checkout, err)
+	}
+}
+
+// A git ownership refusal on a real checkout must be reported, not treated
+// as a plain copy: replacing the directory would discard local edits and
+// untracked files that the recorded repository knows nothing about.
+func TestFetchOwnershipRefusalPreservesCheckout(t *testing.T) {
+	upstream := makeUpstreamPlugin(t, "", "2.0.0")
+	m, pluginsDir := newTestManager(t)
+	dir := filepath.Join(pluginsDir, "p")
+	fetchGitRun(t, pluginsDir, "clone", "-q", upstream, dir)
+	if err := os.WriteFile(filepath.Join(dir, "main.ttt.lua"), []byte("-- local edit\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "untracked.txt"), []byte("mine\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m.registry.AddOrUpdate("p", "", upstream, "", "1.0.0", PermissionSet{})
+
+	t.Setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
+	err := m.PrepareUpdate("p").Fetch()
+	if err == nil || !strings.Contains(err.Error(), "dubious ownership") {
+		t.Fatalf("Fetch error = %v, want dubious ownership refusal", err)
+	}
+	if data, readErr := os.ReadFile(filepath.Join(dir, "main.ttt.lua")); readErr != nil || string(data) != "-- local edit\n" {
+		t.Errorf("local edit = %q, %v; want preserved", data, readErr)
+	}
+	if _, statErr := os.Stat(filepath.Join(dir, "untracked.txt")); statErr != nil {
+		t.Errorf("untracked file lost: %v", statErr)
 	}
 }
