@@ -81,7 +81,11 @@ func (g *EditorGroupWidget) openFile(path string, reportError func(string), crea
 					refresher.Refresh()
 				}
 				g.SwitchTab(i)
-				return contentFileError(path, g.tabs[i].Content)
+				err := contentFileError(path, g.tabs[i].Content)
+				if err != nil && !createNew {
+					reportError(err.Error())
+				}
+				return err
 			}
 			if g.tabs[i].Buf != nil && !g.tabs[i].Buf.Dirty {
 				if err := g.reloadTab(&g.tabs[i], path); err != nil && !errors.Is(err, os.ErrNotExist) {

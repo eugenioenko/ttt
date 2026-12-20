@@ -85,7 +85,7 @@ func (a *App) applyLocationResultAt(path string, loc lsp.Location) bool {
 	if err := a.EditorGroup.OpenFileWithErrorHandler(path, func(msg string) {
 		a.StatusError(lsp.SanitizeLSPText(msg, maxWorkspaceSymbolErrorRunes))
 	}); err != nil {
-		a.StatusWarn(lsp.SanitizeLSPText(err.Error(), maxWorkspaceSymbolErrorRunes))
+		// Every createNew=false error return already went through the handler.
 		return false
 	}
 	pos := lsp.PositionToRunes(a.lspLines(path), loc.Range.Start)
