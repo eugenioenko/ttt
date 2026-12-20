@@ -291,8 +291,6 @@ Docs: https://tttedit.dev
 	}
 	if dir := os.Getenv("TTT_CONFIG_DIR"); dir != "" {
 		config.OverrideConfigDir = dir
-	} else {
-		config.OverrideConfigDir = filepath.Join(filepath.Dir(executable), "ttt-combined-config")
 	}
 
 	netdns.Configure()
