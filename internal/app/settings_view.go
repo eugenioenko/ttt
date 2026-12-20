@@ -35,7 +35,6 @@ const (
 )
 
 type settingField struct {
-	ID      string
 	Label   string
 	Kind    settingKind
 	Restart bool
@@ -346,10 +345,6 @@ func settingsCategories() []settingsCategory {
 				SetBool: func(s *config.Settings, v bool) { s.Explorer.DimStagedGitColors = v }},
 		}},
 		{Title: i18n.Text("settings.sidebar"), Fields: []settingField{
-			section(i18n.Text("settings.layout")),
-			{ID: "sidebar.position", Label: i18n.Text("settings.position"), Kind: settingEnum, Options: fixedOptions(sidebarPositionItems),
-				GetString: func(s *config.Settings) string { return s.Sidebar.Position },
-				SetString: func(s *config.Settings, v string) { s.Sidebar.Position = v }},
 			section(i18n.Text("settings.look")),
 			{Label: i18n.Text("settings.tabStyle"), Kind: settingEnum, Options: fixedOptions(sidebarTabStyleItems),
 				GetString: func(s *config.Settings) string { return s.Sidebar.TabStyle },
@@ -476,13 +471,6 @@ func sidebarTabStyleItems() []widgets.SelectItem {
 	}
 }
 
-func sidebarPositionItems() []widgets.SelectItem {
-	return []widgets.SelectItem{
-		{ID: config.SidebarPositionLeft, Label: i18n.Text("settings.left")},
-		{ID: config.SidebarPositionRight, Label: i18n.Text("settings.right")},
-	}
-}
-
 func scrollbarGlyphItems() []widgets.SelectItem {
 	return []widgets.SelectItem{
 		{ID: config.ScrollbarGlyphsBlocks, Label: i18n.Text("settings.blocks")},
@@ -531,7 +519,6 @@ type settingsView struct {
 	status             *widgets.LabelWidget
 	inputs             []func() string
 	selects            []*widgets.SelectWidget
-	sidebarPositionSel *widgets.SelectWidget
 	shortcuts          []func()
 	refresh            []func()
 	tools              *languageToolsView
@@ -603,15 +590,6 @@ func (v *settingsView) closeLanguageTools() {
 // Only changed form values override live settings; untouched fields may have
 // changed through an Options toggle, theme selection, or settings reload.
 func (v *settingsView) commitTo(s *config.Settings) {
-	if v.working.Sidebar.Position != v.baseline.Sidebar.Position {
-		// Make ApplySettings see the form's effective baseline, not the
-		// configured value, so an edit back to the configured side still moves
-		// the sidebar.
-		if v.app != nil {
-			v.app.appliedSettings.Sidebar.Position = v.baseline.Sidebar.Position
-		}
-		s.Sidebar.Position = v.working.Sidebar.Position
-	}
 	v.commitLanguageTools(s)
 	for _, cat := range v.categories {
 		for _, f := range cat.Fields {
@@ -654,9 +632,6 @@ func (a *App) ShowSettings() {
 	}
 
 	v := &settingsView{app: a, working: *a.Settings, baseline: *a.Settings, categories: settingsCategories()}
-	effectivePos := a.effectiveSidebarPosition()
-	v.working.Sidebar.Position = effectivePos
-	v.baseline.Sidebar.Position = effectivePos
 	v.detachToolMaps()
 	a.settingsView = v
 
@@ -833,9 +808,6 @@ func (v *settingsView) enumControl(f settingField) widgets.Widget {
 	if f.Kind == settingDisplayLanguage {
 		v.languageSelect = sel
 	}
-	if f.ID == "sidebar.position" {
-		v.sidebarPositionSel = sel
-	}
 	sel.FixedWidth = settingsControlCols
 	sel.SetSelectedID(f.GetString(&v.working))
 	v.refresh = append(v.refresh, func() { sel.SetSelectedID(f.GetString(&v.working)) })
@@ -902,9 +874,6 @@ func (v *settingsView) apply() {
 	}
 	v.working = *v.app.Settings
 	v.baseline = v.working
-	effectivePos := v.app.effectiveSidebarPosition()
-	v.working.Sidebar.Position = effectivePos
-	v.baseline.Sidebar.Position = effectivePos
 	v.detachToolMaps()
 	for _, refresh := range v.refresh {
 		refresh()
@@ -924,31 +893,6 @@ func (v *settingsView) cancel() {
 func (v *settingsView) setStatus(msg string) {
 	if v.status != nil {
 		v.status.Config.Text = msg
-	}
-}
-
-func (a *App) effectiveSidebarPosition() string {
-	pos := a.State.SidebarPosition
-	if pos == "" {
-		pos = a.Settings.Sidebar.Position
-	}
-	if pos != config.SidebarPositionRight {
-		pos = config.SidebarPositionLeft
-	}
-	return pos
-}
-
-// Keeps an open Settings form in step with a sidebar dock command, unless the
-// user has an unapplied edit to the position field.
-func (v *settingsView) syncSidebarPosition(pos string) {
-	if v.working.Sidebar.Position != v.baseline.Sidebar.Position {
-		v.baseline.Sidebar.Position = pos
-		return
-	}
-	v.working.Sidebar.Position = pos
-	v.baseline.Sidebar.Position = pos
-	if v.sidebarPositionSel != nil {
-		v.sidebarPositionSel.SetSelectedID(pos)
 	}
 }
 

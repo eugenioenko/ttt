@@ -72,6 +72,15 @@ func readStateFrom(dirs []string) (State, error) {
 	return State{}, nil
 }
 
+func UpdateState(change func(*State)) error {
+	s, err := ReadState()
+	if err != nil {
+		return err
+	}
+	change(&s)
+	return SaveState(s)
+}
+
 func SaveState(s State) error {
 	path := ConfigFilePath("state.json")
 	data, err := json.MarshalIndent(s, "", "  ")

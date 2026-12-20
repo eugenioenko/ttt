@@ -85,19 +85,35 @@ func (a *App) resizeSidebar(w int) {
 	a.SplitPanel.DividerPos = w
 }
 
+func sidebarWidth(saved, configured int) int {
+	if saved >= ui.MinSidebarWidth {
+		return saved
+	}
+	if configured >= ui.MinSidebarWidth {
+		return configured
+	}
+	return ui.DefaultSidebarWidth
+}
+
 // Widths below MinSidebarWidth are not saved: dragging the sidebar closed
 // passes through them, and restoring one would reopen it as a sliver.
 func (a *App) persistSidebarLayout() {
-	next := a.State
-	next.SidebarHidden = !a.Sidebar.Visible
-	if w := a.SplitPanel.DividerPos; w >= ui.MinSidebarWidth {
-		next.SidebarWidth = w
-	}
-	if next.SidebarHidden == a.State.SidebarHidden && next.SidebarWidth == a.State.SidebarWidth {
+	hidden := !a.Sidebar.Visible
+	width := a.SplitPanel.DividerPos
+	resized := width >= ui.MinSidebarWidth && width != sidebarWidth(a.State.SidebarWidth, a.Settings.Sidebar.Width)
+	visibilityChanged := hidden != a.State.SidebarHidden
+	if !visibilityChanged && !resized {
 		return
 	}
-	a.State = next
-	if err := config.SaveState(a.State); err != nil {
+	err := a.updateState(func(s *config.State) {
+		if visibilityChanged {
+			s.SidebarHidden = hidden
+		}
+		if resized {
+			s.SidebarWidth = width
+		}
+	})
+	if err != nil {
 		a.StatusError(i18n.Format("status.failedToSaveSidebarLayout", i18n.Args{"error": err.Error()}))
 	}
 }
@@ -111,43 +127,19 @@ func (a *App) FocusSidebar() {
 	}
 }
 
-// The panel's new rect only exists after the next render, so the terminal
-// resize rides along with the caller's redraw.
 func (a *App) SetSidebarPosition(pos string) {
 	if pos != config.SidebarPositionRight {
 		pos = config.SidebarPositionLeft
 	}
-	right := pos == config.SidebarPositionRight
-	a.appliedSettings.Sidebar.Position = pos
-	settingsChanged := a.Settings.Sidebar.Position != pos || a.sidebarPositionSettingsPending
-	stateChanged := a.State.SidebarPosition != pos || a.sidebarPositionStatePending
-	if a.SplitPanel.SidebarRight == right && !stateChanged && !settingsChanged {
-		return
-	}
-	a.SplitPanel.SidebarRight = right
-	a.State.SidebarPosition = pos
-	a.Settings.Sidebar.Position = pos
-	if a.settingsView != nil {
-		a.settingsView.syncSidebarPosition(pos)
-	}
-	if stateChanged {
-		a.sidebarPositionStatePending = true
-		if err := config.SaveState(a.State); err != nil {
-			a.StatusError(i18n.Format("status.failedToSaveSidebarPosition", i18n.Args{"error": err.Error()}))
-		} else {
-			a.sidebarPositionStatePending = false
-		}
-	}
-	if settingsChanged {
-		a.sidebarPositionSettingsPending = true
-		if err := a.saveSettings(*a.Settings); err != nil {
-			a.StatusWarn(i18n.Format("settings.saveFailed", i18n.Args{"error": err.Error()}))
-		} else {
-			a.sidebarPositionSettingsPending = false
-		}
+	a.SplitPanel.SidebarRight = pos == config.SidebarPositionRight
+	err := a.updateState(func(s *config.State) { s.SidebarPosition = pos })
+	if err != nil {
+		a.StatusError(i18n.Format("status.failedToSaveSidebarPosition", i18n.Args{"error": err.Error()}))
 	}
 }
 
+// The panel's new rect only exists after the next render, so the terminal
+// resize rides along with the caller's redraw.
 func (a *App) SetPanelPosition(pos ui.SplitPosition) {
 	if a.ContentSplit.Position == pos {
 		return
@@ -159,8 +151,8 @@ func (a *App) SetPanelPosition(pos ui.SplitPosition) {
 	if pos == ui.SplitRight {
 		name = "right"
 	}
-	a.State.PanelPosition = name
-	if err := config.SaveState(a.State); err != nil {
+	err := a.updateState(func(s *config.State) { s.PanelPosition = name })
+	if err != nil {
 		a.StatusError(i18n.Format("status.failedToSavePanelPosition", i18n.Args{"error": err.Error()}))
 	}
 }
@@ -207,22 +199,36 @@ func (a *App) finishPanelResize() {
 	a.persistPanelLayout()
 }
 
+func panelSizeChanged(size, saved, minimum, fallback int) bool {
+	if saved < minimum {
+		saved = fallback
+	}
+	return size >= minimum && size != saved
+}
+
 // Visibility is saved even while panel.restoreVisibility is off, so turning
 // the setting on restores the panel at the next launch.
 func (a *App) persistPanelLayout() {
-	next := a.State
-	next.PanelVisible = a.ContentSplit.ShowBottom
-	if h := a.ContentSplit.BottomH; h >= ui.MinPanelHeight {
-		next.PanelHeight = h
-	}
-	if w := a.ContentSplit.RightW; w >= ui.MinPanelWidth {
-		next.PanelWidth = w
-	}
-	if next.PanelHeight == a.State.PanelHeight && next.PanelWidth == a.State.PanelWidth && next.PanelVisible == a.State.PanelVisible {
+	visible := a.ContentSplit.ShowBottom
+	height, width := a.ContentSplit.BottomH, a.ContentSplit.RightW
+	heightChanged := panelSizeChanged(height, a.State.PanelHeight, ui.MinPanelHeight, ui.DefaultPanelHeight)
+	widthChanged := panelSizeChanged(width, a.State.PanelWidth, ui.MinPanelWidth, ui.DefaultPanelWidth)
+	visibilityChanged := visible != a.State.PanelVisible
+	if !visibilityChanged && !heightChanged && !widthChanged {
 		return
 	}
-	a.State = next
-	if err := config.SaveState(a.State); err != nil {
+	err := a.updateState(func(s *config.State) {
+		if visibilityChanged {
+			s.PanelVisible = visible
+		}
+		if heightChanged {
+			s.PanelHeight = height
+		}
+		if widthChanged {
+			s.PanelWidth = width
+		}
+	})
+	if err != nil {
 		a.StatusError(i18n.Format("status.failedToSavePanelSize", i18n.Args{"error": err.Error()}))
 	}
 }
@@ -232,8 +238,8 @@ func (a *App) setBottomPanelVisible(visible bool) {
 	if a.State.PanelVisible == visible {
 		return
 	}
-	a.State.PanelVisible = visible
-	if err := config.SaveState(a.State); err != nil {
+	err := a.updateState(func(s *config.State) { s.PanelVisible = visible })
+	if err != nil {
 		a.StatusError(i18n.Format("status.failedToSavePanelVisibility", i18n.Args{"error": err.Error()}))
 	}
 }

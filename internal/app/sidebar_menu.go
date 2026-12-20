@@ -57,12 +57,14 @@ func (a *App) ShowSidebarMoreMenu(sx, sy int) {
 			}
 		}
 	}
-	moveItems := a.sidebarMoveMenuItems()
-	if len(moveItems) > 0 {
-		if len(items) > 0 && !items[len(items)-1].IsSep {
-			items = append(items, ui.MenuSep())
-		}
-		items = append(items, moveItems...)
+	if len(items) > 0 && !items[len(items)-1].IsSep {
+		items = append(items, ui.MenuSep())
+	}
+	items = append(items, a.sidebarMoveMenuItems()...)
+	if a.SplitPanel.SidebarRight {
+		items = append(items, ui.ContextMenuItem{Label: i18n.Text("menu.dockSidebarLeft"), Command: "sidebar.dockLeft"})
+	} else {
+		items = append(items, ui.ContextMenuItem{Label: i18n.Text("menu.dockSidebarRight"), Command: "sidebar.dockRight"})
 	}
 	helpCmds := map[string]string{
 		"explorer": "explorer.help",
@@ -73,7 +75,5 @@ func (a *App) ShowSidebarMoreMenu(sx, sy int) {
 	if cmd, ok := helpCmds[a.Sidebar.ActivePanel]; ok {
 		items = append(items, ui.MenuSep(), ui.ContextMenuItem{Label: i18n.Text("general.help"), Command: cmd})
 	}
-	if len(items) > 0 {
-		openContextMenu(a, items, sx, sy)
-	}
+	openContextMenu(a, items, sx, sy)
 }

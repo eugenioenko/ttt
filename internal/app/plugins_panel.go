@@ -381,8 +381,8 @@ func (a *App) persistPluginsInstalledHeight() {
 	if height == a.State.PluginsInstalledHeight {
 		return
 	}
-	a.State.PluginsInstalledHeight = height
-	if err := config.SaveState(a.State); err != nil {
+	err := a.updateState(func(s *config.State) { s.PluginsInstalledHeight = height })
+	if err != nil {
 		a.StatusError(i18n.Format("status.failedToSavePluginsInstalledHeight", i18n.Args{"error": err.Error()}))
 	}
 }

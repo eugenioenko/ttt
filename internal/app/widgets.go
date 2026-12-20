@@ -319,17 +319,8 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	splitPanel.Left = sidebar
 	splitPanel.Right = contentSplit
 	splitPanel.Borders = borders
-	splitPanel.DividerPos = ui.DefaultSidebarWidth
-	if state.SidebarWidth >= ui.MinSidebarWidth {
-		splitPanel.DividerPos = state.SidebarWidth
-	} else if cfg.Settings.Sidebar.Width >= ui.MinSidebarWidth {
-		splitPanel.DividerPos = cfg.Settings.Sidebar.Width
-	}
-	sidebarPos := state.SidebarPosition
-	if sidebarPos == "" {
-		sidebarPos = cfg.Settings.Sidebar.Position
-	}
-	splitPanel.SidebarRight = sidebarPos == config.SidebarPositionRight
+	splitPanel.DividerPos = sidebarWidth(state.SidebarWidth, cfg.Settings.Sidebar.Width)
+	splitPanel.SidebarRight = state.SidebarPosition == config.SidebarPositionRight
 	panelPos := state.PanelPosition
 	if panelPos == "" {
 		panelPos = cfg.Settings.Panel.Position
@@ -442,7 +433,6 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	root.DividerHoverTask = NewTask[struct{}](app, asynctask.TaskOptions{Delay: ui.DividerHighlightDelay})
 	app.appliedSettings.Editor.InlineBlame = cfg.Settings.Editor.InlineBlame
 	app.appliedSettings.Terminal.ForwardShortcuts = cfg.Settings.Terminal.ForwardShortcuts
-	app.appliedSettings.Sidebar.Position = cfg.Settings.Sidebar.Position
 	app.appliedSettings.LSP.Enabled = cfg.Settings.LSP.Enabled
 	app.appliedSettings.LSP.Servers = maps.Clone(cfg.Settings.LSP.Servers)
 	if stateErr != nil {

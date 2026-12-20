@@ -13,7 +13,7 @@ If `settings.json` cannot be parsed, ttt reports the error and preserves the fil
 
 There are two ways to change settings:
 
-- **Settings editor** — **View → Settings**, **Ctrl+K ,**, or **Settings: Open Editor Settings** from the command palette (**Ctrl+P**). Opens a form in an editor tab, grouped into tabs by area, with headed sections inside each: **General** (plugins, debugging), **Editor** (indentation, auto closing, display, on save, completion), **Appearance** (theme, window, code, markdown), **Explorer** (files and appearance), **Sidebar** (layout, shared look, source control, quick open, search), **Terminal** and **Diff**. It opens on General. Edits are held until you press **Apply** (also available as **Settings: Apply Changes**), which writes `settings.json` and live-applies everything that does not require a restart. **Cancel** (also **Settings: Discard Changes**) closes the tab and drops them. Rows marked *(restart)* only take effect on next launch.
+- **Settings editor** — **View → Settings**, **Ctrl+K ,**, or **Settings: Open Editor Settings** from the command palette (**Ctrl+P**). Opens a form in an editor tab, grouped into tabs by area, with headed sections inside each: **General** (plugins, debugging), **Editor** (indentation, auto closing, display, on save, completion), **Appearance** (theme, window, code, markdown), **Explorer** (files and appearance), **Sidebar** (shared look, source control, quick open, search), **Terminal** and **Diff**. It opens on General. Edits are held until you press **Apply** (also available as **Settings: Apply Changes**), which writes `settings.json` and live-applies everything that does not require a restart. **Cancel** (also **Settings: Discard Changes**) closes the tab and drops them. Rows marked *(restart)* only take effect on next launch.
 - **Raw JSON** — **Settings: Open settings.json** opens the file itself. Use it for custom language server, debug adapter, and formatter commands. The **Tooling** tab configures tools from the built-in catalog.
 
 Apply saves only values changed in the form. Changes made through Options, theme selection, or Reload Settings while the form is open are preserved for untouched fields. If both change the same field, the form edit wins. After a successful Apply, the controls refresh to the merged settings.
@@ -305,9 +305,10 @@ Set these independently in **Settings > Sidebar > Quick Open**. Hidden files sti
 | `sidebar.width` | int | `30` | Initial sidebar width in columns. |
 | `sidebar.commitHistoryHeight` | int | proportional | Initial height of the commit history in the Changes panel, in rows. |
 | `sidebar.tabStyle` | string | `"label"` | How the Explore, Find, Changes, Outline and Plugins tabs appear: `"label"`, `"label-icon"` or `"icon"`. Glyphs follow `appearance.icons`. A plugin panel uses the [`icon` it registers](/guides/plugin-authoring/#sidebar-icons) and shows only its title without one. Also in **Settings > Sidebar > Look**. |
-| `sidebar.position` | string | `"left"` | Where the sidebar is docked: `"left"` or `"right"`. **Dock Sidebar Left/Right** saves the choice to `state.json`, which takes precedence. Also in **Settings > Sidebar > Layout**. |
 
 These are starting values. Once you drag a header, resize the sidebar, the commit history, or the panel, the new layout is saved to `state.json` next to `settings.json` and takes precedence. Delete `state.json` to return to these values.
+
+The sidebar starts on the left. Open its **⋮** menu and choose **Dock Sidebar Right** or **Dock Sidebar Left** to switch sides. Both commands are also available in the command palette. The choice is saved only in `state.json`. Deleting that file returns the sidebar to the left.
 
 ## Panel
 
@@ -628,8 +629,7 @@ When `editor.formatOnSave` is `true`, external formatters take priority over LSP
     "useTrash": true
   },
   "sidebar": {
-    "panelOrder": ["explorer", "search", "changes", "outline"],
-    "position": "left"
+    "panelOrder": ["explorer", "search", "changes", "outline"]
   },
   "git": {
     "fileView": "list",
