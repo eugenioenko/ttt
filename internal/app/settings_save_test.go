@@ -9,6 +9,8 @@ import (
 
 	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/core/undo"
+	"github.com/eugenioenko/ttt/internal/i18n"
+	"github.com/eugenioenko/ttt/internal/view"
 	"github.com/eugenioenko/ttt/internal/workspace"
 )
 
@@ -47,6 +49,54 @@ func TestReloadSettingsKeepsPositionWhileSettingsSavePending(t *testing.T) {
 	disk, err := config.ReadSettingsFile(a.settingsFilePath())
 	if err != nil || disk.Sidebar.Position != config.SidebarPositionRight {
 		t.Fatalf("settings on disk = %q (error %v), want right", disk.Sidebar.Position, err)
+	}
+}
+
+// A pending sidebar save that fails again on reload must leave its warning on
+// the status bar, not have it replaced by a success notice.
+func TestReloadSettingsKeepsSaveWarningWhenRetryFails(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can write to a read-only directory")
+	}
+	previous := config.OverrideConfigDir
+	config.OverrideConfigDir = t.TempDir()
+	t.Cleanup(func() { config.OverrideConfigDir = previous })
+
+	dir := filepath.Join(config.OverrideConfigDir, "locked")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "settings.json")
+	stale := config.DefaultSettings()
+	stale.Sidebar.Position = config.SidebarPositionLeft
+	if err := config.SaveSettingsFile(path, stale); err != nil {
+		t.Fatal(err)
+	}
+	a := buildTestApp(t, stale)
+	a.settingsFile = path
+	t.Cleanup(func() { a.CloseTasks(); a.EditorGroup.CloseAllTabs() })
+
+	a.SetSidebarPosition(config.SidebarPositionRight)
+	// Put the old value back and then stop writes, so only the retry fails.
+	if err := config.SaveSettingsFile(path, stale); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	a.sidebarPositionSettingsPending = true
+
+	a.ReloadSettings()
+
+	if !a.sidebarPositionSettingsPending {
+		t.Fatal("the retry was expected to fail")
+	}
+	if a.Status.NotifyLevel != view.NotifyWarning {
+		t.Fatalf("status level = %v, want warning", a.Status.NotifyLevel)
+	}
+	if a.Status.Notification == i18n.Text("status.settingsReloaded") {
+		t.Fatal("reload reported success over the failed save")
 	}
 }
 

@@ -70,6 +70,11 @@ func (a *App) ReloadSettings() {
 		s.Sidebar.Position = a.effectiveSidebarPosition()
 	}
 	a.ApplySettings(s)
+	// A save that is still pending holds the warning from its failed retry, so
+	// the reload must not report success over it.
+	if a.sidebarPositionSettingsPending || a.sidebarPositionStatePending {
+		return
+	}
 	a.StatusNotify(i18n.Text("status.settingsReloaded"))
 }
 
