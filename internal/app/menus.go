@@ -358,7 +358,11 @@ func handleRightClick(app *App, mx, my int) {
 
 	if app.Sidebar.Visible {
 		divX := app.SplitPanel.DividerScreenX()
-		if mx < divX {
+		onSidebar := mx < divX
+		if app.SplitPanel.SidebarRight {
+			onSidebar = mx > divX
+		}
+		if onSidebar {
 			sidebarR := app.Sidebar.GetRect()
 			if my > sidebarR.Y+1 {
 				ev := tcell.NewEventMouse(mx, my, tcell.Button2, 0)

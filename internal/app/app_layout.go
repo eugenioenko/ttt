@@ -113,6 +113,41 @@ func (a *App) FocusSidebar() {
 
 // The panel's new rect only exists after the next render, so the terminal
 // resize rides along with the caller's redraw.
+func (a *App) SetSidebarPosition(pos string) {
+	if pos != config.SidebarPositionRight {
+		pos = config.SidebarPositionLeft
+	}
+	right := pos == config.SidebarPositionRight
+	a.appliedSettings.Sidebar.Position = pos
+	settingsChanged := a.Settings.Sidebar.Position != pos || a.sidebarPositionSettingsPending
+	stateChanged := a.State.SidebarPosition != pos || a.sidebarPositionStatePending
+	if a.SplitPanel.SidebarRight == right && !stateChanged && !settingsChanged {
+		return
+	}
+	a.SplitPanel.SidebarRight = right
+	a.State.SidebarPosition = pos
+	a.Settings.Sidebar.Position = pos
+	if a.settingsView != nil {
+		a.settingsView.syncSidebarPosition(pos)
+	}
+	if stateChanged {
+		a.sidebarPositionStatePending = true
+		if err := config.SaveState(a.State); err != nil {
+			a.StatusError(i18n.Format("status.failedToSaveSidebarPosition", i18n.Args{"error": err.Error()}))
+		} else {
+			a.sidebarPositionStatePending = false
+		}
+	}
+	if settingsChanged {
+		a.sidebarPositionSettingsPending = true
+		if err := a.saveSettings(*a.Settings); err != nil {
+			a.StatusWarn(i18n.Format("settings.saveFailed", i18n.Args{"error": err.Error()}))
+		} else {
+			a.sidebarPositionSettingsPending = false
+		}
+	}
+}
+
 func (a *App) SetPanelPosition(pos ui.SplitPosition) {
 	if a.ContentSplit.Position == pos {
 		return

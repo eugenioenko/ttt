@@ -56,8 +56,15 @@ func (s *SplitPanelWidget) PointerShapeAt(mx, my int) string {
 	if !s.GetRect().Contains(mx, my) {
 		return ""
 	}
-	if s.ShowLeft && mx < s.DividerScreenX() {
-		return widgets.PointerShapeAt(s.Left, mx, my)
+	if s.ShowLeft {
+		divX := s.DividerScreenX()
+		onSidebar := mx < divX
+		if s.SidebarRight {
+			onSidebar = mx > divX
+		}
+		if onSidebar {
+			return widgets.PointerShapeAt(s.Left, mx, my)
+		}
 	}
 	return widgets.PointerShapeAt(s.Right, mx, my)
 }

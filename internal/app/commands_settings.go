@@ -63,7 +63,18 @@ func (a *App) ReloadSettings() {
 		a.StatusWarn(i18n.Format("settings.loadFailed", i18n.Args{"error": err.Error()}))
 		return
 	}
+	// A docked position whose settings save is still pending was never written
+	// to this file, so the value on disk is stale. Keep the live position and
+	// let ApplySettings retry the save instead of undoing the saved state.
+	if a.sidebarPositionSettingsPending {
+		s.Sidebar.Position = a.effectiveSidebarPosition()
+	}
 	a.ApplySettings(s)
+	// A save that is still pending holds the warning from its failed retry, so
+	// the reload must not report success over it.
+	if a.sidebarPositionSettingsPending || a.sidebarPositionStatePending {
+		return
+	}
 	a.StatusNotify(i18n.Text("status.settingsReloaded"))
 }
 
@@ -257,6 +268,9 @@ func (a *App) ApplySettings(s config.Settings) {
 
 	a.applyIcons(s.Appearance)
 	a.applySidebarTabStyle(s.Sidebar.TabStyle)
+	if prev.Sidebar.Position != s.Sidebar.Position || a.sidebarPositionStatePending || a.sidebarPositionSettingsPending {
+		a.SetSidebarPosition(s.Sidebar.Position)
+	}
 	a.applyGrammarSettings(s.Editor.Grammars)
 	for _, group := range a.editorGroups() {
 		group.ApplyFileWordWrap()
