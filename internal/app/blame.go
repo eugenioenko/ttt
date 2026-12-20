@@ -40,9 +40,6 @@ type statusBlameState struct {
 }
 
 func (a *App) SyncBlame() {
-	if !a.Settings.Editor.InlineBlame {
-		return
-	}
 	repoDir := a.SyncRepositoryBranch()
 	buf := a.EditorGroup.ActiveBuffer()
 	filePath := a.EditorGroup.ActiveFilePath()
@@ -76,8 +73,9 @@ func (a *App) SyncBlame() {
 		if a.blame.read != nil {
 			a.blame.read.Stop()
 		}
-		a.Status.RemoveSegment("blame")
-		a.clearBlameDecoration()
+		a.clearBlame()
+	} else if a.blame.info != nil && a.Settings.Editor.InlineBlame && a.blame.hoverTooltip == "" {
+		a.showInlineBlame(key, a.blame.info)
 	}
 }
 
@@ -88,8 +86,7 @@ func (a *App) stopBlame() {
 	if a.blame.read != nil {
 		a.blame.read.Stop()
 	}
-	a.Status.RemoveSegment("blame")
-	a.clearBlameDecoration()
+	a.clearBlame()
 }
 
 func (a *App) requestBlame(key blameKey) {
@@ -98,8 +95,7 @@ func (a *App) requestBlame(key blameKey) {
 	if buf == nil || !ok {
 		return
 	}
-	a.Status.RemoveSegment("blame")
-	a.clearBlameDecoration()
+	a.clearBlame()
 	var lines []string
 	if key.Dirty {
 		// Snapshot on the UI goroutine before the worker can race with edits.
@@ -122,15 +118,17 @@ func (a *App) requestBlame(key blameKey) {
 		return git.BlameLine(ctx, key.Repo, file, key.Line), ctx.Err()
 	}, func(info *git.BlameInfo, err error) {
 		if err == nil && info != nil && a.EditorGroup == key.Group {
-			text := fmt.Sprintf("%s, %s", info.Author, git.FormatRelativeTime(info.Time))
-			a.Status.SetSegment(view.StatusSegment{ID: "blame", Side: "left", Priority: 200, Text: text})
+			a.Status.SetSegment(view.StatusSegment{ID: "blame", Side: "left", Priority: 200, Text: blameLabel(info)})
 			a.blame.info = info
-			tooltip := blameTooltip(info, a.Settings.Appearance.Icons)
-			a.blame.hoverTooltip = tooltip
-			icon := icons.Get(a.Settings.Appearance.Icons, icons.GitMerge)
-			a.setBlameDecoration(key.File, key.Line-1, "   "+icon+"  "+text, tooltip)
+			if a.Settings.Editor.InlineBlame {
+				a.showInlineBlame(key, info)
+			}
 		}
 	})
+}
+
+func blameLabel(info *git.BlameInfo) string {
+	return fmt.Sprintf("%s, %s", info.Author, git.FormatRelativeTime(info.Time))
 }
 
 func blameTooltip(info *git.BlameInfo, mode string) string {
@@ -146,21 +144,31 @@ func blameTooltip(info *git.BlameInfo, mode string) string {
 	return b.String()
 }
 
-func (a *App) setBlameDecoration(path string, line int, text, tooltip string) {
-	if a.EditorGroup == nil || a.EditorGroup.ActiveFilePath() != path {
+func (a *App) showInlineBlame(key blameKey, info *git.BlameInfo) {
+	if a.EditorGroup.ActiveFilePath() != key.File {
 		return
 	}
-	a.EditorGroup.SetDecorations(blameSource, path, []ui.Decoration{{
-		StartLine:     line,
-		EndLine:       line,
-		GhostText:     text,
+	a.blame.hoverTooltip = blameTooltip(info, a.Settings.Appearance.Icons)
+	icon := icons.Get(a.Settings.Appearance.Icons, icons.GitMerge)
+	a.EditorGroup.SetDecorations(blameSource, key.File, []ui.Decoration{{
+		StartLine:     key.Line - 1,
+		EndLine:       key.Line - 1,
+		GhostText:     "   " + icon + "  " + blameLabel(info),
 		GhostNoExtent: true,
-		GhostHover:    tooltip,
+		GhostHover:    a.blame.hoverTooltip,
 	}})
 }
 
-func (a *App) clearBlameDecoration() {
+func (a *App) clearBlame() {
+	a.Status.RemoveSegment("blame")
 	a.blame.info = nil
+	a.clearBlameDecoration()
+}
+
+func (a *App) clearBlameDecoration() {
+	if a.blame.hoverTooltip == "" {
+		return
+	}
 	a.blame.hoverTooltip = ""
 	if a.hover.blame.W != 0 {
 		a.DismissHover()
@@ -172,7 +180,7 @@ func (a *App) clearBlameDecoration() {
 }
 
 func (a *App) blameHintAt(x, y int) (string, ui.HitRegion, bool) {
-	if a.blame.info == nil {
+	if a.blame.hoverTooltip == "" {
 		return "", ui.HitRegion{}, false
 	}
 	for _, group := range a.editorGroups() {

@@ -250,7 +250,7 @@ func (a *App) ApplySettings(s config.Settings) {
 		if s.Editor.InlineBlame {
 			a.SyncBlame()
 		} else {
-			a.stopBlame()
+			a.clearBlameDecoration()
 		}
 	}
 	if s.Editor.IsGitGutterEnabled() != prev.Editor.IsGitGutterEnabled() {

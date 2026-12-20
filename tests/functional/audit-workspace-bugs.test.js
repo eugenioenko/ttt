@@ -89,7 +89,6 @@ describe("BUG-044: git branch indicator missing when the opened file is below th
     const { link } = createExternalFileSymlinkFixture();
 
     tui.start(link);
-    tui.exec("Toggle Inline Git Blame");
     tui.waitFor("filesymlinkbranch");
     tui.waitFor("Test User");
     const screen = tui.snapshot();
@@ -128,7 +127,6 @@ describe("BUG-044: git branch indicator missing when the opened file is below th
     chmodSync(gitWrapper, 0o755);
 
     tui.start(plainFile, link);
-    tui.exec("Toggle Inline Git Blame");
     tui.setEnv({ PATH: `${binDir}${delimiter}${process.env.PATH}`, TTT_REAL_GIT: realGit });
     tui.waitFor("filesymlinkbranch");
     tui.exec("View: Previous Tab");

@@ -82,7 +82,6 @@ describe("status bar segments", () => {
     git(dir, "-c", "user.name=Bob", "commit", "-qam", "second");
 
     tui.start(file);
-    tui.exec("Toggle Inline Git Blame");
     tui.waitFor("Alice");
     tui.press("enter");
     tui.waitFor("Alice");
@@ -104,7 +103,6 @@ describe("status bar segments", () => {
     git(dir, "-c", "user.name=Alice", "commit", "-qm", "committed");
 
     tui.start(file);
-    tui.exec("Toggle Inline Git Blame");
     tui.waitFor("Alice");
     tui.type("X");
     const edited = tui.snapshot();

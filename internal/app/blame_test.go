@@ -62,30 +62,32 @@ func TestInlineBlameOptIn(t *testing.T) {
 	a := h.a
 	a.settingsFile = filepath.Join(t.TempDir(), "settings.json")
 	a.SyncBlame()
-	h.clock.advance(blameDelay)
-	if a.Settings.Editor.InlineBlame || len(h.work) != 0 {
-		t.Fatal("default settings scheduled blame")
+	settleBlame(t, h)
+	status := blameText(a)
+	if !strings.Contains(status, "Test") || blameGhostCount(a, 0) != 0 || a.blame.hoverTooltip != "" {
+		t.Fatal("default settings should show blame only in the status bar")
 	}
 
 	a.ToggleInlineBlame()
-	settleBlame(t, h)
 	saved, err := a.readSettings()
 	if err != nil || !saved.Editor.InlineBlame || !strings.Contains(blameEditorRow(t, a, 0), "Test") {
 		t.Fatalf("enabling blame should persist and annotate the current line: %v", err)
 	}
 	a.ToggleInlineBlame()
-	if blameText(a) != "" || a.blame.info != nil || strings.Contains(blameEditorRow(t, a, 0), "Test") {
-		t.Fatal("disabling blame left an annotation visible")
+	if blameText(a) != status || a.blame.hoverTooltip != "" || strings.Contains(blameEditorRow(t, a, 0), "Test") {
+		t.Fatal("disabling inline blame should preserve only status-bar attribution")
 	}
 
 	a.ApplySettings(saved)
+	a.EditorGroup.Editor.Cursor.Line = 1
+	a.SyncBlame()
 	h.clock.advance(blameDelay)
 	h.run(t)()
 	deliver := h.run(t)
 	a.ReloadSettings()
 	deliver()
-	if a.Settings.Editor.InlineBlame || blameText(a) != "" || a.blame.info != nil {
-		t.Fatal("late result restored disabled blame")
+	if a.Settings.Editor.InlineBlame || !strings.Contains(blameText(a), "Test") || blameGhostCount(a, 1) != 0 || a.blame.hoverTooltip != "" {
+		t.Fatal("late result should update only status-bar blame")
 	}
 }
 
