@@ -291,3 +291,40 @@ func TestOpenFileWithErrorHandlerRejectsMissingNewFile(t *testing.T) {
 		t.Fatal("OpenFile no longer creates a new tab for a missing path")
 	}
 }
+
+func TestOpenFileWithErrorHandlerRejectsUnreadableImageWithoutTab(t *testing.T) {
+	// PNG magic passes sniffing as an image, but the truncated body fails
+	// DecodeConfig in the constructor.
+	path := filepath.Join(t.TempDir(), "broken.png")
+	requireNoError(t, os.WriteFile(path, append([]byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}, []byte("garbage")...), 0644))
+
+	g := NewEditorGroupWidget(nil, 4, false, "extended")
+	var reported string
+	err := g.OpenFileWithErrorHandler(path, func(msg string) { reported = msg })
+	if err == nil {
+		t.Fatal("OpenFileWithErrorHandler on an unreadable image unexpectedly succeeded")
+	}
+	if reported == "" {
+		t.Fatal("image error was not reported through the handler")
+	}
+	hasTab := func(group *EditorGroupWidget) bool {
+		for _, tab := range group.tabs {
+			if tab.FilePath == path {
+				return true
+			}
+		}
+		return false
+	}
+	if hasTab(g) {
+		t.Fatal("unreadable image opened a tab, want no tab")
+	}
+
+	// Ordinary OpenFile still commits the error tab and returns the error.
+	g2 := NewEditorGroupWidget(nil, 4, false, "extended")
+	if err := g2.OpenFile(path); err == nil {
+		t.Fatal("OpenFile on an unreadable image unexpectedly succeeded")
+	}
+	if !hasTab(g2) {
+		t.Fatal("OpenFile no longer commits the error tab for an unreadable image")
+	}
+}
