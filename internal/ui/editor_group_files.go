@@ -88,16 +88,17 @@ func (g *EditorGroupWidget) openFile(path string, reportError func(string), crea
 	for i := range g.tabs {
 		if g.tabs[i].FilePath == path && (!g.tabs[i].ReadOnly || g.tabs[i].Content != nil) {
 			if g.tabs[i].Content != nil {
-				g.tabs[i].Preview = false
-				g.applyImagePrefs(g.tabs[i].Content)
 				if refresher, ok := g.tabs[i].Content.(interface{ Refresh() }); ok {
 					refresher.Refresh()
 				}
-				g.SwitchTab(i)
 				err := contentFileError(path, g.tabs[i].Content)
 				if err != nil && !createNew {
 					reportError(err.Error())
+					return err
 				}
+				g.tabs[i].Preview = false
+				g.applyImagePrefs(g.tabs[i].Content)
+				g.SwitchTab(i)
 				return err
 			}
 			if g.tabs[i].Buf != nil && !g.tabs[i].Buf.Dirty {

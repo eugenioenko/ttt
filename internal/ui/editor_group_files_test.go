@@ -441,3 +441,59 @@ func TestOpenFileWithErrorHandlerRollbackKeepsOtherContentView(t *testing.T) {
 		t.Fatal("first split no longer shows the plugin panel")
 	}
 }
+
+func TestOpenFileWithErrorHandlerRejectsBrokenExistingContentTab(t *testing.T) {
+	dir := t.TempDir()
+	broken := filepath.Join(dir, "broken.png")
+	requireNoError(t, os.WriteFile(broken, append([]byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}, []byte("garbage")...), 0644))
+	other := filepath.Join(dir, "other.txt")
+	requireNoError(t, os.WriteFile(other, []byte("other\n"), 0644))
+
+	g := NewEditorGroupWidget(nil, 4, false, "extended")
+	// Ordinary OpenFile commits the error tab; switch away to a text tab.
+	if err := g.OpenFile(broken); err == nil {
+		t.Fatal("OpenFile on an unreadable image unexpectedly succeeded")
+	}
+	brokenIdx := -1
+	for i := range g.tabs {
+		if g.tabs[i].FilePath == broken {
+			brokenIdx = i
+			g.tabs[i].Preview = false
+		}
+	}
+	if brokenIdx < 0 {
+		t.Fatal("broken image tab was not committed by OpenFile")
+	}
+	requireNoError(t, g.OpenFile(other))
+	if g.tabs[brokenIdx].FilePath != broken {
+		t.Fatal("opening the text file replaced the broken image tab")
+	}
+	g.tabs[brokenIdx].Preview = true
+	activeBefore := g.active
+
+	var reported string
+	if err := g.OpenFileWithErrorHandler(broken, func(msg string) { reported = msg }); err == nil {
+		t.Fatal("symbol-specific load of a broken existing tab unexpectedly succeeded")
+	}
+	if reported == "" {
+		t.Fatal("broken-target error was not reported through the handler")
+	}
+	if g.active != activeBefore {
+		t.Fatalf("rejected open switched the active tab %d -> %d", activeBefore, g.active)
+	}
+	if !g.tabs[brokenIdx].Preview {
+		t.Fatal("rejected open cleared Preview on the broken tab")
+	}
+
+	// Ordinary OpenFile still activates the tab, clears Preview, and
+	// returns the error.
+	if err := g.OpenFile(broken); err == nil {
+		t.Fatal("OpenFile on a broken image unexpectedly succeeded")
+	}
+	if g.active != brokenIdx {
+		t.Fatalf("OpenFile active tab = %d, want broken tab %d", g.active, brokenIdx)
+	}
+	if g.tabs[brokenIdx].Preview {
+		t.Fatal("OpenFile no longer clears Preview on the broken tab")
+	}
+}
