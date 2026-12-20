@@ -1,6 +1,7 @@
 package app
 
 import (
+	"os"
 	"strings"
 	"unicode/utf8"
 
@@ -67,45 +68,18 @@ func isDiffTabPath(path string) bool {
 	return strings.HasSuffix(path, " (diff)") || strings.HasSuffix(path, " (staged)")
 }
 
+// isRegularFile reports whether path names a file on disk, so a real file
+// whose name happens to end in " (diff)" or " (staged)" still opens as a file.
+func isRegularFile(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular()
+}
+
 func (a *App) NavigateToSearchMatch(path string, line, col int) {
 	if isDiffTabPath(path) {
-		activated := a.switchToDiffTab(path)
-		if !activated {
-			filePath := strings.TrimSuffix(path, " (diff)")
-			for _, g := range a.Changes.Groups() {
-				if !g.IsPR {
-					continue
-				}
-				if diffText, ok := g.PRDiffs[filePath]; ok {
-					a.EditorGroup.OpenDiff(filePath, diff.Parse(diffText), nil, nil, false)
-					activated = a.EditorGroup.ActiveDiffWidget() != nil
-					break
-				}
-			}
-		}
-		if !activated {
+		if a.navigateToDiffSearchMatch(path, line, col) || !isRegularFile(path) {
 			return
 		}
-		if dv := a.EditorGroup.ActiveDiffWidget(); dv != nil {
-			if dv.Loading {
-				a.Root.SetFocus(a.EditorGroup)
-				return
-			}
-			row := line - 1
-			sideRight, paneCol, changed := false, col, false
-			if lefts, rights := dv.LeftLines(), dv.RightLines(); row >= 0 && row < len(lefts) && row < len(rights) {
-				sideRight, paneCol, changed = diffSearchPaneTarget(lefts[row], rights[row], col)
-			}
-			if changed {
-				dv.ScrollToLineOnSide(row, sideRight)
-			} else {
-				dv.ScrollToLine(row)
-			}
-			placeDiffCursorCol(dv, paneCol)
-			dv.ApplySearchHighlight(a.Search.Input.Text(), a.Search.Options)
-		}
-		a.Root.SetFocus(a.EditorGroup)
-		return
 	}
 	defer a.beginEditorJump()()
 	if err := a.EditorGroup.OpenFile(path); err != nil {
@@ -123,6 +97,48 @@ func (a *App) NavigateToSearchMatch(path string, line, col int) {
 		a.EditorGroup.SetSearch(a.Search.Input.Text(), a.Search.Options, matches)
 	}
 	a.Root.SetFocus(a.EditorGroup)
+}
+
+// navigateToDiffSearchMatch lands a search result on a diff tab. It reports
+// false when no diff tab or PR diff matches the path.
+func (a *App) navigateToDiffSearchMatch(path string, line, col int) bool {
+	activated := a.switchToDiffTab(path)
+	if !activated {
+		filePath := strings.TrimSuffix(path, " (diff)")
+		for _, g := range a.Changes.Groups() {
+			if !g.IsPR {
+				continue
+			}
+			if diffText, ok := g.PRDiffs[filePath]; ok {
+				a.EditorGroup.OpenDiff(filePath, diff.Parse(diffText), nil, nil, false)
+				activated = a.EditorGroup.ActiveDiffWidget() != nil
+				break
+			}
+		}
+	}
+	if !activated {
+		return false
+	}
+	if dv := a.EditorGroup.ActiveDiffWidget(); dv != nil {
+		if dv.Loading {
+			a.Root.SetFocus(a.EditorGroup)
+			return true
+		}
+		row := line - 1
+		sideRight, paneCol, changed := false, col, false
+		if lefts, rights := dv.LeftLines(), dv.RightLines(); row >= 0 && row < len(lefts) && row < len(rights) {
+			sideRight, paneCol, changed = diffSearchPaneTarget(lefts[row], rights[row], col)
+		}
+		if changed {
+			dv.ScrollToLineOnSide(row, sideRight)
+		} else {
+			dv.ScrollToLine(row)
+		}
+		placeDiffCursorCol(dv, paneCol)
+		dv.ApplySearchHighlight(a.Search.Input.Text(), a.Search.Options)
+	}
+	a.Root.SetFocus(a.EditorGroup)
+	return true
 }
 
 func (a *App) switchToDiffTab(path string) bool {

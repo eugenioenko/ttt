@@ -1,6 +1,8 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/eugenioenko/ttt/internal/core/diff"
@@ -160,5 +162,26 @@ func TestNavigateToSearchMatchClosedStagedDiffOpensNothing(t *testing.T) {
 	a.NavigateToSearchMatch("file.txt (staged)", 2, 4)
 	if got := a.EditorGroup.ActiveFilePath(); got != first {
 		t.Fatalf("active path = %q, want %q", got, first)
+	}
+}
+
+func TestNavigateToSearchMatchOpensRealFileNamedLikeADiffTab(t *testing.T) {
+	for _, suffix := range []string{" (staged)", " (diff)"} {
+		t.Run(suffix, func(t *testing.T) {
+			a, _, _ := historyTestApp(t)
+			path := filepath.Join(t.TempDir(), "notes"+suffix)
+			if err := os.WriteFile(path, []byte("alpha\nneedle here\nomega\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			a.NavigateToSearchMatch(path, 2, 0)
+
+			if got := a.EditorGroup.ActiveFilePath(); got != path {
+				t.Fatalf("active path = %q, want the real file %q", got, path)
+			}
+			if got := a.EditorGroup.Editor.Cursor.Line; got != 1 {
+				t.Fatalf("cursor line = %d, want 1", got)
+			}
+		})
 	}
 }
