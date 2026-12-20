@@ -38,7 +38,7 @@ func (a *App) NotifyLSPClose(path, _ string) {
 
 func (a *App) syncLSPDocuments(path, lang string, lines []string, method string) <-chan struct{} {
 	providers := a.lspProviders(path, lang)
-	if len(providers) == 0 && method == "didOpen" && !a.lspGlobalExcluded(path) {
+	if len(providers) == 0 && method == "didOpen" {
 		a.suggestLanguageTools(path, lang)
 	}
 	text := sync.OnceValue(func() string { return strings.Join(lines, "\n") })

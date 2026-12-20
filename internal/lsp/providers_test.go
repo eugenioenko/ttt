@@ -44,13 +44,9 @@ func TestExcludedFilesHaveNoProviders(t *testing.T) {
 	if _, _, ok := m.ResolveLanguage("/w/other/values.yaml", "YAML"); !ok {
 		t.Fatal("unexcluded file should resolve")
 	}
-	if m.ExcludesAny("/w/other/values.yaml") || !m.ExcludesAny("/w/charts/values.yaml") {
-		t.Fatal("ExcludesAny is wrong")
-	}
-	// An excluded file must not be owned, so a server's workspace edits
-	// must not be applied to it.
-	if m.ownsDocument("yaml", "/w/charts/values.yaml") {
-		t.Fatal("an excluded file is not owned by its server")
+	// Dropping these edits would leave an ignored file out of a refactoring.
+	if !m.OwnsEdit("yaml", WorkspaceEdit{Changes: map[string][]TextEdit{FileURI("/w/charts/values.yaml"): nil}}) {
+		t.Fatal("an edit that reaches an ignored file was rejected")
 	}
 }
 
@@ -81,34 +77,13 @@ func TestExcludedFilesRejectDiagnostics(t *testing.T) {
 	}
 }
 
-func TestExcludesAnyEvaluatesGlobalPatternsWithoutServers(t *testing.T) {
-	settings := config.LSPSettings{
-		Ignore:  []string{"charts/**"},
-		Servers: map[string]config.LSPServerConfig{},
-	}
-	m := NewManager(&settings)
-	m.Excludes = func(server, path string) bool { return settings.LSPExcluded(server, path, "/w") }
-	if !m.ExcludesAny("/w/charts/values.yaml") {
-		t.Fatal("global exclusion must apply with no servers configured")
-	}
-	if m.ExcludesAny("/w/other/values.yaml") {
-		t.Fatal("unmatched file must not be excluded")
-	}
-}
-
-func TestFallbackExclusionsUseRequestingServer(t *testing.T) {
+func TestWorkspaceDiagnosticsUseRequestingServersIgnoreList(t *testing.T) {
 	settings := config.LSPSettings{Servers: map[string]config.LSPServerConfig{
 		"yaml": {Ignore: []string{"charts/**"}},
 		"go":   {},
 	}}
 	m := NewManager(&settings)
 	m.Excludes = func(server, path string) bool { return settings.LSPExcluded(server, path, "/w") }
-	if !m.ownsDocument("go", "/w/charts/README") {
-		t.Fatal("yaml's ignore must not remove go's ownership of an unrelated file")
-	}
-	if m.ownsDocument("yaml", "/w/charts/README") {
-		t.Fatal("yaml must not own a file it ignores")
-	}
 	if !m.acceptsDiagnostics("go", "/w/charts/README") {
 		t.Fatal("yaml's ignore must not reject go's diagnostics")
 	}

@@ -155,7 +155,7 @@ func (a *App) ApplySettings(s config.Settings) {
 		a.language.updates.Stop()
 	}
 	*a.Settings = s
-	a.publishLSPExclusions(s.LSP)
+	a.publishLSPExclusions()
 	if prev.Language.Locale != s.Language.Locale || !slices.Equal(prev.Language.Packs, s.Language.Packs) {
 		a.refreshLanguagePacksPane()
 	}
@@ -234,7 +234,7 @@ func (a *App) ApplySettings(s config.Settings) {
 	if s.LSP.IsHoverEnabled() != prev.LSP.IsHoverEnabled() || s.LSP.IsEnabled() != prev.LSP.IsEnabled() {
 		a.DismissHover()
 	}
-	changedServers := changedLSPServers(prev.LSP.Servers, s.LSP.Servers)
+	changedServers := changedLSPServers(prev.LSP, s.LSP)
 	inlayChanged := !reflect.DeepEqual(s.LSP.InlayHints, prev.LSP.InlayHints) ||
 		s.LSP.IsEnabled() != prev.LSP.IsEnabled() || len(changedServers) > 0
 	if inlayChanged {
@@ -399,15 +399,16 @@ func applyEditorGroupSettings(group *ui.EditorGroupWidget, s, prev config.Settin
 	}
 }
 
-func changedLSPServers(prev, next map[string]config.LSPServerConfig) []string {
+func changedLSPServers(prev, next config.LSPSettings) []string {
+	ignoreChanged := !slices.Equal(prev.Ignore, next.Ignore)
 	var changed []string
-	for key, cfg := range next {
-		if old, ok := prev[key]; !ok || !reflect.DeepEqual(old, cfg) {
+	for key, cfg := range next.Servers {
+		if old, ok := prev.Servers[key]; !ok || ignoreChanged || !reflect.DeepEqual(old, cfg) {
 			changed = append(changed, key)
 		}
 	}
-	for key := range prev {
-		if _, ok := next[key]; !ok {
+	for key := range prev.Servers {
+		if _, ok := next.Servers[key]; !ok {
 			changed = append(changed, key)
 		}
 	}

@@ -21,11 +21,11 @@ func (a *App) suggestLanguageTools(path, lang string) {
 		return
 	}
 	ext := strings.ToLower(filepath.Ext(path))
+	if a.lspIgnoredByServer(path, ext, lang) {
+		return
+	}
 	for _, tool := range tools {
 		if tool.Kind != langtools.KindLSP || !tool.Serves(ext, lang, "") {
-			continue
-		}
-		if a.lspServerExcluded(tool.Key, path) {
 			continue
 		}
 		key := "available:" + tool.Key

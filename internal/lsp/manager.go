@@ -395,12 +395,6 @@ func (m *Manager) Providers(filePath, languageName string) []Provider {
 	return m.providers(filePath, languageName)
 }
 
-// Candidates lists the servers that match a file regardless of exclusions, so
-// callers can detect a server that is configured for it but currently ignored.
-func (m *Manager) Candidates(filePath, languageName string) []Provider {
-	return m.matchingProviders(filePath, languageName, false)
-}
-
 // documentProviders serves server messages, which name a file only by URI, so
 // they reach the same servers the file's own requests do.
 func (m *Manager) documentProviders(path string) []Provider {
@@ -417,15 +411,11 @@ func (m *Manager) documentProviders(path string) []Provider {
 // language name, and both kinds share the file. Map iteration must not decide
 // which server owns a file, so providers are sorted by order, then by key.
 func (m *Manager) providers(filePath, languageName string) []Provider {
-	return m.matchingProviders(filePath, languageName, true)
-}
-
-func (m *Manager) matchingProviders(filePath, languageName string, skipExcluded bool) []Provider {
 	ext := strings.ToLower(filepath.Ext(filePath))
 	key := strings.ToLower(languageName)
 	var providers []Provider
 	for name, cfg := range m.config.Servers {
-		if skipExcluded && m.excludes(name, filePath) {
+		if m.excludes(name, filePath) {
 			continue
 		}
 		if langID, found := cfg.Languages[ext]; found && ext != "" {
@@ -458,43 +448,11 @@ func (m *Manager) acceptsDiagnostics(server, path string) bool {
 
 func (m *Manager) ownsDocument(server, path string) bool {
 	providers := m.documentProviders(path)
-	if len(providers) == 0 {
-		return !m.excludes(server, path)
-	}
-	return providers[0].Server == server
+	return len(providers) == 0 || providers[0].Server == server
 }
 
 func (m *Manager) excludes(server, path string) bool {
 	return m.Excludes != nil && m.Excludes(server, path)
-}
-
-// ExcludesGlobal reports whether a global exclusion applies to the file. It is
-// evaluated independently of the configured servers, which may be empty.
-func (m *Manager) ExcludesGlobal(path string) bool {
-	return m.excludes("", path)
-}
-
-// ExcludesServer reports whether server ignores the file, including global
-// exclusions. Other servers' ignore lists are not considered.
-func (m *Manager) ExcludesServer(server, path string) bool {
-	return m.excludes(server, path)
-}
-
-// ExcludesAny reports whether a global exclusion or any configured server
-// ignores the file.
-func (m *Manager) ExcludesAny(path string) bool {
-	if m.Excludes == nil {
-		return false
-	}
-	if m.excludes("", path) {
-		return true
-	}
-	for name := range m.config.Servers {
-		if m.excludes(name, path) {
-			return true
-		}
-	}
-	return false
 }
 
 // OwnsEdit follows WorkspaceEdit.TextEdits: Changes is ignored when

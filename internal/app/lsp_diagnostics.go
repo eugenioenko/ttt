@@ -19,7 +19,6 @@ func (v *DiagnosticsResult) key() lspDiagKey {
 func (a *App) diagnosticsCurrent(v *DiagnosticsResult) bool {
 	d := a.lspDocs.target(v.Path, v.Server)
 	if !a.Settings.LSP.IsEnabled() || a.lspDocs.isRestarting(v.Server) || d.doc != v.doc ||
-		a.lspServerExcluded(v.Server, v.Path) ||
 		(d.doc != nil && (d.root != v.Root || (v.Version != nil && *v.Version != d.version))) {
 		return false
 	}

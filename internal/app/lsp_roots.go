@@ -137,15 +137,6 @@ func (a *App) clearDocumentDiagnostics(path string) {
 	}
 }
 
-func (a *App) clearServerDocumentDiagnostics(path, server string) {
-	a.pulls.closeDocumentServer(path, server)
-	for key := range a.lspDiagPublishers {
-		if key.path == path && key.server == server {
-			a.clearLSPDiagnostics(key)
-		}
-	}
-}
-
 func (a *App) clearLSPDiagnostics(key lspDiagKey) {
 	delete(a.lspDiagPublishers, key)
 	for _, group := range a.editorGroups() {

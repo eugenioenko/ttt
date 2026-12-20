@@ -13,20 +13,19 @@ func TestLSPExcludedPathIsSilent(t *testing.T) {
 	h := newTestHarness(t, 100, 24)
 	defer h.stop()
 
-	settings := h.app.Settings
+	// Applied without a manager, so no server restart is left pending.
+	h.app.LspManager = nil
+	settings := *h.app.Settings
 	settings.LSP = config.LSPSettings{Servers: map[string]config.LSPServerConfig{
 		"yaml-language-server": {Command: []string{"yaml-language-server-not-installed"}, Languages: map[string]string{".yaml": "yaml"}, Ignore: []string{"charts/**"}},
 	}}
-	m := lsp.NewManager(&settings.LSP)
+	h.app.ApplySettings(settings)
+	m := lsp.NewManager(&h.app.Settings.LSP)
 	t.Cleanup(m.Shutdown)
-	h.app.LspManager = m
 	m.Excludes = func(server, path string) bool {
-		base := ""
-		if f := h.app.Workspace.FolderForFile(path); f != nil {
-			base = f.Path
-		}
-		return settings.LSP.LSPExcluded(server, path, base)
+		return settings.LSP.LSPExcluded(server, path, h.dir)
 	}
+	h.app.LspManager = m
 
 	// The toast is closed by its lifetime task before the harness can redraw
 	// it, so the intent of the notification is asserted through LspNotified.
@@ -39,7 +38,7 @@ func TestLSPExcludedPathIsSilent(t *testing.T) {
 	h.redraw()
 	h.assertNotContains("Code assistance is available")
 	h.assertNotContains("could not be found")
-	if _, ok := h.app.LspNotified["available:yaml-language-server"]; ok {
+	if _, ok := h.app.LspNotified["available:yaml"]; ok {
 		t.Fatal("excluded file suggested a language tool")
 	}
 	if _, ok := h.app.LspNotified["missing:yaml-language-server"]; ok {

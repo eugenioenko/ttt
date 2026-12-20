@@ -324,24 +324,22 @@ Matching by highlighter name depends on which grammar highlights the file, and t
 
 ### Ignoring files: the `ignore` field
 
-A server skips files whose path matches a glob in its `ignore` list; no document is opened, no diagnostics are accepted, and no language-tools suggestion is shown for them. Patterns are matched against the path relative to the workspace folder containing the file, and against the absolute path. A leading `**/` matches zero or more path segments, any other `**` matches one or more, and `*` and `?` never cross `/`.
-
-A common use is disabling a server for a directory whose files use a dialect the server does not understand, such as Helm templates:
+A server skips files whose path matches a glob in its `ignore` list: ttt doesn't open them on that server or show its diagnostics for them. Renames and code actions started in other files can still edit them, so references stay in sync. For example, the YAML server doesn't understand Helm templates:
 
 ```json
 {
   "lsp": {
     "servers": {
-      "yaml-language-server": {
+      "yaml": {
         "command": ["yaml-language-server", "--stdio"],
-        "ignore": ["charts/**", "**/templates/*.yaml"]
+        "ignore": ["charts/**", "**/templates/*.{yaml,yml}"]
       }
     }
   }
 }
 ```
 
-The top-level `lsp.ignore` list applies to every language server, which is useful for paths that should receive no code assistance at all, such as vendored or generated directories:
+The top-level `lsp.ignore` list applies to every server:
 
 ```json
 {
@@ -350,6 +348,17 @@ The top-level `lsp.ignore` list applies to every language server, which is usefu
   }
 }
 ```
+
+Patterns use `/` on every platform. A pattern that starts with `/` or a drive letter such as `C:/` matches the absolute path; any other pattern matches the path relative to the workspace folder that contains the file, and does nothing for files outside a workspace folder.
+
+| Pattern | Matches |
+| --- | --- |
+| `*`, `?` | Any characters, or one character, within a folder or file name |
+| `**` | Any number of folders, including none |
+| `{a,b}` | `a` or `b` |
+| `[ab]`, `[!ab]` | One character that is, or isn't, in the set |
+
+Changing a server's `ignore` list restarts that server, and changing `lsp.ignore` restarts all of them. After you add or remove a workspace folder, reopen files that are already open to apply patterns that now match differently.
 
 ### Additional completion providers
 

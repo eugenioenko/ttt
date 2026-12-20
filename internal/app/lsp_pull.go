@@ -53,10 +53,6 @@ func (dp *diagnosticPulls) closeDocument(path string) {
 	maps.DeleteFunc(dp.last, func(k lspDocumentKey, _ pullKey) bool { return k.path == path })
 }
 
-func (dp *diagnosticPulls) closeDocumentServer(path, server string) {
-	delete(dp.last, lspDocumentKey{path, server})
-}
-
 func (dp *diagnosticPulls) stopServer(server string) {
 	dp.forgetServer(server)
 	if task := dp.active[server]; task != nil {
@@ -193,13 +189,7 @@ func (dp *diagnosticPulls) pullOpenDocuments(server, exclude string, immediate b
 			err    error
 		}
 		clients := make(map[string]rootClient)
-		isCurrent := func(c pullCandidate) bool {
-			return a.lspDocs.target(c.key.path, server).doc == c.key.doc
-		}
 		for _, c := range candidates {
-			if !isCurrent(c) {
-				continue
-			}
 			if _, ok := clients[c.workDir]; ok {
 				continue
 			}
@@ -225,9 +215,6 @@ func (dp *diagnosticPulls) pullOpenDocuments(server, exclude string, immediate b
 			if err := ctx.Err(); err != nil {
 				return pulls, err
 			}
-			if !isCurrent(c) {
-				continue
-			}
 			root := clients[c.workDir]
 			if root.err != nil {
 				pulls = append(pulls, backgroundPull{key: c.key, err: root.err})
@@ -246,9 +233,6 @@ func (dp *diagnosticPulls) pullOpenDocuments(server, exclude string, immediate b
 				case <-ctx.Done():
 					return pulls, ctx.Err()
 				}
-			}
-			if !isCurrent(c) {
-				continue
 			}
 			diags, replace, err := client.Diagnostic(ctx, FileURI(c.key.path))
 			if ctx.Err() != nil {

@@ -126,10 +126,7 @@ type LSPServerConfig struct {
 	Languages             map[string]string `json:"languages,omitempty"`
 	Order                 int               `json:"order,omitempty"`
 	RootMarkers           []string          `json:"rootMarkers,omitempty"`
-	// Ignore holds glob patterns (GlobMatch) of files the server must not
-	// process, matched against the path relative to the containing workspace
-	// folder and against the absolute path.
-	Ignore []string `json:"ignore,omitempty"`
+	Ignore                []string          `json:"ignore,omitempty"`
 	// InitializationOptions is sent verbatim as initializationOptions of the
 	// initialize request. Settings is sent as workspace/didChangeConfiguration
 	// after initialization and answers the server's workspace/configuration
@@ -139,18 +136,17 @@ type LSPServerConfig struct {
 }
 
 type LSPSettings struct {
-	Enabled    *bool                      `json:"enabled,omitempty"`
-	Hover      *bool                      `json:"hover,omitempty"`
-	InlayHints *bool                      `json:"inlayHints,omitempty"`
-	Servers    map[string]LSPServerConfig `json:"servers,omitempty"`
-	// Ignore holds glob patterns of files no language server should process.
-	Ignore              []string `json:"ignore,omitempty"`
-	SaveOnRename        bool     `json:"saveOnRename"`
-	CodeActionsOnSave   []string `json:"codeActionsOnSave,omitempty"`
-	ProviderGracePeriod int      `json:"providerGracePeriod"`
-	HoverDelay          int      `json:"hoverDelay,omitempty"`
-	NotifyMissingServer *bool    `json:"notifyMissingServer,omitempty"`
-	NotifyAvailability  *bool    `json:"notifyAvailability,omitempty"`
+	Enabled             *bool                      `json:"enabled,omitempty"`
+	Hover               *bool                      `json:"hover,omitempty"`
+	InlayHints          *bool                      `json:"inlayHints,omitempty"`
+	Servers             map[string]LSPServerConfig `json:"servers,omitempty"`
+	Ignore              []string                   `json:"ignore,omitempty"`
+	SaveOnRename        bool                       `json:"saveOnRename"`
+	CodeActionsOnSave   []string                   `json:"codeActionsOnSave,omitempty"`
+	ProviderGracePeriod int                        `json:"providerGracePeriod"`
+	HoverDelay          int                        `json:"hoverDelay,omitempty"`
+	NotifyMissingServer *bool                      `json:"notifyMissingServer,omitempty"`
+	NotifyAvailability  *bool                      `json:"notifyAvailability,omitempty"`
 }
 
 func (l LSPSettings) ShouldNotifyAvailability() bool {
