@@ -8,11 +8,19 @@ import (
 	"fmt"
 	"github.com/eugenioenko/ttt/v2/internal/jsonrpc"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 	"unicode"
 )
+
+// workspaceSymbolTestURI builds a platform-valid file URI for a successful
+// workspace/symbol fixture (a bare file:///name is rejected on Windows).
+func workspaceSymbolTestURI(name string) string {
+	return FileURI(filepath.Join(os.TempDir(), name))
+}
 
 func pipeClient(t *testing.T) (*Client, *jsonrpc.Codec) {
 	t.Helper()
@@ -678,15 +686,16 @@ func TestWorkspaceSymbolsRequestAndParse(t *testing.T) {
 	if params.Query != "fakeWorkspace" {
 		t.Fatalf("params = %+v, want query fakeWorkspace", params)
 	}
+	otherURI := workspaceSymbolTestURI("other.js")
 	if err := server.Send(jsonrpc.Reply{JSONRPC: "2.0", ID: req.ID,
-		Result: json.RawMessage(`[{"name":"fakeWorkspaceTarget","kind":12,"containerName":"FakeContainer","location":{"uri":"file:///other.js","range":{"start":{"line":2,"character":9},"end":{"line":2,"character":29}}}}]`)}); err != nil {
+		Result: json.RawMessage(fmt.Sprintf(`[{"name":"fakeWorkspaceTarget","kind":12,"containerName":"FakeContainer","location":{"uri":%q,"range":{"start":{"line":2,"character":9},"end":{"line":2,"character":29}}}}]`, otherURI))}); err != nil {
 		t.Error(err)
 	}
 	select {
 	case symbols := <-done:
 		if len(symbols) != 1 || symbols[0].Name != "fakeWorkspaceTarget" || symbols[0].ContainerName != "FakeContainer" ||
-			symbols[0].Location.URI != "file:///other.js" || symbols[0].Location.Range.Start.Line != 2 || symbols[0].Location.Range.Start.Character != 9 {
-			t.Fatalf("symbols = %+v, want fakeWorkspaceTarget in file:///other.js at 2:9", symbols)
+			symbols[0].Location.URI != otherURI || symbols[0].Location.Range.Start.Line != 2 || symbols[0].Location.Range.Start.Character != 9 {
+			t.Fatalf("symbols = %+v, want fakeWorkspaceTarget in %s at 2:9", symbols, otherURI)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("WorkspaceSymbols did not return")
@@ -785,7 +794,7 @@ func TestWorkspaceSymbolsOverByteLimitReplyRejected(t *testing.T) {
 func TestParseWorkspaceSymbolsRecordCapStopsDecoding(t *testing.T) {
 	var b strings.Builder
 	b.WriteByte('[')
-	record := `{"name":"sym","kind":12,"location":{"uri":"file:///a.go","range":{"start":{"line":1,"character":2},"end":{"line":1,"character":3}}}}`
+	record := fmt.Sprintf(`{"name":"sym","kind":12,"location":{"uri":%q,"range":{"start":{"line":1,"character":2},"end":{"line":1,"character":3}}}}`, workspaceSymbolTestURI("a.go"))
 	for i := 0; i < maxWorkspaceSymbolRecords; i++ {
 		if i > 0 {
 			b.WriteByte(',')
@@ -843,7 +852,7 @@ func TestParseWorkspaceSymbolsFiltersInvalidRecords(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			payload := "[" + tc.bad + "," + record("zero", loc("file:///zero.go", zeroRange)) + "]"
+			payload := "[" + tc.bad + "," + record("zero", loc(workspaceSymbolTestURI("zero.go"), zeroRange)) + "]"
 			symbols, err := parseWorkspaceSymbols(json.RawMessage(payload))
 			if err != nil {
 				t.Fatal(err)
@@ -859,7 +868,7 @@ func TestParseWorkspaceSymbolsFiltersInvalidRecords(t *testing.T) {
 func TestParseWorkspaceSymbolsSanitizesServerText(t *testing.T) {
 	payload := `[{"name":"café \u001b[31msym\nnext\ttab` +
 		`","kind":12,"containerName":"box\u202eevil","data":{"huge":"` + strings.Repeat("d", 4096) +
-		`"},"location":{"uri":"file:///a.go","range":{"start":{"line":1,"character":1},"end":{"line":1,"character":2}}}}]`
+		`"},"location":{"uri":"` + workspaceSymbolTestURI("a.go") + `","range":{"start":{"line":1,"character":1},"end":{"line":1,"character":2}}}}]`
 	symbols, err := parseWorkspaceSymbols(json.RawMessage(payload))
 	if err != nil {
 		t.Fatal(err)
@@ -884,7 +893,7 @@ func TestParseWorkspaceSymbolsSanitizesServerText(t *testing.T) {
 		t.Fatalf("unused server data retained: %d bytes", len(symbols[0].Data))
 	}
 	long := `[{"name":"` + strings.Repeat("a", maxWorkspaceSymbolTextRunes+50) +
-		`","kind":12,"location":{"uri":"file:///a.go","range":{"start":{"line":0,"character":0},"end":{"line":0,"character":0}}}}]`
+		`","kind":12,"location":{"uri":"` + workspaceSymbolTestURI("a.go") + `","range":{"start":{"line":0,"character":0},"end":{"line":0,"character":0}}}}]`
 	symbols, err = parseWorkspaceSymbols(json.RawMessage(long))
 	if err != nil {
 		t.Fatal(err)
@@ -973,7 +982,7 @@ func TestParseWorkspaceSymbolsInvalidRecordsCountTowardCap(t *testing.T) {
 	}
 	for i := 0; i < 600; i++ {
 		b.WriteByte(',')
-		fmt.Fprintf(&b, `{"name":"valid%d","kind":12,"location":{"uri":"file:///a.go","range":{"start":{"line":%d,"character":0},"end":{"line":%d,"character":1}}}}`, i, i, i)
+		fmt.Fprintf(&b, `{"name":"valid%d","kind":12,"location":{"uri":%q,"range":{"start":{"line":%d,"character":0},"end":{"line":%d,"character":1}}}}`, i, workspaceSymbolTestURI("a.go"), i, i)
 	}
 	b.WriteByte(']')
 	symbols, err := parseWorkspaceSymbols(json.RawMessage(b.String()))
@@ -1001,7 +1010,7 @@ func TestParseWorkspaceSymbolsConstructionStopsAtThousandthRecord(t *testing.T) 
 		if i > 0 {
 			b.WriteByte(',')
 		}
-		fmt.Fprintf(&b, `{"name":"sym%d","kind":12,"location":{"uri":"file:///a.go","range":{"start":{"line":%d,"character":0},"end":{"line":%d,"character":1}}}}`, i, i, i)
+		fmt.Fprintf(&b, `{"name":"sym%d","kind":12,"location":{"uri":%q,"range":{"start":{"line":%d,"character":0},"end":{"line":%d,"character":1}}}}`, i, workspaceSymbolTestURI("a.go"), i, i)
 	}
 	b.WriteString(",{\"name\":}]}")
 	symbols, err := parseWorkspaceSymbols(json.RawMessage(b.String()))

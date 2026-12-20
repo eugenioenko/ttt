@@ -269,3 +269,25 @@ func TestEditorGroupOpenFileKeepsPinnedPlaceholder(t *testing.T) {
 		t.Fatal("expected newly opened tab to not be pinned")
 	}
 }
+
+func TestOpenFileWithErrorHandlerRejectsMissingNewFile(t *testing.T) {
+	g := NewEditorGroupWidget(nil, 4, false, "extended")
+	missing := filepath.Join(t.TempDir(), "missing.txt")
+	var reported string
+	err := g.OpenFileWithErrorHandler(missing, func(msg string) { reported = msg })
+	if err == nil {
+		t.Fatal("OpenFileWithErrorHandler on a missing path unexpectedly succeeded")
+	}
+	if reported == "" {
+		t.Fatal("missing-path error was not reported through the handler")
+	}
+	if got := g.workingFileTabIndex(missing); got >= 0 {
+		t.Fatalf("missing path opened as tab %d, want no new tab", got)
+	}
+
+	// Ordinary OpenFile still creates a new document for a missing path.
+	requireNoError(t, g.OpenFile(missing))
+	if got := g.workingFileTabIndex(missing); got < 0 {
+		t.Fatal("OpenFile no longer creates a new tab for a missing path")
+	}
+}
