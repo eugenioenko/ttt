@@ -55,8 +55,8 @@ func stubOwnershipRefusal(t *testing.T) {
 	t.Helper()
 	orig := revParseCheckout
 	t.Cleanup(func() { revParseCheckout = orig })
-	revParseCheckout = func(string) ([]byte, error) {
-		return []byte("fatal: detected dubious ownership in repository at 'plugin'\n"), errors.New("exit status 128")
+	revParseCheckout = func(string) ([]byte, []byte, error) {
+		return nil, []byte("fatal: detected dubious ownership in repository at 'plugin'\n"), errors.New("exit status 128")
 	}
 }
 
@@ -76,8 +76,55 @@ func TestIsGitCheckoutOwnershipRefusalIsAnError(t *testing.T) {
 	}
 }
 
+func TestIsGitCheckoutIgnoresStderrTrace(t *testing.T) {
+	origin := makeUpstreamPlugin(t, "", "1.0.0")
+	parent := t.TempDir()
+	clone := filepath.Join(parent, "clone")
+	fetchGitRun(t, parent, "clone", "-q", origin, clone)
+
+	orig := revParseCheckout
+	t.Cleanup(func() { revParseCheckout = orig })
+	revParseCheckout = func(string) ([]byte, []byte, error) {
+		return []byte("true\n\n"), []byte("trace: built-in: git rev-parse\n"), nil
+	}
+	checkout, err := isGitCheckout(clone)
+	if err != nil || !checkout {
+		t.Fatalf("isGitCheckout = %v, %v; want true, nil", checkout, err)
+	}
+}
+
+// A .git directory the process cannot search makes the HEAD stat fail with
+// permission denied while rev-parse only says "not a git repository". That
+// must surface as an error, not a plain copy Fetch would replace.
+func TestIsGitCheckoutUnreadableGitDirIsAnError(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("permission bits do not restrict this process")
+	}
+	origin := makeUpstreamPlugin(t, "", "1.0.0")
+	parent := t.TempDir()
+	clone := filepath.Join(parent, "clone")
+	fetchGitRun(t, parent, "clone", "-q", origin, clone)
+
+	gitDir := filepath.Join(clone, ".git")
+	if err := os.Chmod(gitDir, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chmod(gitDir, 0o755) }()
+	checkout, err := isGitCheckout(clone)
+	if checkout {
+		t.Error("checkout = true with an unreadable .git, want false")
+	}
+	if err == nil || !strings.Contains(err.Error(), "git HEAD") {
+		t.Fatalf("error = %v, want git HEAD stat failure", err)
+	}
+}
+
 func TestCopyDirPreservesModesAndSymlinks(t *testing.T) {
-	src := t.TempDir()
+	parent := t.TempDir()
+	src := filepath.Join(parent, "src")
+	if err := os.Mkdir(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	write := func(name, text string, perm os.FileMode) {
 		t.Helper()
 		if err := os.WriteFile(filepath.Join(src, name), []byte(text), perm); err != nil {
@@ -91,11 +138,25 @@ func TestCopyDirPreservesModesAndSymlinks(t *testing.T) {
 	}
 	write(filepath.Join("bin", "data.txt"), "data", 0o644)
 	if runtime.GOOS != "windows" {
-		if err := os.Symlink("bin", filepath.Join(src, "tools")); err != nil {
+		// Targets outside the copied subtree (siblings of src).
+		if err := os.WriteFile(filepath.Join(parent, "outside.txt"), []byte("outside"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Symlink("plain.txt", filepath.Join(src, "alias.txt")); err != nil {
+		if err := os.Mkdir(filepath.Join(parent, "outside-dir"), 0o755); err != nil {
 			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(parent, "outside-dir", "nested.txt"), []byte("nested"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		for link, target := range map[string]string{
+			"tools":     "bin",
+			"alias.txt": "plain.txt",
+			"ext.txt":   "../outside.txt",
+			"extdir":    "../outside-dir",
+		} {
+			if err := os.Symlink(target, filepath.Join(src, link)); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 
@@ -123,6 +184,21 @@ func TestCopyDirPreservesModesAndSymlinks(t *testing.T) {
 	}
 	if target, err := os.Readlink(filepath.Join(dst, "tools")); err != nil || target != "bin" {
 		t.Errorf("tools -> %q, %v; want bin", target, err)
+	}
+	// Links pointing outside the subtree are materialized: a preserved link
+	// would dangle at the destination (e.g. a subdir plugin manifest linked
+	// to a sibling file in the repository).
+	if info, err := os.Lstat(filepath.Join(dst, "ext.txt")); err != nil || info.Mode()&os.ModeSymlink != 0 {
+		t.Errorf("ext.txt should be a regular file after copy: %v, %v", info, err)
+	}
+	if data, err := os.ReadFile(filepath.Join(dst, "ext.txt")); err != nil || string(data) != "outside" {
+		t.Errorf("ext.txt = %q, %v; want outside", data, err)
+	}
+	if info, err := os.Lstat(filepath.Join(dst, "extdir")); err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		t.Errorf("extdir should be a real directory after copy: %v, %v", info, err)
+	}
+	if data, err := os.ReadFile(filepath.Join(dst, "extdir", "nested.txt")); err != nil || string(data) != "nested" {
+		t.Errorf("extdir/nested.txt = %q, %v; want nested", data, err)
 	}
 }
 

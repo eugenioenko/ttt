@@ -573,6 +573,14 @@ func (m *Manager) installFromSubdir(repoURL, repoPath string) (*Plugin, error) {
 }
 
 func copyDir(src, dst string) error {
+	root, err := filepath.EvalSymlinks(src)
+	if err != nil {
+		root = src
+	}
+	return copyDirWithin(root, src, dst)
+}
+
+func copyDirWithin(root, src, dst string) error {
 	if err := os.MkdirAll(dst, 0755); err != nil {
 		return err
 	}
@@ -591,15 +599,45 @@ func copyDir(src, dst string) error {
 		case info.Mode()&os.ModeSymlink != 0:
 			// Preserve the link itself: reading a directory symlink as a
 			// file fails, and dereferencing changes the plugin's layout.
+			// A link whose target lies outside the copied subtree would
+			// dangle at the destination, so materialize its contents.
 			target, err := os.Readlink(srcPath)
 			if err != nil {
 				return err
 			}
-			if err := os.Symlink(target, dstPath); err != nil {
+			resolved, resolveErr := filepath.EvalSymlinks(srcPath)
+			rel, relErr := filepath.Rel(root, resolved)
+			inside := resolveErr == nil && relErr == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+			if resolveErr != nil || inside {
+				if err := os.Symlink(target, dstPath); err != nil {
+					return err
+				}
+				continue
+			}
+			targetInfo, err := os.Stat(srcPath)
+			if err != nil {
 				return err
 			}
+			switch {
+			case targetInfo.Mode().IsRegular():
+				data, err := os.ReadFile(srcPath)
+				if err != nil {
+					return err
+				}
+				if err := os.WriteFile(dstPath, data, targetInfo.Mode().Perm()); err != nil {
+					return err
+				}
+			case targetInfo.IsDir():
+				// The materialized directory becomes its own subtree root,
+				// so links back into it stay links instead of recursing.
+				if err := copyDirWithin(resolved, srcPath, dstPath); err != nil {
+					return err
+				}
+			default:
+				return fmt.Errorf("copy %s: unsupported file type %s", srcPath, targetInfo.Mode().Type())
+			}
 		case info.IsDir():
-			if err := copyDir(srcPath, dstPath); err != nil {
+			if err := copyDirWithin(root, srcPath, dstPath); err != nil {
 				return err
 			}
 		case info.Mode().IsRegular():

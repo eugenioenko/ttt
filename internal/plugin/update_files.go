@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -9,9 +10,16 @@ import (
 	"strings"
 )
 
-// rev-parse probe behind a var so tests can simulate a git refusal.
-var revParseCheckout = func(dir string) ([]byte, error) {
-	return remoteGitCommand("-C", dir, "rev-parse", "--is-inside-work-tree", "--show-prefix").CombinedOutput()
+// rev-parse probe behind a var so tests can simulate a git refusal. Stdout
+// and stderr stay separate: diagnostic trace on stderr must not corrupt the
+// stdout comparison.
+var revParseCheckout = func(dir string) (stdout, stderr []byte, err error) {
+	cmd := remoteGitCommand("-C", dir, "rev-parse", "--is-inside-work-tree", "--show-prefix")
+	var outBuf, errBuf bytes.Buffer
+	cmd.Stdout = &outBuf
+	cmd.Stderr = &errBuf
+	err = cmd.Run()
+	return outBuf.Bytes(), errBuf.Bytes(), err
 }
 
 // Git can ignore an empty .git directory and discover an enclosing repository.
@@ -27,7 +35,7 @@ func isGitCheckout(dir string) (bool, error) {
 	if !info.IsDir() && !info.Mode().IsRegular() {
 		return false, nil
 	}
-	out, err := revParseCheckout(dir)
+	out, stderr, err := revParseCheckout(dir)
 	if err == nil {
 		// At the root, the working-tree check is true and the prefix line is empty.
 		return strings.ReplaceAll(string(out), "\r\n", "\n") == "true\n\n", nil
@@ -36,10 +44,14 @@ func isGitCheckout(dir string) (bool, error) {
 	// refusal) must not be read as a plain copy: Fetch would clone over the
 	// checkout and lose local changes. Empty or invalid metadata is a plain
 	// copy and keeps the fallback path.
-	if !hasGitHead(dir, gitPath, info) && !isGitAccessError(string(out)) {
+	head, headErr := hasGitHead(dir, gitPath, info)
+	if headErr != nil {
+		return false, headErr
+	}
+	if !head && !isGitAccessError(string(stderr)) {
 		return false, nil
 	}
-	return false, fmt.Errorf("git rev-parse failed in %s: %s: %w", dir, strings.TrimSpace(string(out)), err)
+	return false, fmt.Errorf("git rev-parse failed in %s: %s: %w", dir, strings.TrimSpace(string(stderr)), err)
 }
 
 func isGitAccessError(out string) bool {
@@ -50,25 +62,34 @@ func isGitAccessError(out string) bool {
 		strings.Contains(lower, "permission denied")
 }
 
-func hasGitHead(dir, gitPath string, info os.FileInfo) bool {
+func hasGitHead(dir, gitPath string, info os.FileInfo) (bool, error) {
 	if info.IsDir() {
 		_, err := os.Stat(filepath.Join(gitPath, "HEAD"))
-		return err == nil
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return false, fmt.Errorf("stat git HEAD in %s: %w", dir, err)
+		}
+		return err == nil, nil
 	}
 	data, err := os.ReadFile(gitPath)
 	if err != nil {
-		return false
+		if errors.Is(err, os.ErrNotExist) {
+			return false, nil
+		}
+		return false, fmt.Errorf("read git metadata in %s: %w", dir, err)
 	}
 	line, _, _ := strings.Cut(strings.TrimSpace(string(data)), "\n")
 	target := strings.TrimSpace(strings.TrimPrefix(line, "gitdir:"))
 	if target == "" || target == line {
-		return false
+		return false, nil
 	}
 	if !filepath.IsAbs(target) {
 		target = filepath.Join(dir, target)
 	}
 	_, err = os.Stat(filepath.Join(target, "HEAD"))
-	return err == nil
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return false, fmt.Errorf("stat git HEAD in %s: %w", dir, err)
+	}
+	return err == nil, nil
 }
 
 func replacePluginDirectory(dst string, prepare func(string) error) error {
