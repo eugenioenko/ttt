@@ -249,7 +249,8 @@ func (m *Manager) startClient(ctx context.Context, server, key, lang, workDir st
 	m.log(server, "info", "starting "+strings.Join(serverCfg.Command, " "))
 
 	client, err := NewClient(serverCfg.Command, workDir, ClientHooks{
-		OnLog: func(level, message string) { m.log(server, level, message) },
+		OnProjectStateChange: func() { m.notifyStateChange(true) },
+		OnLog:                func(level, message string) { m.log(server, level, message) },
 		OnExit: func() {
 			if m.forget(key, start) && m.OnRootFailed != nil {
 				m.OnRootFailed(server, workDir)

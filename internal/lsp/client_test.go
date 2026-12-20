@@ -754,6 +754,49 @@ func TestWorkspaceSymbolsUnsupportedSendsNothing(t *testing.T) {
 	}
 }
 
+func TestProjectStatusRequiresLoadedProjectsAndSemanticQuery(t *testing.T) {
+	c, server := pipeClient(t)
+	c.locationProviders = map[string]BoolOrObject{"textDocument/definition": true}
+	c.projectInitAwaited.Store(true)
+	if !c.ProjectInitializationPending() || c.Warmed() {
+		t.Fatal("expected project loading before the completion notification")
+	}
+
+	reply := func(call func() ([]Location, error)) {
+		t.Helper()
+		done := make(chan error, 1)
+		go func() {
+			_, err := call()
+			done <- err
+		}()
+		msg := receiveWithin(t, server)
+		requireNoError(t, server.Send(jsonrpc.Reply{JSONRPC: "2.0", ID: msg.ID, Result: json.RawMessage("[]")}))
+		requireNoError(t, <-done)
+	}
+	references := func() ([]Location, error) {
+		return c.References(context.Background(), "file:///A.cs", 0, 0, true)
+	}
+	reply(references)
+	if c.Warmed() {
+		t.Fatal("a reply before project initialization marked the client warmed")
+	}
+
+	c.handleNotification("workspace/projectInitializationComplete", nil)
+	if c.ProjectInitializationPending() || c.Warmed() {
+		t.Fatal("expected projects loaded with semantic models still cold")
+	}
+	reply(func() ([]Location, error) {
+		return c.Locations(context.Background(), "textDocument/definition", "file:///A.cs", 0, 0)
+	})
+	if c.Warmed() {
+		t.Fatal("a definition lookup marked the client warmed")
+	}
+	reply(references)
+	if !c.Warmed() {
+		t.Fatal("references did not mark the client warmed after projects loaded")
+	}
+}
+
 func TestParseWorkspaceSymbolsRejectsOverByteLimitWithoutDecode(t *testing.T) {
 	// Invalid JSON beyond the ceiling: a decode-first implementation would
 	// report a syntax error, so the sentinel proves rejection before decode.

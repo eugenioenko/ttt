@@ -38,6 +38,7 @@ type Client struct {
 	projectInitOnce       sync.Once
 	projectInitAwaited    atomic.Bool
 	projectInitFallback   atomic.Bool
+	warmed                atomic.Bool
 
 	hover              bool
 	workspaceSymbols   bool
@@ -70,6 +71,7 @@ type Client struct {
 // dies immediately would otherwise report its exit before the caller had a
 // chance to install the handler.
 type ClientHooks struct {
+	OnProjectStateChange func()
 	// OnLog receives server-reported messages.
 	OnLog func(level, message string)
 	// OnExit fires when the server goes away without ttt asking it to.
@@ -223,7 +225,10 @@ func (c *Client) handleClose(err error) {
 func (c *Client) handleNotification(method string, params json.RawMessage) {
 	slog.Debug("lsp notification", "method", method)
 	if method == "workspace/projectInitializationComplete" {
-		c.projectInitOnce.Do(func() { close(c.projectInitDone) })
+		c.projectInitOnce.Do(func() {
+			close(c.projectInitDone)
+			c.notifyProjectStateChange()
+		})
 		return
 	}
 	if method == "textDocument/publishDiagnostics" && c.OnDiagnostics != nil {
@@ -768,14 +773,22 @@ func (c *Client) Locations(ctx context.Context, method, uri string, line, col in
 	if !c.locationProviders[method] {
 		return nil, nil
 	}
+	warmOnSuccess := method == "textDocument/implementation" && c.projectInitializationConfirmed()
 	result, err := c.callContext(ctx, method, TextDocumentPositionParams{
 		TextDocument: TextDocumentIdentifier{URI: uri},
 		Position:     Position{Line: line, Character: col},
 	})
-	if err != nil || isNullResult(result) {
+	if err != nil {
 		return nil, err
 	}
-	return decodeLocations(result)
+	var locations []Location
+	if !isNullResult(result) {
+		locations, err = decodeLocations(result)
+	}
+	if err == nil && warmOnSuccess {
+		c.markWarmed()
+	}
+	return locations, err
 }
 
 func (c *Client) CodeAction(uri string, r Range, kinds []string) ([]CodeAction, error) {
@@ -873,15 +886,23 @@ func (c *Client) Rename(uri string, line, col int, newName string) (*WorkspaceEd
 }
 
 func (c *Client) References(ctx context.Context, uri string, line, col int, includeDeclaration bool) ([]Location, error) {
+	warmOnSuccess := c.projectInitializationConfirmed()
 	result, err := c.callContext(ctx, "textDocument/references", ReferenceParams{
 		TextDocument: TextDocumentIdentifier{URI: uri},
 		Position:     Position{Line: line, Character: col},
 		Context:      ReferenceContext{IncludeDeclaration: includeDeclaration},
 	})
-	if err != nil || isNullResult(result) {
+	if err != nil {
 		return nil, err
 	}
-	return decodeLocations(result)
+	var locations []Location
+	if !isNullResult(result) {
+		locations, err = decodeLocations(result)
+	}
+	if err == nil && warmOnSuccess {
+		c.markWarmed()
+	}
+	return locations, err
 }
 
 // DocumentSymbols returns the symbol tree for a document. Servers reply with

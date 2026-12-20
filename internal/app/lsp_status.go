@@ -54,13 +54,37 @@ func (a *App) lspStatusIcon(filePath, lang string) (string, term.Style) {
 	var indicators string
 	var style term.Style
 	for _, p := range a.lspProviders(filePath, lang) {
-		icon, s := lspIcon(a.lspServerState(p.Server))
+		if a.LspManager.ServerConfig(p.Server).HideStatusIndicator {
+			continue
+		}
+		icon, s, _ := a.lspSegmentDisplay(filePath, p.Server)
 		indicators += icon
 		if s == term.StyleDanger {
 			style = s
 		}
 	}
 	return indicators, style
+}
+
+func (a *App) lspSegmentDisplay(path, server string) (string, term.Style, string) {
+	state, binaryOK := a.lspServerState(server)
+	client := a.LspManager.ReadyClient(server, a.lspWorkDirForServer(path, server))
+	var loading string
+	switch {
+	case state == lsp.ServerStarting:
+		loading = i18n.Format("lsp.startingServer", i18n.Args{"server": server})
+	case state == lsp.ServerReady && client.ProjectInitializationPending():
+		loading = i18n.Format("lsp.loadingProjects", i18n.Args{"server": server})
+	case state == lsp.ServerReady && client.ProjectInitializationUnconfirmed():
+		loading = i18n.Format("lsp.projectsUnconfirmed", i18n.Args{"server": server})
+	case state == lsp.ServerReady && !client.Warmed():
+		loading = i18n.Format("lsp.semanticNotWarmed", i18n.Args{"server": server})
+	}
+	if loading != "" {
+		return "◌ " + loading, 0, loading
+	}
+	icon, style := lspIcon(state, binaryOK)
+	return icon, style, fmt.Sprintf("%s: %s", server, lspStateLabel(state, binaryOK))
 }
 
 func (a *App) lspServerState(serverKey string) (state lsp.ServerState, binaryOK bool) {
@@ -86,7 +110,11 @@ func (a *App) ShowLSPServerLog() {
 	}
 	var states []string
 	for _, p := range providers {
-		states = append(states, fmt.Sprintf("%s: %s", p.Server, lspStateLabel(a.lspServerState(p.Server))))
+		if a.LspManager.ServerConfig(p.Server).HideStatusIndicator {
+			continue
+		}
+		_, _, label := a.lspSegmentDisplay(path, p.Server)
+		states = append(states, label)
 	}
 	a.ShowOutputPanel()
 	a.StatusNotify(strings.Join(states, ", "))
