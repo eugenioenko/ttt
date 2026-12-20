@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -11,7 +12,15 @@ import (
 	"github.com/eugenioenko/ttt/v2/internal/lsp"
 )
 
+func requireRipgrep(t *testing.T) {
+	t.Helper()
+	if _, err := exec.LookPath("rg"); err != nil {
+		t.Skip("ripgrep not installed")
+	}
+}
+
 func TestWorkspaceSymbolDocumentLifecycle(t *testing.T) {
+	requireRipgrep(t)
 	root := t.TempDir()
 	path := filepath.Join(root, "Alias Source.cs")
 	const disk = "class DiskAlias {}"

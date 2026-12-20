@@ -10,6 +10,7 @@ import (
 )
 
 func TestReferencePreviewUsesOpenTextAndExactIdentifier(t *testing.T) {
+	requireRipgrep(t)
 	root := t.TempDir()
 	declaration := filepath.Join(root, "Declaration.cs")
 	openUse := filepath.Join(root, "Open.cs")

@@ -12,6 +12,7 @@ import (
 )
 
 func TestImplementationPreviewFollowsBaseTypesAcrossFiles(t *testing.T) {
+	requireRipgrep(t)
 	root := t.TempDir()
 	for file, text := range map[string]string{
 		"Base.cs":      "interface ITarget {}",
