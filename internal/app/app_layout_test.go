@@ -1,6 +1,8 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/eugenioenko/ttt/internal/command"
@@ -180,5 +182,83 @@ func TestPanelRestoreDoesNotSpawnShellWhileDisabled(t *testing.T) {
 	RegisterCommands(a)
 	if a.ContentSplit.ShowBottom || len(a.Terminals) != 0 {
 		t.Fatalf("setting off: ShowBottom=%v terminals=%d, want closed with no shell", a.ContentSplit.ShowBottom, len(a.Terminals))
+	}
+}
+
+// blockPanelStateSaves points the config directory at a regular file, so
+// every SaveState fails until the returned function removes it.
+func blockPanelStateSaves(t *testing.T) (unblock func()) {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(dir, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	config.OverrideConfigDir = dir
+	t.Cleanup(func() { config.OverrideConfigDir = "" })
+	return func() {
+		if err := os.Remove(dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// newPanelStateApp builds an app whose panel layout is already saved.
+func newPanelStateApp(t *testing.T) *App {
+	t.Helper()
+	config.OverrideConfigDir = t.TempDir()
+	t.Cleanup(func() { config.OverrideConfigDir = "" })
+	a := buildTestApp(t, config.DefaultSettings())
+	a.persistPanelLayout()
+	return a
+}
+
+func TestPanelVisibilitySaveRetriesAfterFailure(t *testing.T) {
+	a := newPanelStateApp(t)
+	visible := !a.State.PanelVisible
+	unblock := blockPanelStateSaves(t)
+
+	a.setBottomPanelVisible(visible)
+	if !a.panelStateUnsaved {
+		t.Fatal("failed visibility save should stay pending")
+	}
+
+	unblock()
+	a.setBottomPanelVisible(visible)
+	if a.panelStateUnsaved {
+		t.Fatal("unchanged visibility request should retry the pending save")
+	}
+	if got := config.LoadState(); got.PanelVisible != visible {
+		t.Fatalf("persisted panel visibility = %v, want %v", got.PanelVisible, visible)
+	}
+}
+
+func TestPanelLayoutRetriesPendingVisibilitySave(t *testing.T) {
+	a := newPanelStateApp(t)
+	visible := !a.State.PanelVisible
+	unblock := blockPanelStateSaves(t)
+
+	a.setBottomPanelVisible(visible)
+	unblock()
+	a.persistPanelLayout()
+	if a.panelStateUnsaved {
+		t.Fatal("unchanged panel layout should retry the pending save")
+	}
+	if got := config.LoadState(); got.PanelVisible != visible {
+		t.Fatalf("persisted panel visibility = %v, want %v", got.PanelVisible, visible)
+	}
+}
+
+func TestUnchangedPanelStateIsNotSavedWithoutPendingSave(t *testing.T) {
+	a := newPanelStateApp(t)
+	a.setBottomPanelVisible(!a.State.PanelVisible)
+	path := config.ConfigFilePath("state.json")
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+
+	a.setBottomPanelVisible(a.State.PanelVisible)
+	a.persistPanelLayout()
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("unchanged panel state was written again: stat err = %v", err)
 	}
 }
