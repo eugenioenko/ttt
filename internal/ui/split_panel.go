@@ -328,6 +328,28 @@ func (s *SplitPanelWidget) renderRightBorderJunction(surface Surface, r Rect, w,
 	}
 }
 
+func (s *SplitPanelWidget) beginDrag(mx int) EventResult {
+	s.dragging = true
+	if s.Animating() {
+		// Commit the width under the pointer before another frame moves it.
+		s.resizeAt(mx)
+	}
+	return EventCaptured
+}
+
+func (s *SplitPanelWidget) resizeAt(mx int) {
+	s.reveal.stop()
+	if s.OnResize == nil {
+		return
+	}
+	r := s.GetRect()
+	width := mx - r.X - 1
+	if s.SidebarRight {
+		width = r.X + r.W - 2 - mx
+	}
+	s.OnResize(width)
+}
+
 func (s *SplitPanelWidget) HandleEvent(ev tcell.Event) EventResult {
 	mev, ok := ev.(*tcell.EventMouse)
 	if !ok {
@@ -343,15 +365,8 @@ func (s *SplitPanelWidget) HandleEvent(ev tcell.Event) EventResult {
 	inBounds := my >= r.Y && my < r.Y+r.H && mx >= r.X && mx < r.X+r.W
 
 	if s.dragging {
-		s.reveal.stop()
 		if pressed {
-			if s.OnResize != nil {
-				newWidth := mx - r.X - 1
-				if s.SidebarRight {
-					newWidth = r.X + r.W - 2 - mx
-				}
-				s.OnResize(newWidth)
-			}
+			s.resizeAt(mx)
 			return EventCaptured
 		}
 		s.endDrag()
@@ -381,8 +396,7 @@ func (s *SplitPanelWidget) HandleEvent(ev tcell.Event) EventResult {
 		divX := s.DividerScreenX()
 		slog.Debug("splitPanel", "action", "route", "mx", mx, "divX", divX, "showLeft", true)
 		if freshClick && mx == divX && s.OnResize != nil {
-			s.dragging = true
-			return EventCaptured
+			return s.beginDrag(mx)
 		}
 		onSidebar := mx < divX
 		if s.SidebarRight {
@@ -427,8 +441,7 @@ func (s *SplitPanelWidget) HandleEvent(ev tcell.Event) EventResult {
 			edgeX = r.X + r.W - 1
 		}
 		if freshClick && mx == edgeX {
-			s.dragging = true
-			return EventCaptured
+			return s.beginDrag(mx)
 		}
 		if s.Right != nil {
 			result := s.Right.HandleEvent(ev)
