@@ -445,6 +445,7 @@ func (a *App) revealDebugLocation(path string, line int) {
 	if a.Root.HasModalOverlay() {
 		return
 	}
+	defer a.beginEditorJump()()
 	focus := a.Root.Focused
 	follow := focus == a.EditorGroup || focus == a.debugger.panel.adapter || a.focusedDebugTerminal()
 	if a.EditorGroup.ActiveFilePath() != path {

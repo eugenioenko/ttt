@@ -8,6 +8,7 @@ import (
 
 	"github.com/eugenioenko/ttt/v2/internal/config"
 	"github.com/eugenioenko/ttt/v2/internal/core/undo"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
 	"github.com/eugenioenko/ttt/v2/internal/lsp"
 )
 
@@ -133,5 +134,30 @@ func TestFormattingResultForTheOpenFileIsApplied(t *testing.T) {
 
 	if got := strings.Join(a.EditorGroup.Editor.Buf.Lines, "\n"); got != "BROKEN first\n" {
 		t.Errorf("the formatting was not applied: %q", got)
+	}
+}
+
+// A formatting result with a negative line is rejected before a pending
+// completion is flushed, so nothing changes.
+func TestFormattingResultWithNegativeLineKeepsPendingCompletion(t *testing.T) {
+	a, first, _ := formatTestApp(t)
+	source := a.documentRead(first, "go")
+	flushed := false
+	a.completion.fallback = func() { flushed = true }
+	t.Cleanup(func() { a.completion.fallback = nil })
+
+	a.applyFormattingResult(&FormattingResult{
+		source: source,
+		Edits:  []lsp.TextEdit{lineRangeEdit(-1, 0, "bad")},
+	})
+
+	if flushed {
+		t.Error("the pending completion was flushed")
+	}
+	if got := strings.Join(a.EditorGroup.Editor.Buf.Lines, "\n"); got != "package first\n" {
+		t.Errorf("the buffer was edited: %q", got)
+	}
+	if a.Status.Notification != i18n.Text("status.workspaceEditNotApplied") {
+		t.Errorf("notification = %q", a.Status.Notification)
 	}
 }

@@ -160,6 +160,7 @@ All editor settings are nested under the `editor` key.
 | `editor.wordWrap` | bool | `false` | Soft-wrap long lines; the global Options toggle changes this default |
 | `editor.wordWrapColumn` | int | `0` | Maximum soft-wrap width in terminal display columns; `0` uses the available text width. Positive values cap it after gutters, scrollbars, and wrap margins. Ignored when wrapping is off; negative values normalize to `0` |
 | `editor.wordWrapBreak` | string | `"word"` | Where soft-wrapped rows end: `"word"` keeps words and identifiers whole, breaking after spaces and punctuation; `"character"` breaks wherever the row fills. Unknown values use `"word"` |
+| `editor.mouseScrollLines` | int | `3` | Screen rows to scroll per vertical mouse wheel or trackpad event (1–20). The cursor stays in place. |
 | `editor.scrollLines` | int | `0` | Screen rows the Scroll Up/Down commands move the viewport and cursor; `0` scrolls half the editor height |
 | `editor.languageOverrides` | object | `{"markdown":{"wordWrap":true}}` | Per-language `autoSurround`, `wordWrap`, `wordWrapColumn`, and `wordWrapBreak` overrides keyed by language ID, such as `typescript`, `markdown`, or `go`. Each omitted field inherits its global value; explicit `false` and `0` override it. Does not require LSP |
 | `editor.largeFiles.wordWrapMaxMB` | int | `32` | Files larger than this many megabytes open without word wrap, even when `editor.wordWrap` is on. `0` removes the limit |
@@ -200,6 +201,7 @@ All editor settings are nested under the `editor` key.
 | `editor.previewTabs` | bool | `true` | Open files in a preview tab that the next opened file replaces, until the tab is kept, for example by pinning it or opening the file again; when off, every opened file gets its own tab |
 | `editor.syntaxHighlight` | bool | `true` | Enable syntax highlighting |
 | `editor.gitGutter` | bool | `true` | Show git change indicators in the gutter, compared against the staged version of the file (the git index) |
+| `editor.inlineBlame` | bool | `false` | Show the Git author and commit age beside the current line. Status-bar blame stays visible either way |
 | `editor.scrollbarGitMarks` | bool | `true` | Mark git changes on the editor's vertical scrollbar. Needs `editor.gitGutter` |
 | `editor.menuBar` | bool | `true` | Show the menu bar row at the top of the window |
 | `editor.transparentBackground` | bool | `false` | Leave the theme's background unset so the terminal's own background shows through. Also toggled from **Options → Transparent BG** |
@@ -213,7 +215,7 @@ All editor settings are nested under the `editor` key.
 
 ### Language-specific wrapping
 
-**Options > Markdown** and **Settings > Markdown** expose the Markdown `wordWrap` and `wordWrapColumn` overrides. Word Wrap offers Use Editor Default, On, and Off. Wrap Width offers Use Editor Default, Pane Width (`0`), and Custom (a positive column limit). These settings control Markdown source editing; rendered Markdown still uses `markdown.wrapWidth`.
+**Options > Markdown** and **Settings > Markdown** expose the Markdown `wordWrap` and `wordWrapColumn` overrides. Word Wrap offers Use Editor Default, On, and Off. Source Wrap Width (called Wrap width in Settings) offers Use Editor Default, Pane Width (`0`), and Custom (a positive column limit). Preview Wrap Width controls rendered Markdown separately through `markdown.wrapWidth`.
 
 Each wrap field resolves independently: language override → global setting → built-in default. The global defaults are `wordWrap: false`, `wordWrapColumn: 0`, and `wordWrapBreak: "word"`. When no Markdown override entry exists, Markdown enables wrapping by default through `languageOverrides.markdown.wordWrap: true`, while inheriting the global width and break mode. Existing Markdown override entries are preserved, including empty entries and width-only overrides. Set that override to `false` to disable Markdown wrapping, or use an empty `"markdown": {}` entry to inherit all global wrap settings.
 
@@ -285,6 +287,7 @@ All Explorer options below are available in **Settings > Explorer**, grouped und
 | `explorer.dimStagedGitColors` | bool | `false` | Render staged changes in a dimmed version of their status color, telling them apart from pending ones. Off by default: the Changes panel already separates staged from unstaged, and the extra shades make the explorer busier. Needs `explorer.gitStatusColors` |
 | `explorer.autoReveal` | bool | `false` | Expand the file explorer to the active file and select it whenever the active file changes. **Explorer: Reveal Active File** does the same on demand |
 | `explorer.compactFolders` | bool | `true` | Show a folder whose only entry is another folder as one row, such as `src/main/java`. Expanding the row opens the whole chain. Right-clicking a segment acts on that folder; other actions on the row apply to the deepest folder |
+| `explorer.folderIcons` | bool | `false` | Show an icon on folders, with their own glyph for common names such as `.git`, `node_modules`, `docs` or `tests`. Needs `appearance.icons` set to `"nerd-font"`. Files shift right by the width of the chevron so icons stay in one column |
 | `explorer.useTrash` | bool | `true` | Move deleted files and folders to system Trash. Linux and FreeBSD require `gio` from GLib; Android is unsupported. Failed Trash operations report an error without deleting permanently. Set to `false` for permanent deletion with an explicit warning. Available under **Settings > Explorer > Files** |
 
 ## Quick Open
@@ -306,6 +309,8 @@ Set these independently in **Settings > Sidebar > Quick Open**. Hidden files sti
 | `sidebar.tabStyle` | string | `"label"` | How the Explore, Find, Changes, Outline and Plugins tabs appear: `"label"`, `"label-icon"` or `"icon"`. Glyphs follow `appearance.icons`. A plugin panel uses the [`icon` it registers](/guides/plugin-authoring/#sidebar-icons) and shows only its title without one. Also in **Settings > Sidebar > Look**. |
 
 These are starting values. Once you drag a header, resize the sidebar, the commit history, or the panel, the new layout is saved to `state.json` next to `settings.json` and takes precedence. Delete `state.json` to return to these values.
+
+The sidebar starts on the left. Open its **⋮** menu and choose **Dock Sidebar Right** or **Dock Sidebar Left** to switch sides. Both commands are also available in the command palette. The choice is saved only in `state.json`. Deleting that file returns the sidebar to the left.
 
 ## Panel
 
@@ -362,6 +367,7 @@ The last attempt is stored as `lastUpdateCheckAt` in `state.json`, not in `setti
 | `lsp.providerGracePeriod` | int | `100` | Milliseconds to wait for the primary after another server finds a navigation target. Set to `0` to use the first useful reply immediately. |
 | `lsp.hoverDelay` | int | `500` | Milliseconds to wait before showing hover information |
 | `lsp.inlayHints` | bool or null | `null` | Global override for inlay hints. `true` or `false` overrides per-server and per-language settings; omitted or `null` uses those settings, with hints off when none enable them. See [Inlay hints](/guides/lsp/#inlay-hints). |
+| `lsp.semanticTokens` | bool | `false` | Color identifiers from the language server's semantic tokens. `false` sends no semantic token requests and clears the tokens already shown. See [Semantic tokens](/guides/lsp/#semantic-tokens). |
 | `lsp.saveOnRename` | bool | `false` | Auto-save files affected by a rename operation |
 | `lsp.codeActionsOnSave` | string[] | `[]` | Code actions to run before save (e.g. `"source.organizeImports"`) |
 | `lsp.notifyAvailability` | bool | `true` | Suggest setting up a language server when one is available |
@@ -433,7 +439,7 @@ The `delve` provider supports local PID attach, headless server attach, and Go l
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `markdown.wrapWidth` | int | `80` | Column width at which prose wraps in rendered markdown (hover popups and plugin markdown widgets) |
+| `markdown.wrapWidth` | int | `80` | Maximum columns for rendered prose in Markdown previews, Commit Details, and plugin Markdown widgets. Set a positive integer in Options > Markdown > Preview Wrap Width or Settings > Appearance > Markdown > Wrap width |
 | `markdown.rememberViewState` | bool | `true` | Remember the last preview/source choice across restarts and use it for all newly opened Markdown files. Available in Settings > Markdown and Options > Markdown. When disabled, files open in source view and the saved choice is left unchanged |
 
 ## Autocomplete
@@ -600,6 +606,7 @@ When `editor.formatOnSave` is `true`, external formatters take priority over LSP
     "focusOnOpen": false,
     "syntaxHighlight": true,
     "gitGutter": true,
+    "inlineBlame": false,
     "menuBar": true,
     "tabBarStyle": "extended",
     "gutterStyle": "compact",
@@ -622,6 +629,7 @@ When `editor.formatOnSave` is `true`, external formatters take priority over LSP
     "dimStagedGitColors": false,
     "autoReveal": false,
     "compactFolders": true,
+    "folderIcons": false,
     "useTrash": true
   },
   "sidebar": {

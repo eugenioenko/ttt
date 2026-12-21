@@ -133,6 +133,7 @@ func RunEventLoop(
 			app.EnsureLSPOpen(filePath)
 			app.ScheduleDiagnosticPull(true)
 			app.inlayHints.Schedule(true)
+			app.semanticTokens.Schedule(true)
 			app.RefreshSymbols()
 		} else if line != lastOutlineLine {
 			lastOutlineLine = line
@@ -215,7 +216,7 @@ func RunEventLoop(
 
 	handleKey := func(tev *tcell.EventKey) {
 		app.completion.flushAccepted()
-		if app.hover.button != nil || app.hover.mergeHint.W != 0 {
+		if app.hover.button != nil || app.hover.mergeHint.W != 0 || app.hover.blame.W != 0 {
 			app.DismissHover()
 		}
 		app.stopHoverTask()
@@ -248,6 +249,10 @@ func RunEventLoop(
 		app.Root.HandleEvent(tev)
 		app.FlushEditorOnChange()
 		syncStatus()
+	}
+
+	isSidebarDrag := func(ev *tcell.EventMouse) bool {
+		return ev.Buttons() == tcell.Button1 && app.SplitPanel.Dragging()
 	}
 
 	if onStartupComplete != nil {
@@ -309,7 +314,9 @@ func RunEventLoop(
 		case *tcell.EventMouse:
 			handleMouse(tev)
 			if isWheelOnly(tev) {
-				pending = drainWheelEvents(screen.TryPollEvent, handleMouse)
+				pending = drainMouseEvents(screen.TryPollEvent, isWheelOnly, handleMouse)
+			} else if isSidebarDrag(tev) {
+				pending = drainMouseEvents(screen.TryPollEvent, isSidebarDrag, handleMouse)
 			}
 			redraw()
 		case *tcell.EventFocus:
@@ -442,6 +449,8 @@ func RunEventLoop(
 				app.pulls.refresh(v.Server)
 			case *LSPInlayHintRefresh:
 				app.inlayHints.Refresh(v.Server)
+			case *LSPSemanticTokensRefresh:
+				app.semanticTokens.Refresh(v.Server)
 			case *LSPServerStopped:
 				app.handleLSPServerStopped(v)
 			case *LSPServerRestarted:

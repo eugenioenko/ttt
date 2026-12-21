@@ -1490,6 +1490,23 @@ func (d *DiffEditorWidget) ScrollToLine(line int) {
 	d.scrollToDiffRow(line, sideOf(d.searchActiveRight), false)
 }
 
+// ScrollToLineOnSide reveals a diff row on the given projection side: the
+// right (added) side when right is set, the left (removed) side otherwise.
+// In split mode it also makes that pane the lead pane; in unified mode it
+// picks that side's projection of a changed row.
+func (d *DiffEditorWidget) ScrollToLineOnSide(line int, right bool) {
+	if d.editable {
+		d.searchActiveRight = right
+		d.scrollToLiveHit(line)
+		return
+	}
+	d.searchActiveRight = right
+	if !d.IsUnified() {
+		d.focusLeft = !right
+	}
+	d.scrollToDiffRow(line, sideOf(right), false)
+}
+
 // DiffCombinedLines is CombinedLines for a changes-only diff that has no tab.
 func DiffCombinedLines(fd diff.FileDiff) []string {
 	d := &DiffEditorWidget{}

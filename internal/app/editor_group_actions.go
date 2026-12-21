@@ -52,6 +52,7 @@ func (a *App) ExplorerOpenToSide() {
 	}
 	a.FlushEditorOnChange()
 	if target := a.editorSideGroup(); target != nil {
+		defer a.beginEditorJump()()
 		a.Root.SetFocus(target)
 		if err := target.OpenFile(path); err != nil {
 			a.StatusError(err.Error())
@@ -71,6 +72,7 @@ func (a *App) MoveEditorToOtherGroup() {
 }
 
 func (a *App) moveEditorTab(source, target *ui.EditorGroupWidget) {
+	defer a.beginEditorJump()()
 	a.activateEditorGroup(source)
 	a.FlushEditorOnChange()
 	source.MoveActiveTabTo(target)

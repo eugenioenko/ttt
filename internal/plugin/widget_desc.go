@@ -183,5 +183,6 @@ type WidgetDesc struct {
 	FullWidthDividers bool
 	MarkdownContent   string
 	Follow            bool
+	KeyScroll         bool
 	WrapWidth         int
 }

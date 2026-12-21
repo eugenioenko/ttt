@@ -494,6 +494,7 @@ func isSymlink(path string) bool {
 
 func (n *NavigationPanel) loadEntries(node *widgets.TreeNode) {
 	entries := ui.LoadDirEntries(node.ID, n.Settings)
+	n.Tree.Config.AlignLeaves = n.Icons == config.IconsNerdFont && n.Settings.FolderIcons
 	node.Children = nil
 	for _, de := range entries {
 		child := &widgets.TreeNode{
@@ -503,8 +504,12 @@ func (n *NavigationPanel) loadEntries(node *widgets.TreeNode) {
 			Muted:      de.GitIgnored || de.Name == ".git" || de.Name == ".jj",
 		}
 		child.LabelStyle = n.gitStyleFor(child.ID)
-		if n.Icons == config.IconsNerdFont && !de.IsDir {
+		switch {
+		case n.Icons != config.IconsNerdFont:
+		case !de.IsDir:
 			setFileIcon(child)
+		case n.Settings.FolderIcons:
+			setDirIcon(child)
 		}
 		node.Children = append(node.Children, child)
 	}

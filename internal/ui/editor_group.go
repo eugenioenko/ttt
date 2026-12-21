@@ -78,6 +78,7 @@ type editorTab struct {
 }
 
 type EditorGroupWidget struct {
+	GroupID  int
 	assembly *DisassemblyPane
 	BaseWidget
 	TabBar                           *TabBarWidget
@@ -138,6 +139,7 @@ type EditorGroupWidget struct {
 	HighlightActiveBorder   bool
 	Borders                 *term.BorderSet
 	OnFileOpen              func(path, lang string, lines []string)
+	OnFileReload            func(path, lang string, previous, lines []string)
 	OnFileChange            func(path, lang, text string)
 	OnFileClose             func(path, lang string)
 	OnFileTabClose          func(path string)
@@ -147,12 +149,14 @@ type EditorGroupWidget struct {
 	OnFileHandled func(path string)
 	// OnEmpty fires after the last tab closes and the untitled placeholder
 	// takes its place.
-	OnEmpty           func()
-	OnActiveTabChange func()
-	OnActivate        func()
-	OpenFileElsewhere func(string) bool
-	DropTarget        bool
-	DropZone          EditorDropZone
+	OnEmpty              func()
+	OnActiveTabChange    func()
+	OnActivate           func()
+	BeginMouseActivation func() func()
+	OnFileViewChange     func()
+	OpenFileElsewhere    func(string) bool
+	DropTarget           bool
+	DropZone             EditorDropZone
 	// RelatedGroups includes this group and all peers sharing its buffers.
 	RelatedGroups   func() []*EditorGroupWidget
 	lastActiveTabID string
@@ -501,10 +505,12 @@ func (g *EditorGroupWidget) Render(surface Surface) {
 	}
 	if d := t.diffWidget(); d != nil {
 		for _, p := range d.viewPanes() {
+			p.MouseScrollLines = g.Editor.MouseScrollLines
 			g.configurePaneLinks(p, d.FilePath)
 		}
 	}
 	if detail, ok := t.Content.(*CommitDetailWidget); ok {
+		detail.mouseScrollLines = g.Editor.MouseScrollLines
 		detail.configurePaneLinks = g.configurePaneLinks
 	}
 	if m := g.visualMerge(); m != nil {
@@ -526,6 +532,7 @@ func (g *EditorGroupWidget) Render(surface Surface) {
 		}
 		g.configurePaneLinks(g.Editor, path)
 		if p := g.activeAssembly(); p != nil {
+			p.MouseScrollLines = g.Editor.MouseScrollLines
 			p.renderSplit(g, contentSurface)
 		} else {
 			g.Editor.SetRect(contentRect)
@@ -627,6 +634,11 @@ func (g *EditorGroupWidget) HandleEvent(ev tcell.Event) EventResult {
 	if mouse, ok := ev.(*tcell.EventMouse); ok && mouse.Buttons()&(tcell.Button1|tcell.Button2|tcell.Button3) != 0 {
 		x, y := mouse.Position()
 		if g.GetRect().Contains(x, y) && g.OnActivate != nil {
+			if g.BeginMouseActivation != nil && !g.focused {
+				if finish := g.BeginMouseActivation(); finish != nil {
+					defer finish()
+				}
+			}
 			g.OnActivate()
 		}
 	}

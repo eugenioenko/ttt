@@ -172,10 +172,11 @@ func TestEditorRowsWordWrap(t *testing.T) {
 		t.Fatalf("CursorY = %d, want 4", e.CursorY)
 	}
 
-	e.scrollDown(2)
+	e.MouseScrollLines = 2
+	e.HandleEvent(tcell.NewEventMouse(5, 2, tcell.WheelDown, tcell.ModNone))
 	rows = renderRows(e)
 	if e.Viewport.TopLine != 1 || rows[0] != "abbbbbbbb" {
-		t.Fatalf("after scrollDown(2) top=%d rows=%q", e.Viewport.TopLine, rows)
+		t.Fatalf("after scrolling two wrapped rows top=%d rows=%q", e.Viewport.TopLine, rows)
 	}
 
 	e.scrollUp(1)

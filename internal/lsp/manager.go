@@ -54,6 +54,8 @@ type Manager struct {
 	// OnDiagnosticRefresh is called off the UI goroutine.
 	OnDiagnosticRefresh func(server string)
 	OnInlayHintRefresh  func(server string)
+	// OnSemanticTokensRefresh is called off the UI goroutine.
+	OnSemanticTokensRefresh func(server string)
 
 	// OnLog receives server-reported messages. Called from the client's stderr
 	// and read-loop goroutines, so the handler must be goroutine-safe.
@@ -67,6 +69,10 @@ type Manager struct {
 	// LanguageOf names the language of a file no document lookup has named
 	// yet. Called from client goroutines; must be goroutine-safe.
 	LanguageOf func(path string) string
+
+	// Excludes reports whether the server must ignore a file. Called from
+	// client goroutines; must be goroutine-safe.
+	Excludes func(server, path string) bool
 
 	languagesMu sync.Mutex
 	languages   map[string]string
@@ -279,6 +285,11 @@ func (m *Manager) startClient(ctx context.Context, server, key, lang, workDir st
 			m.OnInlayHintRefresh(server)
 		}
 	}
+	client.OnSemanticTokensRefresh = func() {
+		if m.OnSemanticTokensRefresh != nil {
+			m.OnSemanticTokensRefresh(server)
+		}
+	}
 
 	rootURI := FileURI(workDir)
 	if err := client.initialize(ctx, rootURI); err != nil {
@@ -411,6 +422,9 @@ func (m *Manager) providers(filePath, languageName string) []Provider {
 	key := strings.ToLower(languageName)
 	var providers []Provider
 	for name, cfg := range m.config.Servers {
+		if m.excludes(name, filePath) {
+			continue
+		}
 		if langID, found := cfg.Languages[ext]; found && ext != "" {
 			providers = append(providers, Provider{name, langID})
 		} else if key != "" && name == key {
@@ -434,13 +448,18 @@ func (m *Manager) acceptsDiagnostics(server, path string) bool {
 			return true
 		}
 	}
-	// Workspace diagnostics can include files with no configured extension.
-	return len(providers) == 0
+	// Workspace diagnostics can include files with no configured extension,
+	// but never files this server is configured to ignore.
+	return len(providers) == 0 && !m.excludes(server, path)
 }
 
 func (m *Manager) ownsDocument(server, path string) bool {
 	providers := m.documentProviders(path)
 	return len(providers) == 0 || providers[0].Server == server
+}
+
+func (m *Manager) excludes(server, path string) bool {
+	return m.Excludes != nil && m.Excludes(server, path)
 }
 
 // OwnsEdit follows WorkspaceEdit.TextEdits: Changes is ignored when

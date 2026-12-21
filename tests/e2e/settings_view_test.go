@@ -456,3 +456,35 @@ func TestSettingsInputShowsCursor(t *testing.T) {
 		t.Errorf("cursor at col %d is not inside the input:\n%s", x, h.screenText())
 	}
 }
+
+func TestSettingsMouseScrollLines(t *testing.T) {
+	h := openSettings(t)
+	defer h.stop()
+	const label = "Mouse scroll lines"
+	if !rowHas(h, label, "❯ 3") || !rowHas(h, "Keyboard scroll", "❯ 0") {
+		t.Fatalf("missing scroll defaults:\n%s", h.screenText())
+	}
+
+	apply := func(value string) {
+		t.Helper()
+		clickRowControl(t, h, label, "❯")
+		h.pressKey(tcell.KeyEnd, tcell.ModNone)
+		h.pressKey(tcell.KeyBackspace2, tcell.ModNone)
+		h.typeText(value)
+		h.exec("settings.apply")
+	}
+	for _, value := range []string{"0", "21"} {
+		apply(value)
+		h.assertContains("Invalid value for")
+		if !rowHas(h, label, "❯ 3") || h.app.Settings.Editor.MouseScrollLines != 3 {
+			t.Fatalf("mouse scroll lines did not revert after %s", value)
+		}
+	}
+	apply("20")
+	if got := config.LoadSettings().Editor.MouseScrollLines; got != 20 {
+		t.Fatalf("saved mouse scroll lines = %d, want 20", got)
+	}
+	if got := h.app.EditorGroup.Editor.MouseScrollLines; got != 20 {
+		t.Fatalf("live mouse scroll lines = %d, want 20", got)
+	}
+}

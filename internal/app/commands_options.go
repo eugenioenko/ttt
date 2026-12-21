@@ -261,6 +261,16 @@ func (a *App) ToggleLSPInlayHints() {
 	a.SaveAndApplySettings()
 }
 
+func (a *App) ToggleLSPSemanticTokens() {
+	a.Settings.LSP.SemanticTokens = boolPtr(!a.Settings.LSP.IsSemanticTokensEnabled())
+	a.SaveAndApplySettings()
+}
+
+func (a *App) ToggleInlineBlame() {
+	a.Settings.Editor.InlineBlame = !a.Settings.Editor.InlineBlame
+	a.SaveAndApplySettings()
+}
+
 func (a *App) ToggleGitGutter() {
 	enabled := !a.Settings.Editor.IsGitGutterEnabled()
 	a.Settings.Editor.GitGutter = &enabled
@@ -557,6 +567,7 @@ func (a *App) BuildOptionsMenu() []ui.ContextMenuItem {
 			ui.MenuSep(),
 			{Label: i18n.Text("menu.gitGutter"), Command: "options.toggleGitGutter", Checked: gitGutterChecked},
 			{Label: i18n.Text("menu.scrollbarGitMarks"), Command: "options.toggleScrollbarGitMarks", Checked: menuChecked(a.Settings.Editor.IsScrollbarGitMarksEnabled())},
+			{Label: i18n.Text("menu.inlineBlame"), Command: "options.toggleInlineBlame", Checked: menuChecked(a.Settings.Editor.InlineBlame)},
 		}},
 		{Label: i18n.Text("settings.explorer"), Submenu: []ui.ContextMenuItem{
 			{Label: i18n.Text("menu.showHiddenFiles"), Command: "options.toggleExplorerShowHiddenFiles", Checked: menuChecked(a.Settings.Explorer.ShowHidden)},
@@ -571,6 +582,7 @@ func (a *App) BuildOptionsMenu() []ui.ContextMenuItem {
 			{Label: i18n.Text("menu.lSPCodeAssist"), Command: "options.toggleLSP", Checked: lspChecked},
 			{Label: i18n.Text("menu.lSPHover"), Command: "options.toggleLSPHover", Checked: menuChecked(a.Settings.LSP.IsHoverEnabled())},
 			{Label: i18n.Text("menu.inlayHints"), Command: "options.toggleLSPInlayHints", Checked: menuChecked(a.activeInlayHintsEnabled())},
+			{Label: i18n.Text("general.semanticHighlighting"), Command: "options.toggleLSPSemanticTokens", Checked: menuChecked(a.Settings.LSP.IsSemanticTokensEnabled())},
 			ui.MenuSep(),
 			{Label: i18n.Text("menu.languageTools"), Command: "languageTools.show"},
 		}},
@@ -579,6 +591,7 @@ func (a *App) BuildOptionsMenu() []ui.ContextMenuItem {
 		{Label: i18n.Text("settings.markdown"), Submenu: []ui.ContextMenuItem{
 			{Label: i18n.Text("markdown.wordWrapMenu"), Command: "options.markdownWordWrap"},
 			{Label: i18n.Text("markdown.wrapWidthMenu"), Command: "options.markdownWrapWidth"},
+			{Label: i18n.Text("markdown.previewWrapWidthMenu"), Command: "options.markdownPreviewWrapWidth"},
 			{Label: i18n.Text("markdown.rememberViewState"), Command: "options.toggleMarkdownRememberViewState", Checked: menuChecked(a.Settings.Markdown.RememberViewState)},
 		}},
 		{Label: i18n.Text("settings.terminal"), Submenu: []ui.ContextMenuItem{
@@ -691,6 +704,11 @@ func registerOptionsCommands(app *App) {
 		ID: "options.markdownWrapWidth", Title: i18n.Text("markdown.wrapWidthTitle"),
 		Keywords: []string{"preferences", "settings", "editor", "override", "column"},
 		Handler:  app.ShowMarkdownWrapWidthPicker,
+	})
+	reg.Register(command.Command{
+		ID: "options.markdownPreviewWrapWidth", Title: i18n.Text("markdown.previewWrapWidthTitle"),
+		Keywords: []string{"preferences", "settings", "preview", "column"},
+		Handler:  app.ShowMarkdownPreviewWrapWidth,
 	})
 
 	reg.Register(command.Command{
@@ -879,6 +897,12 @@ func registerOptionsCommands(app *App) {
 	})
 
 	reg.Register(command.Command{
+		ID: "options.toggleLSPSemanticTokens", Title: i18n.Text("command.toggleLSPSemanticTokens"),
+		Keywords: []string{"preferences", "settings", "language", "server", "lsp", "semantic", "tokens", "colors"},
+		Handler:  app.ToggleLSPSemanticTokens,
+	})
+
+	reg.Register(command.Command{
 		ID: "languageTools.show", Title: i18n.Text("command.languageTools"),
 		Keywords: []string{"language", "server", "lsp", "debugger", "dap", "install", "detect", "binary"},
 		Handler:  app.ShowLanguageTools,
@@ -888,6 +912,12 @@ func registerOptionsCommands(app *App) {
 		ID: "options.toggleGitGutter", Title: i18n.Text("command.toggleGitGutter"),
 		Keywords: []string{"preferences", "settings", "editor", "view", "git"},
 		Handler:  app.ToggleGitGutter,
+	})
+
+	reg.Register(command.Command{
+		ID: "options.toggleInlineBlame", Title: i18n.Text("command.toggleInlineBlame"),
+		Keywords: []string{"preferences", "settings", "editor", "git", "author", "commit"},
+		Handler:  app.ToggleInlineBlame,
 	})
 
 	reg.Register(command.Command{

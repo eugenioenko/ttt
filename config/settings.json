@@ -36,6 +36,7 @@
     "wordWrapBreak": "word",
     "indentGuides": false,
     "scrollLines": 0,
+    "mouseScrollLines": 3,
     "languageOverrides": {
       "markdown": {
         "wordWrap": true
@@ -59,6 +60,7 @@
     "insertFinalNewline": true,
     "trimTrailingWhitespace": false,
     "focusOnOpen": false,
+    "inlineBlame": false,
     "tabBarStyle": "extended",
     "gutterStyle": "compact",
     "borderStyle": "rounded",
@@ -86,6 +88,7 @@
     "dimStagedGitColors": false,
     "autoReveal": false,
     "compactFolders": true,
+    "folderIcons": false,
     "useTrash": true
   },
   "sidebar": {

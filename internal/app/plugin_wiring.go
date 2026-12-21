@@ -96,6 +96,7 @@ func (a *App) WirePlugin(p *plugin.Plugin) {
 	}
 	p.OpenFile = func(path string, line int, readonly bool) {
 		a.completion.flushAccepted()
+		defer a.beginEditorJump()()
 		absPath := path
 		if !filepath.IsAbs(path) {
 			if cwd, err := os.Getwd(); err == nil {

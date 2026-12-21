@@ -94,6 +94,20 @@ func TestEnablingAnAlternativeReplacesTheLanguageServer(t *testing.T) {
 	}
 }
 
+func TestEnablingKeepsTheUsersIgnorePatterns(t *testing.T) {
+	s := config.DefaultSettings()
+	pyright := catalogTool(t, "pyright")
+
+	Enable(&s, pyright)
+	cfg := s.LSP.Servers[pyright.Key]
+	cfg.Ignore = []string{"generated/**"}
+	s.LSP.Servers[pyright.Key] = cfg
+	Enable(&s, pyright)
+	if got := s.LSP.Servers[pyright.Key].Ignore; len(got) != 1 || got[0] != "generated/**" {
+		t.Fatalf("re-enabling dropped Ignore: %v", got)
+	}
+}
+
 func TestEnabledRecognizesHandWrittenEntries(t *testing.T) {
 	s := config.DefaultSettings()
 	s.LSP.Servers["go"] = config.LSPServerConfig{Command: []string{"/usr/local/bin/gopls", "-remote=auto"}}

@@ -36,6 +36,7 @@ func RegisterCommands(app *App) {
 	RegisterEscapeDismissers(app)
 	app.syncApps()
 	app.restoreEditorSession()
+	app.resetNavigationHistory()
 	app.restorePanelOnStartup()
 }
 

@@ -113,6 +113,8 @@ func (s *SplitPanelWidget) dividerLine() Rect {
 	x := r.X
 	if s.ShowLeft {
 		x = s.DividerScreenX()
+	} else if s.SidebarRight {
+		x = r.X + r.W - 1
 	}
 	return Rect{X: x, Y: r.Y, W: 1, H: r.H}
 }

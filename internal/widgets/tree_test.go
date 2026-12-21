@@ -431,6 +431,27 @@ func TestTreeRenderActiveIDHighlightOverridesLabelStyle(t *testing.T) {
 	}
 }
 
+func TestTreeRenderActiveIDHighlightReachesIcon(t *testing.T) {
+	tree := NewTreeWidget(TreeConfig{
+		Items: []*TreeNode{
+			{ID: "a", Label: "a.py"},
+			{ID: "b", Label: "b.py", Icon: "I", IconStyle: term.StyleFileIconYellow},
+		},
+	})
+	tree.SetActiveID("b")
+	s := renderWidget(tree, 0, 0, 20, 10)
+	for x, cell := range s.cells[1] {
+		if cell.Ch != 'I' {
+			continue
+		}
+		if cell.Style != term.StyleFileIconYellow || cell.BgStyle != term.StyleSidebarSelected {
+			t.Errorf("icon at %d: style %v, bg %v", x, cell.Style, cell.BgStyle)
+		}
+		return
+	}
+	t.Fatal("icon not drawn")
+}
+
 func TestTreeRenderMutedOverridesLabelStyle(t *testing.T) {
 	tree := NewTreeWidget(TreeConfig{
 		Items: []*TreeNode{
@@ -1959,5 +1980,34 @@ func TestTreeHeadingsAreNeverSelected(t *testing.T) {
 	tree.HandleEvent(tcell.NewEventMouse(5, 0, tcell.ButtonNone, tcell.ModNone))
 	if tree.SelectedIndex() != 3 || len(activated) != 0 {
 		t.Errorf("clicking a heading selected %d and activated %v, want neither", tree.SelectedIndex(), activated)
+	}
+}
+
+func TestTreeRenderExpandedIconAndAlignedLeaves(t *testing.T) {
+	tree := NewTreeWidget(TreeConfig{
+		AlignLeaves: true,
+		Items: []*TreeNode{
+			{ID: "d", Label: "dir", Icon: "C", IconExpanded: "O", Expanded: true, Children: []*TreeNode{
+				{ID: "f", Label: "file", Icon: "F"},
+			}},
+			{ID: "e", Label: "empty", Icon: "C", IconExpanded: "O", Expandable: true},
+		},
+	})
+	s := renderWidget(tree, 0, 0, 20, 10)
+	column := func(row int, ch rune) int {
+		for x, cell := range s.cells[row] {
+			if cell.Ch == ch {
+				return x
+			}
+		}
+		t.Fatalf("row %d: %q not drawn", row, ch)
+		return -1
+	}
+	open, closed := column(0, 'O'), column(2, 'C')
+	if open != closed {
+		t.Errorf("expanded icon at %d, collapsed icon at %d", open, closed)
+	}
+	if file := column(1, 'F'); file != open+tree.Config.Indent {
+		t.Errorf("file icon at %d, want one indent right of the folder icon at %d", file, open)
 	}
 }

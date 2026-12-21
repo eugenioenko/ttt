@@ -130,6 +130,11 @@ func (a *App) CloseTab() {
 	)
 }
 
+func (a *App) ReopenClosedTab() {
+	defer a.beginEditorJump()()
+	a.EditorGroup.ReopenClosedTab()
+}
+
 func (a *App) CloseOtherTabs() {
 	if !a.EditorGroup.HasDirtyOtherTabs() {
 		a.EditorGroup.CloseOtherTabs()
@@ -275,7 +280,17 @@ func (a *App) saveFileAs(path string, onSaved func()) {
 		// Keep the open document's URI when the requested path is an alias.
 		path, _ = a.EditorGroup.TabInfo(targets[0])
 	}
+	oldPath := a.EditorGroup.ActiveFilePath()
+	// A snapshot may share its path with a different working buffer.
+	if a.EditorGroup.IsActiveVirtual() || a.EditorGroup.ActiveBuffer() != a.EditorGroup.BufferForPath(oldPath) {
+		oldPath = ""
+	}
 	if a.EditorGroup.SaveAs(path) {
+		if oldPath == "" {
+			a.trackEditorChange()
+		} else {
+			a.renameHistoryPath(oldPath, path)
+		}
 		path, lang := a.editorPathLang()
 		server, _, ok := a.lspResolve(path, lang)
 		if len(targets) > 0 || (ok && a.lspDocs.target(path, server).doc != nil) {
@@ -725,6 +740,18 @@ func registerEditorCommands(app *App) {
 	})
 
 	reg.Register(command.Command{
+		ID: "editor.navigateBack", Title: i18n.Text("command.navigateBack"),
+		Keywords: []string{"editor", "navigate", "history", "previous location"},
+		Handler:  app.NavigateBack,
+	})
+
+	reg.Register(command.Command{
+		ID: "editor.navigateForward", Title: i18n.Text("command.navigateForward"),
+		Keywords: []string{"editor", "navigate", "history", "next location"},
+		Handler:  app.NavigateForward,
+	})
+
+	reg.Register(command.Command{
 		ID: "editor.goToDefinition", Title: i18n.Text("command.goToDefinition"),
 		Keywords: []string{"editor", "navigate", "jump"},
 		Handler:  func() { app.withEditorLSP(app.RequestDefinition) },
@@ -826,7 +853,7 @@ func registerEditorCommands(app *App) {
 	reg.Register(command.Command{
 		ID: "tab.reopenClosed", Title: i18n.Text("command.viewReopenClosedTab"),
 		Keywords: []string{"tab", "reopen", "restore", "undo", "close"},
-		Handler:  func() { app.EditorGroup.ReopenClosedTab() },
+		Handler:  app.ReopenClosedTab,
 	})
 
 	reg.Register(command.Command{

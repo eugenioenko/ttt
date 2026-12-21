@@ -318,6 +318,15 @@ func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit
 	}
 	editor := a.EditorGroup.Editor
 
+	if textEdit != nil && (textEdit.Range.Start.Line < 0 || textEdit.Range.End.Line < 0) {
+		return false
+	}
+	for _, edit := range item.AdditionalEdits {
+		if edit.StartLine < 0 || edit.EndLine < 0 {
+			return false
+		}
+	}
+
 	var text string
 	var startLine, startCol, endLine, endCol int
 

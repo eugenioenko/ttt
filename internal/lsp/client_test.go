@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"github.com/eugenioenko/ttt/v2/internal/jsonrpc"
 	"io"
+	"strings"
 	"testing"
 	"time"
 )
@@ -371,6 +372,22 @@ func TestClientConnectionClosed(t *testing.T) {
 	}
 }
 
+func TestClientRejectsOversizedMessage(t *testing.T) {
+	header := fmt.Sprintf("Content-Length: %d\r\n\r\n", maxMessageSize+1)
+	logs := &clientLog{}
+	exited := make(chan struct{}, 1)
+	c := newClient(strings.NewReader(header), io.Discard, ClientHooks{
+		OnLog:  logs.add,
+		OnExit: func() { exited <- struct{}{} },
+	})
+
+	waitFor(t, "unexpected exit", exited)
+	waitFor(t, "connection to close on an oversized message", c.conn.Done())
+	if !logs.contains("exceeds") {
+		t.Fatal("expected a size-limit error to be logged")
+	}
+}
+
 func TestParseDocumentSymbolsHierarchical(t *testing.T) {
 	data := json.RawMessage(`[
 		{"name": "Server", "kind": 23, "range": {"start": {"line": 4, "character": 0}, "end": {"line": 9, "character": 1}},
@@ -642,4 +659,28 @@ func serveAsync(serve func() error) <-chan error {
 	done := make(chan error, 1)
 	go func() { done <- serve() }()
 	return done
+}
+
+func TestClientSkipsAndLogsUndecodableMessage(t *testing.T) {
+	clientR, serverW := io.Pipe()
+	t.Cleanup(func() { _ = serverW.Close() })
+	logs := make(chan string, 1)
+	c := newClient(clientR, io.Discard, ClientHooks{OnLog: func(level, message string) { logs <- level + ": " + message }})
+	got := make(chan string, 1)
+	c.OnDiagnostics = func(p PublishDiagnosticsParams) { got <- p.URI }
+	good := `{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///a.ts","diagnostics":[]}}`
+	go func() {
+		_, _ = fmt.Fprintf(serverW, "Content-Length: 1\r\n\r\n{Content-Length: %d\r\n\r\n%s", len(good), good)
+	}()
+	select {
+	case uri := <-got:
+		if uri != "file:///a.ts" {
+			t.Fatalf("diagnostics for %s, want file:///a.ts", uri)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("message after an undecodable one was not delivered")
+	}
+	if log := <-logs; !strings.HasPrefix(log, "warn: skipped undecodable message: ") {
+		t.Fatalf("log = %q", log)
+	}
 }

@@ -93,6 +93,7 @@ func (a *App) FileOpRename(path string, reload func()) {
 		for _, group := range a.editorGroups() {
 			group.RenamePath(path, newPath)
 		}
+		a.renameHistoryPath(path, newPath)
 		reload()
 	})
 }

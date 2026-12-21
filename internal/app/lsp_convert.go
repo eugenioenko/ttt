@@ -21,6 +21,7 @@ type DiagnosticsResult struct {
 	Version *int
 	client  *lsp.Client
 	doc     *lspDocument
+	pull    bool
 	// Root is the root of the client that published. A document that moved
 	// roots after this result was sent must not have it applied.
 	Root        string

@@ -252,6 +252,10 @@ func (e *EditorPaneWidget) DuplicateLine() {
 		endLine = startLine
 	}
 	texts := e.copyLines(startLine, endLine)
+	if e.Undo != nil && endLine > startLine {
+		e.Undo.BeginTransaction()
+		defer e.Undo.EndTransaction()
+	}
 	for i, text := range texts {
 		e.exec(&undo.InsertLineCommand{Idx: endLine + 1 + i, Text: text})
 	}
@@ -270,6 +274,10 @@ func (e *EditorPaneWidget) DeleteLine() {
 	if !hasSel {
 		startLine = e.Buf.ClampLine(e.Cursor.Line)
 		endLine = startLine
+	}
+	if e.Undo != nil && endLine > startLine {
+		e.Undo.BeginTransaction()
+		defer e.Undo.EndTransaction()
 	}
 	for i := endLine; i >= startLine; i-- {
 		if len(e.Buf.Lines) <= 1 {
@@ -301,6 +309,10 @@ func (e *EditorPaneWidget) JoinLines() {
 		endLine := end.Line
 		if end.Col == 0 && endLine > start.Line {
 			endLine--
+		}
+		if e.Undo != nil && endLine > start.Line {
+			e.Undo.BeginTransaction()
+			defer e.Undo.EndTransaction()
 		}
 		// Join all lines in the selection range from the first line
 		for endLine > start.Line {

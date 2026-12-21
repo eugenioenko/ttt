@@ -7,6 +7,7 @@ import (
 	"unicode"
 
 	"github.com/eugenioenko/ttt/v2/internal/command"
+	"github.com/eugenioenko/ttt/v2/internal/fuzzy"
 	"github.com/eugenioenko/ttt/v2/internal/i18n"
 	"github.com/eugenioenko/ttt/v2/internal/term"
 	"github.com/eugenioenko/ttt/v2/internal/textwidth"
@@ -560,19 +561,19 @@ func (w *KeybindingsWidget) filter() {
 		}
 		var matches []scored
 		for _, item := range w.allItems {
-			bestOk, bestScore := fuzzyMatch(query, item.Title)
+			bestOk, bestScore := fuzzy.Match(query, item.Title)
 
 			shortcut := ""
 			if w.GetShortcut != nil {
 				shortcut = w.GetShortcut(item.CmdID)
 			}
 			if shortcut != "" {
-				if ok, score := fuzzyMatch(query, shortcut); ok {
+				if ok, score := fuzzy.Match(query, shortcut); ok {
 					if !bestOk || score > bestScore {
 						bestOk = true
 						bestScore = score
 					}
-				} else if ok, score := fuzzyMatch(stripWhitespace(query), stripWhitespace(shortcut)); ok {
+				} else if ok, score := fuzzy.Match(stripWhitespace(query), stripWhitespace(shortcut)); ok {
 					if !bestOk || score > bestScore {
 						bestOk = true
 						bestScore = score
@@ -581,7 +582,7 @@ func (w *KeybindingsWidget) filter() {
 			}
 
 			for _, kw := range item.Keywords {
-				if ok, score := fuzzyMatch(query, kw); ok {
+				if ok, score := fuzzy.Match(query, kw); ok {
 					penalized := score / 2
 					if !bestOk || penalized > bestScore {
 						bestOk = true
@@ -590,7 +591,7 @@ func (w *KeybindingsWidget) filter() {
 				}
 			}
 
-			if ok, score := fuzzyMatch(query, item.CmdID); ok {
+			if ok, score := fuzzy.Match(query, item.CmdID); ok {
 				penalized := score / 2
 				if !bestOk || penalized > bestScore {
 					bestOk = true

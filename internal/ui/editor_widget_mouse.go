@@ -21,6 +21,35 @@ func (e *EditorPaneWidget) CancelPointerCapture() bool {
 	return true
 }
 
+func (e *EditorPaneWidget) recordMouseJump(fromLine, fromCol int) {
+	if e.OnCursorJump != nil && (e.Cursor.Line-fromLine >= 10 || fromLine-e.Cursor.Line >= 10) {
+		e.OnCursorJump(fromLine, fromCol)
+	}
+}
+
+func (e *EditorPaneWidget) PlaceContextMenuCursor(line, col int) {
+	if e.isMultiActive() {
+		for _, c := range e.Multi.Cursors {
+			if c.Sel.Contains(line, col, c.Line, c.Col) {
+				return
+			}
+		}
+	} else if e.Selection != nil && e.Selection.Contains(line, col, e.Cursor.Line, e.Cursor.Col) {
+		return
+	}
+
+	defer e.recordMouseJump(e.Cursor.Line, e.Cursor.Col)
+	e.collapseMulti()
+	if e.Selection != nil {
+		e.Selection.Clear()
+	}
+	e.ResetCursorGoal()
+	if e.Undo != nil {
+		e.Undo.BreakGroup()
+	}
+	e.Cursor.Line, e.Cursor.Col = line, col
+}
+
 func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 	e.observeLinkInput(mev)
 	if e.handleLinkMouse(mev) {
@@ -48,7 +77,7 @@ func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 			e.Viewport.LeftCol -= 4
 			e.clampLeftCol()
 		} else {
-			e.scrollUp(3)
+			e.scrollUp(e.MouseScrollLines)
 		}
 		return EventConsumed
 	}
@@ -57,7 +86,7 @@ func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 			e.Viewport.LeftCol += 4
 			e.clampLeftCol()
 		} else {
-			e.scrollDown(3)
+			e.scrollDown(e.MouseScrollLines)
 		}
 		return EventConsumed
 	}
@@ -140,6 +169,7 @@ func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 		}
 
 		if !e.mouseDown {
+			defer e.recordMouseJump(e.Cursor.Line, e.Cursor.Col)
 			e.mouseDown = true
 			e.mouseDownX = mx
 			e.mouseDownY = my

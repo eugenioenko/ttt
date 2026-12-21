@@ -6,25 +6,35 @@ import (
 	"unicode/utf8"
 
 	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/highlight"
 	"github.com/eugenioenko/ttt/v2/internal/term"
 )
+
+const SemanticTokensSource = "lsp:semanticTokens"
 
 // Decoration tints a range of buffer lines or highlights text. Lines and
 // columns are 0-based; columns are runes. Without Text it tints whole lines
 // StartLine..EndLine; with Text it highlights from StartCol on StartLine to
-// EndCol (exclusive) on EndLine. With Note it draws the note under
-// StartLine instead, wrapped to the pane and indented like the line. With
-// GhostText it previews an insertion instead: at StartCol when GhostAtCol is
-// set, else at the end of StartLine. Lines past the end of the file are
+// EndCol (exclusive) on EndLine, or with Foreground it overrides the text
+// color of that range instead of its background. With Note it draws the note
+// under StartLine instead, wrapped to the pane and indented like the line.
+// With GhostText it previews an insertion instead: at StartCol when GhostAtCol
+// is set, else at the end of StartLine. Lines past the end of the file are
 // ignored, and a line can carry several ghost texts.
 type Decoration struct {
 	StartLine, StartCol int
 	EndLine, EndCol     int
 	Text                bool
+	Foreground          bool
 	Note                string
 	GhostText           string
 	GhostAtCol          bool
-	Style               term.Style
+	// GhostNoExtent clips the preview at the pane edge instead of widening
+	// the editor's horizontal scroll extent. GhostHover is the tooltip shown
+	// when the pointer rests on the preview.
+	GhostNoExtent bool
+	GhostHover    string
+	Style         term.Style
 }
 
 // noteMaxWidth keeps notes readable in a wide pane.
@@ -122,7 +132,10 @@ func decorationOverlay(decos []Decoration, lines []string, tabSize int) *DiffOve
 				}
 				col = d.StartCol
 			}
-			o.GhostText[d.StartLine] = insertGhost(o.GhostText[d.StartLine], ghostText{col: col, text: d.GhostText})
+			o.GhostText[d.StartLine] = insertGhost(o.GhostText[d.StartLine], ghostText{
+				col: col, text: d.GhostText, noExtent: d.GhostNoExtent,
+				hover: d.GhostHover,
+			})
 			continue
 		}
 		if d.Note != "" {
@@ -134,11 +147,15 @@ func decorationOverlay(decos []Decoration, lines []string, tabSize int) *DiffOve
 			})
 			continue
 		}
-		if !d.Text {
+		if !d.Text && !d.Foreground {
 			for line := d.StartLine; line <= endLine; line++ {
 				o.LineBg[line] = d.Style
 			}
 			continue
+		}
+		spans := o.Spans
+		if d.Foreground {
+			spans = o.FgSpans
 		}
 		for line := d.StartLine; line <= endLine; line++ {
 			sp := ColSpan{Start: 0, End: math.MaxInt, Style: d.Style}
@@ -149,7 +166,7 @@ func decorationOverlay(decos []Decoration, lines []string, tabSize int) *DiffOve
 				sp.End = d.EndCol
 			}
 			if sp.End > sp.Start {
-				o.Spans[line] = append(o.Spans[line], sp)
+				spans[line] = append(spans[line], sp)
 			}
 		}
 	}
@@ -177,15 +194,17 @@ func (g *EditorGroupWidget) applyDecorations(path string) {
 		return
 	}
 	t := &g.tabs[i]
-	t.Annotations = g.mergedDecorations(path, t.Buf, t.TabSize)
+	t.Annotations = g.mergedDecorations(t)
 	if i == g.active && t.Diff == nil {
 		g.Editor.SetDiffOverlay(t.Annotations)
 	}
 }
 
-// mergedDecorations returns the overlay for path on buf, or nil when no
-// source decorates it.
-func (g *EditorGroupWidget) mergedDecorations(path string, buf *buffer.Buffer, tabSize int) *DiffOverlay {
+func (g *EditorGroupWidget) mergedDecorations(t *editorTab) *DiffOverlay {
+	path, buf, tabSize := t.FilePath, t.Buf, t.TabSize
+	if t.readOnlyBuffer || (t.ReadOnly && g.workingFileTabIndex(path) >= 0) {
+		return nil
+	}
 	sources := make([]string, 0, len(g.decoSources))
 	for source, byPath := range g.decoSources {
 		if byPath[path] != nil {
@@ -204,16 +223,26 @@ func (g *EditorGroupWidget) mergedDecorations(path string, buf *buffer.Buffer, t
 			delete(g.decoSources[source], path)
 			continue
 		}
+		// Bind even hidden tokens to their buffer version so edits in
+		// Plain Text mode are replayed when highlighting returns.
+		if source == SemanticTokensSource && t.LanguageSelection == highlight.PlainText {
+			continue
+		}
 		for line, style := range part.LineBg {
 			merged.LineBg[line] = style
 		}
 		for line, spans := range part.Spans {
 			merged.Spans[line] = append(merged.Spans[line], spans...)
 		}
-		// A later source replaces the line's previews, so the sources cannot
-		// overlap their text at the same anchors.
+		for line, spans := range part.FgSpans {
+			merged.FgSpans[line] = append(merged.FgSpans[line], spans...)
+		}
 		for line, ghosts := range part.GhostText {
-			merged.GhostText[line] = ghosts
+			previews := merged.GhostText[line]
+			for _, ghost := range ghosts {
+				previews = insertGhost(previews, ghost)
+			}
+			merged.GhostText[line] = previews
 		}
 		for line, notes := range part.NoteTexts {
 			merged.NoteTexts[line] = append(merged.NoteTexts[line], notes...)
@@ -269,6 +298,7 @@ func (o *DiffOverlay) syncParts() {
 	if o.stale && o.annotate {
 		clear(o.LineBg)
 		clear(o.Spans)
+		clear(o.FgSpans)
 		clear(o.NoteTexts)
 		clear(o.GhostText)
 		o.notesMoved = len(o.Notes) > 0

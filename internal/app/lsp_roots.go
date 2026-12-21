@@ -1,6 +1,7 @@
 package app
 
 import (
+	"maps"
 	"path/filepath"
 	"time"
 
@@ -124,10 +125,12 @@ func (a *App) handleLSPRootStopped(ev *LSPRootStopped) {
 			a.clearLSPDiagnostics(key)
 		}
 	}
+	a.semanticTokens.ClearRoot(ev.Server, ev.Root)
 }
 
 func (a *App) clearDocumentDiagnostics(path string) {
 	a.pulls.closeDocument(path)
+	maps.DeleteFunc(a.workspaceDiags.pending, func(k lspDiagKey, _ *DiagnosticsResult) bool { return k.path == path })
 	for key := range a.lspDiagPublishers {
 		if key.path == path {
 			a.clearLSPDiagnostics(key)

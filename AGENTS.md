@@ -157,13 +157,13 @@ Things the docs do not cover:
 
 ### Testing
 
-The project has four levels of testing:
+Use these four test layers for targeted coverage. Run `make build` before the functional and integration suites.
 
 **Unit tests** (`internal/*/`) — Standard Go tests for individual packages. Core algorithms are testable without presentation dependencies; syntax-highlighting characterization and performance tests live with `internal/highlight`. Run with `go test ./internal/core/buffer/` or `make test` for all.
 
-**E2E tests** (`tests/e2e/`) — Go tests that wire up the full `App` with a `term.SimScreen` (an in-memory `tcell.Screen`). The `testHarness` (`harness_test.go`) creates a temp directory with sample files, builds the complete app (config, commands, keybindings, renderer), and provides helpers: `pressKey()`, `pressRune()`, `click()`, `exec()`, `screenText()`, `assertContains()`. These tests run single-threaded (no event loop goroutine) — the test drives events and redraws manually.
+**E2E tests** (`tests/e2e/`) — Go tests that wire up the full `App` with a `term.SimScreen` (an in-memory `tcell.Screen`). The `testHarness` (`harness_test.go`) creates a temp directory with sample files, builds the complete app (config, commands, keybindings, renderer), and provides helpers: `pressKey()`, `pressRune()`, `click()`, `exec()`, `screenText()`, `assertContains()`. These tests run single-threaded (no event loop goroutine) — the test drives events and redraws manually. Run with `go test ./tests/e2e/`.
 
-**Functional tests** (`tests/functional/`) — JavaScript tests using vitest that drive the real compiled `bin/ttt` binary via the `--exec` debug harness. The `tui.js` wrapper accumulates commands (type, press, exec, snapshot) and runs them in a single batch via `execFileSync`. No external dependencies beyond vitest. Run with `cd tests/functional && pnpm test`. The binary must be built first (`make build`).
+**Functional tests** (`tests/functional/`) — JavaScript tests using vitest that drive the real compiled `bin/ttt` binary via the `--exec` debug harness. The `tui.js` wrapper accumulates commands (type, press, exec, snapshot) and runs them in a single batch via `execFileSync`. No external dependencies beyond vitest. Run with `cd tests/functional && pnpm install && pnpm test`.
 
 Scripted key, mouse, and command actions are acknowledged after main-thread handling and redraw, so do not add sleeps between synchronous actions. For genuinely asynchronous work, wait for a unique post-transition screen state that proves the result was applied. Use raw elapsed waits only when timing or delayed lifecycle behavior is itself the invariant.
 
@@ -177,6 +177,10 @@ expect(snapshots[s0]).toContain("hello");
 ```
 
 **Integration tests** (`tests/integration/`) — JavaScript tests using vitest + the locally pinned `tui-use` CLI to drive the binary via a real PTY. Used for tests that need live PTY interaction: LSP, external file changes, settings roundtrip, bracketed paste. Run with `cd tests/integration && pnpm install && pnpm test`.
+
+For pinned LSP integration tests, select the pushed branch under **Actions → LSP Tests → Run workflow**. From that branch, run `gh workflow run lsp-tests.yml --ref "$(git branch --show-current)" -f language=go` for the CLI equivalent. Choose `all`, `c`, `go`, or `typescript`. **LSP Latest Canary** checks the latest server versions.
+
+For randomized input, run `make chaos` in Docker (50 iterations of 500 events). Use `make chaos-docker-build && make chaos-docker` for continuous testing. Replay a crash with `CHAOS_REPLAY=chaos-output/crash-123-4.json make chaos-replay`, substituting the saved filename. The harness blocks unsandboxed runs by default because random commands can write files, change settings, and open browser tabs.
 
 ### Test expectations for changes
 
@@ -194,15 +198,17 @@ The functional suite is a compact real-binary contract, not a mandatory duplicat
 Use it to reproduce bugs, try out features, and verify changes in the real binary. It is faster than TUI tests and exposes internal state.
 
 ```bash
-bin/ttt --size 120x40 --exec "wait-for Explore; screenshot /tmp/screen.txt; debug /tmp/state.json; quit"
+session=$(mktemp -d)
+TTT_CONFIG_DIR="$session/config" bin/ttt --size 120x40 --exec "wait-for Explore; screenshot $session/screen.txt; debug $session/state.json; quit"
 ```
 
 - **`--exec "commands"`** runs semicolon-separated actions after startup: `click`, `rclick`, `hover`, `drag`, `key`, `type`, `paste`, `copy`, `exec "Command Name"`, `screenshot`, `debug`, `wait`, `wait-for TEXT`, `panel ID`, `quit`. `bin/ttt --help` (`ExecScriptUsage()` in `internal/app/exec_script.go`) is the reference. Each action is acknowledged after the event loop handles and redraws it; any failure stops the script with a nonzero exit.
-- **`debug PATH`** dumps screen, cursor, buffer, focus, panels, tabs, selection, output log, terminal PTY tails, and the widget tree. `focus` is where keys go (`editor`, `terminal`, `sidebar`, `bottom_panel`, `search`, `overlay` while a modal dialog or drawer is open, else `other`); `active_terminal` is the selected terminal tab as `{id, index}` with a 0-based index.
-- **`--listen`** accepts the same script over `POST http://127.0.0.1:4242/exec` (loopback only), to drive an editor a person started in a real terminal: `curl -X POST --data "type hi; screenshot /tmp/s.txt" http://127.0.0.1:4242/exec`.
+- **`wait-for TEXT [timeout=MS]`** waits up to 5000 ms by default. Quote text to preserve leading or trailing whitespace and escapes, e.g. `wait-for "Indexing complete" timeout=10000`.
+- **`--debug`** enables debug mode regardless of settings. **`debug PATH`** dumps screen, cursor, buffer, focus, panels, tabs, selection, output log, terminal PTY tails, and the widget tree. `focus` is where keys go (`editor`, `terminal`, `sidebar`, `bottom_panel`, `search`, `overlay` while a modal dialog or drawer is open, else `other`); `active_terminal` is the selected terminal tab as `{id, index}` with a 0-based index.
+- **`--listen`** accepts the same script over `POST http://127.0.0.1:4242/exec` (loopback only), e.g. `curl -fsS --data "type hi; screenshot /tmp/s.txt" http://127.0.0.1:4242/exec`. Failures stop the script and return a non-2xx response with the error. `shutdown` is an alias for `quit` and closes the running editor.
 - **`--size WxH`** makes layout and click coordinates deterministic.
 - **`--plugin FILE`** loads a Lua plugin without approval. A `plugin.ttt.json` next to the file sets its name and exact permissions (including `system.exec`); without one it is named after the file and gets every permission except `system.exec` (see the Plugin API caveats).
-- **`TTT_CONFIG_DIR`** overrides the config directory. Set it for scripted sessions so the real `~/.config/ttt` is not read or mutated. Headless `--exec` uses a process-local clipboard.
+- **`TTT_CONFIG_DIR`** overrides the config directory. Set it for scripted sessions so the real `~/.config/ttt` is not read or mutated. Headless `--exec` uses a process-local clipboard. Interactive sessions with `--listen` use the system clipboard.
 
 ### Implementation patterns
 

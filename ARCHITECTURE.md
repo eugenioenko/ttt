@@ -21,7 +21,7 @@ cmd/ttt
 render, view -> term
 highlight    -> term, core/buffer
 markdown     -> highlight, term, textwidth
-widgets      -> term, textwidth, markdown, image, icons, i18n,
+widgets      -> term, textwidth, markdown, image, icons, i18n, fuzzy,
                 core/clipboard, core/selection
 git, jj      -> scm
 lsp          -> jsonrpc, config
@@ -100,7 +100,7 @@ Remaining work:
 ### Presentation kernel
 
 Packages: `internal/term`, `internal/render`, `internal/view`,
-`internal/textwidth`, `internal/widgets`, `internal/markdown`,
+`internal/textwidth`, `internal/fuzzy`, `internal/widgets`, `internal/markdown`,
 `internal/highlight`, `internal/i18n`, `internal/asynctask`, `internal/anim`,
 `internal/image`, `internal/icons`, and `internal/fileicons`.
 

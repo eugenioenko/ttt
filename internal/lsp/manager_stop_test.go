@@ -27,6 +27,19 @@ func TestMain(m *testing.M) {
 }
 
 func runFakeServer(mode string) error {
+	switch mode {
+	case "garbage-and-hang":
+		_, _ = fmt.Fprint(os.Stdout, "Content-Length: x\r\n\r\n")
+		for {
+			time.Sleep(time.Hour)
+		}
+	case "stderr-and-exit":
+		for i := range 4096 {
+			fmt.Fprintf(os.Stderr, "stderr line %d\n", i)
+		}
+		fmt.Fprintln(os.Stderr, "final stderr marker")
+		return nil
+	}
 	codec := jsonrpc.NewCodec(os.Stdin, os.Stdout)
 	reply := func(id json.RawMessage, result any) error {
 		return codec.Send(map[string]any{"jsonrpc": "2.0", "id": id, "result": result})

@@ -433,3 +433,31 @@ func TestCursorHiddenInGutterWhenHorizontallyScrolled(t *testing.T) {
 		t.Fatalf("cursor in gutter reported visible at (%d,%d)", x, y)
 	}
 }
+
+func TestMouseScrollLinesIndependentOfKeyboard(t *testing.T) {
+	h := newTestHarness(t, 80, 24)
+	defer h.stop()
+	openScrollFile(t, h)
+	placeScroll(t, h, 100, 105)
+	editor := h.app.EditorGroup.Editor
+	r := editor.GetRect()
+	wheel := func(button tcell.ButtonMask, want int) {
+		t.Helper()
+		h.app.Root.HandleEvent(tcell.NewEventMouse(r.X+5, r.Y+2, button, tcell.ModNone))
+		h.redraw()
+		if editor.Viewport.TopLine != want || editor.Cursor.Line != 105 {
+			t.Fatalf("wheel moved to top %d line %d, want %d/105", editor.Viewport.TopLine, editor.Cursor.Line, want)
+		}
+	}
+	wheel(tcell.WheelDown, 103)
+	settings := *h.app.Settings
+	settings.Editor.MouseScrollLines = 8
+	settings.Editor.ScrollLines = 2
+	h.app.ApplySettings(settings)
+	wheel(tcell.WheelUp, 95)
+	wheel(tcell.WheelDown, 103)
+	h.exec("view.scrollDown")
+	if editor.Viewport.TopLine != 105 || editor.Cursor.Line != 107 {
+		t.Fatalf("keyboard moved to top %d line %d, want 105/107", editor.Viewport.TopLine, editor.Cursor.Line)
+	}
+}

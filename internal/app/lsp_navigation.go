@@ -106,6 +106,7 @@ func (a *App) jumpToLocation(loc lsp.Location) {
 			return
 		}
 	}
+	defer a.beginEditorJump()()
 	if err := a.EditorGroup.OpenFileForNavigation(path); err != nil {
 		a.StatusWarn(err.Error())
 		return

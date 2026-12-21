@@ -1014,8 +1014,8 @@ func (s *PluginSettingsAPI) Set(key string, value any) error {
 	if err != nil {
 		return err
 	}
-	var updated config.Settings
-	if err := json.Unmarshal(data, &updated); err != nil {
+	updated, err := config.DecodeSettings(data)
+	if err != nil {
 		return err
 	}
 	if err := s.app.saveSettings(updated); err != nil {

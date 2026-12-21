@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/eugenioenko/ttt/v2/internal/command"
+	"github.com/eugenioenko/ttt/v2/internal/fuzzy"
 	"github.com/eugenioenko/ttt/v2/internal/i18n"
 	"github.com/eugenioenko/ttt/v2/internal/term"
 	"github.com/eugenioenko/ttt/v2/internal/textwidth"
@@ -614,12 +615,12 @@ func (p *SelectDialogWidget) filterCommands(query string) {
 		}
 		var matches []scored
 		for _, cmd := range p.Commands {
-			bestOk, bestScore := fuzzyMatch(query, cmd.Title)
-			if ok, score := fuzzyMatch(query, cmd.PaletteTitle()); ok && (!bestOk || score > bestScore) {
+			bestOk, bestScore := fuzzy.Match(query, cmd.Title)
+			if ok, score := fuzzy.Match(query, cmd.PaletteTitle()); ok && (!bestOk || score > bestScore) {
 				bestOk, bestScore = true, score
 			}
 			for _, kw := range cmd.Keywords {
-				if ok, score := fuzzyMatch(query, kw); ok {
+				if ok, score := fuzzy.Match(query, kw); ok {
 					penalized := score / 2
 					if !bestOk || penalized > bestScore {
 						bestOk = true
