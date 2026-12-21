@@ -37,6 +37,19 @@ Set `INSTALL_DIR` on `sh` so the installer receives it.
 
 [TermuxVoid](https://github.com/termuxvoid/ttt-termux) also provides Android builds for ARM64, ARM, x86_64 and i686.
 
+### Debian and Ubuntu (APT)
+
+Debian and Ubuntu users on `amd64` or `arm64` can install ttt from the [official signed APT repository](https://github.com/eugenioenko/apt-ttt). It builds packages from verified release binaries, and APT handles subsequent updates.
+
+Follow the [repository setup instructions](https://github.com/eugenioenko/apt-ttt#installation) to add its signing key and APT source. Then install ttt:
+
+```sh
+sudo apt update
+sudo apt install ttt
+```
+
+Update it through the usual `sudo apt update && sudo apt upgrade`. If you previously used the shell installer, check `command -v ttt`: a copy in `~/.local/bin` or `/usr/local/bin` may take precedence over the APT-managed `/usr/bin/ttt`.
+
 ### Arch Linux (AUR)
 
 [`ttt-bin`](https://aur.archlinux.org/packages/ttt-bin) installs the prebuilt release binary:
@@ -84,14 +97,6 @@ This installs the `ttt` binary to your `$GOPATH/bin` (or `$HOME/go/bin` by defau
 ### Download Binary
 
 Pre-built binaries for Linux, macOS, FreeBSD, Android (arm64), and Windows are available on the [Releases](https://github.com/eugenioenko/ttt/releases) page. Windows downloads include `ttt-windows-amd64.exe` for Intel/AMD PCs and `ttt-windows-arm64.exe` for ARM PCs. Download the one for your platform, make it executable, and put it in your `PATH`.
-
-### Debian and Ubuntu
-
-Download `ttt-linux-amd64.deb` or `ttt-linux-arm64.deb` from the repository's Releases page to match the output of `dpkg --print-architecture`. In the download directory, run:
-
-```sh
-sudo apt install "./ttt-linux-$(dpkg --print-architecture).deb"
-```
 
 ### From Source
 

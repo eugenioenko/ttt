@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -39,8 +38,6 @@ func TestUpdateDialogResults(t *testing.T) {
 		{"latest", "v1.0.0", "v1.0.0", "ttt v1.0.0 is the latest version.", update.Binary},
 		{"newer installed", "v2.0.0", "v1.0.0", "ttt v2.0.0 is the latest version.", update.Binary},
 		{"available", "v1.0.0", "v2.0.0", "ttt v2.0.0 is available (you have v1.0.0).", update.Binary},
-		{"debian", "v1.0.0", "v2.0.0", "sudo apt install ./ttt-linux-" + runtime.GOARCH + ".deb", update.Debian},
-		{"debian unavailable", "v1.0.0", "v2.0.0", "This release has no Debian package", update.Debian},
 		{"nix", "v1.0.0", "v2.0.0", "Update ttt through your Nix configuration", update.Nix},
 		{"dev", "dev", "v2.0.0", "This is a development build.", update.Binary},
 		{"git describe", "v1.0.0-12-gabc", "v1.0.0", "This is a development build.", update.Binary},
@@ -54,21 +51,10 @@ func TestUpdateDialogResults(t *testing.T) {
 				h.redraw()
 				h.assertContains("Checking for updates…")
 				h.exec("update.check")
-				release := update.Release{Tag: tc.tag, Notes: "# Latest notes\nOnly this release."}
-				if tc.name == "debian" {
-					release.Assets = []update.Asset{{Name: "ttt-linux-" + runtime.GOARCH + ".deb", URL: "https://example.com/ttt.deb"}}
-				}
-				return release, nil
+				return update.Release{Tag: tc.tag, Notes: "# Latest notes\nOnly this release."}, nil
 			}}
 			h.exec("update.check")
 			h.assertContains(tc.want)
-			if tc.kind == update.Debian {
-				h.assertContains("Close")
-				h.assertNotContains("Cancel")
-				if tc.name == "debian unavailable" {
-					h.assertNotContains("apt install")
-				}
-			}
 			if checks != 1 {
 				t.Fatal("duplicate command started another check")
 			}
