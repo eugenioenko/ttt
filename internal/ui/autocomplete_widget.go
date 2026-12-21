@@ -87,11 +87,13 @@ type AdditionalEdit struct {
 }
 
 type CompletionItem struct {
+	SourceIndex      int
 	Label            string
 	Detail           string
 	InsertText       string
 	InsertTextFormat int
 	FilterText       string
+	FilterPrefix     string
 	SortText         string
 	Kind             CompletionKind
 	AdditionalEdits  []AdditionalEdit
@@ -101,7 +103,7 @@ func FilterCompletions(items []CompletionItem, prefix string) []CompletionItem {
 	lowerPrefix := strings.ToLower(prefix)
 	filtered := make([]CompletionItem, 0, len(items))
 	for _, it := range items {
-		if strings.HasPrefix(strings.ToLower(completionFilterText(it)), lowerPrefix) {
+		if strings.HasPrefix(strings.ToLower(completionFilterText(it)), strings.ToLower(it.FilterPrefix)+lowerPrefix) {
 			filtered = append(filtered, it)
 		}
 	}
@@ -138,8 +140,8 @@ func completionLess(a, b CompletionItem, prefix string) bool {
 		return ka < kb
 	}
 	if prefix != "" {
-		ca := strings.HasPrefix(completionFilterText(a), prefix)
-		cb := strings.HasPrefix(completionFilterText(b), prefix)
+		ca := strings.HasPrefix(completionFilterText(a), a.FilterPrefix+prefix)
+		cb := strings.HasPrefix(completionFilterText(b), b.FilterPrefix+prefix)
 		if ca != cb {
 			return ca
 		}

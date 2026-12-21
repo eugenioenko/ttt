@@ -64,8 +64,12 @@ func (e *EditorPaneWidget) addCursorVertical(delta int) {
 	e.syncToMulti()
 	// The unchanged primary preserves the goal column across short rows.
 	p := e.Multi.PrimaryCursor()
-	_, x := e.layout().rowOf(p.Line, p.Col)
-	if !e.WordWrap {
+	var x int
+	if e.WordWrap {
+		l := e.layout()
+		row, screenCol := l.rowOf(p.Line, p.Col)
+		x = screenCol + e.ghostShiftAtRow(l, row, p.Col)
+	} else {
 		x = bufColToVisualCol(e.Buf.Lines[p.Line], p.Col, e.resolveTabSize())
 	}
 	i := 0

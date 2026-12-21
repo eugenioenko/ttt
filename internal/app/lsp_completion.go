@@ -1,26 +1,88 @@
 package app
 
 import (
+	"context"
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/eugenioenko/ttt/internal/asynctask"
 	"github.com/eugenioenko/ttt/internal/lsp"
 	"github.com/eugenioenko/ttt/internal/ui"
 )
 
-func (a *App) ShowAutocomplete(items []ui.CompletionItem, lspItems []lsp.CompletionItem) {
-	a.CompletionItems = items
-	a.LspCompletionItems = lspItems
+// Filter before choosing a provider. Different servers can give the same
+// insertion different filter text, and one server can offer several overloads.
+func completionMatches(items []ui.CompletionItem, sources []CompletionSource, prefix string) []ui.CompletionItem {
+	matches := ui.FilterCompletions(items, prefix)
+	if len(sources) < 2 || sources[0].client == sources[len(sources)-1].client {
+		return matches
+	}
+	best := make(map[[2]string]int, len(matches))
+	for _, item := range matches {
+		key := [2]string{item.Label, item.InsertText}
+		if i, ok := best[key]; !ok || item.SourceIndex < i {
+			best[key] = item.SourceIndex
+		}
+	}
+	return slices.DeleteFunc(matches, func(item ui.CompletionItem) bool {
+		i := best[[2]string{item.Label, item.InsertText}]
+		return sources[i].client != sources[item.SourceIndex].client
+	})
+}
+
+func (a *App) ShowAutocomplete(items []ui.CompletionItem, sources []CompletionSource) {
+	a.applyCompletionReply(a.currentCompletionTarget(), completionReply{items: items, lspItems: sources})
+}
+
+func (a *App) applyCompletionReply(target completionTarget, reply completionReply) {
+	if len(reply.items) == 0 || a.currentCompletionTarget() != target {
+		return
+	}
+	items, sources := reply.items, reply.lspItems
+	for i := range items {
+		items[i].SourceIndex = i
+	}
 	prefix := a.currentPrefix()
-	filtered := ui.FilterCompletions(items, prefix)
+	filtered := completionMatches(items, sources, prefix)
 	if len(filtered) == 0 {
 		return
 	}
+	// A refresh with no matches keeps the previous popup and its edit offsets.
+	a.completion.lines, a.completion.col = reply.lines, reply.col
+	a.CompletionItems = items
+	if popup := a.EditorGroup.Autocomplete; popup != nil && a.completion.pathPopup == nil &&
+		a.completion.target == target && popup.Selected < len(popup.Items) {
+		selected := popup.Items[popup.Selected]
+		match := -1
+		for i, item := range filtered {
+			if selected.SourceIndex < len(a.LspCompletionItems) && item.SourceIndex < len(sources) &&
+				a.LspCompletionItems[selected.SourceIndex] == sources[item.SourceIndex] {
+				match = i
+				break
+			}
+			if match < 0 && item.Label == selected.Label && item.InsertText == selected.InsertText {
+				match = i
+			}
+		}
+		a.LspCompletionItems = sources
+		popup.Selected = max(0, match)
+		popup.SetItems(filtered)
+		return
+	}
+	a.LspCompletionItems = sources
 	a.completion.pathPopup = nil
+	a.completion.target = target
 	ac := ui.NewAutocompleteWidget(filtered, 0, 0)
 	ac.Icons = a.Settings.Appearance.Icons
 	ac.OnSelect = func(item ui.CompletionItem) {
-		a.resolveAndInsert(item)
+		if a.EditorGroup.Autocomplete != ac {
+			return
+		}
+		if a.currentCompletionTarget() == target {
+			a.resolveAndInsert(item)
+			return
+		}
 		a.CloseAutocomplete()
 	}
 	ac.OnDismiss = a.CloseAutocomplete
@@ -37,6 +99,10 @@ func (a *App) RefreshAutocomplete() {
 	if a.EditorGroup.Autocomplete == nil || len(a.CompletionItems) == 0 {
 		return
 	}
+	if a.currentCompletionTarget() != a.completion.target {
+		a.DismissAutocomplete()
+		return
+	}
 	prefix := a.currentPrefix()
 	if prefix == "" {
 		if !a.isCompletionTrigger(a.charBeforeCursor()) {
@@ -44,7 +110,7 @@ func (a *App) RefreshAutocomplete() {
 		}
 		return
 	}
-	filtered := ui.FilterCompletions(a.CompletionItems, prefix)
+	filtered := completionMatches(a.CompletionItems, a.LspCompletionItems, prefix)
 	if len(filtered) == 0 {
 		a.DismissAutocomplete()
 		return
@@ -60,8 +126,12 @@ func (a *App) isCompletionTrigger(ch string) bool {
 		return false
 	}
 	path, lang := a.editorPathLang()
-	serverKey, _, ok := a.lspResolve(path, lang)
-	return ok && slices.Contains(a.LspManager.CompletionTriggerCharacters(serverKey), ch)
+	for _, d := range a.lspDocumentTargets(path, lang) {
+		if d.doc != nil && slices.Contains(a.LspManager.CompletionTriggerCharacters(d.Server, d.root), ch) {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *App) identStart() (line, start, col int) {
@@ -103,6 +173,7 @@ func (a *App) currentPrefix() string {
 
 func (a *App) DismissAutocomplete() {
 	a.completion.pathPopup = nil
+	a.completion.target = completionTarget{}
 	a.EditorGroup.Autocomplete = nil
 	a.CompletionItems = nil
 	a.LspCompletionItems = nil
@@ -115,37 +186,69 @@ func (a *App) IsAutocompleteActive() bool {
 
 func (a *App) resolveAndInsert(item ui.CompletionItem) {
 	var lspItem *lsp.CompletionItem
-	for i, li := range a.LspCompletionItems {
-		if li.Label == item.Label {
-			lspItem = &a.LspCompletionItems[i]
-			break
-		}
+	var client *lsp.Client
+	if item.SourceIndex >= 0 && item.SourceIndex < len(a.LspCompletionItems) {
+		source := a.LspCompletionItems[item.SourceIndex]
+		client, lspItem = source.client, source.item
 	}
 
-	if lspItem != nil && len(lspItem.AdditionalTextEdits) == 0 {
-		path, lang := a.editorPathLang()
-		serverKey, _, ok := a.lspResolve(path, lang)
-		if ok {
-			if client := a.LspManager.ReadyClient(serverKey, a.lspWorkDirFor(path, lang)); client != nil {
-				resolved, err := client.ResolveCompletion(*lspItem)
-				if err == nil && resolved != nil {
-					if resolved.TextEdit != nil || resolved.Command != nil {
-						lspItem = resolved
-					}
-					for _, edit := range runeTextEdits(a.completion.lines, resolved.AdditionalTextEdits) {
-						item.AdditionalEdits = append(item.AdditionalEdits, ui.AdditionalEdit{
-							StartLine: edit.Range.Start.Line,
-							StartCol:  edit.Range.Start.Character,
-							EndLine:   edit.Range.End.Line,
-							EndCol:    edit.Range.End.Character,
-							NewText:   edit.NewText,
-						})
-					}
-				}
+	if client == nil || lspItem == nil || len(lspItem.AdditionalTextEdits) != 0 || !client.SupportsCompletionResolve() {
+		a.insertCompletionItem(item, lspItem)
+		a.CloseAutocomplete()
+		return
+	}
+
+	target := a.currentCompletionTarget()
+	_, col := a.EditorGroup.ActiveCursor()
+	version := a.editorBufferVersion()
+	lines, requestCol := a.completion.lines, a.completion.col
+	a.CloseAutocomplete()
+	a.completion.resolveItem(a, client, *lspItem, func(resolved *lsp.CompletionItem) {
+		_, currentCol := a.EditorGroup.ActiveCursor()
+		if a.currentCompletionTarget() != target || currentCol != col || a.editorBufferVersion() != version {
+			return
+		}
+		a.completion.lines, a.completion.col = lines, requestCol
+		if resolved != nil {
+			if resolved.TextEdit != nil || resolved.Command != nil {
+				lspItem = resolved
+			}
+			if len(resolved.AdditionalTextEdits) > 0 {
+				item.AdditionalEdits = LspToUICompletions([]lsp.CompletionItem{*resolved}, lines)[0].AdditionalEdits
 			}
 		}
-	}
+		a.insertCompletionItem(item, lspItem)
+		a.CloseAutocomplete()
+	})
+}
 
+func (s *completionState) resolveItem(a *App, client *lsp.Client, item lsp.CompletionItem, apply func(*lsp.CompletionItem)) {
+	if s.resolve == nil {
+		s.resolve = NewTask[*lsp.CompletionItem](a, asynctask.TaskOptions{})
+	}
+	s.fallback = func() { apply(nil) }
+	s.resolve.Schedule(func(ctx context.Context) (*lsp.CompletionItem, error) {
+		ctx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+		defer cancel()
+		// A full stdin pipe can block the RPC write before it observes ctx.
+		result := make(chan *lsp.CompletionItem, 1)
+		go func() {
+			resolved, _ := client.ResolveCompletion(ctx, item)
+			result <- resolved
+		}()
+		select {
+		case resolved := <-result:
+			return resolved, nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}, func(resolved *lsp.CompletionItem, _ error) {
+		s.fallback = nil
+		apply(resolved)
+	})
+}
+
+func (a *App) insertCompletionItem(item ui.CompletionItem, lspItem *lsp.CompletionItem) {
 	if lspItem != nil && a.applyCompletionCommand(item, lspItem.Command) {
 		return
 	}
@@ -214,6 +317,15 @@ func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit
 		return false
 	}
 	editor := a.EditorGroup.Editor
+
+	if textEdit != nil && (textEdit.Range.Start.Line < 0 || textEdit.Range.End.Line < 0) {
+		return false
+	}
+	for _, edit := range item.AdditionalEdits {
+		if edit.StartLine < 0 || edit.EndLine < 0 {
+			return false
+		}
+	}
 
 	var text string
 	var startLine, startCol, endLine, endCol int

@@ -36,6 +36,12 @@ type Options struct {
 	// MaxMessageSize bounds incoming messages in bytes; 0 means no limit. A
 	// larger message ends the connection.
 	MaxMessageSize int
+	// MaxBadMessages is how many undecodable messages in a row are skipped
+	// before the connection closes. A good message resets the count, and 0
+	// closes on the first.
+	MaxBadMessages int
+	// OnBadMessage runs on the read loop for each skipped message.
+	OnBadMessage func(err error)
 }
 
 type Conn struct {
@@ -65,8 +71,17 @@ func (c *Conn) Done() <-chan struct{} { return c.done }
 
 func (c *Conn) readLoop() {
 	defer close(c.done)
+	badInARow := 0
 	for {
 		msg, err := c.codec.Receive()
+		var decodeErr *DecodeError
+		if errors.As(err, &decodeErr) && badInARow < c.opts.MaxBadMessages {
+			badInARow++
+			if c.opts.OnBadMessage != nil {
+				c.opts.OnBadMessage(err)
+			}
+			continue
+		}
 		if err != nil {
 			slog.Debug("jsonrpc read loop exit", "err", err)
 
@@ -85,6 +100,7 @@ func (c *Conn) readLoop() {
 			}
 			return
 		}
+		badInARow = 0
 		if msg.IsNotification() {
 			if c.opts.OnNotification != nil {
 				c.opts.OnNotification(msg.Method, msg.Params)
@@ -163,7 +179,7 @@ func (c *Conn) Call(ctx context.Context, method string, params any) (json.RawMes
 	c.pending[id] = ch
 	c.mu.Unlock()
 
-	err := c.codec.Send(Request{
+	err := c.codec.send(ctx, Request{
 		JSONRPC: "2.0",
 		ID:      &id,
 		Method:  method,

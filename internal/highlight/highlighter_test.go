@@ -493,6 +493,8 @@ func TestHighlightFilenameSelectionAndFallback(t *testing.T) {
 		{filename: "main.go.orig", language: "Go"},
 		{filename: "Rakefile", language: "Ruby"},
 		{filename: "Gemfile", language: "Ruby"},
+		{filename: ".editorconfig", language: "INI"},
+		{filename: "/tmp/project/.editorconfig", language: "INI"},
 	} {
 		t.Run(tc.filename, func(t *testing.T) {
 			h := New(tc.filename)
@@ -516,4 +518,13 @@ func containsSpan(spans []Span, want Span) bool {
 		}
 	}
 	return false
+}
+
+func TestLanguageForFilename(t *testing.T) {
+	if got := LanguageForFilename("/tmp/project/main.go"); got != "Go" {
+		t.Errorf("LanguageForFilename(main.go) = %q, want Go", got)
+	}
+	if got := LanguageForFilename("notes.unknownext"); got != "" {
+		t.Errorf("LanguageForFilename(unknown) = %q, want empty", got)
+	}
 }

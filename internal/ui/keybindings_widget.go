@@ -7,6 +7,7 @@ import (
 	"unicode"
 
 	"github.com/eugenioenko/ttt/internal/command"
+	"github.com/eugenioenko/ttt/internal/fuzzy"
 	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/eugenioenko/ttt/internal/textwidth"
@@ -560,19 +561,19 @@ func (w *KeybindingsWidget) filter() {
 		}
 		var matches []scored
 		for _, item := range w.allItems {
-			bestOk, bestScore := fuzzyMatch(query, item.Title)
+			bestOk, bestScore := fuzzy.Match(query, item.Title)
 
 			shortcut := ""
 			if w.GetShortcut != nil {
 				shortcut = w.GetShortcut(item.CmdID)
 			}
 			if shortcut != "" {
-				if ok, score := fuzzyMatch(query, shortcut); ok {
+				if ok, score := fuzzy.Match(query, shortcut); ok {
 					if !bestOk || score > bestScore {
 						bestOk = true
 						bestScore = score
 					}
-				} else if ok, score := fuzzyMatch(stripWhitespace(query), stripWhitespace(shortcut)); ok {
+				} else if ok, score := fuzzy.Match(stripWhitespace(query), stripWhitespace(shortcut)); ok {
 					if !bestOk || score > bestScore {
 						bestOk = true
 						bestScore = score
@@ -581,7 +582,7 @@ func (w *KeybindingsWidget) filter() {
 			}
 
 			for _, kw := range item.Keywords {
-				if ok, score := fuzzyMatch(query, kw); ok {
+				if ok, score := fuzzy.Match(query, kw); ok {
 					penalized := score / 2
 					if !bestOk || penalized > bestScore {
 						bestOk = true
@@ -590,7 +591,7 @@ func (w *KeybindingsWidget) filter() {
 				}
 			}
 
-			if ok, score := fuzzyMatch(query, item.CmdID); ok {
+			if ok, score := fuzzy.Match(query, item.CmdID); ok {
 				penalized := score / 2
 				if !bestOk || penalized > bestScore {
 					bestOk = true
@@ -641,6 +642,14 @@ func describeKeyCombo(kev *tcell.EventKey) string {
 	var parts []string
 
 	mod := kev.Modifiers()
+	key := kev.Key()
+	// Legacy terminals send ctrl+/ as 0x1F, which tcell reports as "_" or
+	// KeyUS. Record it as "ctrl+/", the form the key matcher folds to.
+	if folded, ok := foldCtrlEvent(kev); (ok && folded == tcell.KeyUS) || key == tcell.KeyUS {
+		mod |= tcell.ModCtrl
+		key = tcell.KeyRune
+		kev = tcell.NewEventKey(tcell.KeyRune, "/", mod)
+	}
 	if mod&tcell.ModCtrl != 0 {
 		parts = append(parts, "ctrl")
 	}
@@ -651,7 +660,6 @@ func describeKeyCombo(kev *tcell.EventKey) string {
 		parts = append(parts, "alt")
 	}
 
-	key := kev.Key()
 	if name := specialKeyName(key); name != "" {
 		parts = append(parts, name)
 	} else if key == tcell.KeyRune {

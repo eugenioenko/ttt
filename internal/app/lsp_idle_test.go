@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -83,6 +84,60 @@ func waitRootStopped(t *testing.T, sim *term.SimScreen) *LSPRootStopped {
 	}
 }
 
+func TestIdleStopUsesFiveMinuteDefault(t *testing.T) {
+	var got time.Duration
+	previous := lspAfterFunc
+	lspAfterFunc = func(d time.Duration, _ func()) { got = d }
+	t.Cleanup(func() { lspAfterFunc = previous })
+
+	a := &App{}
+	a.scheduleLSPIdleStop("go", "/project")
+	if got != 5*time.Minute {
+		t.Fatalf("idle stop scheduled after %v, want the 5m default", got)
+	}
+}
+
+func TestPerServerIdleTimeoutOverridesDefault(t *testing.T) {
+	a := &App{LspManager: lsp.NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{
+		"go":     {IdleTimeout: 600_000},
+		"zero":   {IdleTimeout: 0},
+		"neg":    {IdleTimeout: -1},
+		"broken": {IdleTimeout: 250},
+	}})}
+	t.Cleanup(func() { a.LspManager.Shutdown() })
+
+	if got := a.lspIdleTimeoutFor("go"); got != 10*time.Minute {
+		t.Fatalf("configured idleTimeout = %v, want 10m", got)
+	}
+	if got := a.lspIdleTimeoutFor("broken"); got != 250*time.Millisecond {
+		t.Fatalf("sub-second idleTimeout = %v, want 250ms", got)
+	}
+	for _, server := range []string{"zero", "neg", "missing"} {
+		if got := a.lspIdleTimeoutFor(server); got != lspIdleTimeout {
+			t.Fatalf("idleTimeout for %q = %v, want default %v", server, got, lspIdleTimeout)
+		}
+	}
+	if strconv.IntSize == 64 {
+		var overflowMS int64 = (1<<63-1)/int64(time.Millisecond) + 1
+		huge := &App{LspManager: lsp.NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{
+			"go": {IdleTimeout: int(overflowMS)},
+		}})}
+		t.Cleanup(func() { huge.LspManager.Shutdown() })
+		if got := huge.lspIdleTimeoutFor("go"); got != lspIdleTimeout {
+			t.Fatalf("overflowing idleTimeout = %v, want default %v", got, lspIdleTimeout)
+		}
+	}
+
+	var got time.Duration
+	previous := lspAfterFunc
+	lspAfterFunc = func(d time.Duration, _ func()) { got = d }
+	t.Cleanup(func() { lspAfterFunc = previous })
+	a.scheduleLSPIdleStop("go", "/project")
+	if got != 10*time.Minute {
+		t.Fatalf("idle stop scheduled after %v, want per-server 10m", got)
+	}
+}
+
 func TestIdleRootServerStopsAfterLastDocumentCloses(t *testing.T) {
 	timers := fakeIdleTimers(t)
 	a, sim, project, paths := idleRootApp(t)
@@ -140,9 +195,9 @@ func TestStoppedRootClearsItsDiagnostics(t *testing.T) {
 	diag := []lsp.Diagnostic{{Message: "unused"}}
 	a.applyLSPDiagnostics(&DiagnosticsResult{Server: "go", Path: cleared, Root: "/old", Diagnostics: diag})
 	a.applyLSPDiagnostics(&DiagnosticsResult{Server: "go", Path: kept, Root: "/other", Diagnostics: diag})
-	a.DocVersions[pulled] = 1
-	key := pullKey{path: pulled, version: 1}
-	if !a.setPulledDiagnostics("go", key, pulledDiagnostics{diags: diag, replace: true, root: "/old"}) {
+	setTestLSPDocument(a, pulled, "go", &lspDocument{version: 1, root: "/old"})
+	key := a.lspDocs.target(pulled, "go").pullKey()
+	if !a.pulls.set("go", key, pulledDiagnostics{diags: diag, replace: true, root: "/old"}) {
 		t.Fatal("pulled diagnostics were not applied")
 	}
 

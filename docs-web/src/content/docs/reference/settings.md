@@ -200,6 +200,7 @@ All editor settings are nested under the `editor` key.
 | `editor.previewTabs` | bool | `true` | Open files in a preview tab that the next opened file replaces, until the tab is kept, for example by pinning it or opening the file again; when off, every opened file gets its own tab |
 | `editor.syntaxHighlight` | bool | `true` | Enable syntax highlighting |
 | `editor.gitGutter` | bool | `true` | Show git change indicators in the gutter, compared against the staged version of the file (the git index) |
+| `editor.inlineBlame` | bool | `false` | Show the Git author and commit age beside the current line. Status-bar blame stays visible either way |
 | `editor.scrollbarGitMarks` | bool | `true` | Mark git changes on the editor's vertical scrollbar. Needs `editor.gitGutter` |
 | `editor.menuBar` | bool | `true` | Show the menu bar row at the top of the window |
 | `editor.transparentBackground` | bool | `false` | Leave the theme's background unset so the terminal's own background shows through. Also toggled from **Options → Transparent BG** |
@@ -307,6 +308,8 @@ Set these independently in **Settings > Sidebar > Quick Open**. Hidden files sti
 
 These are starting values. Once you drag a header, resize the sidebar, the commit history, or the panel, the new layout is saved to `state.json` next to `settings.json` and takes precedence. Delete `state.json` to return to these values.
 
+The sidebar starts on the left. Open its **⋮** menu and choose **Dock Sidebar Right** or **Dock Sidebar Left** to switch sides. Both commands are also available in the command palette. The choice is saved only in `state.json`. Deleting that file returns the sidebar to the left.
+
 ## Panel
 
 | Key | Type | Default | Description |
@@ -359,17 +362,18 @@ The last attempt is stored as `lastUpdateCheckAt` in `state.json`, not in `setti
 |-----|------|---------|-------------|
 | `lsp.enabled` | bool | `true` | Enable LSP support |
 | `lsp.hover` | bool | `true` | Show hover information from the language server when the mouse rests over code. `editor.hover` (Ctrl+K I) works regardless |
+| `lsp.providerGracePeriod` | int | `100` | Milliseconds to wait for the primary after another server finds a navigation target. Set to `0` to use the first useful reply immediately. |
 | `lsp.hoverDelay` | int | `500` | Milliseconds to wait before showing hover information |
 | `lsp.inlayHints` | bool or null | `null` | Global override for inlay hints. `true` or `false` overrides per-server and per-language settings; omitted or `null` uses those settings, with hints off when none enable them. See [Inlay hints](/guides/lsp/#inlay-hints). |
 | `lsp.saveOnRename` | bool | `false` | Auto-save files affected by a rename operation |
 | `lsp.codeActionsOnSave` | string[] | `[]` | Code actions to run before save (e.g. `"source.organizeImports"`) |
 | `lsp.notifyAvailability` | bool | `true` | Suggest setting up a language server when one is available |
 | `lsp.notifyMissingServer` | bool | `true` | Warn when a configured language server executable is missing |
-| `lsp.servers` | object | `{}` | Map of server key to `{ "command": [...], "languages": {...} }`. Configured from [Language Tools](/guides/lsp/#language-tools) or by LSP plugins (e.g. `lsp-go`, `lsp-typescript`). The optional `languages` field maps file extensions to language IDs for servers handling multiple file types. The optional `rootMarkers` field lists files or globs, in priority order, that mark a project root; each root gets its own server ([Project roots](/guides/lsp/#project-roots-the-rootmarkers-field)). The optional `initializationTimeout` sets the initialize timeout in milliseconds (default `30000`; non-positive or unrepresentable values use the default), without changing ordinary request timeouts. The optional `initializationOptions` object is sent with the `initialize` request and the optional `settings` object with `workspace/didChangeConfiguration`; `settings` also answers the server's `workspace/configuration` requests ([Server options](/guides/lsp/#server-options-initializationoptions-and-settings)). |
+| `lsp.servers` | object | `{}` | Map of server key to `{ "command": [...], "languages": {...} }`. Configured from [Language Tools](/guides/lsp/#language-tools) or by LSP plugins (e.g. `lsp-go`, `lsp-typescript`). The optional `languages` field maps file extensions to language IDs for servers handling multiple file types. When several servers list the same extension, the optional `order` (default `0`, lower first, then server key) picks the primary. All matching servers [provide completions, diagnostics, navigation targets, references, document symbols, hover information and interactive code actions](/guides/lsp/#additional-completion-providers). The optional `rootMarkers` field lists files or globs, in priority order, that mark a project root; each root gets its own server ([Project roots](/guides/lsp/#project-roots-the-rootmarkers-field)). The optional `initializationTimeout` sets the initialize timeout in milliseconds (default `30000`; non-positive or unrepresentable values use the default), without changing ordinary request timeouts. The optional `idleTimeout` sets how long a root's server stays up after its last document closes, in milliseconds (default `300000`; non-positive or unrepresentable values use the default), so heavy servers can stay warm between editing sessions while light ones stop sooner. The optional `initializationOptions` object is sent with the `initialize` request and the optional `settings` object with `workspace/didChangeConfiguration`; `settings` also answers the server's `workspace/configuration` requests ([Server options](/guides/lsp/#server-options-initializationoptions-and-settings)). |
 
 ## Debug adapters
 
-`debug.adapters` defaults to `{}`. Each key names a `type` in a workspace launch configuration. For example, this entry describes a GDB adapter for C and C++:
+`debug.adapters` defaults to `{}`. Use [Language Tools](/guides/debugging/#set-up-an-adapter) to add an adapter or configure one manually. Each key names a `type` in a [workspace launch configuration](/reference/launch/). For example, this entry describes a GDB adapter for C and C++:
 
 ```json
 {
@@ -599,6 +603,7 @@ When `editor.formatOnSave` is `true`, external formatters take priority over LSP
     "focusOnOpen": false,
     "syntaxHighlight": true,
     "gitGutter": true,
+    "inlineBlame": false,
     "menuBar": true,
     "tabBarStyle": "extended",
     "gutterStyle": "compact",
@@ -641,6 +646,7 @@ When `editor.formatOnSave` is `true`, external formatters take priority over LSP
     "enabled": true,
     "hover": true,
     "hoverDelay": 500,
+    "providerGracePeriod": 100,
     "saveOnRename": false,
     "notifyAvailability": true,
     "notifyMissingServer": true,

@@ -2,6 +2,7 @@ package jsonrpc
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -68,6 +69,20 @@ func (e *Error) Error() string {
 	return fmt.Sprintf("jsonrpc error %d: %s", e.Code, e.Message)
 }
 
+// DecodeError means the body was read in full, so the next message can still
+// be read.
+type DecodeError struct {
+	Err error
+}
+
+func (e *DecodeError) Error() string {
+	return "undecodable message: " + e.Err.Error()
+}
+
+func (e *DecodeError) Unwrap() error {
+	return e.Err
+}
+
 type Codec struct {
 	reader           *bufio.Reader
 	writer           io.Writer
@@ -94,6 +109,10 @@ func (c *Codec) SetMaxContentLength(n int) {
 }
 
 func (c *Codec) Send(msg any) error {
+	return c.send(context.Background(), msg)
+}
+
+func (c *Codec) send(ctx context.Context, msg any) error {
 	data, err := json.Marshal(msg)
 	if err != nil {
 		return err
@@ -101,6 +120,9 @@ func (c *Codec) Send(msg any) error {
 	header := fmt.Sprintf("Content-Length: %d\r\n\r\n", len(data))
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if writer, ok := c.writer.(FrameWriter); ok {
 		return writer.WriteFrame(header, data)
 	}
@@ -151,7 +173,10 @@ func (c *Codec) ReceiveInto(message any) error {
 	if _, err := io.ReadFull(c.reader, body); err != nil {
 		return err
 	}
-	return json.Unmarshal(body, message)
+	if err := json.Unmarshal(body, message); err != nil {
+		return &DecodeError{Err: err}
+	}
+	return nil
 }
 
 func (c *Codec) readHeaderLine(remaining int) (string, error) {

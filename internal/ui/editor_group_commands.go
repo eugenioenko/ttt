@@ -134,9 +134,9 @@ func (g *EditorGroupWidget) PlaceCursor(line, col int) bool {
 	}
 	p := g.SearchPane()
 	p.ResetCursorGoal()
-	bufLine := p.Buf.ClampLine(line - 1)
+	bufLine, bufCol := p.Buf.ClampPosition(line-1, col-1)
 	p.ExpandFoldContaining(bufLine)
-	p.Cursor.Line, p.Cursor.Col = bufLine, min(max(0, col-1), len([]rune(p.Buf.Lines[bufLine])))
+	p.Cursor.Line, p.Cursor.Col = bufLine, bufCol
 	return true
 }
 
@@ -145,6 +145,7 @@ func (g *EditorGroupWidget) GoToLine(line int) {
 }
 
 func (g *EditorGroupWidget) GoToLineCol(line, col int) {
+	previousLine, previousCol := g.ActiveCursor()
 	g.ShowMarkdownSource()
 	if !g.PlaceCursor(line, col) {
 		return
@@ -162,6 +163,9 @@ func (g *EditorGroupWidget) GoToLineCol(line, col int) {
 	}
 	p.scrollViewport()
 	g.syncMergeNavigation()
+	if p.OnCursorJump != nil {
+		p.OnCursorJump(previousLine, previousCol)
+	}
 }
 
 func (g *EditorGroupWidget) syncMergeNavigation() {
@@ -278,6 +282,14 @@ func (g *EditorGroupWidget) MoveToLineEdge(end, shift bool) {
 		e.MoveToLineEdge(end, shift)
 	} else if d := g.ActiveDiffWidget(); d != nil {
 		d.KeyPane().MoveToLineEdge(end, shift)
+	}
+}
+
+func (g *EditorGroupWidget) SelectLine() {
+	if e := g.keyEditor(); e != nil {
+		e.SelectLine()
+	} else if d := g.ActiveDiffWidget(); d != nil {
+		d.KeyPane().SelectLine()
 	}
 }
 

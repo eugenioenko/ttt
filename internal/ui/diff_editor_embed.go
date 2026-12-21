@@ -111,6 +111,9 @@ func (d *DiffEditorWidget) hasSelection() bool {
 func (d *DiffEditorWidget) maxTextWidth() int {
 	w := 0
 	for _, dl := range d.Lines {
+		if dl.Left.Kind == diff.Collapsed || dl.Right.Kind == diff.Collapsed {
+			continue
+		}
 		w = max(w, diffLineVisualWidth(dl.Left.Text), diffLineVisualWidth(dl.Right.Text))
 	}
 	return w

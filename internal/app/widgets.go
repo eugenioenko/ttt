@@ -319,12 +319,8 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	splitPanel.Left = sidebar
 	splitPanel.Right = contentSplit
 	splitPanel.Borders = borders
-	splitPanel.DividerPos = ui.DefaultSidebarWidth
-	if state.SidebarWidth >= ui.MinSidebarWidth {
-		splitPanel.DividerPos = state.SidebarWidth
-	} else if cfg.Settings.Sidebar.Width >= ui.MinSidebarWidth {
-		splitPanel.DividerPos = cfg.Settings.Sidebar.Width
-	}
+	splitPanel.DividerPos = sidebarWidth(state.SidebarWidth, cfg.Settings.Sidebar.Width)
+	splitPanel.SidebarRight = state.SidebarPosition == config.SidebarPositionRight
 	panelPos := state.PanelPosition
 	if panelPos == "" {
 		panelPos = cfg.Settings.Panel.Position
@@ -393,10 +389,6 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 		Problems:            problems,
 		References:          references,
 		Output:              output,
-		DocVersions:         make(map[string]int),
-		lspSent:             make(map[string]<-chan struct{}),
-		lspEpochs:           make(map[string]int),
-		lastPulled:          make(map[string]pullKey),
 		LspNotified:         make(map[string]bool),
 		pluginDetailWidgets: make(map[string]*pluginDetailState),
 	}
@@ -406,8 +398,7 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	root.OnMouseMove = app.updateAutoHiddenTabs
 	app.wireEditorTabAutoHide(editorGroup)
 	app.setExplorerSearchDebounce(cfg.Settings.Search.Debounce)
-	app.diagPull = NewTask[pulledDiagnostics](app, asynctask.TaskOptions{Delay: pullDiagnosticsDelay})
-	app.diagBackground = make(map[string]*asynctask.Task[[]backgroundPull])
+	app.pulls = newDiagnosticPulls(app)
 	app.inlayHints = newInlayHintOwner(app)
 	app.Repository = NewRepositoryState(changes, ws.Paths())
 	app.Repository.SetPollInterval(cfg.Settings.Git.PollDuration())
@@ -418,6 +409,9 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	// Rebuild the Diagnostics panel whenever any source (LSP or a plugin)
 	// changes its diagnostics.
 	app.EditorGroup.OnDiagnosticsChanged = app.refreshProblems
+	app.Problems.OnNavigate = func(path string, line, col int) {
+		app.openFileLink(path, line+1, col+1)
+	}
 	app.EditorGroup.FileHandler = app.openWithFileHandler
 	app.EditorGroup.OnFileHandled = app.fileHandlerTabOpened
 	app.EditorGroup.LinkWorkDir = app.Workspace.Primary
@@ -437,8 +431,11 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	editorGroup.FoldTask = NewTask[[]fold.Range](app, asynctask.TaskOptions{})
 	editorGroup.FoldDelay = NewTask[struct{}](app, asynctask.TaskOptions{Delay: ui.FoldRecomputeDelay})
 	root.DividerHoverTask = NewTask[struct{}](app, asynctask.TaskOptions{Delay: ui.DividerHighlightDelay})
+	app.appliedSettings.Editor.InlineBlame = cfg.Settings.Editor.InlineBlame
 	app.appliedSettings.Terminal.ForwardShortcuts = cfg.Settings.Terminal.ForwardShortcuts
+	app.appliedSettings.LSP.Enabled = cfg.Settings.LSP.Enabled
 	app.appliedSettings.LSP.Servers = maps.Clone(cfg.Settings.LSP.Servers)
+	app.appliedSettings.LSP.Ignore = cfg.Settings.LSP.Ignore
 	if stateErr != nil {
 		app.StatusWarn(i18n.Format("state.loadFailed", i18n.Args{"error": stateErr.Error()}))
 	}

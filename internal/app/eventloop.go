@@ -119,6 +119,7 @@ func RunEventLoop(
 		tabKey := app.EditorGroup.ActiveTabEventKey()
 		if tabKey != lastTabKey {
 			lastTabKey = tabKey
+			app.CloseAutocomplete()
 			app.DismissSignatureHelp()
 			if app.PluginManager != nil && tabKey.Value != "" {
 				app.PluginManager.DispatchEvent("tab.change", tabKey.Value)
@@ -157,6 +158,10 @@ func RunEventLoop(
 
 	redraw := func() {
 		// Every event path ends here, including scripted commands.
+		app.referenceSearch.cancelStale()
+		if r := app.navigation; r != nil && !r.current(app) {
+			app.cancelNavigation()
+		}
 		app.SyncFileHandlerTabs()
 		app.syncActiveTerminal()
 		app.SyncEmptyState()
@@ -209,7 +214,8 @@ func RunEventLoop(
 	app.ShowPendingPluginApprovals()
 
 	handleKey := func(tev *tcell.EventKey) {
-		if app.hover.button != nil || app.hover.mergeHint.W != 0 {
+		app.completion.flushAccepted()
+		if app.hover.button != nil || app.hover.mergeHint.W != 0 || app.hover.blame.W != 0 {
 			app.DismissHover()
 		}
 		app.stopHoverTask()
@@ -232,6 +238,7 @@ func RunEventLoop(
 		mouseX, mouseY = mx, my
 		btn := tev.Buttons()
 		if btn != 0 {
+			app.completion.flushAccepted()
 			app.stopHoverTask()
 			app.DismissSignatureHelp()
 		}
@@ -241,6 +248,10 @@ func RunEventLoop(
 		app.Root.HandleEvent(tev)
 		app.FlushEditorOnChange()
 		syncStatus()
+	}
+
+	isSidebarDrag := func(ev *tcell.EventMouse) bool {
+		return ev.Buttons() == tcell.Button1 && app.SplitPanel.Dragging()
 	}
 
 	if onStartupComplete != nil {
@@ -257,6 +268,7 @@ func RunEventLoop(
 		switch tev := ev.(type) {
 		case *tcell.EventPaste:
 			if tev.Start() {
+				app.completion.flushAccepted()
 				var pasteKeys []*tcell.EventKey
 				for {
 					pev := screen.PollEvent()
@@ -301,7 +313,9 @@ func RunEventLoop(
 		case *tcell.EventMouse:
 			handleMouse(tev)
 			if isWheelOnly(tev) {
-				pending = drainWheelEvents(screen.TryPollEvent, handleMouse)
+				pending = drainMouseEvents(screen.TryPollEvent, isWheelOnly, handleMouse)
+			} else if isSidebarDrag(tev) {
+				pending = drainMouseEvents(screen.TryPollEvent, isSidebarDrag, handleMouse)
 			}
 			redraw()
 		case *tcell.EventFocus:
@@ -398,24 +412,12 @@ func RunEventLoop(
 					execRequest = v.Lifecycle
 				}
 			case *LocationResult:
-				if len(v.Locations) > 0 {
-					loc := v.Locations[0]
-					path := URIToPath(loc.URI)
-					if err := app.EditorGroup.OpenFile(path); err != nil {
-						app.StatusWarn(err.Error())
-						break
-					}
-					pos := lsp.PositionToRunes(app.lspLines(path), loc.Range.Start)
-					app.EditorGroup.GoToLineCol(pos.Line+1, pos.Character+1)
-					app.Root.SetFocus(app.EditorGroup)
-					syncStatus()
-				}
+				app.handleLocations(v)
+				syncStatus()
 			case *RenameResult:
-				app.ApplyWorkspaceEdit(v.Edit)
+				app.applyRenameResult(v)
 			case *CodeActionResult:
-				app.applyCodeActionEdit(v.Path, v.Edit)
-			case *CodeActionsResult:
-				app.HandleCodeActionsResult(v)
+				app.applyCodeActionResult(v)
 			case *CodeActionCommandResult:
 				if v.Err != nil {
 					app.StatusWarn(v.Err.Error())
@@ -436,12 +438,6 @@ func RunEventLoop(
 					result.FailureReason = i18n.Text("status.workspaceEditNotApplied")
 				}
 				v.Result <- result
-			case *ReferencesResult:
-				if len(v.Locations) > 0 {
-					app.ShowReferences(v.Locations)
-				} else {
-					app.StatusNotify(i18n.Text("status.noReferencesFound"))
-				}
 			case *FormattingResult:
 				app.applyFormattingResult(v)
 			case *DiagnosticsResult:
@@ -449,7 +445,7 @@ func RunEventLoop(
 			case *LSPRootStopped:
 				app.handleLSPRootStopped(v)
 			case *LSPDiagnosticRefresh:
-				app.handleDiagnosticRefresh(v.Server)
+				app.pulls.refresh(v.Server)
 			case *LSPInlayHintRefresh:
 				app.inlayHints.Refresh(v.Server)
 			case *LSPServerStopped:
@@ -498,6 +494,12 @@ func RunEventLoop(
 				app.applyDiffContent(v)
 			case *plugin.PluginAsyncResult:
 				if v.Callback != nil {
+					// A timer can read a line and write it back. Run both against
+					// the accepted text, without interrupting resolve for a read.
+					if app.completion.fallback != nil {
+						app.completion.callbacks = append(app.completion.callbacks, v.Callback)
+						continue
+					}
 					v.Callback()
 				}
 			case *pluginInstallResult:
@@ -534,6 +536,10 @@ func RunEventLoop(
 			if execRequest != nil {
 				execRequest.complete(execErr)
 			}
+		}
+		if app.completion.fallback == nil && len(app.completion.callbacks) > 0 {
+			app.completion.runDeferredPlugins()
+			redraw()
 		}
 	}
 }

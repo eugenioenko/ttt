@@ -1,6 +1,7 @@
 package app
 
 import (
+	"maps"
 	"path/filepath"
 	"time"
 
@@ -38,9 +39,13 @@ func (a *App) lspWorkDirForServer(path, serverKey string) string {
 	// A client only knows the documents opened on it, so a document stays on
 	// the root it was opened on: re-resolving mid-lifecycle would send its
 	// changes and requests to a client that never received its didOpen.
-	if root, pinned := a.pinnedLSPRoot(path); pinned {
-		return root
+	if d := a.lspDocs.target(path, serverKey); d.doc != nil {
+		return d.root
 	}
+	return a.resolveLSPRoot(path, serverKey, workDir)
+}
+
+func (a *App) resolveLSPRoot(path, serverKey, workDir string) string {
 	if root := lsp.FindRoot(filepath.Dir(path), a.LspManager.ServerConfig(serverKey).RootMarkers); root != "" {
 		return root
 	}
@@ -51,34 +56,31 @@ type lspPin struct {
 	server, root string
 }
 
-func (a *App) pinLSPRoot(path, server, root string) {
-	pin := lspPin{server: server, root: root}
-	a.lspDocRootsMu.Lock()
-	if a.lspDocRoots == nil {
-		a.lspDocRoots = make(map[string]lspPin)
-		a.lspIdleGens = make(map[lspPin]uint64)
+func (s *lspDocumentState) advanceIdleGeneration(pin lspPin) {
+	if s.idleGens == nil {
+		s.idleGens = make(map[lspPin]uint64)
 	}
-	a.lspDocRoots[path] = pin
-	a.lspIdleGens[pin]++
-	a.lspDocRootsMu.Unlock()
-}
-
-func (a *App) pinnedLSPRoot(path string) (string, bool) {
-	a.lspDocRootsMu.Lock()
-	pin, ok := a.lspDocRoots[path]
-	a.lspDocRootsMu.Unlock()
-	return pin.root, ok
-}
-
-func (a *App) unpinLSPRoot(path string) {
-	a.lspDocRootsMu.Lock()
-	delete(a.lspDocRoots, path)
-	a.lspDocRootsMu.Unlock()
+	s.idleGens[pin]++
 }
 
 // lspIdleTimeout is how long a root's server outlives its last open document,
-// so closing and reopening a file does not pay for a cold start.
-const lspIdleTimeout = time.Minute
+// so closing and reopening a file does not pay for a cold start. Five minutes
+// keeps heavy servers (such as Roslyn on a large solution) warm across
+// ordinary pauses in reading or editing without keeping every server alive.
+const lspIdleTimeout = 5 * time.Minute
+
+// lspIdleTimeoutFor resolves how long server's root servers stay up after
+// their last document closes: the server's idleTimeout setting (in
+// milliseconds, like initializationTimeout) when valid, otherwise the
+// lspIdleTimeout default.
+func (a *App) lspIdleTimeoutFor(server string) time.Duration {
+	if a.LspManager != nil {
+		if ms := int64(a.LspManager.ServerConfig(server).IdleTimeout); ms > 0 && ms <= int64((1<<63-1)/time.Millisecond) {
+			return time.Duration(ms) * time.Millisecond
+		}
+	}
+	return lspIdleTimeout
+}
 
 // lspAfterFunc schedules idle stops; tests replace it to fire them on demand.
 var lspAfterFunc = func(d time.Duration, f func()) { time.AfterFunc(d, f) }
@@ -91,25 +93,22 @@ type LSPRootStopped struct {
 // root bumps its generation, so a timer from an earlier period, even one
 // already firing, cannot stop the server.
 func (a *App) scheduleLSPIdleStop(server, root string) {
+	timeout := a.lspIdleTimeoutFor(server)
+	s := &a.lspDocs
 	pin := lspPin{server: server, root: root}
 	manager := a.LspManager
-	a.lspDocRootsMu.Lock()
-	defer a.lspDocRootsMu.Unlock()
-	for _, p := range a.lspDocRoots {
-		if p == pin {
-			return
-		}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.usesRootLocked(pin) {
+		return
 	}
-	if a.lspIdleGens == nil {
-		a.lspIdleGens = make(map[lspPin]uint64)
-	}
-	a.lspIdleGens[pin]++
-	gen := a.lspIdleGens[pin]
-	lspAfterFunc(lspIdleTimeout, func() {
+	s.advanceIdleGeneration(pin)
+	gen := s.idleGens[pin]
+	lspAfterFunc(timeout, func() {
 		idle := func() bool {
-			a.lspDocRootsMu.Lock()
-			defer a.lspDocRootsMu.Unlock()
-			return a.lspIdleGens[pin] == gen
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			return s.idleGens[pin] == gen
 		}
 		if manager.StopIdle(server, root, idle) {
 			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&LSPRootStopped{Server: server, Root: root}))
@@ -120,14 +119,28 @@ func (a *App) scheduleLSPIdleStop(server, root string) {
 // handleLSPRootStopped clears what the stopped server published, which no
 // server would otherwise replace.
 func (a *App) handleLSPRootStopped(ev *LSPRootStopped) {
-	for key, root := range a.lspDiagRoots {
-		if key.server != ev.Server || root != ev.Root {
-			continue
+	for key, publisher := range a.lspDiagPublishers {
+		if key.server == ev.Server && publisher.root == ev.Root &&
+			!a.LspManager.IsCurrentClient(ev.Server, ev.Root, publisher.client) {
+			a.clearLSPDiagnostics(key)
 		}
-		delete(a.lspDiagRoots, key)
-		for _, group := range a.editorGroups() {
-			group.SetDiagnosticsSource(key.source, key.path, nil)
+	}
+}
+
+func (a *App) clearDocumentDiagnostics(path string) {
+	a.pulls.closeDocument(path)
+	maps.DeleteFunc(a.workspaceDiags.pending, func(k lspDiagKey, _ *DiagnosticsResult) bool { return k.path == path })
+	for key := range a.lspDiagPublishers {
+		if key.path == path {
+			a.clearLSPDiagnostics(key)
 		}
+	}
+}
+
+func (a *App) clearLSPDiagnostics(key lspDiagKey) {
+	delete(a.lspDiagPublishers, key)
+	for _, group := range a.editorGroups() {
+		group.SetDiagnosticsSource(key.source, key.path, nil)
 	}
 }
 
@@ -135,24 +148,18 @@ type lspDiagKey struct {
 	server, source, path string
 }
 
-func (a *App) recordLSPDiagRoot(server, source, path, root string, has bool) {
-	key := lspDiagKey{server: server, source: source, path: path}
-	if !has {
-		delete(a.lspDiagRoots, key)
-		return
-	}
-	if a.lspDiagRoots == nil {
-		a.lspDiagRoots = make(map[lspDiagKey]string)
-	}
-	a.lspDiagRoots[key] = root
+type lspDiagPublisher struct {
+	root   string
+	client *lsp.Client
 }
 
-// lspDiagnosticsStillCurrent reports whether diagnostics published by a client
-// rooted at root may be applied to path. A document that moved roots has its
-// diagnostics owned by the server now rooted at its pin, so the old root's
-// list must not replace that one. Documents without a pin (never opened here,
-// or closed) keep whatever their server publishes.
-func (a *App) lspDiagnosticsStillCurrent(path, root string) bool {
-	pinned, ok := a.pinnedLSPRoot(path)
-	return !ok || pinned == root
+func (a *App) recordLSPDiagPublisher(key lspDiagKey, root string, client *lsp.Client, has bool) {
+	if !has {
+		delete(a.lspDiagPublishers, key)
+		return
+	}
+	if a.lspDiagPublishers == nil {
+		a.lspDiagPublishers = make(map[lspDiagKey]lspDiagPublisher)
+	}
+	a.lspDiagPublishers[key] = lspDiagPublisher{root, client}
 }

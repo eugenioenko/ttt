@@ -76,7 +76,15 @@ func ParseKeyString(s string) ([]KeyCombo, error) {
 
 func parseSingleKey(s string) (KeyCombo, error) {
 	combo := KeyCombo{}
-	tokens := strings.Split(s, "+")
+	var tokens []string
+	switch {
+	case s == "+":
+		tokens = []string{"+"}
+	case strings.HasSuffix(s, "++"):
+		tokens = append(strings.Split(s[:len(s)-2], "+"), "+")
+	default:
+		tokens = strings.Split(s, "+")
+	}
 
 	for i, token := range tokens {
 		if i == len(tokens)-1 {
@@ -298,6 +306,8 @@ func DefaultKeybindings() []KeyBinding {
 		{Key: "ctrl+y", Command: "editor.redo"},
 		{Key: "ctrl+q", Command: "editor.quit"},
 		{Key: "ctrl+0", Command: "sidebar.focus"},
+		{Key: "alt+left", Command: "editor.navigateBack"},
+		{Key: "alt+right", Command: "editor.navigateForward"},
 		{Key: "alt+.", Command: "tab.next"},
 		{Key: "alt+,", Command: "tab.prev"},
 		{Key: "ctrl+w", Command: "tab.close"},

@@ -21,7 +21,7 @@ cmd/ttt
 render, view -> term
 highlight    -> term, core/buffer
 markdown     -> highlight, term, textwidth
-widgets      -> term, textwidth, markdown, image, icons, i18n,
+widgets      -> term, textwidth, markdown, image, icons, i18n, fuzzy,
                 core/clipboard, core/selection
 git, jj      -> scm
 lsp          -> jsonrpc, config
@@ -62,7 +62,7 @@ Callers own serialization, symlink resolution, metadata, retries, and recovery.
 ### Services
 
 Packages: `internal/scm`, `internal/git`, `internal/jj`, `internal/github`,
-`internal/dap`, `internal/jsonrpc`, `internal/lsp`, `internal/search`, `internal/terminal`,
+`internal/dap`, `internal/jsonrpc`, `internal/lsp`, `internal/netdns`, `internal/search`, `internal/terminal`,
 `internal/watcher`, `internal/workspace`, `internal/trash`, and
 `internal/update`. Test helpers: `internal/gittest`, `internal/jjtest`.
 
@@ -100,7 +100,7 @@ Remaining work:
 ### Presentation kernel
 
 Packages: `internal/term`, `internal/render`, `internal/view`,
-`internal/textwidth`, `internal/widgets`, `internal/markdown`,
+`internal/textwidth`, `internal/fuzzy`, `internal/widgets`, `internal/markdown`,
 `internal/highlight`, `internal/i18n`, `internal/asynctask`, `internal/anim`,
 `internal/image`, `internal/icons`, and `internal/fileicons`.
 

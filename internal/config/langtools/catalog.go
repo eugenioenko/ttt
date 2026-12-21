@@ -213,7 +213,12 @@ func Enable(s *config.Settings, t Tool) {
 		if s.LSP.Servers == nil {
 			s.LSP.Servers = map[string]config.LSPServerConfig{}
 		}
-		s.LSP.Servers[t.Key] = clone(t.Server)
+		cfg := clone(t.Server)
+		// Ignore is user-only: re-enabling must not wipe the user's patterns.
+		if prev, ok := s.LSP.Servers[t.Key]; ok {
+			cfg.Ignore = prev.Ignore
+		}
+		s.LSP.Servers[t.Key] = cfg
 		return
 	}
 	if Enabled(s, t) {

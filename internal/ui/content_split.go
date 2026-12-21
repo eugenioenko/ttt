@@ -62,7 +62,10 @@ func (cs *ContentSplitWidget) WidgetChildren() []Widget {
 	return children
 }
 
-const DefaultPanelWidth = 60
+const (
+	DefaultPanelWidth  = 60
+	DefaultPanelHeight = 15
+)
 
 // Panel sizes below these are never saved or restored: the panel can be
 // dragged through them on its way closed, and reopening at one would leave
@@ -75,7 +78,7 @@ const (
 func NewContentSplitWidget() *ContentSplitWidget {
 	return &ContentSplitWidget{
 		ShowBottom: false,
-		BottomH:    15,
+		BottomH:    DefaultPanelHeight,
 		RightW:     DefaultPanelWidth,
 	}
 }

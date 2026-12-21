@@ -59,6 +59,7 @@
     "insertFinalNewline": true,
     "trimTrailingWhitespace": false,
     "focusOnOpen": false,
+    "inlineBlame": false,
     "tabBarStyle": "extended",
     "gutterStyle": "compact",
     "borderStyle": "rounded",
@@ -105,6 +106,7 @@
   },
   "lsp": {
     "saveOnRename": false,
+    "providerGracePeriod": 100,
     "hoverDelay": 500
   },
   "autocomplete": {

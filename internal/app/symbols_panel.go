@@ -22,7 +22,7 @@ type SymbolsPanel struct {
 	Path string
 
 	icons string
-	kinds map[string]lsp.SymbolKind
+	kinds map[*widgets.TreeNode]lsp.SymbolKind
 
 	// OnReveal fires while navigating the tree (selection change); it moves
 	// the editor cursor without taking focus. OnJump fires on activate
@@ -54,7 +54,7 @@ func NewSymbolsPanel() *SymbolsPanel {
 
 func (sp *SymbolsPanel) SetSymbols(symbols []lsp.DocumentSymbol) {
 	sp.Tree.Config.EmptyText = i18n.Text("lsp.noSymbols")
-	sp.kinds = make(map[string]lsp.SymbolKind)
+	sp.kinds = make(map[*widgets.TreeNode]lsp.SymbolKind)
 	sp.Tree.SetItems(symbolNodes(sp.icons, symbols, sp.kinds))
 }
 
@@ -66,7 +66,7 @@ func (sp *SymbolsPanel) SetIcons(mode string) {
 	var restyle func(nodes []*widgets.TreeNode)
 	restyle = func(nodes []*widgets.TreeNode) {
 		for _, node := range nodes {
-			if kind, ok := sp.kinds[node.ID]; ok {
+			if kind, ok := sp.kinds[node]; ok {
 				node.Icon, _ = symbolIcon(mode, kind)
 			}
 			restyle(node.Children)
@@ -78,6 +78,7 @@ func (sp *SymbolsPanel) SetIcons(mode string) {
 // SetStatus clears the outline and shows a message in place of items,
 // e.g. why symbols are unavailable for the current file.
 func (sp *SymbolsPanel) SetStatus(msg string) {
+	sp.kinds = nil
 	sp.Tree.Config.EmptyText = msg
 	sp.Tree.SetItems(nil)
 }
@@ -131,12 +132,11 @@ func nodePos(id string) (line, col int, ok bool) {
 	return line, col, true
 }
 
-func symbolNodes(mode string, symbols []lsp.DocumentSymbol, kinds map[string]lsp.SymbolKind) []*widgets.TreeNode {
+func symbolNodes(mode string, symbols []lsp.DocumentSymbol, kinds map[*widgets.TreeNode]lsp.SymbolKind) []*widgets.TreeNode {
 	nodes := make([]*widgets.TreeNode, 0, len(symbols))
 	for _, s := range symbols {
 		icon, style := symbolIcon(mode, s.Kind)
 		id := fmt.Sprintf("%d:%d", s.SelectionRange.Start.Line, s.SelectionRange.Start.Character)
-		kinds[id] = s.Kind
 		node := &widgets.TreeNode{
 			ID:        id,
 			Label:     s.Name,
@@ -144,6 +144,7 @@ func symbolNodes(mode string, symbols []lsp.DocumentSymbol, kinds map[string]lsp
 			IconStyle: style,
 			Children:  symbolNodes(mode, s.Children, kinds),
 		}
+		kinds[node] = s.Kind
 		if len(node.Children) > 0 {
 			node.Expandable = true
 			node.Expanded = true

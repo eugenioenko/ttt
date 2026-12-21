@@ -848,6 +848,9 @@ func (t *TreeWidget) handleMouse(ev *tcell.EventMouse) EventResult {
 }
 
 func (t *TreeWidget) handleKey(ev *tcell.EventKey) EventResult {
+	if ev.Modifiers() == tcell.ModAlt && (ev.Key() == tcell.KeyLeft || ev.Key() == tcell.KeyRight) {
+		return EventIgnored
+	}
 	switch ev.Key() {
 	case tcell.KeyHome:
 		t.selected = 0

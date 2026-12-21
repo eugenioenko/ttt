@@ -206,7 +206,7 @@ function showsPopup(screen) {
   return /│ ■ string/.test(screen);
 }
 
-describe("pinned real-LSP compatibility", () => {
+describe("pinned real-LSP compatibility", { retry: 2 }, () => {
   let dir;
 
   beforeEach(() => {

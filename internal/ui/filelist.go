@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/eugenioenko/ttt/internal/fuzzy"
 )
 
 func fileDetail(f string) string {
@@ -13,6 +15,16 @@ func fileDetail(f string) string {
 	}
 	return dir
 }
+
+// Quick Open ranking tiers, best first. A contiguous match in a directory
+// outranks a scattered match in a filename so that "core" lists
+// internal/core/* before completion_resolve.go.
+const (
+	quickOpenTierStrongName = iota
+	quickOpenTierStrongPath
+	quickOpenTierWeakName
+	quickOpenTierWeakPath
+)
 
 func fuzzyFilterFiles(files []PaletteFile, query string, maxResults int) []PaletteItem {
 	query = strings.Join(strings.Fields(query), "")
@@ -34,10 +46,24 @@ func fuzzyFilterFiles(files []PaletteFile, query string, maxResults int) []Palet
 	type scored struct {
 		item  PaletteItem
 		score int
+		rel   string
+		tier  int
 	}
 	var matches []scored
 	for _, f := range files {
-		if ok, score := fuzzyMatch(query, f.Rel); ok {
+		base := filepath.Base(f.Rel)
+		pathMatch, pathOK := fuzzy.Rank(query, f.Rel)
+		nameMatch, nameOK := fuzzy.Rank(query, base)
+		tier, score := quickOpenTierWeakPath, pathMatch.Score
+		switch {
+		case nameMatch.Substring:
+			tier, score = quickOpenTierStrongName, nameMatch.Score
+		case pathMatch.Substring:
+			tier = quickOpenTierStrongPath
+		case nameOK:
+			tier, score = quickOpenTierWeakName, nameMatch.Score
+		}
+		if pathOK || nameOK {
 			matches = append(matches, scored{
 				item: PaletteItem{
 					Label:  filepath.Base(f.Rel),
@@ -45,11 +71,22 @@ func fuzzyFilterFiles(files []PaletteFile, query string, maxResults int) []Palet
 					ID:     f.Abs,
 				},
 				score: score,
+				rel:   f.Rel,
+				tier:  tier,
 			})
 		}
 	}
-	sort.Slice(matches, func(i, j int) bool {
-		return matches[i].score > matches[j].score
+	sort.SliceStable(matches, func(i, j int) bool {
+		if matches[i].tier != matches[j].tier {
+			return matches[i].tier < matches[j].tier
+		}
+		if matches[i].score != matches[j].score {
+			return matches[i].score > matches[j].score
+		}
+		if len(matches[i].rel) != len(matches[j].rel) {
+			return len(matches[i].rel) < len(matches[j].rel)
+		}
+		return matches[i].rel < matches[j].rel
 	})
 	items := make([]PaletteItem, 0, min(len(matches), maxResults))
 	for _, m := range matches {

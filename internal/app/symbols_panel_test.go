@@ -6,6 +6,7 @@ import (
 	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/lsp"
 	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/internal/widgets"
 
 	"github.com/gdamore/tcell/v3"
 )
@@ -98,7 +99,7 @@ func TestSymbolNodesIDsAndExpansion(t *testing.T) {
 			},
 		},
 	}
-	nodes := symbolNodes(config.IconsNone, syms, map[string]lsp.SymbolKind{})
+	nodes := symbolNodes(config.IconsNone, syms, map[*widgets.TreeNode]lsp.SymbolKind{})
 	if len(nodes) != 1 {
 		t.Fatalf("expected 1 node, got %d", len(nodes))
 	}
@@ -138,7 +139,7 @@ func TestSymbolIconsFollowIconMode(t *testing.T) {
 	sp.SetSymbols([]lsp.DocumentSymbol{
 		{Name: "Parent", Kind: lsp.SKStruct, SelectionRange: lsp.Range{Start: lsp.Position{Line: 1}},
 			Children: []lsp.DocumentSymbol{
-				{Name: "run", Kind: lsp.SKMethod, SelectionRange: lsp.Range{Start: lsp.Position{Line: 2}}},
+				{Name: "run", Kind: lsp.SKMethod, SelectionRange: lsp.Range{Start: lsp.Position{Line: 1}}},
 			}},
 	})
 	parent := sp.Tree.Config.Items[0]

@@ -1,9 +1,15 @@
 package app
 
 import (
+	"context"
+	"fmt"
 	"log/slog"
+	"math"
+	"path/filepath"
 	"strings"
+	"time"
 
+	"github.com/eugenioenko/ttt/internal/core/buffer"
 	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/lsp"
 	"github.com/eugenioenko/ttt/internal/ui"
@@ -12,19 +18,15 @@ import (
 )
 
 func (a *App) RequestRename(path, lang string, line, col int, newName string) {
-	serverKey, _, ok := a.lspResolve(path, lang)
+	source, ok := a.primaryEdit(path, lang, false)
 	if !ok {
-		if lang != "" {
-			a.StatusWarn(i18n.Format("status.languageServerIsNotConfigured", i18n.Args{"lang": lang}))
-		}
 		return
 	}
 	col = a.lspColumn(path, line, col)
-	workDir := a.lspWorkDirFor(path, lang)
+	open := a.snapshotCodeActionBuffers()
 	go func() {
-		client, err := a.LspManager.ClientForLanguage(serverKey, workDir)
-		if err != nil {
-			slog.Error("lsp client", "err", err)
+		client := source.editClient(a)
+		if client == nil {
 			return
 		}
 		edit, err := client.Rename(FileURI(path), line, col, newName)
@@ -33,36 +35,7 @@ func (a *App) RequestRename(path, lang string, line, col int, newName string) {
 			return
 		}
 		if edit != nil {
-			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&RenameResult{Edit: edit}))
-		}
-	}()
-}
-
-func (a *App) RequestReferences(path, lang string, line, col int) {
-	serverKey, _, ok := a.lspResolve(path, lang)
-	if !ok {
-		if lang != "" {
-			a.StatusWarn(i18n.Format("status.languageServerIsNotConfigured", i18n.Args{"lang": lang}))
-		}
-		return
-	}
-	col = a.lspColumn(path, line, col)
-	workDir := a.lspWorkDirFor(path, lang)
-	go func() {
-		client, err := a.LspManager.ClientForLanguage(serverKey, workDir)
-		if err != nil {
-			slog.Error("lsp client", "err", err)
-			return
-		}
-		locs, err := client.References(FileURI(path), line, col, true)
-		if err != nil {
-			slog.Error("lsp references", "err", err)
-			return
-		}
-		if len(locs) > 0 {
-			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&ReferencesResult{Locations: locs}))
-		} else {
-			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&ReferencesResult{}))
+			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&RenameResult{source: source, open: open, Edit: edit}))
 		}
 	}()
 }
@@ -107,38 +80,180 @@ func (a *App) RequestTypeDefinition(path, lang string, line, col int) {
 	a.requestLocation("textDocument/typeDefinition", path, lang, line, col)
 }
 
+func (a *App) jumpToLocation(loc lsp.Location) {
+	path := URIToPath(loc.URI)
+	// A queued plugin can switch tabs while acceptance finishes.
+	buf := a.editorBufferForPath(path)
+	var version uint64
+	if buf != nil {
+		version = buf.Version()
+	}
+	a.completion.flushAccepted()
+	if buf != a.editorBufferForPath(path) || (buf != nil && !buf.Dirty && buf.DiskChanged(path)) {
+		return
+	}
+	if buf != nil && buf.Version() != version {
+		// Follow edits above the destination. An edit to the destination
+		// itself invalidates the server's UTF-16 column.
+		pos := &loc.Range.Start
+		if !buf.ChangesSince(version, func(c buffer.Change) {
+			if pos.Line >= c.Start+c.Removed {
+				pos.Line += c.Added - c.Removed
+			} else if pos.Line >= c.Start {
+				pos.Line = -1
+			}
+		}) || pos.Line < 0 {
+			return
+		}
+	}
+	defer a.beginEditorJump()()
+	if err := a.EditorGroup.OpenFileForNavigation(path); err != nil {
+		a.StatusWarn(err.Error())
+		return
+	}
+	pos := lsp.PositionToRunes(a.lspLines(path), loc.Range.Start)
+	a.EditorGroup.GoToLineCol(pos.Line+1, pos.Character+1)
+	a.Root.SetFocus(a.EditorGroup)
+}
+
+type navigationRequest struct {
+	cancel    context.CancelFunc
+	group     *ui.EditorGroupWidget
+	buf       *buffer.Buffer
+	version   uint64
+	line, col int
+	targets   []lspDocumentTarget
+	menu      *ui.LocationMenu
+}
+
+func (r *navigationRequest) current(a *App) bool {
+	line, col := a.EditorGroup.ActiveCursor()
+	if a.navigation != r || a.EditorGroup != r.group || a.editorBuffer() != r.buf || r.buf.Version() != r.version ||
+		line != r.line || col != r.col || !a.Settings.LSP.IsEnabled() || !a.EditorGroup.IsEditorActive() ||
+		a.EditorGroup.ActiveFilePath() != r.targets[0].path {
+		return false
+	}
+	return a.lspDocs.targetsCurrent(r.targets)
+}
+
+func (a *App) cancelNavigation() {
+	if a.navigation != nil {
+		a.navigation.cancel()
+		if menu := a.navigation.menu; menu != nil {
+			prev := a.Root.RemoveOverlay(menu)
+			if a.Root.Focused == menu {
+				a.Root.SetFocus(prev)
+			}
+		}
+		a.navigation = nil
+	}
+}
+
 func (a *App) requestLocation(method, path, lang string, line, col int) {
-	serverKey, _, ok := a.lspResolve(path, lang)
-	if !ok {
+	a.cancelNavigation()
+	targets := a.lspDocumentTargets(path, lang)
+	if len(targets) == 0 {
 		if lang != "" {
 			a.StatusWarn(i18n.Format("status.languageServerIsNotConfigured", i18n.Args{"lang": lang}))
 		}
 		return
 	}
+	buf := a.editorBuffer()
+	if buf == nil || path == "" || a.Root.HasModalOverlay() {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	r := &navigationRequest{cancel: cancel, group: a.EditorGroup, buf: buf, version: buf.Version(), line: line, col: col, targets: targets}
+	a.navigation = r
+	ms := min(int64(max(0, a.Settings.LSP.ProviderGracePeriod)), math.MaxInt64/int64(time.Millisecond))
+	grace := time.Duration(ms) * time.Millisecond
+	manager := a.LspManager
+	uri := FileURI(path)
 	col = a.lspColumn(path, line, col)
-	workDir := a.lspWorkDirFor(path, lang)
 	go func() {
-		client, err := a.LspManager.ClientForLanguage(serverKey, workDir)
-		if err != nil {
-			slog.Error("lsp client", "err", err)
-			return
+		defer cancel()
+		query, stop := context.WithCancel(ctx)
+		replies := make(chan locationReply, len(targets))
+		for i, target := range targets {
+			go func() {
+				client, err := a.lspDocumentClient(query, manager, target)
+				var locations []lsp.Location
+				if err == nil && client != nil {
+					locations, err = client.Locations(query, method, uri, line, col)
+				}
+				if err != nil && query.Err() == nil {
+					slog.Error("lsp "+method, "server", target.Server, "err", err)
+				}
+				replies <- locationReply{i, locations}
+			}()
 		}
-		var locs []lsp.Location
-		var reqErr error
-		switch method {
-		case "textDocument/definition":
-			locs, reqErr = client.Definition(FileURI(path), line, col)
-		case "textDocument/implementation":
-			locs, reqErr = client.Implementation(FileURI(path), line, col)
-		case "textDocument/typeDefinition":
-			locs, reqErr = client.TypeDefinition(FileURI(path), line, col)
+		result := &LocationResult{request: r, Locations: collectLocations(query, replies, len(targets), grace)}
+		stop()
+		if len(result.Locations) > 1 {
+			result.columns = locationColumns(ctx, result.Locations)
 		}
-		if reqErr != nil {
-			slog.Error("lsp "+method, "err", reqErr)
-			return
-		}
-		if len(locs) > 0 {
-			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&LocationResult{Locations: locs}))
+		if ctx.Err() == nil {
+			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(result))
 		}
 	}()
+}
+
+func (a *App) handleLocations(result *LocationResult) {
+	r := result.request
+	if r == nil || a.navigation != r {
+		return
+	}
+	if len(result.Locations) == 0 || a.Root.HasModalOverlay() || !r.current(a) {
+		a.cancelNavigation()
+		return
+	}
+	if len(result.Locations) == 1 {
+		a.cancelNavigation()
+		a.jumpToLocation(result.Locations[0])
+		return
+	}
+	a.CloseAutocomplete()
+	a.DismissSignatureHelp()
+	x, y, _ := a.EditorGroup.CursorPosition()
+	type destination struct {
+		buf     *buffer.Buffer
+		version uint64
+	}
+	destinations := make([]destination, len(result.Locations))
+	labels := make([]string, len(result.Locations))
+	for i, loc := range result.Locations {
+		path := URIToPath(loc.URI)
+		name := a.relativePath(path)
+		if len(a.Workspace.Folders) > 1 {
+			name = path
+			if rel, err := filepath.Rel(filepath.Dir(a.Workspace.Primary()), path); err == nil {
+				name = rel
+			}
+		}
+		pos := loc.Range.Start
+		if buf := a.editorBufferForPath(path); buf != nil {
+			destinations[i] = destination{buf, buf.Version()}
+			pos = lsp.PositionToRunes(buf.Lines, pos)
+		} else if col, ok := result.columns[i]; ok {
+			pos.Character = col
+		} else if pos.Character != 0 {
+			labels[i] = fmt.Sprintf("%s:%d", name, pos.Line+1)
+			continue
+		}
+		labels[i] = fmt.Sprintf("%s:%d:%d", name, pos.Line+1, pos.Character+1)
+	}
+	menu := ui.NewLocationMenu(labels, x, y, a.Borders)
+	r.menu = menu
+	menu.OnDismiss = a.cancelNavigation
+	menu.OnSelect = func(index int) {
+		loc, d := result.Locations[index], destinations[index]
+		buf := a.editorBufferForPath(URIToPath(loc.URI))
+		ok := r.current(a) && buf == d.buf && (buf == nil || buf.Version() == d.version)
+		a.cancelNavigation()
+		if ok {
+			a.jumpToLocation(loc)
+		}
+	}
+	a.Root.PushOverlay(ui.Overlay{Widget: menu, Modal: true})
+	a.Root.SetFocus(menu)
 }

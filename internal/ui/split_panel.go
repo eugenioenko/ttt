@@ -34,7 +34,10 @@ type SplitPanelWidget struct {
 	Borders    *term.BorderSet
 	// ShowLeft is the state the sidebar is in or heading to; while it
 	// animates, leftShown and dividerPos say what is drawn.
-	ShowLeft                  bool
+	ShowLeft bool
+	// SidebarRight puts the Left child (the sidebar) on the right side of
+	// the divider. Left and Right still name the sidebar and the editor.
+	SidebarRight              bool
 	Anim                      *anim.Engine
 	reveal                    panelReveal
 	RightBorderStartY         int
@@ -112,12 +115,20 @@ func (s *SplitPanelWidget) Render(surface Surface) {
 
 	divX := s.clampedDividerX(w)
 
-	// Top border — left side only: ┌───┐
-	surface.SetCell(0, 0, term.Cell{Ch: b.TopLeft, Style: bs})
-	for x := 1; x < divX; x++ {
-		surface.SetCell(x, 0, term.Cell{Ch: b.Horizontal, Style: bs})
+	// Top border — over the sidebar side only: ┌───┐
+	if s.SidebarRight {
+		surface.SetCell(divX, 0, term.Cell{Ch: b.TopLeft, Style: bs})
+		for x := divX + 1; x < w-1; x++ {
+			surface.SetCell(x, 0, term.Cell{Ch: b.Horizontal, Style: bs})
+		}
+		surface.SetCell(w-1, 0, term.Cell{Ch: b.TopRight, Style: bs})
+	} else {
+		surface.SetCell(0, 0, term.Cell{Ch: b.TopLeft, Style: bs})
+		for x := 1; x < divX; x++ {
+			surface.SetCell(x, 0, term.Cell{Ch: b.Horizontal, Style: bs})
+		}
+		surface.SetCell(divX, 0, term.Cell{Ch: b.TopRight, Style: bs})
 	}
-	surface.SetCell(divX, 0, term.Cell{Ch: b.TopRight, Style: bs})
 
 	// Bottom border — full width: └───┴───┘
 	surface.SetCell(0, h-1, term.Cell{Ch: b.BottomLeft, Style: bs})
@@ -130,14 +141,67 @@ func (s *SplitPanelWidget) Render(surface Surface) {
 	}
 	surface.SetCell(w-1, h-1, term.Cell{Ch: b.BottomRight, Style: bs})
 
-	// Left border
-	for y := 1; y < h-1; y++ {
-		surface.SetCell(0, y, term.Cell{Ch: b.Vertical, Style: bs})
-	}
-
 	// Divider
 	for y := 1; y < h-1; y++ {
 		surface.SetCell(divX, y, term.Cell{Ch: b.Vertical, Style: bs})
+	}
+
+	if s.SidebarRight {
+		// Right border — sidebar side
+		for y := 1; y < h-1; y++ {
+			surface.SetCell(w-1, y, term.Cell{Ch: b.Vertical, Style: bs})
+		}
+		// Left border — editor side, joins the tab bar baseline
+		lbStart, corner := s.leftBorder()
+		if corner && lbStart == 0 {
+			surface.SetCell(0, 0, term.Cell{Ch: b.TopLeft, Style: bs})
+			lbStart = 1
+		} else if corner && lbStart > 0 && lbStart < h-1 {
+			surface.SetCell(0, lbStart, term.Cell{Ch: b.TopLeft, Style: bs})
+			lbStart++
+		}
+		for y := lbStart; y < h-1; y++ {
+			surface.SetCell(0, y, term.Cell{Ch: b.Vertical, Style: bs})
+		}
+		// Divider junction with the editor tab bar baseline
+		rbStart, corner := s.rightBorder()
+		if corner && rbStart == 0 {
+			surface.SetCell(divX, 0, term.Cell{Ch: b.TopTee, Style: bs})
+		} else if corner && rbStart > 0 && rbStart < h-1 {
+			surface.SetCell(divX, rbStart, term.Cell{Ch: b.RightTee, Style: bs})
+		}
+
+		// Sidebar (Left child) on the right, inside its borders.
+		sidebarX := divX + 1
+		sidebarW := w - 1 - sidebarX
+		sidebarH := h - 2
+		if s.Left != nil && sidebarW > 0 && sidebarH > 0 {
+			s.Left.SetRect(Rect{X: r.X + sidebarX, Y: r.Y + 1, W: sidebarW, H: sidebarH})
+			leftSurface := surface.Sub(Rect{X: sidebarX, Y: 1, W: sidebarW, H: sidebarH})
+			s.Left.Render(leftSurface)
+		} else {
+			widgets.InvalidatePointerInteraction(s.Left)
+		}
+
+		// Editor (Right child) on the left, full height (no top border).
+		editorX := 1
+		editorW := divX - 1
+		editorH := h - 1
+		if s.Right != nil && editorW > 0 && editorH > 0 {
+			s.Right.SetRect(Rect{X: r.X + editorX, Y: r.Y, W: editorW, H: editorH})
+			rightSurface := surface.Sub(Rect{X: editorX, Y: 0, W: editorW, H: editorH})
+			s.Right.Render(rightSurface)
+			s.renderBottomJunction(surface, r.X, w, h, b, bs)
+		} else {
+			widgets.InvalidatePointerInteraction(s.Right)
+		}
+		s.renderRightBorderJunction(surface, r, w, h, b, bs)
+		return
+	}
+
+	// Left border — sidebar side
+	for y := 1; y < h-1; y++ {
+		surface.SetCell(0, y, term.Cell{Ch: b.Vertical, Style: bs})
 	}
 
 	// Left content — inside left border, below top border, above bottom border
@@ -252,12 +316,29 @@ func (s *SplitPanelWidget) renderRightBorderJunction(surface Surface, r Rect, w,
 	if !ok {
 		return
 	}
+	x := w - 1
+	if s.SidebarRight && s.leftShown() {
+		x = s.clampedDividerX(w)
+	}
 	for _, screenY := range provider.BorderJunctions().RightY {
 		y := screenY - r.Y
 		if y >= 0 && y < h-1 {
-			surface.SetCell(w-1, y, term.Cell{Ch: b.RightTee, Style: bs})
+			surface.SetCell(x, y, term.Cell{Ch: b.RightTee, Style: bs})
 		}
 	}
+}
+
+func (s *SplitPanelWidget) resizeAt(mx int) {
+	s.reveal.stop()
+	if s.OnResize == nil {
+		return
+	}
+	r := s.GetRect()
+	width := mx - r.X - 1
+	if s.SidebarRight {
+		width = r.X + r.W - 2 - mx
+	}
+	s.OnResize(width)
 }
 
 func (s *SplitPanelWidget) HandleEvent(ev tcell.Event) EventResult {
@@ -275,12 +356,8 @@ func (s *SplitPanelWidget) HandleEvent(ev tcell.Event) EventResult {
 	inBounds := my >= r.Y && my < r.Y+r.H && mx >= r.X && mx < r.X+r.W
 
 	if s.dragging {
-		s.reveal.stop()
 		if pressed {
-			if s.OnResize != nil {
-				newWidth := mx - r.X - 1
-				s.OnResize(newWidth)
-			}
+			s.resizeAt(mx)
 			return EventCaptured
 		}
 		s.endDrag()
@@ -311,9 +388,17 @@ func (s *SplitPanelWidget) HandleEvent(ev tcell.Event) EventResult {
 		slog.Debug("splitPanel", "action", "route", "mx", mx, "divX", divX, "showLeft", true)
 		if freshClick && mx == divX && s.OnResize != nil {
 			s.dragging = true
+			if s.Animating() {
+				// Commit the visible width before another frame moves the divider.
+				s.resizeAt(mx)
+			}
 			return EventCaptured
 		}
-		if mx < divX {
+		onSidebar := mx < divX
+		if s.SidebarRight {
+			onSidebar = mx > divX
+		}
+		if onSidebar {
 			if s.Left != nil {
 				result := s.Left.HandleEvent(ev)
 				slog.Debug("splitPanel", "action", "leftChild", "result", result)
@@ -347,7 +432,11 @@ func (s *SplitPanelWidget) HandleEvent(ev tcell.Event) EventResult {
 			}
 		}
 	} else {
-		if freshClick && mx == r.X {
+		edgeX := r.X
+		if s.SidebarRight {
+			edgeX = r.X + r.W - 1
+		}
+		if freshClick && mx == edgeX {
 			s.dragging = true
 			return EventCaptured
 		}
@@ -375,6 +464,9 @@ func (s *SplitPanelWidget) HandleEvent(ev tcell.Event) EventResult {
 // exceeds the viewport.
 func (s *SplitPanelWidget) clampedDividerX(w int) int {
 	divX := s.dividerPos() + 1
+	if s.SidebarRight {
+		divX = w - 2 - s.dividerPos()
+	}
 	if divX < 2 {
 		divX = 2
 	}
@@ -390,6 +482,9 @@ func (s *SplitPanelWidget) OverDivider(mx, my int) bool {
 		return false
 	}
 	if !s.leftShown() {
+		if s.SidebarRight {
+			return mx == r.X+r.W-1
+		}
 		return mx == r.X
 	}
 	divX := s.DividerScreenX()

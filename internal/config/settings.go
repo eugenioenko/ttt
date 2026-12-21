@@ -48,6 +48,8 @@ const (
 	SidebarTabStyleLabel     = "label"
 	SidebarTabStyleLabelIcon = "label-icon"
 	SidebarTabStyleIcon      = "icon"
+	SidebarPositionLeft      = "left"
+	SidebarPositionRight     = "right"
 	ScrollbarGlyphsBlocks    = "blocks"
 	ScrollbarGlyphsLegacy    = "legacy"
 	ColorDepthAuto           = "auto"
@@ -116,11 +118,14 @@ func DefaultAutocompleteSettings() AutocompleteSettings {
 
 type LSPServerConfig struct {
 	InitializationTimeout int               `json:"initializationTimeout,omitempty"`
+	IdleTimeout           int               `json:"idleTimeout,omitempty"`
 	InlayHints            *bool             `json:"inlayHints,omitempty"`
 	InlayHintsByLanguage  map[string]bool   `json:"inlayHintsByLanguage,omitempty"`
 	Command               []string          `json:"command"`
 	Languages             map[string]string `json:"languages,omitempty"`
+	Order                 int               `json:"order,omitempty"`
 	RootMarkers           []string          `json:"rootMarkers,omitempty"`
+	Ignore                []string          `json:"ignore,omitempty"`
 	// InitializationOptions is sent verbatim as initializationOptions of the
 	// initialize request. Settings is sent as workspace/didChangeConfiguration
 	// after initialization and answers the server's workspace/configuration
@@ -134,8 +139,10 @@ type LSPSettings struct {
 	Hover               *bool                      `json:"hover,omitempty"`
 	InlayHints          *bool                      `json:"inlayHints,omitempty"`
 	Servers             map[string]LSPServerConfig `json:"servers,omitempty"`
+	Ignore              []string                   `json:"ignore,omitempty"`
 	SaveOnRename        bool                       `json:"saveOnRename"`
 	CodeActionsOnSave   []string                   `json:"codeActionsOnSave,omitempty"`
+	ProviderGracePeriod int                        `json:"providerGracePeriod"`
 	HoverDelay          int                        `json:"hoverDelay,omitempty"`
 	NotifyMissingServer *bool                      `json:"notifyMissingServer,omitempty"`
 	NotifyAvailability  *bool                      `json:"notifyAvailability,omitempty"`
@@ -170,8 +177,9 @@ func (l LSPSettings) IsInlayHintsEnabled(server, languageID string) bool {
 
 func DefaultLSPSettings() LSPSettings {
 	return LSPSettings{
-		HoverDelay: 500,
-		Servers:    make(map[string]LSPServerConfig),
+		HoverDelay:          500,
+		ProviderGracePeriod: 100,
+		Servers:             make(map[string]LSPServerConfig),
 	}
 }
 
@@ -214,6 +222,7 @@ type EditorSettings struct {
 	FocusOnOpen             bool               `json:"focusOnOpen"`
 	SyntaxHighlight         *bool              `json:"syntaxHighlight,omitempty"`
 	GitGutter               *bool              `json:"gitGutter,omitempty"`
+	InlineBlame             bool               `json:"inlineBlame"`
 	ScrollbarGitMarks       *bool              `json:"scrollbarGitMarks,omitempty"`
 	AutoDedent              *bool              `json:"autoDedent,omitempty"`
 	AutoIndent              *bool              `json:"autoIndent,omitempty"`
@@ -762,6 +771,7 @@ func (s Settings) FormatterForExt(ext string) string {
 }
 
 func normalizeSettings(s *Settings) {
+	s.LSP.ProviderGracePeriod = max(0, s.LSP.ProviderGracePeriod)
 	if !slices.Contains(KeyboardModifiers, s.Keyboard.ModifierKey) {
 		s.Keyboard.ModifierKey = ModifierControl
 	}

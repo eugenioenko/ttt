@@ -252,6 +252,10 @@ func (e *EditorPaneWidget) DuplicateLine() {
 		endLine = startLine
 	}
 	texts := e.copyLines(startLine, endLine)
+	if e.Undo != nil && endLine > startLine {
+		e.Undo.BeginTransaction()
+		defer e.Undo.EndTransaction()
+	}
 	for i, text := range texts {
 		e.exec(&undo.InsertLineCommand{Idx: endLine + 1 + i, Text: text})
 	}
@@ -270,6 +274,10 @@ func (e *EditorPaneWidget) DeleteLine() {
 	if !hasSel {
 		startLine = e.Buf.ClampLine(e.Cursor.Line)
 		endLine = startLine
+	}
+	if e.Undo != nil && endLine > startLine {
+		e.Undo.BeginTransaction()
+		defer e.Undo.EndTransaction()
 	}
 	for i := endLine; i >= startLine; i-- {
 		if len(e.Buf.Lines) <= 1 {
@@ -301,6 +309,10 @@ func (e *EditorPaneWidget) JoinLines() {
 		endLine := end.Line
 		if end.Col == 0 && endLine > start.Line {
 			endLine--
+		}
+		if e.Undo != nil && endLine > start.Line {
+			e.Undo.BeginTransaction()
+			defer e.Undo.EndTransaction()
 		}
 		// Join all lines in the selection range from the first line
 		for endLine > start.Line {
@@ -350,30 +362,33 @@ func (e *EditorPaneWidget) commentSyntax() (prefix, postfix string) {
 	if e.Highlighter != nil {
 		switch e.commentLanguage() {
 		case "awk", "cmake", "coffee", "crystal", "desktop", "docker", "dotenv",
-			"elixir", "fish", "gdscript", "gherkin", "graphql", "julia", "make",
-			"mojo", "nix", "nushell", "perl", "powershell", "puppet", "python",
-			"r", "ruby", "shellscript", "systemd", "toml", "yaml":
+			"elixir", "fish", "gdscript", "gherkin", "graphql", "hcl", "julia",
+			"make", "mojo", "nix", "nushell", "perl", "powershell", "puppet",
+			"python", "r", "ruby", "shellscript", "systemd", "terraform", "toml",
+			"yaml":
 			prefix = "#"
 		case "elm", "haskell", "lean", "lua", "plsql", "sql", "vhdl":
 			prefix = "--"
-		case "angular-html", "html", "html-derivative", "xml":
+		case "angular-html", "html", "html-derivative", "markdown", "svelte", "xml":
 			return "<!--", "-->"
 		case "css", "less", "scss":
 			return "/*", "*/"
 		case "coq", "ocaml":
 			return "(*", "*)"
-		case "jinja":
+		case "jinja", "twig":
 			return "{#", "#}"
 		case "smalltalk":
 			return "\"", "\""
-		case "ahk", "clojure", "common-lisp", "fennel", "hy", "reg", "scheme":
+		case "ahk", "clojure", "common-lisp", "fennel", "hy", "ini", "reg", "scheme":
 			prefix = ";"
 		case "bat":
 			prefix = "REM"
-		case "erlang", "tex":
+		case "bibtex", "erlang", "tex":
 			prefix = "%"
 		case "vb":
 			prefix = "'"
+		case "viml":
+			prefix = "\""
 		}
 	}
 	return prefix, ""

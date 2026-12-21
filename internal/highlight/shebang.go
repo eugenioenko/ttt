@@ -29,6 +29,16 @@ func DetectLanguageID(filename string, lines []string) string {
 	}
 }
 
+// LanguageForFilename is the language name a file's grammar reports, as
+// Highlighter.Language does once the file is open.
+func LanguageForFilename(filename string) string {
+	ref, ok := currentCatalog().forFilename(filepath.Base(filename))
+	if !ok {
+		return ""
+	}
+	return ref.language
+}
+
 func (c *grammarCatalog) forLines(filename string, lines []string) (grammarRef, bool) {
 	ref, ok := c.forFilename(filepath.Base(filename))
 	if !ok && len(lines) > 0 {

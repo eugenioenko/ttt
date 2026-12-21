@@ -21,87 +21,62 @@ func (a *App) editorTabSize() (int, bool) {
 }
 
 func (a *App) RequestFormatting(path, lang string) {
-	serverKey, _, ok := a.lspResolve(path, lang)
+	a.requestFormatting(path, lang, nil)
+}
+
+func (a *App) RequestRangeFormatting(path, lang string, startLine, startCol, endLine, endCol int) {
+	a.requestFormatting(path, lang, &lsp.Range{
+		Start: lsp.Position{Line: startLine, Character: a.lspColumn(path, startLine, startCol)},
+		End:   lsp.Position{Line: endLine, Character: a.lspColumn(path, endLine, endCol)},
+	})
+}
+
+func (a *App) requestFormatting(path, lang string, selection *lsp.Range) {
+	source, ok := a.primaryEdit(path, lang, false)
 	if !ok {
-		if lang != "" {
-			a.StatusWarn(i18n.Format("status.languageServerIsNotConfigured", i18n.Args{"lang": lang}))
-		}
 		return
 	}
-	workDir := a.lspWorkDirFor(path, lang)
 	tabSize, insertSpaces := a.editorTabSize()
-	version := a.editorBufferVersion()
-	buf := a.editorBuffer()
 	go func() {
-		client, err := a.LspManager.ClientForLanguage(serverKey, workDir)
-		if err != nil {
-			slog.Error("lsp client", "err", err)
+		client := source.editClient(a)
+		if client == nil {
 			return
 		}
-		edits, err := client.Formatting(FileURI(path), tabSize, insertSpaces)
+		var edits []lsp.TextEdit
+		var err error
+		if selection == nil {
+			edits, err = client.Formatting(FileURI(path), tabSize, insertSpaces)
+		} else {
+			edits, err = client.RangeFormatting(FileURI(path), *selection, tabSize, insertSpaces)
+		}
 		if err != nil {
 			slog.Error("lsp formatting", "err", err)
 			return
 		}
 		if len(edits) > 0 {
 			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&FormattingResult{
-				Path: path, Version: version, Buffer: buf, Edits: edits,
-			}))
-		}
-	}()
-}
-
-func (a *App) RequestRangeFormatting(path, lang string, startLine, startCol, endLine, endCol int) {
-	serverKey, _, ok := a.lspResolve(path, lang)
-	if !ok {
-		if lang != "" {
-			a.StatusWarn(i18n.Format("status.languageServerIsNotConfigured", i18n.Args{"lang": lang}))
-		}
-		return
-	}
-	workDir := a.lspWorkDirFor(path, lang)
-	tabSize, insertSpaces := a.editorTabSize()
-	version := a.editorBufferVersion()
-	buf := a.editorBuffer()
-	r := lsp.Range{
-		Start: lsp.Position{Line: startLine, Character: a.lspColumn(path, startLine, startCol)},
-		End:   lsp.Position{Line: endLine, Character: a.lspColumn(path, endLine, endCol)},
-	}
-	go func() {
-		client, err := a.LspManager.ClientForLanguage(serverKey, workDir)
-		if err != nil {
-			slog.Error("lsp client", "err", err)
-			return
-		}
-		edits, err := client.RangeFormatting(FileURI(path), r, tabSize, insertSpaces)
-		if err != nil {
-			slog.Error("lsp rangeFormatting", "err", err)
-			return
-		}
-		if len(edits) > 0 {
-			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&FormattingResult{
-				Path: path, Version: version, Buffer: buf, Edits: edits,
+				source: source, Edits: edits,
 			}))
 		}
 	}()
 }
 
 func (a *App) FormatOnSave(path, lang string) {
-	serverKey, _, ok := a.lspResolve(path, lang)
+	source, ok := a.primaryEdit(path, lang, true)
 	if !ok {
 		return
 	}
-	tabSize, insertSpaces := a.editorTabSize()
-	client := a.LspManager.ReadyClient(serverKey, a.lspWorkDirFor(path, lang))
+	client := source.editClient(a)
 	if client == nil {
 		return
 	}
+	tabSize, insertSpaces := a.editorTabSize()
 	edits, err := client.Formatting(FileURI(path), tabSize, insertSpaces)
 	if err != nil {
 		slog.Error("lsp formatOnSave", "err", err)
 		return
 	}
-	if len(edits) > 0 {
+	if len(edits) > 0 && source.editCurrent(a) {
 		a.ApplyTextEdits(edits)
 	}
 }
@@ -116,17 +91,26 @@ func (a *App) applyFormattingResult(v *FormattingResult) {
 		return
 	}
 	path, _ := a.editorPathLang()
-	if path != v.Path {
-		a.StatusWarn(i18n.Format("status.formatFileClosed", i18n.Args{"filename": filepath.Base(v.Path)}))
+	if path != v.source.targets[0].path {
+		a.StatusWarn(i18n.Format("status.formatFileClosed", i18n.Args{"filename": filepath.Base(v.source.targets[0].path)}))
 		return
 	}
-	if v.Buffer == nil || editor.Buf != v.Buffer {
+	if v.source.buf == nil || editor.Buf != v.source.buf {
 		a.StatusWarn(i18n.Text("status.formatFileReopened"))
 		return
 	}
-	if editor.Buf.Version() != v.Version {
+	if hasNegativeLine(v.Edits) {
+		a.StatusWarn(i18n.Text("status.workspaceEditNotApplied"))
+		return
+	}
+	if editor.Buf.Version() == v.source.version {
+		a.completion.flushAccepted()
+	}
+	if a.editorBuffer() != v.source.buf || v.source.buf.Version() != v.source.version {
 		a.StatusWarn(i18n.Text("status.formatFileChanged"))
 		return
 	}
-	a.ApplyTextEdits(v.Edits)
+	if v.source.editCurrent(a) {
+		a.ApplyTextEdits(v.Edits)
+	}
 }

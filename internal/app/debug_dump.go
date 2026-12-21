@@ -398,8 +398,9 @@ func walkWidget(w widgets.Widget) *DebugWidgetNode {
 	// UI-level widgets
 	case *ui.SplitPanelWidget:
 		node.Props = map[string]any{
-			"show_left":   v.ShowLeft,
-			"divider_pos": v.DividerPos,
+			"show_left":     v.ShowLeft,
+			"sidebar_right": v.SidebarRight,
+			"divider_pos":   v.DividerPos,
 		}
 		if v.Left != nil {
 			node.Children = append(node.Children, walkWidget(v.Left))

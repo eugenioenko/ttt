@@ -615,3 +615,27 @@ func TestNativeLinkSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestProviderGracePeriod(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	for raw, want := range map[string]int{
+		`{"lsp":{}}`:                         100,
+		`{"lsp":{"providerGracePeriod":-1}}`: 0,
+		`{"lsp":{"providerGracePeriod":0}}`:  0,
+		`{"lsp":{"providerGracePeriod":42}}`: 42,
+	} {
+		if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		s, err := ReadSettingsFile(path)
+		if err != nil || s.LSP.ProviderGracePeriod != want {
+			t.Fatalf("%s: got %d, %v", raw, s.LSP.ProviderGracePeriod, err)
+		}
+		if err := SaveSettingsFile(path, s); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := ReadSettingsFile(path); err != nil || got.LSP.ProviderGracePeriod != want {
+			t.Fatalf("roundtrip %s: got %d, %v", raw, got.LSP.ProviderGracePeriod, err)
+		}
+	}
+}

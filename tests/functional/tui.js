@@ -72,6 +72,11 @@ export function rclick(x, y) {
   commands.push(`rclick ${x} ${y}`);
 }
 
+// Simulate a pointer move, which shows hover popups and inlay hint tooltips.
+export function hover(x, y) {
+  commands.push(`hover ${x} ${y}`);
+}
+
 export function type(text) {
   let start = 0;
   while (start < text.length && text[start] === " ") {

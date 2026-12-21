@@ -49,7 +49,7 @@ type Manager struct {
 
 	// OnDiagnostics receives the root of the client that published, so a
 	// result can be rejected once the document has moved to another root.
-	OnDiagnostics func(server, root string, params PublishDiagnosticsParams)
+	OnDiagnostics func(server, root string, client *Client, params PublishDiagnosticsParams)
 	OnApplyEdit   func(server string, edit WorkspaceEdit) ApplyWorkspaceEditResult
 	// OnDiagnosticRefresh is called off the UI goroutine.
 	OnDiagnosticRefresh func(server string)
@@ -62,6 +62,18 @@ type Manager struct {
 	// OnStateChange fires when a server's state changes, so the UI can refresh
 	// without polling. Called from client goroutines; must be goroutine-safe.
 	OnStateChange func()
+	OnRootFailed  func(server, root string)
+
+	// LanguageOf names the language of a file no document lookup has named
+	// yet. Called from client goroutines; must be goroutine-safe.
+	LanguageOf func(path string) string
+
+	// Excludes reports whether the server must ignore a file. Called from
+	// client goroutines; must be goroutine-safe.
+	Excludes func(server, path string) bool
+
+	languagesMu sync.Mutex
+	languages   map[string]string
 }
 
 func NewManager(cfg *config.LSPSettings) *Manager {
@@ -210,10 +222,12 @@ func (m *Manager) clientForLanguage(lang, workDir string, current func() bool) (
 	start.starting.Store(nil)
 	start.client, start.err = client, err
 	changed = false
-	if m.servers[key] == start {
+	failed := false
+	if m.servers[key] == start && !m.closed {
 		state := ServerReady
 		if err != nil {
 			state = ServerFailed
+			failed = true
 		}
 		changed = m.setStateLocked(key, state)
 	}
@@ -221,6 +235,9 @@ func (m *Manager) clientForLanguage(lang, workDir string, current func() bool) (
 	m.mu.Unlock()
 	cancel()
 	m.notifyStateChange(changed)
+	if failed && m.OnRootFailed != nil {
+		m.OnRootFailed(server, workDir)
+	}
 	return client, err
 }
 
@@ -229,8 +246,12 @@ func (m *Manager) startClient(ctx context.Context, server, key, lang, workDir st
 	m.log(server, "info", "starting "+strings.Join(serverCfg.Command, " "))
 
 	client, err := NewClient(serverCfg.Command, workDir, ClientHooks{
-		OnLog:  func(level, message string) { m.log(server, level, message) },
-		OnExit: func() { m.forget(key, start) },
+		OnLog: func(level, message string) { m.log(server, level, message) },
+		OnExit: func() {
+			if m.forget(key, start) && m.OnRootFailed != nil {
+				m.OnRootFailed(server, workDir)
+			}
+		},
 	})
 	if err != nil {
 		m.log(server, "error", err.Error())
@@ -242,12 +263,12 @@ func (m *Manager) startClient(ctx context.Context, server, key, lang, workDir st
 		client.initializationTimeout = time.Duration(ms) * time.Millisecond
 	}
 	client.OnDiagnostics = func(params PublishDiagnosticsParams) {
-		if m.OnDiagnostics != nil {
-			m.OnDiagnostics(server, workDir, params)
+		if m.OnDiagnostics != nil && m.acceptsDiagnostics(server, URIToPath(params.URI)) {
+			m.OnDiagnostics(server, workDir, client, params)
 		}
 	}
 	client.OnApplyEdit = func(edit WorkspaceEdit) ApplyWorkspaceEditResult {
-		if m.OnApplyEdit != nil {
+		if m.OnApplyEdit != nil && m.OwnsEdit(server, edit) {
 			return m.OnApplyEdit(server, edit)
 		}
 		return ApplyWorkspaceEditResult{FailureReason: "workspace edits are not supported"}
@@ -281,12 +302,14 @@ func (m *Manager) startClient(ctx context.Context, server, key, lang, workDir st
 	return client, nil
 }
 
-func (m *Manager) forget(key string, start *serverStart) {
+func (m *Manager) forget(key string, start *serverStart) bool {
+	failed := false
 	m.mu.Lock()
 	changed := false
 	if m.servers[key] == start {
 		start.exited = true
 		if start.client != nil {
+			failed = true
 			start.client = nil
 			start.err = fmt.Errorf("LSP server %s exited; restart it to retry", key)
 			changed = m.setStateLocked(key, ServerFailed)
@@ -294,11 +317,22 @@ func (m *Manager) forget(key string, start *serverStart) {
 	}
 	m.mu.Unlock()
 	m.notifyStateChange(changed)
+	return failed
+}
+
+// A server can publish workspace diagnostics before initialization finishes.
+func (m *Manager) IsCurrentClient(server, root string, client *Client) bool {
+	key := clientKey(server, root)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	start := m.servers[key]
+	return client != nil && !m.closed && start != nil && !start.exited &&
+		(start.client == client || start.starting.Load() == client)
 }
 
 // ReadyClient never starts a server or waits for initialization. With a
 // workDir it returns that root's client; without one, any ready client of the
-// server, since capabilities are the same for every root.
+// server. Capabilities can vary by root.
 func (m *Manager) ReadyClient(key string, workDir ...string) *Client {
 	server := strings.ToLower(key)
 	m.mu.Lock()
@@ -326,35 +360,118 @@ func (m *Manager) ReadyClient(key string, workDir ...string) *Client {
 
 // CompletionTriggerCharacters returns the characters serverKey advertises as
 // completion triggers, or none while it is not running.
-func (m *Manager) CompletionTriggerCharacters(serverKey string) []string {
-	if client := m.ReadyClient(serverKey); client != nil {
+func (m *Manager) CompletionTriggerCharacters(serverKey, root string) []string {
+	if client := m.ReadyClient(serverKey, root); client != nil {
 		return client.CompletionTriggerCharacters()
 	}
 	return nil
 }
 
-func (m *Manager) SignatureHelpTriggerCharacters(serverKey string) []string {
-	if client := m.ReadyClient(serverKey); client != nil {
-		if chars := client.SignatureHelpTriggerCharacters(); len(chars) > 0 {
-			return chars
-		}
-		return []string{"(", ","}
+func (m *Manager) ResolveLanguage(filePath, languageName string) (serverKey, languageID string, ok bool) {
+	providers := m.Providers(filePath, languageName)
+	if len(providers) == 0 {
+		return "", "", false
 	}
-	return nil
+	return providers[0].Server, providers[0].LanguageID, true
 }
 
-func (m *Manager) ResolveLanguage(filePath, languageName string) (serverKey, languageID string, ok bool) {
+type Provider struct {
+	Server, LanguageID string
+}
+
+// Providers lists the servers attached to a file, owner first. The owner
+// answers every feature; the others contribute completions and diagnostics.
+func (m *Manager) Providers(filePath, languageName string) []Provider {
+	m.languagesMu.Lock()
+	if languageName == "" {
+		delete(m.languages, filePath)
+	} else {
+		if m.languages == nil {
+			m.languages = map[string]string{}
+		}
+		m.languages[filePath] = languageName
+	}
+	m.languagesMu.Unlock()
+	return m.providers(filePath, languageName)
+}
+
+// documentProviders serves server messages, which name a file only by URI, so
+// they reach the same servers the file's own requests do.
+func (m *Manager) documentProviders(path string) []Provider {
+	m.languagesMu.Lock()
+	languageName, ok := m.languages[path]
+	m.languagesMu.Unlock()
+	if !ok && m.LanguageOf != nil {
+		languageName = m.LanguageOf(path)
+	}
+	return m.providers(path, languageName)
+}
+
+// A server attaches through an extension it lists or a key equal to the
+// language name, and both kinds share the file. Map iteration must not decide
+// which server owns a file, so providers are sorted by order, then by key.
+func (m *Manager) providers(filePath, languageName string) []Provider {
 	ext := strings.ToLower(filepath.Ext(filePath))
+	key := strings.ToLower(languageName)
+	var providers []Provider
 	for name, cfg := range m.config.Servers {
-		if langID, found := cfg.Languages[ext]; found {
-			return name, langID, true
+		if m.excludes(name, filePath) {
+			continue
+		}
+		if langID, found := cfg.Languages[ext]; found && ext != "" {
+			providers = append(providers, Provider{name, langID})
+		} else if key != "" && name == key {
+			providers = append(providers, Provider{name, key})
 		}
 	}
-	key := strings.ToLower(languageName)
-	if _, found := m.config.Servers[key]; found {
-		return key, key, true
+	sort.Slice(providers, func(i, j int) bool {
+		oi, oj := m.config.Servers[providers[i].Server].Order, m.config.Servers[providers[j].Server].Order
+		if oi != oj {
+			return oi < oj
+		}
+		return providers[i].Server < providers[j].Server
+	})
+	return providers
+}
+
+func (m *Manager) acceptsDiagnostics(server, path string) bool {
+	providers := m.documentProviders(path)
+	for _, p := range providers {
+		if p.Server == server {
+			return true
+		}
 	}
-	return "", "", false
+	// Workspace diagnostics can include files with no configured extension,
+	// but never files this server is configured to ignore.
+	return len(providers) == 0 && !m.excludes(server, path)
+}
+
+func (m *Manager) ownsDocument(server, path string) bool {
+	providers := m.documentProviders(path)
+	return len(providers) == 0 || providers[0].Server == server
+}
+
+func (m *Manager) excludes(server, path string) bool {
+	return m.Excludes != nil && m.Excludes(server, path)
+}
+
+// OwnsEdit follows WorkspaceEdit.TextEdits: Changes is ignored when
+// DocumentChanges is present, so it must not decide ownership either.
+func (m *Manager) OwnsEdit(server string, edit WorkspaceEdit) bool {
+	if edit.DocumentChanges == nil {
+		for uri := range edit.Changes {
+			if !m.ownsDocument(server, URIToPath(uri)) {
+				return false
+			}
+		}
+		return true
+	}
+	for _, change := range edit.DocumentChanges {
+		if change.Kind == "" && !m.ownsDocument(server, URIToPath(change.TextDocument.URI)) {
+			return false
+		}
+	}
+	return true
 }
 
 var shutdownTimeout = 3 * time.Second

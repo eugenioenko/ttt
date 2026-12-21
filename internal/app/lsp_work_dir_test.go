@@ -160,12 +160,12 @@ func TestNotifyLSPCloseReleasesPinWhileLSPDisabled(t *testing.T) {
 	a, workspaceDir, file := lspWorkDirApp(t, []string{"*.csproj"})
 	disabled := false
 	a.Settings.LSP.Enabled = &disabled
-	a.pinLSPRoot(file, "csharp", filepath.Join(workspaceDir, "project"))
+	setTestLSPDocument(a, file, "csharp", &lspDocument{root: filepath.Join(workspaceDir, "project")})
 
 	a.NotifyLSPClose(file, "csharp")
 
-	if root, pinned := a.pinnedLSPRoot(file); pinned {
-		t.Errorf("pin = %q after close with LSP disabled, want released", root)
+	if d := a.lspDocs.target(file, "csharp"); d.doc != nil {
+		t.Errorf("pin = %q after close with LSP disabled, want released", d.root)
 	}
 }
 
@@ -216,9 +216,7 @@ func TestLSPRestartRerootsOpenDocuments(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.handleLSPServerStopped(&LSPServerStopped{Server: "go", WorkDir: project})
-	a.DocVersionsMu.Lock()
-	reopened := a.lspSent[path]
-	a.DocVersionsMu.Unlock()
+	reopened := a.lspDocs.target(path, "go").sent
 	select {
 	case <-reopened:
 	case <-time.After(5 * time.Second):

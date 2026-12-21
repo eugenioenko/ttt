@@ -14,9 +14,10 @@ type State struct {
 	stale     bool
 	gen       int
 
-	dirty          bool
-	cachedVisible  []int
-	cachedBufToVis map[int]int
+	dirty            bool
+	cachedTotalLines int
+	cachedVisible    []int
+	cachedBufToVis   map[int]int
 }
 
 func NewState() *State {
@@ -195,7 +196,7 @@ func (s *State) ContainingFold(line int) *Range {
 }
 
 func (s *State) rebuild(totalLines int) {
-	if !s.dirty && s.cachedVisible != nil {
+	if !s.dirty && s.cachedVisible != nil && s.cachedTotalLines == totalLines {
 		return
 	}
 	visible := make([]int, 0, totalLines)
@@ -217,6 +218,7 @@ func (s *State) rebuild(totalLines int) {
 		i++
 	}
 
+	s.cachedTotalLines = totalLines
 	s.cachedVisible = visible
 	s.cachedBufToVis = bufToVis
 	s.dirty = false

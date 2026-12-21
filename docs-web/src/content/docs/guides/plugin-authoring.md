@@ -84,6 +84,26 @@ ttt.register({
 })
 ```
 
+### TypeScript and JSX
+
+You can also write plugins in TypeScript. The experimental [ttt-plugins-ts SDK](https://github.com/eugenioenko/ttt-plugins-ts) provides types for part of the plugin API and optional JSX for native TTT widgets. Here is the same sidebar in `main.tsx`.
+
+```tsx
+import * as ttt from "ttt";
+import { h, view } from "ttt-plugins-ts/jsx";
+
+ttt.register({
+  sidebar: {
+    title: "Hello",
+    render: view(() => <label text="Hello from a plugin!" />),
+  },
+});
+```
+
+Follow the [SDK setup instructions](https://github.com/eugenioenko/ttt-plugins-ts#start-a-plugin) to compile `main.tsx` to Lua 5.1. Put the generated `init.lua` beside the same `plugin.ttt.json` shown above. TTT runs the bundle in its Lua sandbox with the permissions from the manifest. Users can install the plugin without Node.js or TypeScript.
+
+The [counter example](https://github.com/eugenioenko/ttt-plugins-ts/tree/main/example) shows how to open a sidebar from the command palette and redraw it when a button is clicked. For a larger example, see how [PR Review TS](https://github.com/eugenioenko/ttt-plugins/tree/main/pr-review-ts) displays review threads and CI checks.
+
 ### Theme plugins
 
 A plugin can contribute one or more ttt theme JSON files. Theme-only plugins need no Lua entry point or permissions:
@@ -1615,6 +1635,7 @@ panel:scrollview({
 |----------|----------|----------|------------------------------------------------------------|
 | `render` | function | yes      | Builder function that receives a child panel proxy. Call widget methods on it to add children. |
 | `follow` | boolean  | no       | Keep the end of the content in view as it grows. Scrolling up stops following until the user scrolls back to the end. |
+| `key_scroll` | boolean | no    | Scroll with the keyboard when a child does not consume the key: Up/Down one row, Page Up/Page Down one page, Home/End the ends. Default `false`. |
 
 Use `scrollview` when the content may exceed the panel height. The scroll position is preserved across re-renders. A scrollbar indicator appears on the right edge when content overflows.
 
@@ -1871,6 +1892,7 @@ panel:markdown({ text = readme_content, margin_top = 1 })
 | `text` | string | yes      | Markdown source to render. |
 | `full_width_dividers` | boolean | no | Extend horizontal rules through the widget’s left/right padding. Default `false`. |
 | `follow` | boolean | no     | Keep the end of the text in view as it grows, as in a log or chat. Scrolling up stops following until the user scrolls back to the end. |
+| `key_scroll` | boolean | no | Scroll with the keyboard when the markdown does not consume the key: Up/Down one row, Page Up/Page Down one page, Home/End the ends. Default `false`. |
 | `wrap_width` | number | no | Maximum column width for prose wrapping (positive integer). Overrides the global `markdown.wrapWidth` setting for this widget only. If omitted, uses the global setting. |
 | + [box model fields](#box-model) | | | Margin and padding. |
 

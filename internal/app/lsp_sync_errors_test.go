@@ -114,6 +114,9 @@ func TestLSPSyncErrorsReachServerOutput(t *testing.T) {
 	for _, method := range []string{"didOpen", "didChange", "didSave", "didClose"} {
 		t.Run(method, func(t *testing.T) {
 			a, sim, path := syncFailureApp(t)
+			if method != "didOpen" {
+				setTestLSPDocument(a, path, "go", &lspDocument{root: filepath.Dir(path), client: a.LspManager.ReadyClient("go"), version: 1})
+			}
 			var done <-chan struct{}
 			switch method {
 			case "didOpen":
@@ -134,9 +137,7 @@ func TestLSPSyncErrorsReachServerOutput(t *testing.T) {
 				t.Fatalf("sync error missing context: %+v", output)
 			}
 			if method != "didClose" {
-				a.DocVersionsMu.Lock()
-				sent := a.lspSent[path]
-				a.DocVersionsMu.Unlock()
+				sent := a.lspDocs.target(path, "go").sent
 				select {
 				case <-sent:
 				case <-time.After(5 * time.Second):
@@ -172,9 +173,7 @@ func TestLSPRestartReportsDocumentReopenFailure(t *testing.T) {
 	if !logged || output.Source != "lsp:go" || output.Level != "error" {
 		t.Fatalf("restart did not log reopen failure: %+v", output)
 	}
-	a.DocVersionsMu.Lock()
-	sent := a.lspSent[path]
-	a.DocVersionsMu.Unlock()
+	sent := a.lspDocs.target(path, "go").sent
 	select {
 	case <-sent:
 	default:

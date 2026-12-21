@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/gittest"
 	"github.com/eugenioenko/ttt/internal/jsonrpc"
 	"github.com/eugenioenko/ttt/internal/lsp"
+	"github.com/eugenioenko/ttt/internal/workspace"
 )
 
 const (
@@ -29,23 +29,6 @@ const (
 	// request's file name to.
 	fakeInlayLogEnv = "TTT_APP_FAKE_INLAY_LOG"
 )
-
-func TestMain(m *testing.M) {
-	if os.Getenv(fakeSyncFailureEnv) != "" {
-		runFakeSyncFailureServer()
-		os.Exit(0)
-	}
-	if mode := os.Getenv(fakePullServerEnv); mode != "" {
-		if err := runFakePullServer(mode == "interfile"); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		os.Exit(0)
-	}
-	gittest.DisableAutoMaintenance()
-	initText()
-	os.Exit(m.Run())
-}
 
 // runFakePullServer answers each pull with one diagnostic naming the file and
 // how many times it has been pulled, e.g. "b.go#2".
@@ -273,7 +256,7 @@ func TestDiagnosticRefreshPullsEveryOpenDocument(t *testing.T) {
 	a, active, background := pullServerApp(t, false)
 	a.ScheduleDiagnosticPull(true)
 
-	a.handleDiagnosticRefresh("go")
+	a.pulls.refresh("go")
 
 	if got := pulledMessage(a, active); got != "a.go#2" {
 		t.Errorf("active document = %q, want a.go#2", got)
@@ -289,7 +272,7 @@ func TestReopenedDocumentIsPulledAgain(t *testing.T) {
 
 	a.NotifyLSPClose(background, "go")
 	a.NotifyLSPOpen(background, "go", []string{"package a", ""})
-	a.pullOpenDocuments("go", "", false)
+	a.pulls.pullOpenDocuments("go", "", false)
 
 	if got := pulledMessage(a, background); got != "b.go#2" {
 		t.Errorf("reopened document = %q, want b.go#2", got)
@@ -301,9 +284,10 @@ func TestRefreshSurvivesActivePullApplyingDuringIt(t *testing.T) {
 	a.ScheduleDiagnosticPull(true)
 	drain := queueTaskDelivery(t, a)
 
-	a.handleDiagnosticRefresh("go")
-	key := pullKey{path: active, version: a.DocVersions[active], epoch: a.lspEpochs["go"]}
-	a.applyPulledDiagnostics("go", key, pulledDiagnostics{replace: true}, nil)
+	a.pulls.refresh("go")
+	d := a.lspDocs.target(active, "go")
+	key := d.pullKey()
+	a.pulls.apply("go", key, pulledDiagnostics{replace: true, root: d.root}, nil)
 	drain()
 
 	if got := pulledMessage(a, background); got == "b.go#1" || !strings.HasPrefix(got, "b.go#") {
@@ -315,8 +299,8 @@ func TestEditOnAnotherServerKeepsBackgroundPull(t *testing.T) {
 	a, paths := fakePullServersApp(t, false, "b.go", "a.go", "c.py")
 	drain := queueTaskDelivery(t, a)
 
-	a.handleDiagnosticRefresh("go")
-	a.cancelBackgroundPull(paths[2], "")
+	a.pulls.refresh("go")
+	a.pulls.cancelBackground(paths[2], "")
 	drain()
 
 	if got := pulledMessage(a, paths[0]); got != "b.go#1" {
@@ -328,8 +312,8 @@ func TestBackgroundPullsForTwoServersBothApply(t *testing.T) {
 	a, paths := fakePullServersApp(t, false, "a.go", "b.go", "c.py", "d.py")
 	drain := queueTaskDelivery(t, a)
 
-	a.pullOpenDocuments("go", paths[0], true)
-	a.pullOpenDocuments("py", paths[2], true)
+	a.pulls.pullOpenDocuments("go", paths[0], true)
+	a.pulls.pullOpenDocuments("py", paths[2], true)
 	drain()
 
 	if got := pulledMessage(a, paths[1]); got != "b.go#1" {
@@ -356,8 +340,8 @@ func TestBackgroundPullDoesNotStartARestartingServer(t *testing.T) {
 		t.Run(fmt.Sprintf("restarted=%v", restarted), func(t *testing.T) {
 			a, active, background := pullServerApp(t, false)
 			// Each open starts the server itself if it is not running.
-			<-a.lspSent[active]
-			<-a.lspSent[background]
+			<-a.lspDocs.target(active, "go").sent
+			<-a.lspDocs.target(background, "go").sent
 			drain := queueTaskDelivery(t, a)
 			var starts atomic.Int32
 			a.LspManager.OnLog = func(_, _, message string) {
@@ -366,12 +350,10 @@ func TestBackgroundPullDoesNotStartARestartingServer(t *testing.T) {
 				}
 			}
 
-			a.pullOpenDocuments("go", active, false)
+			a.pulls.pullOpenDocuments("go", active, false)
 			// RestartLSPServer's order.
 			if restarted {
-				a.DocVersionsMu.Lock()
-				a.lspEpochs["go"]++
-				a.DocVersionsMu.Unlock()
+				a.lspDocs.beginRestart("go", false)
 			}
 			a.LspManager.Stop("go")
 			drain()
@@ -392,10 +374,8 @@ func TestDocumentReopenedOnAnotherRootIsPulledAgain(t *testing.T) {
 
 	a.NotifyLSPClose(active, "")
 	a.EditorGroup.SetDiagnosticsSource(lspPullDiagnosticsSource("go"), active, nil)
+	a.Workspace = workspace.New([]string{t.TempDir()})
 	a.NotifyLSPOpen(active, "", []string{"package a", ""})
-	// A marker that appeared while the document was closed resolves it to
-	// another root, at the same version and epoch as before.
-	a.pinLSPRoot(active, "go", t.TempDir())
 	a.ScheduleDiagnosticPull(true)
 
 	if got := pulledMessage(a, active); got != "a.go#1" {

@@ -296,6 +296,39 @@ describe("git changes panel", () => {
     expect(snapshots[after]).toContain("● first message");
   });
 
+  it("should recall earlier commit messages with up and down in the commit box", () => {
+    dir = createTempDir();
+    createGitRepo(dir);
+    git(dir, "commit", "--allow-empty", "-qm", "chore: update xyz");
+    git(dir, "commit", "--allow-empty", "-qm", "fix(changes): stage selected file");
+    writeFileSync(join(dir, "tracked.txt"), "modified\n", "utf8");
+
+    tui.start(dir);
+    tui.waitFor("Explore");
+    openChanges("Changes (1)");
+
+    tui.press("a");
+    tui.waitFor("Staged (1)");
+    // Staging proves status applied, not that the initial history read did;
+    // wait for the newest subject before sending recall keys. The sidebar
+    // truncates log rows, so match the visible prefix of the subject.
+    tui.waitFor("fix(changes): stage sel");
+    // Tab moves focus from the file tree to the commit message input.
+    tui.press("tab");
+    // Empty box: Up recalls the newest message, Up again the one before it,
+    // and Down returns to the newest. The committed subject below proves
+    // which text the box held, since the log rows show the subjects too.
+    tui.press("up");
+    tui.press("up");
+    tui.press("down");
+    tui.press("enter");
+    tui.waitFor("No changes");
+
+    tui.run();
+    expect(gitLog(dir)[0]).toBe("fix(changes): stage selected file");
+    expect(gitStatus(dir)).toEqual([]);
+  });
+
   it("should report a failing push instead of silently doing nothing", () => {
     dir = createTempDir();
     createGitRepo(dir);

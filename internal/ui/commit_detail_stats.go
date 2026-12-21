@@ -68,9 +68,6 @@ func (d *CommitDetailWidget) renderFileStats(surface Surface, file *CommitDetail
 	plus, minus := statsLabels(added, deleted)
 	x := viewW - 1 - textwidth.String(plus) - 1 - textwidth.String(minus)
 	headingEnd := textX + textwidth.String(heading)
-	if !d.IsWrapped() {
-		headingEnd -= d.LeftCol
-	}
 	if x <= headingEnd+1 || x < textX {
 		return
 	}

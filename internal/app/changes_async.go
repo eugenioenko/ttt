@@ -53,17 +53,19 @@ type commitDetailRequest struct {
 
 // CommitLogResult carries a finished read of one repository's recent commits.
 type CommitLogResult struct {
-	Gen         int
-	Dir         string
-	Branch      string
-	Anchor      string
-	Offset      int
-	Append      bool
-	HasMore     bool
-	Entries     []scm.HistoryEntry
-	Err         error
-	Unavailable bool
-	Canceled    bool
+	Gen           int
+	RecallRequest uint64
+	Dir           string
+	Branch        string
+	Anchor        string
+	Offset        int
+	Append        bool
+	Recall        bool
+	HasMore       bool
+	Entries       []scm.HistoryEntry
+	Err           error
+	Unavailable   bool
+	Canceled      bool
 }
 
 // CommitFilesResult carries the file list of a single commit back to the node
@@ -172,6 +174,10 @@ func (cp *ChangesPanel) ApplyCommitLog(r *CommitLogResult) {
 	if r == nil {
 		return
 	}
+	if r.Recall {
+		cp.applyRecallHistoryPage(r)
+		return
+	}
 	// Both checks, not one: the counter catches a superseded read, and the
 	// directory catches a counter that agrees for some reason it should not.
 	if r.Gen != cp.logGen || r.Dir != cp.lastLogDir {
@@ -186,6 +192,7 @@ func (cp *ChangesPanel) ApplyCommitLog(r *CommitLogResult) {
 		return
 	}
 	if r.Unavailable {
+		delete(cp.commitMessages, r.Dir)
 		cp.logDir = ""
 		cp.resetHistoryPaging()
 		cp.logCommits = make(map[string]commitFileRef)
@@ -223,8 +230,10 @@ func (cp *ChangesPanel) ApplyCommitLog(r *CommitLogResult) {
 	cp.saveCommitLogState()
 	cp.logDir = r.Dir
 	cp.logAnchor = r.Anchor
+	hasMore := r.HasMore && len(r.Entries) > 0
+	cp.storeCommitPage(r.Dir, r.Anchor, r.Entries, hasMore)
 	cp.logOffset = len(r.Entries)
-	cp.logHasMore = r.HasMore && len(r.Entries) > 0
+	cp.logHasMore = hasMore
 	cp.logPagePending = false
 	selected := cp.logSelected[r.Dir]
 	cp.logCommits = make(map[string]commitFileRef)
@@ -340,8 +349,10 @@ func (cp *ChangesPanel) applyCommitLogPage(r *CommitLogResult) {
 		}
 		nodes = append(nodes, cp.commitLogNode(r.Dir, entry))
 	}
+	hasMore := r.HasMore && len(r.Entries) > 0
+	cp.appendCommitPage(r.Dir, r.Anchor, r.Offset, r.Entries, hasMore)
 	cp.logOffset = r.Offset + len(r.Entries)
-	cp.logHasMore = r.HasMore && len(r.Entries) > 0
+	cp.logHasMore = hasMore
 	if cp.logHasMore {
 		nodes = append(nodes, historyLoadOlderNode(false, false))
 	}
@@ -353,6 +364,26 @@ func (cp *ChangesPanel) applyCommitLogPage(r *CommitLogResult) {
 	} else if cp.logHasMore {
 		cp.selectLogNode(historyLoadOlderID)
 	}
+}
+
+func (cp *ChangesPanel) applyRecallHistoryPage(r *CommitLogResult) {
+	if !cp.commitHistoryActive || !cp.commitHistoryPagePending || r.RecallRequest == 0 || r.RecallRequest != cp.commitHistoryRequest || r.Dir != cp.commitHistoryDir || r.Anchor != cp.commitHistoryAnchor || r.Offset != cp.commitHistoryOffset {
+		return
+	}
+	cp.cancelRecallHistoryRead()
+	if r.Canceled {
+		return
+	}
+	if r.Err != nil {
+		if cp.OnError != nil {
+			cp.OnError(i18n.Format("changes.couldNotLoadOlderCommits", i18n.Args{"error": r.Err.Error()}))
+		}
+		return
+	}
+	filtered := cp.filterNewRecallEntries(r.Entries)
+	cp.commitHistoryMessages = commitMessagesFrom(cp.commitHistoryMessages, filtered)
+	cp.commitHistoryOffset = r.Offset + len(r.Entries)
+	cp.commitHistoryHasMore = r.HasMore && len(r.Entries) > 0
 }
 
 func (cp *ChangesPanel) replaceHistoryLoadNode(loading, retry bool) {
@@ -627,6 +658,7 @@ func (a *App) cancelCommitDetailRequest(tabID string, incarnation uint64) {
 }
 
 func (a *App) ShutdownGitReads() {
+	a.repoTask.stop()
 	a.cancelPendingDiff()
 	a.commitDetailMu.Lock()
 	requests := a.commitDetailRequests

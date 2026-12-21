@@ -1,11 +1,13 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"strconv"
 
+	"github.com/eugenioenko/ttt/internal/asynctask"
 	"github.com/eugenioenko/ttt/internal/i18n"
 	"github.com/eugenioenko/ttt/internal/lsp"
 	"github.com/eugenioenko/ttt/internal/widgets"
@@ -17,18 +19,15 @@ func (a *App) RunCodeActionsOnSave(path, lang string) {
 	if len(a.Settings.LSP.CodeActionsOnSave) == 0 {
 		return
 	}
-	serverKey, _, ok := a.lspResolve(path, lang)
+	source, ok := a.primaryEdit(path, lang, true)
 	if !ok {
 		return
 	}
-	client := a.LspManager.ReadyClient(serverKey, a.lspWorkDirFor(path, lang))
+	client := source.editClient(a)
 	if client == nil {
 		return
 	}
-	lineCount := 0
-	if a.EditorGroup.Editor != nil {
-		lineCount = len(a.EditorGroup.Editor.Buf.Lines)
-	}
+	lineCount := len(source.buf.Lines)
 	fullRange := lsp.Range{
 		Start: lsp.Position{Line: 0, Character: 0},
 		End:   lsp.Position{Line: lineCount, Character: 0},
@@ -38,10 +37,19 @@ func (a *App) RunCodeActionsOnSave(path, lang string) {
 		slog.Error("lsp codeActionsOnSave", "err", err)
 		return
 	}
+	if !source.editCurrent(a) {
+		return
+	}
 	for _, action := range actions {
 		if action.Edit != nil {
 			a.applyCodeActionEdit(path, action.Edit)
 		}
+	}
+}
+
+func (a *App) applyCodeActionResult(v *CodeActionResult) {
+	if v.source.editCurrent(a) {
+		a.applyCodeActionEdit(v.source.targets[0].path, v.Edit)
 	}
 }
 
@@ -58,22 +66,15 @@ func (a *App) applyCodeActionEdit(path string, edit *lsp.WorkspaceEdit) {
 }
 
 func (a *App) RequestCodeAction(path, lang, kind string) {
-	serverKey, _, ok := a.lspResolve(path, lang)
+	source, ok := a.primaryEdit(path, lang, false)
 	if !ok {
-		if lang != "" {
-			a.StatusWarn(i18n.Format("status.languageServerIsNotConfigured", i18n.Args{"lang": lang}))
-		}
 		return
 	}
-	workDir := a.lspWorkDirFor(path, lang)
-	lineCount := 0
-	if a.EditorGroup.Editor != nil {
-		lineCount = len(a.EditorGroup.Editor.Buf.Lines)
-	}
+
+	lineCount := len(source.buf.Lines)
 	go func() {
-		client, err := a.LspManager.ClientForLanguage(serverKey, workDir)
-		if err != nil {
-			slog.Error("lsp client", "err", err)
+		client := source.editClient(a)
+		if client == nil {
 			return
 		}
 		fullRange := lsp.Range{
@@ -86,7 +87,7 @@ func (a *App) RequestCodeAction(path, lang, kind string) {
 			return
 		}
 		if edit := pickCodeActionEdit(actions); edit != nil {
-			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeActionResult{Path: path, Edit: edit}))
+			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeActionResult{source: source, Edit: edit}))
 		}
 	}()
 }
@@ -122,17 +123,24 @@ func (a *App) applyInteractiveCodeActionEdit(path string, edit *lsp.WorkspaceEdi
 	if len(batches) == 0 {
 		return false, true
 	}
+	if !a.editBuffersCurrent(batches, openBuffers) {
+		return false, false
+	}
+	filesCount, allApplied := a.applyWorkspaceEditBatches(batches, false)
+	return filesCount > 0 && allApplied, allApplied
+}
+
+func (a *App) editBuffersCurrent(batches []lsp.FileEdits, openBuffers map[string]codeActionBufferSnapshot) bool {
 	for _, batch := range batches {
 		batchPath := URIToPath(batch.URI)
 		captured, wasOpen := openBuffers[batchPath]
 		current := a.editorBufferForPath(batchPath)
 		if (!wasOpen && current != nil) ||
 			(wasOpen && (current != captured.Buffer || current == nil || current.Version() != captured.Version)) {
-			return false, false
+			return false
 		}
 	}
-	filesCount, allApplied := a.applyWorkspaceEditBatches(batches, false)
-	return filesCount > 0 && allApplied, allApplied
+	return true
 }
 
 func (a *App) snapshotCodeActionBuffers() map[string]codeActionBufferSnapshot {
@@ -157,42 +165,50 @@ func (a *App) RequestInteractiveCodeActions() {
 		a.StatusWarn(i18n.Text("status.noFileOpen"))
 		return
 	}
-	serverKey, _, ok := a.lspResolve(path, lang)
-	if !ok {
+	source := a.documentRead(path, lang)
+	if len(source.targets) == 0 {
 		if lang != "" {
 			a.StatusWarn(i18n.Format("status.languageServerIsNotConfigured", i18n.Args{"lang": lang}))
 		}
 		return
 	}
-	buf := a.editorBuffer()
-	if buf == nil {
+	if source.buf == nil || a.Root.HasModalOverlay() {
 		return
 	}
-	version := buf.Version()
 	openBuffers := a.snapshotCodeActionBuffers()
 	r := a.currentCodeActionRange(path)
-	diagnostics := a.codeActionDiagnostics(path, serverKey, r)
-	workDir := a.lspWorkDirFor(path, lang)
-	go func() {
-		client, err := a.LspManager.ClientForLanguage(serverKey, workDir)
-		if err != nil {
-			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeActionsResult{
-				Path: path, Server: serverKey, Version: version, Buffer: buf, OpenBuffers: openBuffers, Err: err,
-			}))
+	diagnostics := make(map[string][]lsp.Diagnostic, len(source.targets))
+	for _, d := range source.targets {
+		diagnostics[d.Server] = a.codeActionDiagnostics(path, d.Server, r)
+	}
+	if a.roslynResolve != nil {
+		a.roslynResolve.Stop()
+	}
+	if a.interactiveCodeActions == nil {
+		a.interactiveCodeActions = NewTask[[]*CodeActionsResult](a, asynctask.TaskOptions{})
+	}
+	a.interactiveCodeActions.Schedule(func(ctx context.Context) ([]*CodeActionsResult, error) {
+		return readProviders(ctx, a, source, nil, func(ctx context.Context, d lspDocumentTarget, c *lsp.Client) (*CodeActionsResult, error) {
+			if !c.SupportsCodeActions() {
+				return nil, errProviderUnavailable
+			}
+			actions, err := c.CodeActionWithDiagnostics(ctx, FileURI(path), r, nil, diagnostics[d.Server])
+			if err != nil {
+				return nil, err
+			}
+			return &CodeActionsResult{Path: path, Buffer: source.buf, Version: source.version, OpenBuffers: openBuffers,
+				target: d, manager: source.manager, client: c, Actions: applicableCodeActions(actions, c.SupportsCodeActionResolve())}, nil
+		})
+	}, func(groups []*CodeActionsResult, err error) {
+		if !source.bufferCurrent(a) || a.currentCodeActionRange(path) != r || a.Root.HasModalOverlay() {
 			return
 		}
-		actions, err := client.CodeActionWithDiagnostics(FileURI(path), r, nil, diagnostics)
 		if err != nil {
-			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeActionsResult{
-				Path: path, Server: serverKey, Version: version, Buffer: buf, OpenBuffers: openBuffers, Err: err,
-			}))
+			a.StatusWarn(providerStatus(err))
 			return
 		}
-		_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeActionsResult{
-			Path: path, Server: serverKey, Version: version, Buffer: buf, OpenBuffers: openBuffers,
-			Actions: applicableCodeActions(actions),
-		}))
-	}()
+		a.HandleCodeActionsResult(groups...)
+	})
 }
 
 func (a *App) codeActionDiagnostics(path, server string, requestRange lsp.Range) []lsp.Diagnostic {
@@ -256,63 +272,70 @@ func (a *App) currentCodeActionRange(path string) lsp.Range {
 	}
 }
 
-func applicableCodeActions(actions []lsp.CodeAction) []lsp.CodeAction {
+func applicableCodeActions(actions []lsp.CodeAction, resolve bool) []lsp.CodeAction {
 	var applicable []lsp.CodeAction
 	for _, action := range actions {
-		if action.Edit == nil && (action.Command == nil || action.Command.Command == "") {
+		if action.Disabled != nil {
 			continue
 		}
-		if action.Edit == nil {
-			applicable = append(applicable, action)
-			continue
-		}
+		command := action.Command != nil && action.Command.Command != ""
+		deferred := resolve && action.Edit == nil && action.Command == nil && len(action.Data) > 0 && string(action.Data) != "null"
 		batches, err := action.Edit.TextEdits()
-		if len(batches) > 0 || errors.Is(err, lsp.ErrFileOperations) ||
-			action.Command != nil && action.Command.Command != "" {
+		if err == nil && (len(batches) > 0 || command || deferred) {
 			applicable = append(applicable, action)
 		}
 	}
 	return applicable
 }
 
-func (a *App) HandleCodeActionsResult(result *CodeActionsResult) {
-	if result == nil || result.Path != a.EditorGroup.ActiveFilePath() ||
-		result.Buffer != a.editorBuffer() || result.Buffer == nil || result.Version != result.Buffer.Version() {
-		return
+func (r *CodeActionsResult) current(a *App) bool {
+	if r.Path != a.EditorGroup.ActiveFilePath() || r.Buffer == nil || r.Buffer != a.editorBuffer() ||
+		r.Buffer.Version() != r.Version || r.manager != a.LspManager {
+		return false
 	}
-	if result.Err != nil {
-		a.StatusWarn(result.Err.Error())
-		return
+	if r.manager == nil {
+		return true
 	}
-	if len(result.Actions) == 0 {
+	d := r.target
+	return a.Settings.LSP.IsEnabled() && d.doc != nil && d.doc.client == r.client &&
+		a.lspDocs.targetsCurrent([]lspDocumentTarget{d}) && r.manager.IsCurrentClient(d.Server, d.root, d.doc.client)
+}
+
+func (r *CodeActionsResult) owns(edit *lsp.WorkspaceEdit) bool {
+	return edit == nil || r.manager == nil || r.manager.OwnsEdit(r.target.Server, *edit)
+}
+
+func (a *App) HandleCodeActionsResult(groups ...*CodeActionsResult) {
+	type choice struct {
+		source *CodeActionsResult
+		action lsp.CodeAction
+	}
+	var choices []choice
+	var items []widgets.SelectItem
+	for _, group := range groups {
+		if group == nil || !group.current(a) {
+			continue
+		}
+		for _, action := range group.Actions {
+			if !group.owns(action.Edit) {
+				continue
+			}
+			label := action.Title
+			if len(groups) > 1 {
+				label = i18n.Format("lsp.actionFromServer", i18n.Args{"server": group.target.Server, "title": label})
+			}
+			items = append(items, widgets.SelectItem{ID: strconv.Itoa(len(choices)), Label: label})
+			choices = append(choices, choice{group, action})
+		}
+	}
+	if len(items) == 0 {
 		a.StatusNotify(i18n.Text("status.noCodeActionsAvailable"))
 		return
 	}
-
-	items := make([]widgets.SelectItem, len(result.Actions))
-	actions := make(map[string]lsp.CodeAction, len(result.Actions))
-	for i, action := range result.Actions {
-		id := strconv.Itoa(i)
-		items[i] = widgets.SelectItem{ID: id, Label: action.Title}
-		actions[id] = action
-	}
 	a.ShowSelectDialog(i18n.Text("command.codeActions"), items, func(id string) {
-		if action, ok := actions[id]; ok && a.EditorGroup.ActiveFilePath() == result.Path &&
-			a.editorBuffer() == result.Buffer && result.Buffer.Version() == result.Version {
-			applied := false
-			if action.Edit != nil {
-				var ok bool
-				applied, ok = a.applyInteractiveCodeActionEdit(result.Path, action.Edit, result.OpenBuffers)
-				if !ok {
-					return
-				}
-				if applied {
-					a.StatusNotify(i18n.Text("status.codeActionApplied"))
-				}
-			}
-			if action.Command != nil {
-				a.executeCodeActionCommand(result.Server, result.Path, *action.Command, !applied)
-			}
+		i, err := strconv.Atoi(id)
+		if err == nil && i >= 0 && i < len(choices) {
+			a.resolveCodeAction(choices[i].source, choices[i].action, true)
 		}
 	}, nil)
 }
@@ -323,28 +346,16 @@ type codeActionCommandClient interface {
 	ResolveFixAllCodeAction(string, json.RawMessage, string) (*lsp.CodeAction, error)
 }
 
-func (a *App) codeActionClient(server, workDir string) (codeActionCommandClient, error) {
-	if a.lookupCodeActionClient != nil {
-		return a.lookupCodeActionClient(server, workDir)
-	}
-	return a.LspManager.ClientForLanguage(server, workDir)
-}
-
-func (a *App) executeCodeActionCommand(server, path string, command lsp.Command, notify bool) {
+func (a *App) executeCodeActionCommand(source *CodeActionsResult, command lsp.Command, notify bool) {
 	switch command.Command {
 	case lsp.RoslynCommandFixAllCodeAction:
-		a.handleRoslynFixAllCodeAction(server, path, command, notify)
-		return
+		a.handleRoslynFixAllCodeAction(source, command, notify)
 	case lsp.RoslynCommandNestedCodeAction:
-		a.handleRoslynNestedCodeAction(server, path, command, notify)
-		return
+		a.handleRoslynNestedCodeAction(source, command, notify)
+	default:
+		go func() {
+			err := source.client.ExecuteCommand(command.Command, command.Arguments)
+			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeActionCommandResult{Err: err, Notify: notify}))
+		}()
 	}
-	workDir := a.lspWorkDirForServer(path, server)
-	go func() {
-		client, err := a.codeActionClient(server, workDir)
-		if err == nil {
-			err = client.ExecuteCommand(command.Command, command.Arguments)
-		}
-		_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeActionCommandResult{Err: err, Notify: notify}))
-	}()
 }
