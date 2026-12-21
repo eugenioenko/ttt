@@ -233,6 +233,12 @@ func foldCtrlEvent(kev *tcell.EventKey) (tcell.Key, bool) {
 	return 0, false
 }
 
+// KeyMatches reports whether kev is the given binding, normalized like a global key.
+func (r *Root) KeyMatches(kev *tcell.EventKey, key tcell.Key, mod tcell.ModMask, rn rune) bool {
+	kev = term.ControlKeyEvent(kev, &r.ControlModifiers)
+	return kev != nil && matchKey(kev, GlobalKeyBinding{Key: key, Mod: mod, Rune: rn})
+}
+
 func matchKey(kev *tcell.EventKey, gk GlobalKeyBinding) bool {
 	if folded, ok := foldCtrlEvent(kev); ok {
 		return folded == normalizeKey(gk.Key) && gk.Key != tcell.KeyRune && kev.Modifiers() == gk.Mod

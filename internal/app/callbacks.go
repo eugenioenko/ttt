@@ -163,6 +163,7 @@ func registerWidgetCallbacks(app *App) {
 	}
 
 	app.Explorer.OnAction = func(id string) { reg.Execute(id) }
+	app.Explorer.OnKey = app.explorerBoundKey
 	app.Explorer.OnOpenFile = func(path string) {
 		if err := app.EditorGroup.OpenFile(path); err != nil {
 			return

@@ -3,12 +3,14 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/eugenioenko/ttt/internal/asynctask"
 	"github.com/eugenioenko/ttt/internal/command"
 	"github.com/eugenioenko/ttt/internal/core/clipboard"
 	"github.com/eugenioenko/ttt/internal/i18n"
+	"github.com/gdamore/tcell/v3"
 )
 
 func (a *App) explorerReload() {
@@ -37,6 +39,22 @@ func (a *App) ExplorerOpen() {
 		return
 	}
 	a.Explorer.Tree.ActivateSelected()
+}
+
+// explorerBoundKey runs the explorer.* command bound to ev. The tree asks
+// before its own keys, so a binding replaces them while the explorer has focus.
+func (a *App) explorerBoundKey(ev *tcell.EventKey) bool {
+	for _, kb := range a.Keybindings {
+		if len(kb.Steps) != 1 || !strings.HasPrefix(kb.Command, "explorer.") {
+			continue
+		}
+		key, mod, rn := comboToTcell(kb.Steps[0])
+		if a.Root.KeyMatches(ev, key, mod, rn) {
+			a.Reg.ExecuteWithSource(kb.Command, command.ExecutionSourceKey)
+			return true
+		}
+	}
+	return false
 }
 
 func (a *App) ExplorerNewFile() {

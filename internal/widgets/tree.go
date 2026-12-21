@@ -80,6 +80,7 @@ type TreeConfig struct {
 	OnSelect           func(node *TreeNode)
 	OnFocus            func()
 	OnKey              func(ev *tcell.EventKey, node *TreeNode) bool
+	OnKeyFirst         func(ev *tcell.EventKey) bool // claims a key before the tree's own keys
 	RenderItem         func(surface Surface, node *TreeNode, idx, y, w int, selected bool)
 	ActivateExpandable bool
 }
@@ -849,6 +850,9 @@ func (t *TreeWidget) handleMouse(ev *tcell.EventMouse) EventResult {
 }
 
 func (t *TreeWidget) handleKey(ev *tcell.EventKey) EventResult {
+	if t.Config.OnKeyFirst != nil && t.Config.OnKeyFirst(ev) {
+		return EventConsumed
+	}
 	if ev.Modifiers() == tcell.ModAlt && (ev.Key() == tcell.KeyLeft || ev.Key() == tcell.KeyRight) {
 		return EventIgnored
 	}
