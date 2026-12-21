@@ -444,7 +444,7 @@ TTT requests hints for the whole document after the active file settles, so hint
 
 Semantic tokens are **on by default**. When a server advertises `semanticTokensProvider`, TTT requests the full token list for the active document after edits settle and on tab switches, and colors identifiers from the server's semantic analysis on top of the grammar's highlighting. Names the grammar treats as plain text — a variable, parameter or property — then take their real role's color.
 
-Each token type is colored with the active theme's TextMate equivalent, so semantic tokens follow the same theme rules as the grammar's own tokens. A token type the theme leaves at the plain foreground, or one TTT does not map, keeps the grammar's color. TTT advertises full-document requests in the `relative` format and asks for standard token types only; it does not request multiline or overlapping tokens.
+TTT maps identifiers to the active theme's TextMate scopes. It treats `readonly` variables as constants and uses built-in scopes for `defaultLibrary` functions and types. The grammar keeps control of lexical details such as operators, control keywords, quotes and format verbs. A token type the theme leaves at the plain foreground, or one TTT does not map, keeps the grammar's color. TTT advertises full-document requests in the `relative` format and asks for standard token types only; it does not request multiline or overlapping tokens.
 
 Turn semantic tokens off for every server with:
 

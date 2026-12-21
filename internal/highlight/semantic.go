@@ -21,22 +21,28 @@ var semanticTokenScopes = map[string][]string{
 	"function":      {"entity.name.function"},
 	"method":        {"entity.name.function.method"},
 	"macro":         {"entity.name.function.macro"},
-	"keyword":       {"keyword"},
-	"modifier":      {"storage.modifier"},
-	"comment":       {"comment"},
-	"string":        {"string"},
-	"number":        {"constant.numeric"},
-	"regexp":        {"string.regexp"},
-	"operator":      {"keyword.operator"},
 	"decorator":     {"entity.name.function.decorator"},
 }
 
-// SemanticTokenStyle returns the style the active theme gives an LSP semantic
-// token type. StyleDefault means the token inherits the grammar's color: the
-// type is not one ttt maps, or the theme colors it as plain text.
-func SemanticTokenStyle(tokenType string) term.Style {
-	names, ok := semanticTokenScopes[tokenType]
-	if !ok {
+type SemanticTokenKind struct {
+	Type                     string
+	Readonly, DefaultLibrary bool
+}
+
+func (k SemanticTokenKind) Style() term.Style {
+	names := semanticTokenScopes[k.Type]
+	switch {
+	case k.Type == "variable" && k.Readonly:
+		names = []string{"variable.other.constant"}
+	case k.Type == "variable" && k.DefaultLibrary:
+		// Built-in objects such as console have language-specific grammar scopes.
+		return term.StyleDefault
+	case k.Type == "function" && k.DefaultLibrary:
+		names = []string{"support.function"}
+	case k.Type == "type" && k.DefaultLibrary:
+		names = []string{"support.type"}
+	}
+	if len(names) == 0 {
 		return term.StyleDefault
 	}
 	if theme := CurrentTokenTheme(); theme != nil {
