@@ -16,6 +16,9 @@ type ScrollViewWidget struct {
 	// to the ends. Keep it off for views whose child can take focus — it must
 	// not steal arrows from inputs or lists.
 	KeyScroll bool
+	// WheelScrollLines is the vertical wheel step in rows. Zero or less uses
+	// the default of 3 rows.
+	WheelScrollLines int
 
 	followEnd int
 
@@ -205,14 +208,18 @@ func (sv *ScrollViewWidget) HandleEvent(ev tcell.Event) EventResult {
 			sv.scrollHRight(3)
 			return EventConsumed
 		}
+		step := sv.WheelScrollLines
+		if step <= 0 {
+			step = 3
+		}
 		if btn&tcell.WheelUp != 0 {
 			_, vertical := sv.currentScrollRanges()
-			sv.scrollY = vertical.clampOffset(sv.scrollY - 3)
+			sv.scrollY = vertical.clampOffset(sv.scrollY - step)
 			return EventConsumed
 		}
 		if btn&tcell.WheelDown != 0 {
 			_, vertical := sv.currentScrollRanges()
-			sv.scrollY = vertical.clampOffset(sv.scrollY + 3)
+			sv.scrollY = vertical.clampOffset(sv.scrollY + step)
 			return EventConsumed
 		}
 
