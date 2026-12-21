@@ -785,7 +785,7 @@ func (s *SearchWidget) scrollWheel(btn tcell.ButtonMask) {
 		}
 		return
 	}
-	maxTop := max(len(s.FlatList)-5, 0)
+	maxTop := max(len(s.FlatList)-s.lastVisibleH, 0)
 	s.ScrollTop += 3
 	if s.ScrollTop > maxTop {
 		s.ScrollTop = maxTop
