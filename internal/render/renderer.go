@@ -1,6 +1,8 @@
 package render
 
 import (
+	"unicode/utf8"
+
 	"github.com/eugenioenko/ttt/internal/term"
 	"github.com/eugenioenko/ttt/internal/textwidth"
 )
@@ -54,7 +56,7 @@ func (r *Renderer) Render(screen term.Screen) {
 func sanitizeOrphanedWideHeads(grid [][]term.Cell) {
 	for _, row := range grid {
 		for x := 0; x < len(row)-1; x++ {
-			if !cellCoversNextColumn(row[x]) {
+			if c := &row[x]; (c.Text == "" && c.Ch < utf8.RuneSelf) || !cellCoversNextColumn(*c) {
 				continue
 			}
 			if !isWideContinuation(row[x+1]) {
