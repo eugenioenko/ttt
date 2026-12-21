@@ -521,6 +521,9 @@ func (g *EditorGroupWidget) Render(surface Surface) {
 		if p, ok := content.(*markdownPreviewWidget); ok {
 			p.ScrollViewWidget.WheelScrollLines = g.Editor.MouseScrollLines
 		}
+		if p, ok := content.(*DisassemblyPane); ok {
+			p.MouseScrollLines = g.Editor.MouseScrollLines
+		}
 		content.SetRect(contentRect)
 		content.Render(contentSurface)
 	} else if t.Diff != nil {

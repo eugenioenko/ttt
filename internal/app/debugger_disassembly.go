@@ -210,6 +210,7 @@ func (a *App) applyDebugView(mode string) {
 		return
 	}
 	pane := ui.NewDisassemblyPane(a.debugger.assemblyFraction, g.SyntaxHighlight)
+	pane.MouseScrollLines = g.Editor.MouseScrollLines
 	if mode == debugSideBySide {
 		g.SetDisassemblyPane(pane)
 	} else {
