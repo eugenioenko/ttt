@@ -7,8 +7,8 @@ import (
 
 	textmate "github.com/eugenioenko/textmate-go"
 
-	"github.com/eugenioenko/ttt/internal/core/buffer"
-	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/term"
 )
 
 type Span struct {

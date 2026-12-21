@@ -3,10 +3,10 @@ package ui
 import (
 	"path/filepath"
 
-	"github.com/eugenioenko/ttt/internal/fileicons"
-	"github.com/eugenioenko/ttt/internal/icons"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/textwidth"
+	"github.com/eugenioenko/ttt/v2/internal/fileicons"
+	"github.com/eugenioenko/ttt/v2/internal/icons"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/textwidth"
 )
 
 func FileIconForPath(mode, path string) (string, term.Style) {

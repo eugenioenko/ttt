@@ -9,14 +9,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/asynctask"
-	"github.com/eugenioenko/ttt/internal/core/clipboard"
-	"github.com/eugenioenko/ttt/internal/core/undo"
-	"github.com/eugenioenko/ttt/internal/git"
-	"github.com/eugenioenko/ttt/internal/icons"
-	"github.com/eugenioenko/ttt/internal/render"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/asynctask"
+	"github.com/eugenioenko/ttt/v2/internal/core/clipboard"
+	"github.com/eugenioenko/ttt/v2/internal/core/undo"
+	"github.com/eugenioenko/ttt/v2/internal/git"
+	"github.com/eugenioenko/ttt/v2/internal/icons"
+	"github.com/eugenioenko/ttt/v2/internal/render"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 	"github.com/gdamore/tcell/v3"
 )
 

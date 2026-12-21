@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/i18n"
-	tttimage "github.com/eugenioenko/ttt/internal/image"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	tttimage "github.com/eugenioenko/ttt/v2/internal/image"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 )
 
 type ImageViewWidget struct {

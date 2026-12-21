@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eugenioenko/ttt/internal/core/cursor"
-	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/core/cursor"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 )
 
 const navigationLimit = 500

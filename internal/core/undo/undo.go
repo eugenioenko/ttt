@@ -4,8 +4,8 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/eugenioenko/ttt/internal/core/buffer"
-	"github.com/eugenioenko/ttt/internal/core/selection"
+	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/core/selection"
 )
 
 // EditCommand defines the interface for undoable buffer edits.

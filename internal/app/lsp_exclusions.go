@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/workspace"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/workspace"
 )
 
 // lspExclusions is a copy of the ignore lists and workspace folders. Language

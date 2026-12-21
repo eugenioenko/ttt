@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/lsp"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
 )
 
 // A refresh notification applies to every document the server has open, not

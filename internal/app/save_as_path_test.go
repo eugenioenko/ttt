@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/workspace"
+	"github.com/eugenioenko/ttt/v2/internal/workspace"
 )
 
 func TestSaveAsPathResolvesAgainstPrimaryFolder(t *testing.T) {

@@ -4,7 +4,7 @@ import (
 	"math"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/anim"
+	"github.com/eugenioenko/ttt/v2/internal/anim"
 )
 
 // panelReveal tweens a panel's share of its full size between 0 (hidden) and

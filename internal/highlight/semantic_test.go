@@ -3,8 +3,8 @@ package highlight
 import (
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/lsp"
-	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
+	"github.com/eugenioenko/ttt/v2/internal/term"
 )
 
 // Every semantic token type the client advertises must have a rendering.

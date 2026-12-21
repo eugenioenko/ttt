@@ -1,6 +1,6 @@
 package highlight
 
-import "github.com/eugenioenko/ttt/internal/term"
+import "github.com/eugenioenko/ttt/v2/internal/term"
 
 // semanticTokenScopes maps LSP semantic token types to the TextMate scope whose
 // color the token takes, so semantic tokens follow the same theme rules as the

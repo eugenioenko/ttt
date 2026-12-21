@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/jsonrpc"
+	"github.com/eugenioenko/ttt/v2/internal/jsonrpc"
 )
 
 func TestDecodeSemanticTokens(t *testing.T) {

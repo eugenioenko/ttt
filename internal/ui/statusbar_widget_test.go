@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/view"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/view"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 )
 
 func renderStatusBar(t *testing.T, sb *view.StatusBar, w int) (*StatusBarWidget, string) {

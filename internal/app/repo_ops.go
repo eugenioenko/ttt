@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/eugenioenko/ttt/internal/git"
-	"github.com/eugenioenko/ttt/internal/i18n"
-	"github.com/eugenioenko/ttt/internal/jj"
-	"github.com/eugenioenko/ttt/internal/view"
+	"github.com/eugenioenko/ttt/v2/internal/git"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/jj"
+	"github.com/eugenioenko/ttt/v2/internal/view"
 	"github.com/gdamore/tcell/v3"
 )
 

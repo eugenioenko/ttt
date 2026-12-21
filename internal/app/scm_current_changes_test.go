@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/scm"
-	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/scm"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 )
 
 type currentChangesRepository struct {

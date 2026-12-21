@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/git"
+	"github.com/eugenioenko/ttt/v2/internal/git"
 )
 
 func TestBranchItemsLabelsAndOrder(t *testing.T) {

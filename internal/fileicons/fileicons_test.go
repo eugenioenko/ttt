@@ -3,7 +3,7 @@ package fileicons
 import (
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/textwidth"
+	"github.com/eugenioenko/ttt/v2/internal/textwidth"
 )
 
 func TestForFileMatchesExactFileNameBeforeExtension(t *testing.T) {

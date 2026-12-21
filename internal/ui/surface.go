@@ -3,10 +3,10 @@ package ui
 import (
 	"image"
 
-	tttimage "github.com/eugenioenko/ttt/internal/image"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/textwidth"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	tttimage "github.com/eugenioenko/ttt/v2/internal/image"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/textwidth"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 )
 
 type RenderSurface struct {

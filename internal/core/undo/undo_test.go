@@ -1,7 +1,7 @@
 package undo
 
 import (
-	"github.com/eugenioenko/ttt/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
 	"strings"
 	"testing"
 )

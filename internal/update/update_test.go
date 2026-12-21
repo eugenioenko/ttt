@@ -43,7 +43,7 @@ func TestPackageManagerApply(t *testing.T) {
 	}{
 		{Homebrew, "brew", "upgrade ttt"},
 		{Scoop, "powershell.exe", "-NoProfile -NonInteractive -Command scoop update ttt"},
-		{GoInstall, "go", "install github.com/eugenioenko/ttt/cmd/ttt@latest"},
+		{GoInstall, "go", "install github.com/eugenioenko/ttt/v2/cmd/ttt@latest"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -141,16 +141,16 @@ func TestResolveVersion(t *testing.T) {
 	for _, tc := range []struct {
 		name, injected, installed, want string
 	}{
-		{"injected release", "v2.0.0", "v1.0.0", "v2.0.0"},
-		{"injected development build", "v1.0.0-12-gabc", "v1.0.0", "v1.0.0-12-gabc"},
-		{"installed release", "dev", "v1.0.0", "v1.0.0"},
-		{"installed prerelease", "dev", "v1.0.0-rc.1", "v1.0.0-rc.1"},
+		{"injected release", "v2.0.0", "v2.0.1", "v2.0.0"},
+		{"injected development build", "v2.0.1-12-gabc", "v2.0.1", "v2.0.1-12-gabc"},
+		{"installed release", "dev", "v2.0.1", "v2.0.1"},
+		{"installed prerelease", "dev", "v2.0.1-rc.1", "v2.0.1-rc.1"},
 		{"local build", "dev", "(devel)", "dev"},
 		{"missing module version", "dev", "", "dev"},
-		{"development module version", "dev", "v1.0.0-12-gabc", "dev"},
+		{"development module version", "dev", "v2.0.1-12-gabc", "dev"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			info := &debug.BuildInfo{Main: debug.Module{Path: "github.com/eugenioenko/ttt", Version: tc.installed}}
+			info := &debug.BuildInfo{Main: debug.Module{Path: "github.com/eugenioenko/ttt/v2", Version: tc.installed}}
 			if got := ResolveVersion(tc.injected, info); got != tc.want {
 				t.Fatalf("version = %q, want %q", got, tc.want)
 			}
@@ -158,8 +158,9 @@ func TestResolveVersion(t *testing.T) {
 	}
 	for _, info := range []*debug.BuildInfo{
 		nil,
-		{Main: debug.Module{Path: "another/module", Version: "v1.0.0"}},
-		{Main: debug.Module{Path: "github.com/eugenioenko/ttt", Version: "v1.0.0", Replace: &debug.Module{Path: "../ttt"}}},
+		{Main: debug.Module{Path: "github.com/eugenioenko/ttt", Version: "v1.14.0"}},
+		{Main: debug.Module{Path: "another/module", Version: "v2.0.1"}},
+		{Main: debug.Module{Path: "github.com/eugenioenko/ttt/v2", Version: "v2.0.1", Replace: &debug.Module{Path: "../ttt"}}},
 	} {
 		if got := ResolveVersion("dev", info); got != "dev" {
 			t.Fatalf("unexpected installed version for %+v: %q", info, got)

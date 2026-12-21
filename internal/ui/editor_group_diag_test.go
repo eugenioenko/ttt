@@ -2,13 +2,13 @@ package ui
 
 import (
 	"fmt"
-	"github.com/eugenioenko/ttt/internal/highlight"
+	"github.com/eugenioenko/ttt/v2/internal/highlight"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/term"
 )
 
 func openTabWithFile(t *testing.T, content string) (*EditorGroupWidget, string) {

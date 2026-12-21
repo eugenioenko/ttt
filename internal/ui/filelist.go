@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eugenioenko/ttt/internal/fuzzy"
+	"github.com/eugenioenko/ttt/v2/internal/fuzzy"
 )
 
 func fileDetail(f string) string {

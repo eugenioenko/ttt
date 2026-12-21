@@ -2,7 +2,7 @@ package highlight
 
 import (
 	textmate "github.com/eugenioenko/textmate-go"
-	"github.com/eugenioenko/ttt/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
 )
 
 func (h *Highlighter) StringAt(buf *buffer.Buffer, line, col int) (inside, known bool) {

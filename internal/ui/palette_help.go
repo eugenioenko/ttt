@@ -4,9 +4,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eugenioenko/ttt/internal/command"
-	"github.com/eugenioenko/ttt/internal/fuzzy"
-	"github.com/eugenioenko/ttt/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/command"
+	"github.com/eugenioenko/ttt/v2/internal/fuzzy"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
 )
 
 type paletteItemKind uint8

@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/eugenioenko/ttt/internal/filewrite"
+	"github.com/eugenioenko/ttt/v2/internal/filewrite"
 )
 
 const UTF8ByteOrderMark = "\ufeff"
