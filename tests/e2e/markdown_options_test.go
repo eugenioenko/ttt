@@ -18,7 +18,8 @@ func TestMarkdownOptionsOpenOverFindAndReplace(t *testing.T) {
 			index   int
 		}{
 			{command: "options.markdownWordWrap", title: "Markdown Word Wrap", index: 0},
-			{command: "options.markdownWrapWidth", title: "Markdown Wrap Width", index: 1},
+			{command: "options.markdownWrapWidth", title: "Markdown Source Wrap Width", index: 1},
+			{command: "options.markdownPreviewWrapWidth", title: "Markdown Preview Wrap Width", index: 2},
 		} {
 			t.Run(search+"/"+tc.command, func(t *testing.T) {
 				h := newTestHarness(t, 120, 40)
@@ -77,7 +78,7 @@ func TestMarkdownOptionsApplyAndRestoreInheritance(t *testing.T) {
 	h.pressKey(tcell.KeyDown, tcell.ModNone)
 	h.pressKey(tcell.KeyDown, tcell.ModNone)
 	h.pressKey(tcell.KeyEnter, tcell.ModNone)
-	h.assertContains("Markdown Wrap Column")
+	h.assertContains("Markdown Source Wrap Column")
 	h.pressCtrl(tcell.KeyCtrlA)
 	h.pressRune('0')
 	h.pressKey(tcell.KeyEnter, tcell.ModNone)
@@ -130,6 +131,36 @@ func TestMarkdownOptionsApplyAndRestoreInheritance(t *testing.T) {
 	if enabled, column := loaded.Editor.ResolveWordWrap("markdown"); enabled || column != 0 {
 		t.Fatalf("restored editor defaults = %v/%d, want false/0", enabled, column)
 	}
+}
+
+func TestMarkdownPreviewWrapWidth(t *testing.T) {
+	h := newTestHarness(t, 120, 40)
+	defer h.stop()
+	path := filepath.Join(h.dir, "preview.md")
+	requireNoError(t, os.WriteFile(path, []byte("**First line** second line"), 0o644))
+	h.openFile(path)
+	h.exec("editor.toggleMarkdownPreview")
+	h.assertContains("First line second line")
+
+	h.exec("options.markdownPreviewWrapWidth")
+	h.pressCtrl(tcell.KeyCtrlA)
+	h.pressRune('0')
+	h.pressKey(tcell.KeyEnter, tcell.ModNone)
+	h.assertContains("Enter a column limit of 1 or greater.")
+	h.assertContains("Markdown Preview Wrap Width")
+	h.pressCtrl(tcell.KeyCtrlA)
+	h.pressRune('1')
+	h.pressRune('2')
+	h.pressKey(tcell.KeyEnter, tcell.ModNone)
+	h.assertContains("First line")
+	h.assertContains("second line")
+	h.assertNotContains("First line second line")
+	loaded := config.LoadSettings()
+	if loaded.Markdown.WrapWidth != 12 || loaded.Editor.LanguageOverrides["markdown"].WordWrapColumn != nil {
+		t.Fatal("preview width should persist independently of the source override")
+	}
+	h.exec("editor.toggleMarkdownPreview")
+	h.assertContains("**First line** second line")
 }
 
 func TestMarkdownSettingsDraftAndCustomWidth(t *testing.T) {
