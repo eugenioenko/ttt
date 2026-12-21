@@ -42,6 +42,12 @@ func (g *EditorGroupWidget) OpenSharedFileFrom(source *EditorGroupWidget, path s
 	return source.cloneTabTo(source.workingFileTabIndex(path), g)
 }
 
+// HasFileTab reports whether an editable file tab for path is open,
+// without activating it.
+func (g *EditorGroupWidget) HasFileTab(path string) bool {
+	return g.workingFileTabIndex(path) >= 0
+}
+
 func (g *EditorGroupWidget) workingFileTabIndex(path string) int {
 	for i := range g.tabs {
 		t := &g.tabs[i]

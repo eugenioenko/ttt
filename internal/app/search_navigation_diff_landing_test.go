@@ -201,3 +201,41 @@ func TestNavigateToSearchMatchOpensRealFileNamedLikeADiffTab(t *testing.T) {
 		})
 	}
 }
+
+func TestNavigateToSearchMatchPrefersUnopenedPRDiffOverSameNamedFile(t *testing.T) {
+	a, _, _ := historyTestApp(t)
+	dir := t.TempDir()
+	t.Chdir(dir)
+	if err := os.WriteFile(filepath.Join(dir, "file.txt (diff)"), []byte("unrelated\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	const diffText = "--- a/file.txt\n+++ b/file.txt\n@@ -1 +1 @@\n-old\n+new\n"
+	a.Changes.PRGroups = []prGroup{{PRDiffs: map[string]string{"file.txt": diffText}}}
+
+	a.NavigateToSearchMatch("file.txt (diff)", 1, 0)
+
+	if a.EditorGroup.ActiveDiffWidget() == nil {
+		t.Fatalf("active tab = %q, want the PR diff for file.txt", a.EditorGroup.ActiveFilePath())
+	}
+}
+
+func TestNavigateToSearchMatchMovesCursorInOpenTabOfDeletedFile(t *testing.T) {
+	a, _, _ := historyTestApp(t)
+	path := filepath.Join(t.TempDir(), "notes (staged)")
+	if err := os.WriteFile(path, []byte("alpha\nneedle here\nneedle again\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.NavigateToSearchMatch(path, 2, 0)
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+
+	a.NavigateToSearchMatch(path, 3, 0)
+
+	if got := a.EditorGroup.ActiveFilePath(); got != path {
+		t.Fatalf("active path = %q, want %q", got, path)
+	}
+	if got := a.EditorGroup.Editor.Cursor.Line; got != 2 {
+		t.Fatalf("cursor line = %d, want 2", got)
+	}
+}

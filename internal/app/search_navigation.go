@@ -68,18 +68,31 @@ func isDiffTabPath(path string) bool {
 	return strings.HasSuffix(path, " (diff)") || strings.HasSuffix(path, " (staged)")
 }
 
-// isRegularFile reports whether path names a file on disk, so a real file
-// whose name happens to end in " (diff)" or " (staged)" still opens as a file.
+// isRegularFile reports whether path names a file on disk.
 func isRegularFile(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.Mode().IsRegular()
 }
 
+// hasFileTab reports whether any editor group has an editable tab for path.
+func (a *App) hasFileTab(path string) bool {
+	for _, group := range a.editorGroups() {
+		if group.HasFileTab(path) {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *App) NavigateToSearchMatch(path string, line, col int) {
-	// A real file named like a diff tab is opened as a file, inside the
-	// navigation jump below, unless a diff tab with that name is open.
-	if isDiffTabPath(path) && (a.hasDiffTab(path) || !isRegularFile(path)) {
-		if a.navigateToDiffSearchMatch(path, line, col) || !isRegularFile(path) {
+	// Take the diff path only when a diff source exists for this name.
+	// Anything else, such as a real file named like a diff tab, opens as a
+	// file inside the navigation jump below.
+	if isDiffTabPath(path) {
+		if (a.hasDiffTab(path) || a.hasPRDiff(path)) && a.navigateToDiffSearchMatch(path, line, col) {
+			return
+		}
+		if !isRegularFile(path) && !a.hasFileTab(path) {
 			return
 		}
 	}
@@ -152,6 +165,17 @@ func (a *App) navigateToDiffSearchMatch(path string, line, col int) bool {
 func (a *App) hasDiffTab(path string) bool {
 	for _, group := range a.editorGroups() {
 		if group.DiffWidgetByTab(path) != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// hasPRDiff reports whether a pull request group has a diff for path.
+func (a *App) hasPRDiff(path string) bool {
+	filePath := strings.TrimSuffix(path, " (diff)")
+	for _, g := range a.Changes.Groups() {
+		if _, ok := g.PRDiffs[filePath]; ok && g.IsPR {
 			return true
 		}
 	}
