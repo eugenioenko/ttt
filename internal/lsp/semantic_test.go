@@ -198,3 +198,30 @@ func TestDecodeSemanticTokensUsesServerModifierOrderAndIgnoresTrailingInts(t *te
 		t.Fatalf("tokens = %+v", got)
 	}
 }
+
+func TestInitializeIgnoresMalformedSemanticTokens(t *testing.T) {
+	tests := map[string]string{
+		"string provider":  `"yes"`,
+		"array provider":   `[]`,
+		"boolean provider": `true`,
+		"invalid full":     `{"legend":{"tokenTypes":["type"]},"full":"yes"}`,
+		"invalid legend":   `{"legend":42,"full":true}`,
+		"null type":        `{"legend":{"tokenTypes":["variable",null]},"full":true}`,
+		"numeric type":     `{"legend":{"tokenTypes":[42,"variable"]},"full":true}`,
+		"string modifiers": `{"legend":{"tokenTypes":["type"],"tokenModifiers":"readonly"},"full":true}`,
+		"null modifiers":   `{"legend":{"tokenTypes":["type"],"tokenModifiers":null},"full":true}`,
+		"null modifier":    `{"legend":{"tokenTypes":["type"],"tokenModifiers":[null]},"full":true}`,
+		"partial options":  `{"legend":{"tokenTypes":["variable"]},"full":true,"workDoneProgress":[]}`,
+	}
+	for name, provider := range tests {
+		t.Run(name, func(t *testing.T) {
+			c, _, _ := initializeWith(t, `{"hoverProvider":true,"semanticTokensProvider":`+provider+`,"diagnosticProvider":{"interFileDependencies":true}}`)
+			if c.SupportsSemanticTokens() || len(c.SemanticTokenLegend().TokenTypes) != 0 {
+				t.Fatalf("accepted malformed provider %s", provider)
+			}
+			if !c.SupportsHover() || !c.SupportsPullDiagnostics() || !c.InterFileDependencies() {
+				t.Fatal("malformed semantic tokens disabled unrelated capabilities")
+			}
+		})
+	}
+}
