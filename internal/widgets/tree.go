@@ -11,6 +11,7 @@ type TreeNode struct {
 	ID                string      `json:"id"`
 	Label             string      `json:"label"`
 	Icon              string      `json:"icon,omitempty"`
+	IconExpanded      string      `json:"-"` // replaces Icon while the node is expanded
 	IconStyle         term.Style  `json:"-"`
 	IconName          icons.Name  `json:"-"`
 	SelectedIconStyle term.Style  `json:"-"`
@@ -73,6 +74,9 @@ type TreeConfig struct {
 	PlainBadges bool `json:"-"`
 	// Inset indents rows; the selection highlight still spans the full width.
 	Inset int `json:"-"`
+	// AlignLeaves indents rows without a chevron by its width, so their icons
+	// line up with the icons of expandable rows.
+	AlignLeaves bool `json:"-"`
 
 	OnCommand          func(command string, node *TreeNode)
 	OnMenu             func(entries []MenuEntry, node *TreeNode, screenX, screenY int)
@@ -517,9 +521,14 @@ func (t *TreeWidget) renderNode(surface Surface, node *TreeNode, idx, y, w int) 
 			surface.SetCell(x, y, term.Cell{Ch: ' ', Style: style})
 		}
 		x++
+	} else if t.Config.AlignLeaves {
+		x += 2
 	}
 
 	icon := node.Icon
+	if node.Expanded && node.IconExpanded != "" {
+		icon = node.IconExpanded
+	}
 	if node.IconName != "" {
 		if glyph := icons.Active(node.IconName); glyph != "" {
 			icon = glyph

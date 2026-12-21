@@ -17,6 +17,14 @@ func FileIconForPath(mode, path string) (string, term.Style) {
 	return icon.Glyph, FileIconStyle(icon.Color)
 }
 
+func DirIconForPath(mode, path string, open bool) (string, term.Style) {
+	if path == "" || !icons.IsNerd(mode) {
+		return "", term.StyleDefault
+	}
+	icon := fileicons.ForDir(filepath.Base(path), open)
+	return icon.Glyph, FileIconStyle(icon.Color)
+}
+
 func fileIconPrefixWidth(mode, path string) int {
 	glyph, _ := FileIconForPath(mode, path)
 	if glyph == "" {

@@ -436,6 +436,7 @@ type ExplorerSettings struct {
 	DimStagedGitColors bool `json:"dimStagedGitColors"`
 	AutoReveal         bool `json:"autoReveal"`
 	CompactFolders     bool `json:"compactFolders"`
+	FolderIcons        bool `json:"folderIcons"`
 	UseTrash           bool `json:"useTrash"`
 }
 

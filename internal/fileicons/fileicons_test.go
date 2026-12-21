@@ -1,6 +1,10 @@
 package fileicons
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/eugenioenko/ttt/internal/textwidth"
+)
 
 func TestForFileMatchesExactFileNameBeforeExtension(t *testing.T) {
 	if got, want := ForFile("go.mod"), byFilename["go.mod"]; got != want {
@@ -46,6 +50,23 @@ func TestGeneratedTablesAreWellFormed(t *testing.T) {
 			if icon.Color > ColorMagenta {
 				t.Errorf("%s[%q] has unknown color %d", name, key, icon.Color)
 			}
+		}
+	}
+}
+
+func TestForDir(t *testing.T) {
+	if got := ForDir("pkg", false); got != defaultDir {
+		t.Errorf("closed unknown directory = %+v, want %+v", got, defaultDir)
+	}
+	if got := ForDir("pkg", true); got != defaultDirOpen {
+		t.Errorf("open unknown directory = %+v, want %+v", got, defaultDirOpen)
+	}
+	if got := ForDir("Node_Modules", true); got != byDirname["node_modules"] {
+		t.Errorf("named directory = %+v, want %+v", got, byDirname["node_modules"])
+	}
+	for name, icon := range byDirname {
+		if textwidth.String(icon.Glyph) != 1 {
+			t.Errorf("byDirname[%q] glyph is not one column wide", name)
 		}
 	}
 }
