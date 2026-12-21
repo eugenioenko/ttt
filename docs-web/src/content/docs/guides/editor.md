@@ -232,7 +232,9 @@ Line numbers are shown in the gutter with current-line highlighting. The gutter 
 
 ## Git Blame
 
-The status bar shows the current line’s author and commit age. To also show them beside the line, enable **Options > Editor > Inline Git Blame** or **Settings > Editor > Display > Inline Git blame**. Hover over the inline text to see the commit summary or copy the full commit SHA.
+The status bar shows the current line’s author and commit age. Click either to see commit details and copy the full SHA. Press `Esc`, click outside the popup, or resume typing to close it.
+
+To also show the author and commit age beside the line, enable **Options > Editor > Inline Git Blame** or **Settings > Editor > Display > Inline Git blame**. Hover over the inline text to see the commit summary or copy the full commit SHA.
 
 ## Git Gutter
 
