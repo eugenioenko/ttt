@@ -63,10 +63,14 @@ func placeDiffCursorCol(dv *ui.DiffEditorWidget, col int) {
 	pane.EnsureCursorVisible()
 }
 
+func isDiffTabPath(path string) bool {
+	return strings.HasSuffix(path, " (diff)") || strings.HasSuffix(path, " (staged)")
+}
+
 func (a *App) NavigateToSearchMatch(path string, line, col int) {
-	if strings.HasSuffix(path, " (diff)") {
+	if isDiffTabPath(path) {
 		activated := a.switchToDiffTab(path)
-		if !activated {
+		if !activated && strings.HasSuffix(path, " (diff)") {
 			filePath := strings.TrimSuffix(path, " (diff)")
 			for _, g := range a.Changes.Groups() {
 				if !g.IsPR {

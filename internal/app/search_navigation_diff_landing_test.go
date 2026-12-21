@@ -112,3 +112,66 @@ func TestNavigateToLocationUsesColumn(t *testing.T) {
 		t.Fatalf("cursor = line %d col %d, want line 1 col 2", cursor.Line, cursor.Col)
 	}
 }
+
+func TestNavigateToSearchMatchStagedDiffLandsOnMatch(t *testing.T) {
+	cases := []struct {
+		name             string
+		line, col        int
+		wantRow, wantCol int
+		wantText         string
+	}{
+		{"added text", 2, 8, 1, 4, "new needle"},
+		{"unchanged text", 3, 5, 2, 5, "keep needle same"},
+		{"removed text", 4, 8, 3, 8, "removed needle here"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			a, _, second := historyTestApp(t)
+			a.EditorGroup.OpenDiffTab("file.txt (staged)", "", "file.txt", diff.FileDiff{},
+				[]string{"alpha", "old", "keep needle same", "removed needle here", "omega"},
+				[]string{"alpha", "new needle", "keep needle same", "replaced", "omega"}, true)
+			if err := a.EditorGroup.OpenFile(second); err != nil {
+				t.Fatal(err)
+			}
+
+			a.Search.Input.SetText("needle")
+			a.NavigateToSearchMatch("file.txt (staged)", tc.line, tc.col)
+
+			dv := a.EditorGroup.ActiveDiffWidget()
+			if dv == nil {
+				t.Fatal("staged diff tab not active after selecting a result")
+			}
+			pane := dv.KeyPane()
+			if got := dv.CursorRow(); got != tc.wantRow {
+				t.Errorf("row = %d, want %d", got, tc.wantRow)
+			}
+			if got := pane.Cursor.Col; got != tc.wantCol {
+				t.Errorf("column = %d, want %d", got, tc.wantCol)
+			}
+			if got := pane.Buf.Lines[pane.Cursor.Line]; got != tc.wantText {
+				t.Errorf("line = %q, want %q", got, tc.wantText)
+			}
+		})
+	}
+}
+
+func TestNavigateToSearchMatchClosedStagedDiffOpensNothing(t *testing.T) {
+	a, first, _ := historyTestApp(t)
+	a.NavigateToSearchMatch("file.txt (staged)", 2, 4)
+	if got := a.EditorGroup.ActiveFilePath(); got != first {
+		t.Fatalf("active path = %q, want %q", got, first)
+	}
+}
+
+func TestNavigateToSearchMatchClosedStagedDiffIgnoresPRFileOfSameName(t *testing.T) {
+	a, first, _ := historyTestApp(t)
+	a.Changes.PRGroups = []prGroup{{
+		PRDiffs: map[string]string{
+			"file.txt (staged)": "--- a/file.txt (staged)\n+++ b/file.txt (staged)\n@@ -1 +1 @@\n-old\n+new\n",
+		},
+	}}
+	a.NavigateToSearchMatch("file.txt (staged)", 1, 0)
+	if got := a.EditorGroup.ActiveFilePath(); got != first {
+		t.Fatalf("active path = %q, want %q", got, first)
+	}
+}
