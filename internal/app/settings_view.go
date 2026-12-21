@@ -797,9 +797,16 @@ func (v *settingsView) boolControl(f settingField) widgets.Widget {
 		Checked:  f.GetBool(&v.working),
 		OnChange: func(checked bool) { f.SetBool(&v.working, checked) },
 	})
+	// A failed Apply changes live settings but must leave the draft pending
+	// for retry, even if an unrelated option is toggled before the retry.
+	lastLive := f.GetBool(&v.baseline)
 	v.syncBools = append(v.syncBools, func() {
 		value := f.GetBool(v.app.Settings)
-		if value != f.GetBool(&v.baseline) {
+		if value == lastLive {
+			return
+		}
+		lastLive = value
+		if !v.applying && value != f.GetBool(&v.baseline) {
 			f.SetBool(&v.baseline, value)
 			f.SetBool(&v.working, value)
 			checkbox.Config.Checked = value

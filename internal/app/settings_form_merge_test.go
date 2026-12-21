@@ -58,6 +58,8 @@ func TestSettingsFormFailedSaveRetainsDraftForRetry(t *testing.T) {
 	a.settingsView.working.Editor.LineNumbers = want
 	a.ApplySettingsView()
 	live := *a.Settings
+	live.Editor.WordWrap = !live.Editor.WordWrap
+	a.ApplySettings(live)
 	live.Editor.LineNumbers = !want
 	live.Theme = "dracula"
 	a.ApplySettings(live)
