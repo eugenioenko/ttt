@@ -202,6 +202,7 @@ func (a *App) newEditorGroupLike(left *ui.EditorGroupWidget) *ui.EditorGroupWidg
 	right.OnError = left.OnError
 	right.OnNotify = left.OnNotify
 	right.OnFileOpen = left.OnFileOpen
+	right.OnFileReload = left.OnFileReload
 	right.OnFileClose = left.OnFileClose
 	right.OnContentTabClose = left.OnContentTabClose
 	right.OnDiagnosticsChanged = left.OnDiagnosticsChanged

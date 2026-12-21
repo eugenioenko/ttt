@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eugenioenko/ttt/internal/highlight"
 	"github.com/eugenioenko/ttt/internal/lsp"
@@ -79,7 +80,7 @@ func TestSemanticTokensClearRootIsScoped(t *testing.T) {
 	}
 }
 
-func requireSemanticSpans(t *testing.T, a *App, paths ...string) {
+func requireSemanticSpans(t *testing.T, a *App, want term.Style, paths ...string) {
 	t.Helper()
 	for _, path := range paths {
 		if a.EditorGroup.ActiveFilePath() != path && !a.EditorGroup.SwitchToTabByPath(path) {
@@ -90,8 +91,8 @@ func requireSemanticSpans(t *testing.T, a *App, paths ...string) {
 			t.Fatalf("no semantic colors for %s", path)
 		}
 		spans := overlay.FgSpans[0]
-		if last := spans[len(spans)-1]; last.Start != 8 || last.End != 9 || last.Style != term.StyleSyntaxNamespace {
-			t.Fatalf("missing namespace for %s: %+v", path, spans)
+		if last := spans[len(spans)-1]; last.Start != 8 || last.End != 9 || last.Style != want {
+			t.Fatalf("missing style %v for %s: %+v", want, path, spans)
 		}
 	}
 }
@@ -105,7 +106,7 @@ func TestSemanticTokensReturnAfterInlineDiff(t *testing.T) {
 	t.Cleanup(a.Repository.Close)
 	a.SyncRepositoryBranch()
 	a.semanticTokens.Schedule(true)
-	requireSemanticSpans(t, a, paths...)
+	requireSemanticSpans(t, a, term.StyleSyntaxNamespace, paths...)
 	a.ToggleInlineDiff()
 	if !a.EditorGroup.IsInlineDiffActive() {
 		t.Fatal("inline diff did not open")
@@ -114,21 +115,21 @@ func TestSemanticTokensReturnAfterInlineDiff(t *testing.T) {
 	if a.EditorGroup.IsInlineDiffActive() {
 		t.Fatal("inline diff did not close")
 	}
-	requireSemanticSpans(t, a, paths...)
+	requireSemanticSpans(t, a, term.StyleSyntaxVariable, paths...)
 }
 
 func TestSemanticTokensRefreshAllColorsEveryDocument(t *testing.T) {
 	withoutTokenTheme(t)
 	a, paths := fakePullServersApp(t, false, "b.go", "a.go")
 	a.semanticTokens.RefreshAll()
-	requireSemanticSpans(t, a, paths...)
+	requireSemanticSpans(t, a, term.StyleSyntaxNamespace, paths...)
 }
 
 func TestSemanticTokensServerRefreshColorsEveryDocument(t *testing.T) {
 	withoutTokenTheme(t)
 	a, paths := fakePullServersApp(t, false, "b.go", "a.go")
 	a.semanticTokens.Refresh("go")
-	requireSemanticSpans(t, a, paths...)
+	requireSemanticSpans(t, a, term.StyleSyntaxNamespace, paths...)
 }
 
 func TestSemanticTokensServerRefreshCoalescesAndKeepsColors(t *testing.T) {
@@ -137,15 +138,16 @@ func TestSemanticTokensServerRefreshCoalescesAndKeepsColors(t *testing.T) {
 	t.Setenv(fakeSemanticLogEnv, logPath)
 	a, paths := fakePullServersApp(t, false, "b.go", "c.ts", "a.go")
 	a.semanticTokens.RefreshAll()
-	requireSemanticSpans(t, a, paths...)
+	requireSemanticSpans(t, a, term.StyleSyntaxNamespace, paths...)
 	requireNoError(t, os.Truncate(logPath, 0))
 	drain := queueTaskDelivery(t, a)
 	for range 5000 {
 		a.semanticTokens.Refresh("go")
 	}
-	requireSemanticSpans(t, a, paths...)
+	requireSemanticSpans(t, a, term.StyleSyntaxNamespace, paths...)
 	drain()
-	requireSemanticSpans(t, a, paths...)
+	requireSemanticSpans(t, a, term.StyleSyntaxVariable, paths[0], paths[2])
+	requireSemanticSpans(t, a, term.StyleSyntaxNamespace, paths[1])
 	data, err := os.ReadFile(logPath)
 	requireNoError(t, err)
 	got := strings.Fields(string(data))
@@ -162,7 +164,59 @@ func TestSemanticTokensRefreshKeepsOtherServersActiveRequest(t *testing.T) {
 	a.semanticTokens.Schedule(false)
 	a.semanticTokens.Refresh("other-server")
 	drain()
-	requireSemanticSpans(t, a, paths...)
+	requireSemanticSpans(t, a, term.StyleSyntaxNamespace, paths...)
+}
+
+func TestSemanticTokensUseReloadedText(t *testing.T) {
+	withoutTokenTheme(t)
+	logPath := filepath.Join(t.TempDir(), "sync.jsonl")
+	t.Setenv(fakePullSyncLogEnv, logPath)
+	a, paths := fakePullServersApp(t, false, "a.go")
+	path := paths[0]
+	for i, text := range []string{"package b", "package c"} {
+		requireNoError(t, os.WriteFile(path, []byte(text), 0600))
+		if i == 0 {
+			requireNoError(t, a.EditorGroup.OpenFile(path))
+		} else if !a.EditorGroup.ReloadFile(path) {
+			t.Fatal("reload failed")
+		}
+		data, err := os.ReadFile(logPath)
+		requireNoError(t, err)
+		if !strings.Contains(string(data), text) || a.semanticTokens.applied[path].version != i+2 {
+			t.Fatalf("tokens applied before syncing %q: %s", text, data)
+		}
+	}
+}
+
+func TestSemanticTokensRefreshLetsRunningRequestFinish(t *testing.T) {
+	withoutTokenTheme(t)
+	a, paths := fakePullServersApp(t, false, "a.go")
+	a.semanticTokens.Schedule(true)
+	task := a.semanticTokens.requests[paths[0]]
+	queue := make(chan func(), 4)
+	task.SetPost(func(fn func()) error { queue <- fn; return nil })
+	defer task.Stop()
+	deliver := func() func() {
+		t.Helper()
+		select {
+		case fn := <-queue:
+			return fn
+		case <-time.After(5 * time.Second):
+			t.Fatal("token request did not finish")
+			return nil
+		}
+	}
+	a.semanticTokens.Refresh("go")
+	first := deliver()
+	a.semanticTokens.Refresh("go")
+	a.semanticTokens.Refresh("go")
+	first()
+	requireSemanticSpans(t, a, term.StyleSyntaxVariable, paths...)
+	deliver()()
+	requireSemanticSpans(t, a, term.StyleSyntaxNamespace, paths...)
+	if task.Pending() {
+		t.Fatal("more than one follow-up queued")
+	}
 }
 
 func TestSemanticTokensDisabledDoNotRequest(t *testing.T) {

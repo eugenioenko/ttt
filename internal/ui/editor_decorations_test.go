@@ -913,3 +913,24 @@ func TestPlainTextHidesOnlySemanticTokensAcrossSplits(t *testing.T) {
 	right.SetActiveLanguage("")
 	check(2)
 }
+
+func TestSnapshotLanguagePreservesWorkingDecorations(t *testing.T) {
+	g, dir := newDecoratedGroup(t, map[string]string{"a.go": "package a\n"})
+	path := filepath.Join(dir, "a.go")
+	openCommitted(t, g, path)
+	g.Editor.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "x", 0))
+	if !g.ActiveBuffer().Dirty {
+		t.Fatal("working buffer was not edited")
+	}
+	g.SetDecorations("plugin:test", path, []Decoration{tint(0, term.StyleDiffAdded)})
+	g.OpenBufferReadOnly("revision", path, []string{"package old"})
+	g.SetActiveLanguage(highlight.PlainText)
+	if g.Editor.DiffOverlay != nil {
+		t.Fatal("snapshot inherited working decorations")
+	}
+	g.SwitchToTabByPath(path)
+	g.SetDecorations("plugin:other", path, []Decoration{tint(1, term.StyleDiffDeleted)})
+	if o := g.Editor.DiffOverlay; o == nil || o.LineBg[0] != term.StyleDiffAdded {
+		t.Fatal("changing snapshot language removed the working decoration")
+	}
+}

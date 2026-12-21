@@ -12,7 +12,10 @@ import (
 	"github.com/eugenioenko/ttt/internal/ui"
 )
 
-const semanticTokensDelay = 400 * time.Millisecond
+const (
+	semanticTokensDelay          = 400 * time.Millisecond
+	semanticTokensRefreshMaxWait = 2 * time.Second
+)
 
 // semanticTokensKey identifies the document state a token request answers for;
 // see pullKey for why the version alone is not enough.
@@ -95,8 +98,12 @@ func (o *semanticTokenOwner) schedule(path, lang, server string, immediate bool)
 	}
 	task := o.requests[path]
 	if task == nil {
-		task = NewTask[semanticTokensReply](o.app, asynctask.TaskOptions{Delay: semanticTokensDelay})
+		task = NewTask[semanticTokensReply](o.app, asynctask.TaskOptions{Delay: semanticTokensDelay, KeepRunning: true})
 		o.requests[path] = task
+	} else if server == "" {
+		// Only server refreshes can wait behind the current request.
+		// Edits and view changes supersede both the running and queued work.
+		task.Stop()
 	}
 	lines := o.app.lspLines(path)
 	key := semanticTokensKey{
@@ -132,7 +139,9 @@ func (o *semanticTokenOwner) Refresh(server string) {
 	}
 	task := o.refreshes[server]
 	if task == nil {
-		task = NewTask[struct{}](o.app, asynctask.TaskOptions{Delay: semanticTokensDelay})
+		task = NewTask[struct{}](o.app, asynctask.TaskOptions{
+			Delay: semanticTokensDelay, MaxWait: semanticTokensRefreshMaxWait, KeepRunning: true,
+		})
 		o.refreshes[server] = task
 	}
 	task.Schedule(func(context.Context) (struct{}, error) {

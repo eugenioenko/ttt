@@ -235,7 +235,7 @@ func registerWidgetCallbacks(app *App) {
 		if err := app.EditorGroup.OpenFile(path); err != nil {
 			return
 		}
-		app.closeInlineDiff(app.EditorGroup, path)
+		app.EditorGroup.DisableInlineDiff(path)
 		app.FocusEditorIfEnabled()
 	}
 	app.Changes.OnOpenDiff = app.OpenChangeDiff

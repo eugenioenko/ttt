@@ -202,6 +202,9 @@ func (g *EditorGroupWidget) applyDecorations(path string) {
 
 func (g *EditorGroupWidget) mergedDecorations(t *editorTab) *DiffOverlay {
 	path, buf, tabSize := t.FilePath, t.Buf, t.TabSize
+	if t.ReadOnly && g.workingFileTabIndex(path) >= 0 {
+		return nil
+	}
 	sources := make([]string, 0, len(g.decoSources))
 	for source, byPath := range g.decoSources {
 		if byPath[path] != nil {

@@ -139,6 +139,7 @@ type EditorGroupWidget struct {
 	HighlightActiveBorder   bool
 	Borders                 *term.BorderSet
 	OnFileOpen              func(path, lang string, lines []string)
+	OnFileReload            func(path, lang string, previous, lines []string)
 	OnFileChange            func(path, lang, text string)
 	OnFileClose             func(path, lang string)
 	OnFileTabClose          func(path string)
