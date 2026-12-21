@@ -22,9 +22,9 @@ func withoutTokenTheme(t *testing.T) {
 
 func semanticTokensApp(t *testing.T, names ...string) (*App, []string) {
 	t.Helper()
-	a, paths := fakePullServersApp(t, false, names...)
-	a.Settings.LSP.SemanticTokens = boolPtr(true)
-	return a, paths
+	settings := config.DefaultSettings()
+	settings.LSP.SemanticTokens = boolPtr(true)
+	return fakePullServersAppWithSettings(t, settings, false, names...)
 }
 
 func TestSemanticTokensColorTheOpenDocument(t *testing.T) {
@@ -218,6 +218,18 @@ func TestSemanticTokensRefreshLetsRunningRequestFinish(t *testing.T) {
 	requireSemanticSpans(t, a, term.StyleSyntaxNamespace, paths...)
 	if task.Pending() {
 		t.Fatal("more than one follow-up queued")
+	}
+}
+
+func TestSemanticTokensDisableAfterStartupWithOptIn(t *testing.T) {
+	withoutTokenTheme(t)
+	a, paths := semanticTokensApp(t, "a.go")
+	a.settingsFile = filepath.Join(t.TempDir(), "settings.json")
+	a.semanticTokens.Schedule(true)
+	requireSemanticSpans(t, a, term.StyleSyntaxNamespace, paths...)
+	a.ToggleLSPSemanticTokens()
+	if a.EditorGroup.Editor.DiffOverlay != nil {
+		t.Fatal("disabling a saved opt-in left semantic colors on screen")
 	}
 }
 

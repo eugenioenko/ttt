@@ -171,6 +171,11 @@ func runFakePullServer(interFile bool) error {
 // extensions, in order, so the last file is active.
 func fakePullServersApp(t *testing.T, interFile bool, names ...string) (*App, []string) {
 	t.Helper()
+	return fakePullServersAppWithSettings(t, config.DefaultSettings(), interFile, names...)
+}
+
+func fakePullServersAppWithSettings(t *testing.T, settings config.Settings, interFile bool, names ...string) (*App, []string) {
+	t.Helper()
 	mode := "intrafile"
 	if interFile {
 		mode = "interfile"
@@ -180,7 +185,7 @@ func fakePullServersApp(t *testing.T, interFile bool, names ...string) (*App, []
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := buildTestApp(t, config.DefaultSettings())
+	a := buildTestApp(t, settings)
 	servers := map[string]config.LSPServerConfig{}
 	for _, n := range names {
 		ext := filepath.Ext(n)
