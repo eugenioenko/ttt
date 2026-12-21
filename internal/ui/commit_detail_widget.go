@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/core/diff"
 	"github.com/eugenioenko/ttt/internal/markdown"
 	"github.com/eugenioenko/ttt/internal/term"
@@ -157,6 +158,7 @@ type CommitDetailWidget struct {
 	messageSource    string
 	messageRows      []commitDetailRow
 	markdownMaxWidth int
+	mouseScrollLines int
 	messageMaxLineW  int
 	maxLeftCol       int
 
@@ -251,6 +253,7 @@ func NewCommitDetailWidget(dir, ref, short string, syntaxHighlight bool) *Commit
 		capturedFile:     -1,
 		navFile:          -1,
 		markdownMaxWidth: 80,
+		mouseScrollLines: config.DefaultMouseScrollLines,
 	}
 }
 
@@ -259,6 +262,7 @@ func NewCurrentChangesWidget(dir string, syntaxHighlight bool) *CommitDetailWidg
 		Dir:              dir,
 		Ref:              "working-tree",
 		markdownMaxWidth: 80,
+		mouseScrollLines: config.DefaultMouseScrollLines,
 		Loading:          true,
 		Header:           i18n.Text("changes.currentChangesHeading"),
 		LoadingText:      i18n.Text("changes.loadingCurrentChanges"),
@@ -1603,7 +1607,23 @@ func (d *CommitDetailWidget) HandleEvent(ev tcell.Event) EventResult {
 		if result := d.handleWheel(event); result != EventIgnored {
 			return result
 		}
-		return d.handlePointer(event)
+		buttons := event.Buttons()
+		sideways := widgets.HorizontalWheelMod(event.Modifiers())
+		switch {
+		case buttons&tcell.WheelUp != 0 && sideways:
+			d.LeftCol -= 4
+		case buttons&tcell.WheelDown != 0 && sideways:
+			d.LeftCol += 4
+		case buttons&tcell.WheelUp != 0:
+			d.TopLine -= d.mouseScrollLines
+		case buttons&tcell.WheelDown != 0:
+			d.TopLine += d.mouseScrollLines
+		case buttons&tcell.WheelLeft != 0:
+			d.LeftCol -= 4
+		case buttons&tcell.WheelRight != 0:
+			d.LeftCol += 4
+		default:
+			return d.handlePointer(event)
 	}
 	return EventIgnored
 }

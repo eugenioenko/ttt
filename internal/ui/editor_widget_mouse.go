@@ -84,7 +84,7 @@ func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 			e.Viewport.LeftCol -= 4
 			e.clampLeftCol()
 		} else {
-			e.scrollUp(3)
+			e.scrollUp(e.MouseScrollLines)
 		}
 		return EventConsumed
 	}
@@ -93,7 +93,7 @@ func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 			e.Viewport.LeftCol += 4
 			e.clampLeftCol()
 		} else {
-			e.scrollDown(3)
+			e.scrollDown(e.MouseScrollLines)
 		}
 		return EventConsumed
 	}

@@ -585,6 +585,7 @@ func (a *App) BuildOptionsMenu() []ui.ContextMenuItem {
 		{Label: i18n.Text("settings.markdown"), Submenu: []ui.ContextMenuItem{
 			{Label: i18n.Text("markdown.wordWrapMenu"), Command: "options.markdownWordWrap"},
 			{Label: i18n.Text("markdown.wrapWidthMenu"), Command: "options.markdownWrapWidth"},
+			{Label: i18n.Text("markdown.previewWrapWidthMenu"), Command: "options.markdownPreviewWrapWidth"},
 			{Label: i18n.Text("markdown.rememberViewState"), Command: "options.toggleMarkdownRememberViewState", Checked: menuChecked(a.Settings.Markdown.RememberViewState)},
 		}},
 		{Label: i18n.Text("settings.terminal"), Submenu: []ui.ContextMenuItem{
@@ -697,6 +698,11 @@ func registerOptionsCommands(app *App) {
 		ID: "options.markdownWrapWidth", Title: i18n.Text("markdown.wrapWidthTitle"),
 		Keywords: []string{"preferences", "settings", "editor", "override", "column"},
 		Handler:  app.ShowMarkdownWrapWidthPicker,
+	})
+	reg.Register(command.Command{
+		ID: "options.markdownPreviewWrapWidth", Title: i18n.Text("markdown.previewWrapWidthTitle"),
+		Keywords: []string{"preferences", "settings", "preview", "column"},
+		Handler:  app.ShowMarkdownPreviewWrapWidth,
 	})
 
 	reg.Register(command.Command{

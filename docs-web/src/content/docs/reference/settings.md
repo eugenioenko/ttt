@@ -160,6 +160,7 @@ All editor settings are nested under the `editor` key.
 | `editor.wordWrap` | bool | `false` | Soft-wrap long lines; the global Options toggle changes this default |
 | `editor.wordWrapColumn` | int | `0` | Maximum soft-wrap width in terminal display columns; `0` uses the available text width. Positive values cap it after gutters, scrollbars, and wrap margins. Ignored when wrapping is off; negative values normalize to `0` |
 | `editor.wordWrapBreak` | string | `"word"` | Where soft-wrapped rows end: `"word"` keeps words and identifiers whole, breaking after spaces and punctuation; `"character"` breaks wherever the row fills. Unknown values use `"word"` |
+| `editor.mouseScrollLines` | int | `3` | Screen rows to scroll per vertical mouse wheel or trackpad event (1–20). The cursor stays in place. |
 | `editor.scrollLines` | int | `0` | Screen rows the Scroll Up/Down commands move the viewport and cursor; `0` scrolls half the editor height |
 | `editor.languageOverrides` | object | `{"markdown":{"wordWrap":true}}` | Per-language `autoSurround`, `wordWrap`, `wordWrapColumn`, and `wordWrapBreak` overrides keyed by language ID, such as `typescript`, `markdown`, or `go`. Each omitted field inherits its global value; explicit `false` and `0` override it. Does not require LSP |
 | `editor.largeFiles.wordWrapMaxMB` | int | `32` | Files larger than this many megabytes open without word wrap, even when `editor.wordWrap` is on. `0` removes the limit |
@@ -214,7 +215,7 @@ All editor settings are nested under the `editor` key.
 
 ### Language-specific wrapping
 
-**Options > Markdown** and **Settings > Markdown** expose the Markdown `wordWrap` and `wordWrapColumn` overrides. Word Wrap offers Use Editor Default, On, and Off. Wrap Width offers Use Editor Default, Pane Width (`0`), and Custom (a positive column limit). These settings control Markdown source editing; rendered Markdown still uses `markdown.wrapWidth`.
+**Options > Markdown** and **Settings > Markdown** expose the Markdown `wordWrap` and `wordWrapColumn` overrides. Word Wrap offers Use Editor Default, On, and Off. Source Wrap Width (called Wrap width in Settings) offers Use Editor Default, Pane Width (`0`), and Custom (a positive column limit). Preview Wrap Width controls rendered Markdown separately through `markdown.wrapWidth`.
 
 Each wrap field resolves independently: language override → global setting → built-in default. The global defaults are `wordWrap: false`, `wordWrapColumn: 0`, and `wordWrapBreak: "word"`. When no Markdown override entry exists, Markdown enables wrapping by default through `languageOverrides.markdown.wordWrap: true`, while inheriting the global width and break mode. Existing Markdown override entries are preserved, including empty entries and width-only overrides. Set that override to `false` to disable Markdown wrapping, or use an empty `"markdown": {}` entry to inherit all global wrap settings.
 
@@ -436,7 +437,7 @@ The `delve` provider supports local PID attach, headless server attach, and Go l
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `markdown.wrapWidth` | int | `80` | Column width at which prose wraps in rendered markdown (hover popups and plugin markdown widgets) |
+| `markdown.wrapWidth` | int | `80` | Maximum columns for rendered prose in Markdown previews, Commit Details, and plugin Markdown widgets. Set a positive integer in Options > Markdown > Preview Wrap Width or Settings > Appearance > Markdown > Wrap width |
 | `markdown.rememberViewState` | bool | `true` | Remember the last preview/source choice across restarts and use it for all newly opened Markdown files. Available in Settings > Markdown and Options > Markdown. When disabled, files open in source view and the saved choice is left unchanged |
 
 ## Autocomplete
