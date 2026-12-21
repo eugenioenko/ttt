@@ -375,6 +375,7 @@ func applyEditorGroupSettings(group *ui.EditorGroupWidget, s, prev config.Settin
 		group.Editor.GutterStyle = s.Editor.GutterStyle
 		group.Editor.LegacyScrollbarGlyphs = s.Appearance.ScrollbarGlyphs == config.ScrollbarGlyphsLegacy
 		group.Editor.ScrollbarGitMarks = s.Editor.IsScrollbarGitMarksEnabled()
+		group.Editor.MouseScrollLines = s.Editor.MouseScrollLines
 		group.Editor.AutoDedent = s.Editor.IsAutoDedentEnabled()
 		group.Editor.AutoIndent = s.Editor.IsAutoIndentEnabled()
 		group.Editor.AutoClosing = s.Editor.AutoClosing

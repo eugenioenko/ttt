@@ -44,6 +44,7 @@ type settingField struct {
 	// carries omitempty must set Min >= 1, since a stored 0 would be dropped on
 	// save and silently revert to the default on the next load.
 	Min int
+	Max int
 
 	GetBool func(*config.Settings) bool
 	SetBool func(*config.Settings, bool)
@@ -184,6 +185,10 @@ func settingsCategories() []settingsCategory {
 			{Label: i18n.Text("settings.scrollLines"), Kind: settingInt, Min: 0,
 				GetInt: func(s *config.Settings) int { return s.Editor.ScrollLines },
 				SetInt: func(s *config.Settings, v int) { s.Editor.ScrollLines = v }},
+			{Label: i18n.Format("settings.mouseScrollLines", i18n.Args{"min": config.MinMouseScrollLines, "max": config.MaxMouseScrollLines}),
+				Kind: settingInt, Min: config.MinMouseScrollLines, Max: config.MaxMouseScrollLines,
+				GetInt: func(s *config.Settings) int { return s.Editor.MouseScrollLines },
+				SetInt: func(s *config.Settings, v int) { s.Editor.MouseScrollLines = v }},
 			{Label: i18n.Text("settings.lineNumbers"), Kind: settingBool,
 				GetBool: func(s *config.Settings) bool { return s.Editor.LineNumbers },
 				SetBool: func(s *config.Settings, v bool) { s.Editor.LineNumbers = v }},
@@ -844,7 +849,7 @@ func (v *settingsView) textControl(category string, f settingField) widgets.Widg
 			return ""
 		}
 		n, err := strconv.Atoi(strings.TrimSpace(text))
-		if err != nil || n < f.Min {
+		if err != nil || n < f.Min || (f.Max > 0 && n > f.Max) {
 			inp.SetText(strconv.Itoa(f.GetInt(&v.working)))
 			return category + " → " + f.Label
 		}

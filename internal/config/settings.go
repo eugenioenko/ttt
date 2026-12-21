@@ -183,6 +183,12 @@ func DefaultLSPSettings() LSPSettings {
 	}
 }
 
+const (
+	MinMouseScrollLines     = 1
+	DefaultMouseScrollLines = 3
+	MaxMouseScrollLines     = 20
+)
+
 type EditorSettings struct {
 	AutoClosing  AutoClosingSettings  `json:"autoClosing"`
 	AutoSurround AutoSurroundSettings `json:"autoSurround"`
@@ -196,6 +202,7 @@ type EditorSettings struct {
 	IndentGuides              bool                              `json:"indentGuides"`
 	HighlightFirstIndentGuide *bool                             `json:"highlightFirstIndentGuide,omitempty"`
 	ScrollLines               int                               `json:"scrollLines"`
+	MouseScrollLines          int                               `json:"mouseScrollLines"`
 	LanguageOverrides         map[string]EditorLanguageOverride `json:"languageOverrides,omitempty"`
 	// HighlightTimeLimit caps tokenizing one line, in milliseconds; 0 keeps the
 	// built-in limit. Unlisted: raise it only where every line must finish, such
@@ -379,6 +386,7 @@ func DefaultEditorSettings() EditorSettings {
 		TabSize:                 4,
 		InsertSpaces:            true,
 		WordWrapBreak:           WordWrapBreakWord,
+		MouseScrollLines:        DefaultMouseScrollLines,
 		MergeConflictView:       MergeTwo,
 		MergeToolbarPosition:    "top-right",
 		DiffMode:                DiffModeSplit,
@@ -776,6 +784,7 @@ func normalizeSettings(s *Settings) {
 		s.Keyboard.ModifierKey = ModifierControl
 	}
 	s.Editor.WordWrapColumn = max(s.Editor.WordWrapColumn, 0)
+	s.Editor.MouseScrollLines = min(max(s.Editor.MouseScrollLines, MinMouseScrollLines), MaxMouseScrollLines)
 	if !slices.Contains(WordWrapBreaks, s.Editor.WordWrapBreak) {
 		s.Editor.WordWrapBreak = WordWrapBreakWord
 	}
