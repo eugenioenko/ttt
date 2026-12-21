@@ -36,6 +36,7 @@
     "wordWrapBreak": "word",
     "indentGuides": false,
     "scrollLines": 0,
+    "mouseScrollLines": 3,
     "languageOverrides": {
       "markdown": {
         "wordWrap": true

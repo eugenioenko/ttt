@@ -504,10 +504,12 @@ func (g *EditorGroupWidget) Render(surface Surface) {
 	}
 	if d := t.diffWidget(); d != nil {
 		for _, p := range d.viewPanes() {
+			p.MouseScrollLines = g.Editor.MouseScrollLines
 			g.configurePaneLinks(p, d.FilePath)
 		}
 	}
 	if detail, ok := t.Content.(*CommitDetailWidget); ok {
+		detail.mouseScrollLines = g.Editor.MouseScrollLines
 		detail.configurePaneLinks = g.configurePaneLinks
 	}
 	if m := g.visualMerge(); m != nil {
@@ -529,6 +531,7 @@ func (g *EditorGroupWidget) Render(surface Surface) {
 		}
 		g.configurePaneLinks(g.Editor, path)
 		if p := g.activeAssembly(); p != nil {
+			p.MouseScrollLines = g.Editor.MouseScrollLines
 			p.renderSplit(g, contentSurface)
 		} else {
 			g.Editor.SetRect(contentRect)

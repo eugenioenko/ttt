@@ -203,3 +203,27 @@ func TestPluginNestedDefaultsOnlyRemoveObjectsCreatedByInstall(t *testing.T) {
 		t.Fatalf("remaining user settings = %#v, want %#v", obj, want)
 	}
 }
+
+func TestPluginMouseScrollLines(t *testing.T) {
+	a := buildTestApp(t, config.DefaultSettings())
+	a.settingsFile = filepath.Join(t.TempDir(), "settings.json")
+	api := NewPluginSettingsAPI(a)
+	for _, tc := range []struct {
+		value any
+		want  int
+	}{{0, 1}, {21, 20}, {8, 8}, {nil, 3}} {
+		if err := api.Set("editor.mouseScrollLines", tc.value); err != nil {
+			t.Fatal(err)
+		}
+		if got := a.Settings.Editor.MouseScrollLines; got != tc.want {
+			t.Errorf("plugin set %v: live mouseScrollLines = %d, want %d", tc.value, got, tc.want)
+		}
+		saved, err := a.readSettings()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := saved.Editor.MouseScrollLines; got != tc.want {
+			t.Errorf("plugin set %v: reloaded mouseScrollLines = %d, want %d", tc.value, got, tc.want)
+		}
+	}
+}

@@ -35,6 +35,7 @@ type EditorPaneWidget struct {
 	Buf                              *buffer.Buffer
 	Cursor                           *cursor.Cursor
 	Viewport                         *view.Viewport
+	MouseScrollLines                 int
 	hScrollPending                   bool
 	Undo                             *undo.UndoStack
 	Selection                        *selection.Selection
@@ -163,6 +164,7 @@ func NewEditorPaneWidget(buf *buffer.Buffer, cur *cursor.Cursor, vp *view.Viewpo
 		Buf:               buf,
 		Cursor:            cur,
 		Viewport:          vp,
+		MouseScrollLines:  config.DefaultMouseScrollLines,
 		AutoDedent:        true,
 		AutoIndent:        true,
 		AutoClosing:       config.DefaultAutoClosingSettings(),

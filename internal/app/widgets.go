@@ -530,6 +530,7 @@ func newEditorGroup(s *config.Settings, borders *term.BorderSet, bracketStyles [
 	editorGroup.Editor.AutoClosing = s.Editor.AutoClosing
 	editorGroup.Editor.LegacyScrollbarGlyphs = s.Appearance.ScrollbarGlyphs == config.ScrollbarGlyphsLegacy
 	editorGroup.Editor.ScrollbarGitMarks = s.Editor.IsScrollbarGitMarksEnabled()
+	editorGroup.Editor.MouseScrollLines = s.Editor.MouseScrollLines
 	editorGroup.UndoDeleteCursorStart = s.Editor.UndoDeleteCursorStart
 	editorGroup.BracketPairColorization = s.Editor.BracketPairColorization
 	editorGroup.Editor.BracketPairColorization = s.Editor.BracketPairColorization
