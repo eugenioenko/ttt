@@ -50,11 +50,12 @@ type ClientCapabilities struct {
 }
 
 type WorkspaceClientCapabilities struct {
-	ApplyEdit      bool                                   `json:"applyEdit,omitempty"`
-	Configuration  bool                                   `json:"configuration,omitempty"`
-	ExecuteCommand *ExecuteCommandClientCapabilities      `json:"executeCommand,omitempty"`
-	Diagnostics    *DiagnosticWorkspaceClientCapabilities `json:"diagnostics,omitempty"`
-	InlayHint      *InlayHintWorkspaceClientCapabilities  `json:"inlayHint,omitempty"`
+	ApplyEdit      bool                                       `json:"applyEdit,omitempty"`
+	Configuration  bool                                       `json:"configuration,omitempty"`
+	ExecuteCommand *ExecuteCommandClientCapabilities          `json:"executeCommand,omitempty"`
+	Diagnostics    *DiagnosticWorkspaceClientCapabilities     `json:"diagnostics,omitempty"`
+	InlayHint      *InlayHintWorkspaceClientCapabilities      `json:"inlayHint,omitempty"`
+	SemanticTokens *SemanticTokensWorkspaceClientCapabilities `json:"semanticTokens,omitempty"`
 }
 
 type ExecuteCommandClientCapabilities struct {
@@ -66,6 +67,10 @@ type DiagnosticWorkspaceClientCapabilities struct {
 }
 
 type InlayHintWorkspaceClientCapabilities struct {
+	RefreshSupport bool `json:"refreshSupport"`
+}
+
+type SemanticTokensWorkspaceClientCapabilities struct {
 	RefreshSupport bool `json:"refreshSupport"`
 }
 
@@ -83,6 +88,24 @@ type TextDocumentClientCapabilities struct {
 	CodeAction         *CodeActionClientCapabilities         `json:"codeAction,omitempty"`
 	Diagnostic         *DiagnosticClientCapabilities         `json:"diagnostic,omitempty"`
 	InlayHint          *InlayHintClientCapabilities          `json:"inlayHint,omitempty"`
+	SemanticTokens     *SemanticTokensClientCapabilities     `json:"semanticTokens,omitempty"`
+}
+
+// SemanticTokensClientCapabilities advertises full-document semantic tokens in
+// the relative format. ttt draws each token as one run of characters on one
+// line, so it does not ask for multiline or overlapping tokens.
+type SemanticTokensClientCapabilities struct {
+	DynamicRegistration     bool                   `json:"dynamicRegistration,omitempty"`
+	Requests                SemanticTokensRequests `json:"requests"`
+	TokenTypes              []string               `json:"tokenTypes"`
+	TokenModifiers          []string               `json:"tokenModifiers"`
+	Formats                 []string               `json:"formats"`
+	MultilineTokenSupport   bool                   `json:"multilineTokenSupport,omitempty"`
+	OverlappingTokenSupport bool                   `json:"overlappingTokenSupport,omitempty"`
+}
+
+type SemanticTokensRequests struct {
+	Full bool `json:"full"`
 }
 
 type InlayHintClientCapabilities struct {
@@ -151,6 +174,43 @@ type ServerCapabilities struct {
 	DocumentRangeFormattingProvider BoolOrObject             `json:"documentRangeFormattingProvider,omitempty"`
 	DiagnosticProvider              *DiagnosticOptions       `json:"diagnosticProvider,omitempty"`
 	InlayHintProvider               InlayHintOptions         `json:"inlayHintProvider,omitempty"`
+	SemanticTokensProvider          *SemanticTokensOptions   `json:"semanticTokensProvider,omitempty"`
+}
+
+// SemanticTokenTypes is the semantic token vocabulary ttt styles, advertised to
+// servers in this order. It is the standard LSP set; a server may use fewer.
+func SemanticTokenTypes() []string {
+	return []string{
+		"namespace", "type", "class", "enum", "interface", "struct",
+		"typeParameter", "parameter", "variable", "property", "enumMember",
+		"event", "function", "method", "macro", "keyword", "modifier",
+		"comment", "string", "number", "regexp", "operator", "decorator",
+	}
+}
+
+type SemanticTokensOptions struct {
+	Legend SemanticTokensLegend `json:"legend"`
+	// Full is the boolean or the {delta} object form; ttt always requests the
+	// full list rather than a delta.
+	Full             BoolOrObject `json:"full,omitempty"`
+	Range            BoolOrObject `json:"range,omitempty"`
+	WorkDoneProgress bool         `json:"workDoneProgress,omitempty"`
+}
+
+type SemanticTokensLegend struct {
+	TokenTypes     []string `json:"tokenTypes"`
+	TokenModifiers []string `json:"tokenModifiers,omitempty"`
+}
+
+type SemanticTokensParams struct {
+	TextDocument TextDocumentIdentifier `json:"textDocument"`
+}
+
+// SemanticTokens holds the relative, delta-encoded token data of
+// textDocument/semanticTokens/full: five integers per token.
+type SemanticTokens struct {
+	ResultID string `json:"resultId,omitempty"`
+	Data     []int  `json:"data"`
 }
 
 // InlayHintOptions accepts the boolean or object form of inlayHintProvider;

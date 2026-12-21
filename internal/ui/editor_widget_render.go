@@ -425,9 +425,10 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 					lineBg = conflictBg
 				}
 			}
-			var lineSpans []ColSpan
+			var lineSpans, lineFgSpans []ColSpan
 			if e.DiffOverlay != nil {
 				lineSpans = e.DiffOverlay.Spans[lineIdx]
+				lineFgSpans = e.DiffOverlay.FgSpans[lineIdx]
 			}
 			segment := rowText(e.Buf.Lines[lineIdx], segmentByte, row)
 			ghosts := e.ghostTextsAt(row, editorW)
@@ -468,6 +469,12 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 					if bc.col == colIdx {
 						style = bc.style
 						break
+					}
+				}
+
+				if len(lineFgSpans) > 0 && inText {
+					if fg := spanStyle(lineFgSpans, colIdx); fg != 0 {
+						style = fg
 					}
 				}
 

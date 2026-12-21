@@ -28,6 +28,9 @@ const (
 	// fakeInlayLogEnv names a file the fake server appends each inlay hint
 	// request's file name to.
 	fakeInlayLogEnv = "TTT_APP_FAKE_INLAY_LOG"
+	// fakeSemanticLogEnv names a file the fake server appends each semantic
+	// tokens request's file name to.
+	fakeSemanticLogEnv = "TTT_APP_FAKE_SEMANTIC_LOG"
 )
 
 // runFakePullServer answers each pull with one diagnostic naming the file and
@@ -67,6 +70,10 @@ func runFakePullServer(interFile bool) error {
 			caps := map[string]any{
 				"diagnosticProvider": map[string]any{"interFileDependencies": interFile},
 				"inlayHintProvider":  true,
+				"semanticTokensProvider": map[string]any{
+					"legend": map[string]any{"tokenTypes": []string{"keyword", "namespace", "variable"}},
+					"full":   true,
+				},
 			}
 			if extra := os.Getenv(fakePullCapabilitiesEnv); extra != "" {
 				if err := json.Unmarshal([]byte(extra), &caps); err != nil {
@@ -121,6 +128,28 @@ func runFakePullServer(interFile bool) error {
 				"position": map[string]int{"line": 0, "character": 5},
 				"label":    "hint",
 			}}); err != nil {
+				return err
+			}
+		case "textDocument/semanticTokens/full":
+			var params lsp.SemanticTokensParams
+			if err := json.Unmarshal(msg.Params, &params); err != nil {
+				return err
+			}
+			if path := os.Getenv(fakeSemanticLogEnv); path != "" {
+				f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+				if err != nil {
+					return err
+				}
+				_, err = fmt.Fprintln(f, filepath.Base(params.TextDocument.URI))
+				if closeErr := f.Close(); err == nil {
+					err = closeErr
+				}
+				if err != nil {
+					return err
+				}
+			}
+			// package a: "package" as keyword, "a" as namespace.
+			if err := reply(msg.ID, map[string]any{"data": []int{0, 0, 7, 0, 0, 0, 8, 1, 1, 0}}); err != nil {
 				return err
 			}
 		case "shutdown":

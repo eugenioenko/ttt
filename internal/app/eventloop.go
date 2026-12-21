@@ -133,6 +133,7 @@ func RunEventLoop(
 			app.EnsureLSPOpen(filePath)
 			app.ScheduleDiagnosticPull(true)
 			app.inlayHints.Schedule(true)
+			app.semanticTokens.Schedule(true)
 			app.RefreshSymbols()
 		} else if line != lastOutlineLine {
 			lastOutlineLine = line
@@ -448,6 +449,8 @@ func RunEventLoop(
 				app.pulls.refresh(v.Server)
 			case *LSPInlayHintRefresh:
 				app.inlayHints.Refresh(v.Server)
+			case *LSPSemanticTokensRefresh:
+				app.semanticTokens.Refresh(v.Server)
 			case *LSPServerStopped:
 				app.handleLSPServerStopped(v)
 			case *LSPServerRestarted:
