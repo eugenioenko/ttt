@@ -214,7 +214,7 @@ All editor settings are nested under the `editor` key.
 
 ### Language-specific wrapping
 
-**Options > Markdown** and **Settings > Markdown** expose the Markdown `wordWrap` and `wordWrapColumn` overrides. Word Wrap offers Use Editor Default, On, and Off. Wrap Width offers Use Editor Default, Pane Width (`0`), and Custom (a positive column limit). These settings control Markdown source editing; rendered Markdown still uses `markdown.wrapWidth`.
+**Options > Markdown** and **Settings > Markdown** expose the Markdown `wordWrap` and `wordWrapColumn` overrides. Word Wrap offers Use Editor Default, On, and Off. Source Wrap Width (called Wrap width in Settings) offers Use Editor Default, Pane Width (`0`), and Custom (a positive column limit). Preview Wrap Width controls rendered Markdown separately through `markdown.wrapWidth`.
 
 Each wrap field resolves independently: language override → global setting → built-in default. The global defaults are `wordWrap: false`, `wordWrapColumn: 0`, and `wordWrapBreak: "word"`. When no Markdown override entry exists, Markdown enables wrapping by default through `languageOverrides.markdown.wordWrap: true`, while inheriting the global width and break mode. Existing Markdown override entries are preserved, including empty entries and width-only overrides. Set that override to `false` to disable Markdown wrapping, or use an empty `"markdown": {}` entry to inherit all global wrap settings.
 
@@ -436,7 +436,7 @@ The `delve` provider supports local PID attach, headless server attach, and Go l
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `markdown.wrapWidth` | int | `80` | Column width at which prose wraps in rendered markdown (hover popups and plugin markdown widgets) |
+| `markdown.wrapWidth` | int | `80` | Maximum columns for rendered prose in Markdown previews, Commit Details, and plugin Markdown widgets. Set a positive integer in Options > Markdown > Preview Wrap Width or Settings > Appearance > Markdown > Wrap width |
 | `markdown.rememberViewState` | bool | `true` | Remember the last preview/source choice across restarts and use it for all newly opened Markdown files. Available in Settings > Markdown and Options > Markdown. When disabled, files open in source view and the saved choice is left unchanged |
 
 ## Autocomplete
