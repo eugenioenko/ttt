@@ -142,8 +142,7 @@ func (a *App) applyGitGutterResult(v *gitGutterResult) {
 func (a *App) closeConflictedInlineDiff(v *gitGutterResult) {
 	closed := false
 	for _, group := range a.editorGroups() {
-		if group.IsInlineDiffPath(v.Path) {
-			group.DisableInlineDiff(v.Path)
+		if a.closeInlineDiff(group, v.Path) {
 			closed = true
 		}
 	}

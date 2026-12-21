@@ -3,6 +3,8 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/eugenioenko/ttt/internal/highlight"
@@ -77,38 +79,90 @@ func TestSemanticTokensClearRootIsScoped(t *testing.T) {
 	}
 }
 
-func TestSemanticTokensRefreshAllColorsEveryDocument(t *testing.T) {
-	a, paths := fakePullServersApp(t, false, "b.go", "a.go")
-	a.semanticTokens.RefreshAll()
+func requireSemanticSpans(t *testing.T, a *App, paths ...string) {
+	t.Helper()
 	for _, path := range paths {
-		if _, ok := a.semanticTokens.applied[path]; !ok {
-			t.Errorf("no tokens requested for %s", path)
+		if a.EditorGroup.ActiveFilePath() != path && !a.EditorGroup.SwitchToTabByPath(path) {
+			t.Fatalf("no tab for %s", path)
+		}
+		overlay := a.EditorGroup.Editor.DiffOverlay
+		if overlay == nil || len(overlay.FgSpans[0]) == 0 {
+			t.Fatalf("no semantic colors for %s", path)
+		}
+		spans := overlay.FgSpans[0]
+		if last := spans[len(spans)-1]; last.Start != 8 || last.End != 9 || last.Style != term.StyleSyntaxNamespace {
+			t.Fatalf("missing namespace for %s: %+v", path, spans)
 		}
 	}
 }
 
-func TestSemanticTokensServerRefreshColorsEveryDocument(t *testing.T) {
+func TestSemanticTokensReturnAfterInlineDiff(t *testing.T) {
+	withoutTokenTheme(t)
+	a, paths := fakePullServersApp(t, false, "a.go")
+	repo := &baselineRepository{testSCMRepository: testSCMRepository{root: filepath.Dir(paths[0])}}
+	a.Repository.Close()
+	a.Repository = NewRepositoryState(NewChangesPanelWithProvider(&testSCMProvider{repo: repo}, repo.Root()), []string{repo.Root()})
+	t.Cleanup(a.Repository.Close)
+	a.SyncRepositoryBranch()
+	a.semanticTokens.Schedule(true)
+	requireSemanticSpans(t, a, paths...)
+	a.ToggleInlineDiff()
+	if !a.EditorGroup.IsInlineDiffActive() {
+		t.Fatal("inline diff did not open")
+	}
+	a.ToggleInlineDiff()
+	if a.EditorGroup.IsInlineDiffActive() {
+		t.Fatal("inline diff did not close")
+	}
+	requireSemanticSpans(t, a, paths...)
+}
+
+func TestSemanticTokensRefreshAllColorsEveryDocument(t *testing.T) {
+	withoutTokenTheme(t)
 	a, paths := fakePullServersApp(t, false, "b.go", "a.go")
 	a.semanticTokens.RefreshAll()
-	key, ok := a.semanticTokens.applied[paths[0]]
-	if !ok {
-		t.Fatal("semantic tokens were not applied")
+	requireSemanticSpans(t, a, paths...)
+}
+
+func TestSemanticTokensServerRefreshColorsEveryDocument(t *testing.T) {
+	withoutTokenTheme(t)
+	a, paths := fakePullServersApp(t, false, "b.go", "a.go")
+	a.semanticTokens.Refresh("go")
+	requireSemanticSpans(t, a, paths...)
+}
+
+func TestSemanticTokensServerRefreshCoalescesAndKeepsColors(t *testing.T) {
+	withoutTokenTheme(t)
+	logPath := filepath.Join(t.TempDir(), "semantic.log")
+	t.Setenv(fakeSemanticLogEnv, logPath)
+	a, paths := fakePullServersApp(t, false, "b.go", "c.ts", "a.go")
+	a.semanticTokens.RefreshAll()
+	requireSemanticSpans(t, a, paths...)
+	requireNoError(t, os.Truncate(logPath, 0))
+	drain := queueTaskDelivery(t, a)
+	for range 5000 {
+		a.semanticTokens.Refresh("go")
 	}
-	a.semanticTokens.ClearAll()
-	a.semanticTokens.Refresh(key.server)
-	for _, path := range paths {
-		if _, ok := a.semanticTokens.applied[path]; !ok {
-			t.Errorf("server refresh skipped %s", path)
-		}
+	requireSemanticSpans(t, a, paths...)
+	drain()
+	requireSemanticSpans(t, a, paths...)
+	data, err := os.ReadFile(logPath)
+	requireNoError(t, err)
+	got := strings.Fields(string(data))
+	slices.Sort(got)
+	if !slices.Equal(got, []string{"a.go", "b.go"}) {
+		t.Fatalf("full requests after refresh burst = %v", got)
 	}
 }
 
 func TestSemanticTokensRefreshKeepsOtherServersActiveRequest(t *testing.T) {
+	withoutTokenTheme(t)
 	a, paths := fakePullServersApp(t, false, "a.go")
+	drain := queueTaskDelivery(t, a)
+	a.semanticTokens.Schedule(false)
 	a.semanticTokens.Refresh("other-server")
-	if _, ok := a.semanticTokens.applied[paths[0]]; !ok {
-		t.Fatal("the active document's request was cancelled without replacement")
-	}
+	drain()
+	requireSemanticSpans(t, a, paths...)
 }
 
 func TestSemanticTokensDisabledDoNotRequest(t *testing.T) {

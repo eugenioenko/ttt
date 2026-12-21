@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/eugenioenko/ttt/internal/i18n"
+	"github.com/eugenioenko/ttt/internal/ui"
 )
 
 type inlineDiffRepo struct {
@@ -58,13 +59,25 @@ func (a *App) openInlineDiff(path, repoDir, relPath string) (opened, conflict bo
 	return true, false, nil
 }
 
+func (a *App) closeInlineDiff(group *ui.EditorGroupWidget, path string) bool {
+	if !group.IsInlineDiffPath(path) {
+		return false
+	}
+	group.DisableInlineDiff(path)
+	// Opening the diff reloads a clean buffer, invalidating its text spans
+	// without a tab change to trigger a new semantic token request.
+	if group.ActiveFilePath() == path && a.semanticTokens.enabled() {
+		a.semanticTokens.schedule(path, group.ActiveLanguage(), "", true)
+	}
+	return true
+}
+
 func (a *App) ToggleInlineDiff() {
 	path := a.EditorGroup.ActiveFilePath()
 	if path == "" || !a.EditorGroup.IsEditorActive() || a.EditorGroup.IsActiveVirtual() {
 		return
 	}
-	if a.EditorGroup.IsInlineDiffPath(path) {
-		a.EditorGroup.DisableInlineDiff(path)
+	if a.closeInlineDiff(a.EditorGroup, path) {
 		return
 	}
 	repoDir, relPath, ok := a.repoPathForFile(path)

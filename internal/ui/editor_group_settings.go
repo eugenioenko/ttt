@@ -24,7 +24,9 @@ func (g *EditorGroupWidget) SetActiveLanguage(selection string) {
 		return
 	}
 	t := g.activeTab()
+	g.catchUpDecorations(t.FilePath)
 	t.LanguageSelection = selection
+	t.Annotations = g.mergedDecorations(t)
 	t.Highlighter.Close()
 	t.Highlighter = g.tabHighlighter(t)
 	if t.autoClosing != nil {

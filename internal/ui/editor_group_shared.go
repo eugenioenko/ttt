@@ -88,7 +88,7 @@ func (g *EditorGroupWidget) cloneTabTo(index int, target *EditorGroupWidget) boo
 		target.tabs = nil
 		target.pinnedCount = 0
 	}
-	clone.Annotations = target.mergedDecorations(clone.FilePath, clone.Buf, clone.TabSize)
+	clone.Annotations = target.mergedDecorations(&clone)
 	target.tabs = append(target.tabs, clone)
 	target.SwitchTab(len(target.tabs) - 1)
 	g.syncTabs()
@@ -209,6 +209,7 @@ func (g *EditorGroupWidget) syncDocumentViews(source *editorTab) {
 			t.TabSize, t.UseTabs = source.TabSize, source.UseTabs
 			if identityChanged {
 				peer.rebuildHighlighter(t)
+				t.Annotations = peer.mergedDecorations(t)
 			}
 			peer.syncSharedTab(t)
 		}

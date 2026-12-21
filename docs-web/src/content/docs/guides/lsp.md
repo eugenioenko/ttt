@@ -456,7 +456,7 @@ Turn semantic tokens off for every server with:
 }
 ```
 
-Disabled, TTT sends no semantic token requests and clears the tokens already on screen. Tokens are also dropped when a file closes or its server stops, and requested again on the next edit or tab switch. A server asking for a refresh with `workspace/semanticTokens/refresh` re-requests the active document's tokens and drops the ones on its other open documents; each is requested again when its tab becomes active.
+Disabled, TTT sends no semantic token requests and clears the tokens already on screen. Tokens are also dropped when a file closes or its server stops, and requested again on the next edit or tab switch. TTT combines repeated `workspace/semanticTokens/refresh` requests from the same server and refreshes all of its open documents after 400 ms of quiet. Existing colors stay visible until the replacements arrive. Plain Text mode hides semantic colors while keeping other decorations visible.
 
 ### Project roots: the `rootMarkers` field
 
