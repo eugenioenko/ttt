@@ -50,3 +50,33 @@ func TestSidebarDragDrawsLatestQueuedWidth(t *testing.T) {
 		t.Fatalf("release should draw and save width %d, rendered widths %v", end, probe.widths)
 	}
 }
+
+func TestSidebarEdgeClickDuringOpeningKeepsSidebarVisible(t *testing.T) {
+	for _, side := range []string{config.SidebarPositionLeft, config.SidebarPositionRight} {
+		t.Run(side, func(t *testing.T) {
+			previous := config.OverrideConfigDir
+			config.OverrideConfigDir = t.TempDir()
+			t.Cleanup(func() { config.OverrideConfigDir = previous })
+			a := prepareListenTestApp(t)
+			t.Cleanup(a.CloseTasks)
+			a.SetSidebarPosition(side)
+			a.anim.engine.SetEnabled(true)
+			a.beginAnimationFrame()
+			a.ShowSidebar()
+			a.Root.Render(a.Renderer.NextFrame(80, 24))
+			r := a.SplitPanel.GetRect()
+			x := r.X
+			if side == config.SidebarPositionRight {
+				x += r.W - 1
+			}
+			a.Root.HandleEvent(tcell.NewEventMouse(x, r.Y+3, tcell.Button1, 0))
+			if !a.SplitPanel.Dragging() {
+				t.Fatal("edge press did not capture the pointer")
+			}
+			a.Root.HandleEvent(tcell.NewEventMouse(x, r.Y+3, tcell.ButtonNone, 0))
+			if !a.Sidebar.Visible || config.LoadState().SidebarHidden {
+				t.Fatal("stationary edge click closed the opening sidebar")
+			}
+		})
+	}
+}
