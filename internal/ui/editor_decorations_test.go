@@ -934,3 +934,25 @@ func TestSnapshotLanguagePreservesWorkingDecorations(t *testing.T) {
 		t.Fatal("changing snapshot language removed the working decoration")
 	}
 }
+
+func TestSnapshotDoesNotInheritClosedFileDecorations(t *testing.T) {
+	g, dir := newDecoratedGroup(t, map[string]string{"a.go": "package a\n"})
+	path := filepath.Join(dir, "a.go")
+	openCommitted(t, g, path)
+	g.SetDecorations("plugin:test", path, []Decoration{tint(0, term.StyleDiffAdded)})
+	g.OpenBufferReadOnly("revision", path, []string{"package old"})
+	g.SwitchToTabByPath(path)
+	g.CloseTab()
+	g.SetActiveLanguage(highlight.PlainText)
+	if !g.IsActiveReadOnly() || g.Editor.DiffOverlay != nil {
+		t.Fatal("snapshot inherited closed file decorations")
+	}
+	openCommitted(t, g, path)
+	if o := g.Editor.DiffOverlay; o == nil || o.LineBg[0] != term.StyleDiffAdded {
+		t.Fatal("reopened working file lost its decoration")
+	}
+	g.SetDecorations("plugin:test", path, nil)
+	if g.Editor.DiffOverlay != nil {
+		t.Fatal("clearing decorations targeted the earlier snapshot")
+	}
+}
