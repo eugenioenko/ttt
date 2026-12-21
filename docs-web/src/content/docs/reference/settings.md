@@ -287,6 +287,7 @@ All Explorer options below are available in **Settings > Explorer**, grouped und
 | `explorer.dimStagedGitColors` | bool | `false` | Render staged changes in a dimmed version of their status color, telling them apart from pending ones. Off by default: the Changes panel already separates staged from unstaged, and the extra shades make the explorer busier. Needs `explorer.gitStatusColors` |
 | `explorer.autoReveal` | bool | `false` | Expand the file explorer to the active file and select it whenever the active file changes. **Explorer: Reveal Active File** does the same on demand |
 | `explorer.compactFolders` | bool | `true` | Show a folder whose only entry is another folder as one row, such as `src/main/java`. Expanding the row opens the whole chain. Right-clicking a segment acts on that folder; other actions on the row apply to the deepest folder |
+| `explorer.folderIcons` | bool | `false` | Show an icon on folders, with their own glyph for common names such as `.git`, `node_modules`, `docs` or `tests`. Needs `appearance.icons` set to `"nerd-font"`. Files shift right by the width of the chevron so icons stay in one column |
 | `explorer.useTrash` | bool | `true` | Move deleted files and folders to system Trash. Linux and FreeBSD require `gio` from GLib; Android is unsupported. Failed Trash operations report an error without deleting permanently. Set to `false` for permanent deletion with an explicit warning. Available under **Settings > Explorer > Files** |
 
 ## Quick Open
@@ -627,6 +628,7 @@ When `editor.formatOnSave` is `true`, external formatters take priority over LSP
     "dimStagedGitColors": false,
     "autoReveal": false,
     "compactFolders": true,
+    "folderIcons": false,
     "useTrash": true
   },
   "sidebar": {

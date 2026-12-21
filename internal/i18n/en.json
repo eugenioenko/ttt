@@ -1155,6 +1155,7 @@
   "settings.files": "Files",
   "settings.focusEditorOnOpen": "Focus editor on open",
   "settings.formatOnSave": "Format on save",
+  "settings.folderIcons": "Folder icons",
   "settings.forwardTerminalShortcuts": "Forward shortcuts to terminal",
   "settings.fullLineSelection": "Full line selection",
   "settings.links": "Links",

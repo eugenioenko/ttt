@@ -14,6 +14,13 @@ func setFileIcon(node *widgets.TreeNode) {
 	node.IconStyle = mutedIconStyle(node, style)
 }
 
+func setDirIcon(node *widgets.TreeNode) {
+	glyph, style := ui.DirIconForPath(config.IconsNerdFont, node.ID, false)
+	node.Icon = glyph
+	node.IconExpanded, _ = ui.DirIconForPath(config.IconsNerdFont, node.ID, true)
+	node.IconStyle = mutedIconStyle(node, style)
+}
+
 // setLabelIcon leaves Icon free for rows that already use it, such as the Git
 // status letter.
 func setLabelIcon(node *widgets.TreeNode, name string) {

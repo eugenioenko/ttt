@@ -1961,3 +1961,32 @@ func TestTreeHeadingsAreNeverSelected(t *testing.T) {
 		t.Errorf("clicking a heading selected %d and activated %v, want neither", tree.SelectedIndex(), activated)
 	}
 }
+
+func TestTreeRenderExpandedIconAndAlignedLeaves(t *testing.T) {
+	tree := NewTreeWidget(TreeConfig{
+		AlignLeaves: true,
+		Items: []*TreeNode{
+			{ID: "d", Label: "dir", Icon: "C", IconExpanded: "O", Expanded: true, Children: []*TreeNode{
+				{ID: "f", Label: "file", Icon: "F"},
+			}},
+			{ID: "e", Label: "empty", Icon: "C", IconExpanded: "O", Expandable: true},
+		},
+	})
+	s := renderWidget(tree, 0, 0, 20, 10)
+	column := func(row int, ch rune) int {
+		for x, cell := range s.cells[row] {
+			if cell.Ch == ch {
+				return x
+			}
+		}
+		t.Fatalf("row %d: %q not drawn", row, ch)
+		return -1
+	}
+	open, closed := column(0, 'O'), column(2, 'C')
+	if open != closed {
+		t.Errorf("expanded icon at %d, collapsed icon at %d", open, closed)
+	}
+	if file := column(1, 'F'); file != open+tree.Config.Indent {
+		t.Errorf("file icon at %d, want one indent right of the folder icon at %d", file, open)
+	}
+}

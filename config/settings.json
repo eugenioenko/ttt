@@ -88,6 +88,7 @@
     "dimStagedGitColors": false,
     "autoReveal": false,
     "compactFolders": true,
+    "folderIcons": false,
     "useTrash": true
   },
   "sidebar": {
