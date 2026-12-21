@@ -18,6 +18,8 @@ type SidebarWidget struct {
 	pointerCaptureInvalidated func()
 	cancelingPointerCapture   bool
 	lastSeenBtn               tcell.ButtonMask
+	buttonHeld                bool
+	pressChild                Widget
 }
 
 func NewSidebarWidget() *SidebarWidget {
@@ -122,18 +124,35 @@ func (s *SidebarWidget) captureChild(child Widget) {
 }
 
 func (s *SidebarWidget) HandleEvent(ev tcell.Event) EventResult {
+	mev, ok := ev.(*tcell.EventMouse)
+	var routed Widget
+	if ok {
+		btn := mev.Buttons()
+		held := btn&tcell.Button1 != 0
+		freshPress := held && !s.buttonHeld
+		s.buttonHeld = held
+		if freshPress {
+			s.pressChild = nil
+		}
+		defer func() {
+			if btn == tcell.ButtonNone {
+				s.deliverPressRelease(mev, routed)
+			}
+		}()
+	}
 	if s.capturedChild != nil {
+		routed = s.capturedChild
 		result := s.capturedChild.HandleEvent(ev)
-		if tev, ok := ev.(*tcell.EventMouse); ok && tev.Buttons() == tcell.ButtonNone {
+		if mev != nil && mev.Buttons() == tcell.ButtonNone {
 			s.capturedChild = nil
 			s.lastSeenBtn = tcell.ButtonNone
 		}
 		return result
 	}
-	if tev, ok := ev.(*tcell.EventMouse); ok {
-		_, my := tev.Position()
+	if mev != nil {
+		_, my := mev.Position()
 		r := s.GetRect()
-		btn := tev.Buttons()
+		btn := mev.Buttons()
 		prevBtn := s.lastSeenBtn
 		s.lastSeenBtn = btn
 
@@ -149,11 +168,26 @@ func (s *SidebarWidget) HandleEvent(ev tcell.Event) EventResult {
 	}
 	active := s.ActiveWidget()
 	if active != nil {
+		routed = active
 		result := active.HandleEvent(ev)
 		if result == EventCaptured {
 			s.captureChild(active)
+			if mev != nil && mev.Buttons()&tcell.Button1 != 0 {
+				s.pressChild = active
+			}
 		}
 		return result
 	}
 	return EventIgnored
+}
+
+// deliverPressRelease gives the release to the child that took the press even
+// after its pointer capture was canceled, so that child can end a gesture it is
+// still suppressing.
+func (s *SidebarWidget) deliverPressRelease(ev *tcell.EventMouse, routed Widget) {
+	target := s.pressChild
+	s.pressChild = nil
+	if target != nil && target != routed {
+		target.HandleEvent(ev)
+	}
 }

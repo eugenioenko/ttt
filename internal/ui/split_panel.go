@@ -47,6 +47,8 @@ type SplitPanelWidget struct {
 	OnRightClick              func()
 	dragging                  bool
 	wasPressed                bool
+	buttonHeld                bool
+	pressChild                Widget
 	capturedChild             Widget
 	pointerCaptureInvalidated func()
 	cancelingPointerCapture   bool
@@ -352,8 +354,20 @@ func (s *SplitPanelWidget) HandleEvent(ev tcell.Event) EventResult {
 	btn := mev.Buttons()
 	pressed := btn&tcell.Button1 != 0
 	freshClick := pressed && !s.wasPressed
+	freshPress := pressed && !s.buttonHeld
 	s.wasPressed = pressed
+	s.buttonHeld = pressed
+	if freshPress {
+		s.pressChild = nil
+	}
 	inBounds := my >= r.Y && my < r.Y+r.H && mx >= r.X && mx < r.X+r.W
+
+	var routed Widget
+	defer func() {
+		if btn == tcell.ButtonNone {
+			s.deliverPressRelease(mev, routed)
+		}
+	}()
 
 	if s.dragging {
 		if pressed {
@@ -365,6 +379,7 @@ func (s *SplitPanelWidget) HandleEvent(ev tcell.Event) EventResult {
 	}
 
 	if s.capturedChild != nil {
+		routed = s.capturedChild
 		if btn == tcell.ButtonNone {
 			s.capturedChild.HandleEvent(ev)
 			s.capturedChild = nil
@@ -400,10 +415,14 @@ func (s *SplitPanelWidget) HandleEvent(ev tcell.Event) EventResult {
 		}
 		if onSidebar {
 			if s.Left != nil {
+				routed = s.Left
 				result := s.Left.HandleEvent(ev)
 				slog.Debug("splitPanel", "action", "leftChild", "result", result)
 				if result == EventCaptured {
 					s.capturedChild = s.Left
+					if pressed {
+						s.pressChild = s.Left
+					}
 					if s.OnLeftClick != nil {
 						s.OnLeftClick()
 					}
@@ -416,10 +435,14 @@ func (s *SplitPanelWidget) HandleEvent(ev tcell.Event) EventResult {
 			}
 		} else {
 			if s.Right != nil {
+				routed = s.Right
 				result := s.Right.HandleEvent(ev)
 				slog.Debug("splitPanel", "action", "rightChild", "result", result)
 				if result == EventCaptured {
 					s.capturedChild = s.Right
+					if pressed {
+						s.pressChild = s.Right
+					}
 					if s.OnRightClick != nil {
 						s.OnRightClick()
 					}
@@ -441,9 +464,13 @@ func (s *SplitPanelWidget) HandleEvent(ev tcell.Event) EventResult {
 			return EventCaptured
 		}
 		if s.Right != nil {
+			routed = s.Right
 			result := s.Right.HandleEvent(ev)
 			if result == EventCaptured {
 				s.capturedChild = s.Right
+				if pressed {
+					s.pressChild = s.Right
+				}
 				if s.OnRightClick != nil {
 					s.OnRightClick()
 				}
@@ -457,6 +484,17 @@ func (s *SplitPanelWidget) HandleEvent(ev tcell.Event) EventResult {
 	}
 
 	return EventIgnored
+}
+
+// deliverPressRelease gives the release to the child that took the press even
+// after its pointer capture was canceled and the pointer moved to the other
+// pane, so that child can end a gesture it is still suppressing.
+func (s *SplitPanelWidget) deliverPressRelease(ev *tcell.EventMouse, routed Widget) {
+	target := s.pressChild
+	s.pressChild = nil
+	if target != nil && target != routed {
+		target.HandleEvent(ev)
+	}
 }
 
 // clampedDividerX mirrors the divider clamp applied in Render, so hit

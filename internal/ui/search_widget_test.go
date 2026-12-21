@@ -640,6 +640,76 @@ func TestSearchCancelPointerCaptureSuppressesHeldRowPress(t *testing.T) {
 	}
 }
 
+func TestSearchCanceledDragReleaseInAnotherPaneClearsSuppression(t *testing.T) {
+	s := NewSearchWidget()
+	for i := 0; i < 10; i++ {
+		s.Groups = append(s.Groups, SearchFileGroup{
+			FilePath: fmt.Sprintf("/repo/file%d.go", i),
+			RelPath:  fmt.Sprintf("file%d.go", i),
+			Expanded: true,
+			Matches:  []SearchMatch{{FilePath: fmt.Sprintf("/repo/file%d.go", i), LineNum: 1, LineText: "asdf"}},
+		})
+	}
+	s.flatten()
+
+	sidebar := NewSidebarWidget()
+	sidebar.AddPanel("search", "Search", s)
+	other := &mockWidget{}
+	split := NewSplitPanelWidget()
+	split.Left = sidebar
+	split.Right = other
+	split.DividerPos = 24
+	split.ShowLeft = true
+	root := NewRoot(widgets.NewVStackWidget(split))
+	root.SetSize(60, 16)
+	render := func() {
+		t.Helper()
+		root.Render(makeGrid(60, 16))
+	}
+	render()
+	if !s.scrollbar.Visible() {
+		t.Fatal("fixture: the results should need a scrollbar")
+	}
+
+	barX, barY := s.scrollbar.X, s.scrollbar.Y
+	if got := root.HandleEvent(tcell.NewEventMouse(barX, barY, tcell.Button1, tcell.ModNone)); got != EventConsumed {
+		t.Fatalf("scrollbar press result = %v, want root-consumed capture", got)
+	}
+	if !s.scrollbar.IsDragging() || !root.PointerCaptureActive() {
+		t.Fatal("scrollbar press did not establish pointer capture")
+	}
+
+	// Shrinking the results makes Render cancel the thumb drag.
+	s.Groups = s.Groups[:2]
+	s.flatten()
+	render()
+	if s.scrollbar.IsDragging() || s.OwnsPointerCapture() || root.PointerCaptureActive() {
+		t.Fatalf("drag=%t capture=%t rootCapture=%t, want the canceled drag to release capture",
+			s.scrollbar.IsDragging(), s.OwnsPointerCapture(), root.PointerCaptureActive())
+	}
+	if split.capturedChild != nil || sidebar.capturedChild != nil {
+		t.Fatal("parents kept the canceled scrollbar capture")
+	}
+
+	r := s.GetRect()
+	rowX, rowY := r.X+2, r.Y+s.resultStartY
+	root.HandleEvent(tcell.NewEventMouse(rowX, rowY, tcell.Button1, tcell.ModNone))
+	if !s.Groups[0].Expanded {
+		t.Fatal("held row press after cancellation activated a result")
+	}
+
+	// The pointer moved to the editor pane before Button1 was released there.
+	root.HandleEvent(tcell.NewEventMouse(50, 8, tcell.ButtonNone, tcell.ModNone))
+	if s.scrollbarPress {
+		t.Fatal("release in another pane did not clear the scrollbar gesture")
+	}
+
+	root.HandleEvent(tcell.NewEventMouse(rowX, rowY, tcell.Button1, tcell.ModNone))
+	if s.Groups[0].Expanded {
+		t.Fatal("a fresh row press after release did not activate the row")
+	}
+}
+
 func TestSearchWheelDuringScrollbarDrag(t *testing.T) {
 	s := NewSearchWidget()
 	const w, h = 30, 12
