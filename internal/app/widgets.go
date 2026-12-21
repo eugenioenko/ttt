@@ -494,6 +494,7 @@ func newEditorGroup(s *config.Settings, borders *term.BorderSet, bracketStyles [
 	editorGroup.NativeLinks = s.Links.Native
 	editorGroup.Editor.NativeLinks = s.Links.Native
 	editorGroup.TabBar.SetStyle(s.Editor.TabBarStyle)
+	editorGroup.TabBar.NoWheelSwitch = !s.Editor.TabBarWheelSwitch
 	editorGroup.HighlightActiveBorder = s.Appearance.HighlightActiveGroupBorder
 	editorGroup.SetFileIconMode(s.Appearance.Icons)
 	editorGroup.InsertSpaces = s.Editor.InsertSpaces

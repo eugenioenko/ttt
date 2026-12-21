@@ -70,6 +70,7 @@ type TabBarWidget struct {
 	Tabs                      []Tab
 	Borders                   *term.BorderSet
 	ScrollOffset              int
+	NoWheelSwitch             bool
 	MoreButton                *MoreButtonWidget
 	PreviewButton             *MoreButtonWidget
 	PreviewHint               string
@@ -467,6 +468,9 @@ func (t *TabBarWidget) HandleEvent(ev tcell.Event) EventResult {
 	}
 
 	// Mouse wheel on tab bar switches tabs
+	if t.NoWheelSwitch && btn&(tcell.WheelUp|tcell.WheelDown) != 0 {
+		return EventConsumed
+	}
 	if btn&tcell.WheelUp != 0 && t.OnPrevTab != nil {
 		t.OnPrevTab()
 		return EventConsumed

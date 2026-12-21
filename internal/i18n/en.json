@@ -60,6 +60,7 @@
   "merge.view": "View",
   "menu.tabBarStyle": "Tab Bar Style",
   "settings.tabBarStyle": "Tab bar style",
+  "settings.tabBarWheelSwitch": "Switch tabs with the mouse wheel",
   "options.autoHide": "Auto-hide",
   "options.hidden": "Hidden",
   "menu.openToSide": "Open to the Side",

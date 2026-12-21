@@ -62,6 +62,7 @@
     "focusOnOpen": false,
     "inlineBlame": false,
     "tabBarStyle": "extended",
+    "tabBarWheelSwitch": true,
     "gutterStyle": "compact",
     "borderStyle": "rounded",
     "bracketPairColorization": false,
