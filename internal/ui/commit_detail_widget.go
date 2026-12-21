@@ -1621,9 +1621,9 @@ func (d *CommitDetailWidget) handleWheel(event *tcell.EventMouse) EventResult {
 	case buttons&tcell.WheelDown != 0 && sideways:
 		d.LeftCol += 4
 	case buttons&tcell.WheelUp != 0:
-		d.TopLine -= 3
+		d.TopLine -= d.mouseScrollLines
 	case buttons&tcell.WheelDown != 0:
-		d.TopLine += 3
+		d.TopLine += d.mouseScrollLines
 	case buttons&tcell.WheelLeft != 0:
 		d.LeftCol -= 4
 	case buttons&tcell.WheelRight != 0:
