@@ -890,13 +890,24 @@ func ReadSettings() (Settings, error) {
 }
 
 func ReadSettingsFile(path string) (Settings, error) {
-	s := DefaultSettings()
 	data, err := readSettingsFileBytes(path)
-	if err == nil {
-		if err = json.Unmarshal(data, &s); err != nil {
-			err = fmt.Errorf("%s: %w", path, err)
-			s = DefaultSettings()
-		}
+	if err != nil {
+		s := DefaultSettings()
+		normalizeSettings(&s)
+		return s, err
+	}
+	s, err := DecodeSettings(data)
+	if err != nil {
+		return s, fmt.Errorf("%s: %w", path, err)
+	}
+	return s, nil
+}
+
+func DecodeSettings(data []byte) (Settings, error) {
+	s := DefaultSettings()
+	err := json.Unmarshal(data, &s)
+	if err != nil {
+		s = DefaultSettings()
 	}
 	normalizeSettings(&s)
 	return s, err
@@ -927,15 +938,14 @@ func ReadSettingsObject(path string) (map[string]any, error) {
 }
 
 func SaveSettingsObject(path string, obj map[string]any) (Settings, error) {
-	var updated = DefaultSettings()
 	data, err := json.MarshalIndent(obj, "", "  ")
-	if err == nil {
-		err = json.Unmarshal(data, &updated)
-	}
 	if err != nil {
 		return Settings{}, err
 	}
-	normalizeSettings(&updated)
+	updated, err := DecodeSettings(data)
+	if err != nil {
+		return Settings{}, err
+	}
 	if err := writeFileAtomically(path, append(data, '\n'), 0644); err != nil {
 		return Settings{}, err
 	}

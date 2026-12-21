@@ -114,7 +114,7 @@ Press **Ctrl+G** to open the Go to Line dialog.
 
 ## Scrolling
 
-The mouse wheel and trackpad scroll the editor by **3 screen rows** per vertical scroll event. Set **Mouse scroll lines** under **Settings → Editor → Display** (`editor.mouseScrollLines`) to a value from 1 to 20. The cursor stays in place.
+By default, the mouse wheel and trackpad scroll the editor by **3 screen rows** per vertical scroll event. Choose 1–20 rows per event with **Mouse scroll lines** under **Settings → Editor → Display** (`editor.mouseScrollLines`). The cursor stays in place.
 
 **Scroll Line Up** and **Scroll Line Down** (**Ctrl+Up** / **Ctrl+Down**) move only the viewport by one visual row. The cursor and selection stay in place, so you can look at nearby text without losing your editing position.
 
