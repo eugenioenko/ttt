@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/eugenioenko/ttt/internal/config"
 	"github.com/eugenioenko/ttt/internal/widgets"
 
 	"github.com/gdamore/tcell/v3"
@@ -96,5 +97,41 @@ func TestExplorerRenameLeavesOtherTabsAlone(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(h.dir, "beta-renamed.txt")); err != nil {
 		t.Fatalf("expected beta-renamed.txt on disk: %v", err)
+	}
+}
+
+// A key bound to an explorer command wins over the tree's own handling of
+// that key while the explorer has focus, and stays untouched elsewhere.
+func TestExplorerHonorsBoundKey(t *testing.T) {
+	h := newTestHarness(t, 100, 30)
+	defer h.stop()
+
+	old := filepath.Join(h.dir, "alpha.txt")
+	h.openFile(old)
+	h.app.Keybindings = config.MergeKeybindings(config.DefaultKeybindings(), []config.KeyBinding{
+		{Key: "enter", Command: "explorer.rename"},
+	})
+	h.app.RebindKeys()
+
+	lines := len(h.app.EditorGroup.ActiveBuffer().Lines)
+	h.pressKey(tcell.KeyEnter, tcell.ModNone)
+	if got := len(h.app.EditorGroup.ActiveBuffer().Lines); got != lines+1 {
+		t.Fatalf("Enter in the editor should insert a line, got %d lines from %d", got, lines)
+	}
+
+	h.exec("sidebar.explorer")
+	h.app.Explorer.Tree.SelectByID(old)
+	h.redraw()
+	h.pressKey(tcell.KeyEnter, tcell.ModNone)
+	h.redraw()
+	for range filepath.Base(old) {
+		h.pressKey(tcell.KeyBackspace, tcell.ModNone)
+	}
+	h.typeText("renamed.txt")
+	h.pressKey(tcell.KeyEnter, tcell.ModNone)
+	h.redraw()
+
+	if _, err := os.Stat(filepath.Join(h.dir, "renamed.txt")); err != nil {
+		t.Fatalf("Enter did not rename the selected file: %v", err)
 	}
 }

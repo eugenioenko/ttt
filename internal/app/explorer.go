@@ -30,6 +30,7 @@ type NavigationPanel struct {
 
 	OnOpenFile   func(path string)
 	OnAction     func(commandID string)
+	OnKey        func(ev *tcell.EventKey) bool
 	OnRightClick func(node *widgets.TreeNode, sx, sy int)
 	OnRootMenu   func(node *widgets.TreeNode, sx, sy int)
 }
@@ -72,6 +73,9 @@ func NewNavigationPanel(settings config.ExplorerSettings, icons string, paths ..
 			if n.OnOpenFile != nil && node.ID != "" {
 				n.OnOpenFile(node.ID)
 			}
+		},
+		OnKeyFirst: func(ev *tcell.EventKey) bool {
+			return n.OnKey != nil && n.OnKey(ev)
 		},
 		OnKey: func(ev *tcell.EventKey, _ *widgets.TreeNode) bool {
 			switch term.KeyRune(ev) {
