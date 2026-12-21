@@ -3,6 +3,7 @@ package lsp
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -177,6 +178,40 @@ type ServerCapabilities struct {
 	SemanticTokensProvider          *SemanticTokensOptions   `json:"semanticTokensProvider,omitempty"`
 }
 
+// An invalid optional provider must not disable the entire language server.
+// Decode into a temporary value because json.Unmarshal can fill part of a
+// struct or allocate its pointer before reporting a type error.
+func decodeCapability[T any](raw json.RawMessage, dst *T) {
+	var value T
+	if len(raw) != 0 && json.Unmarshal(raw, &value) == nil {
+		*dst = value
+	}
+}
+
+func (c *ServerCapabilities) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	*c = ServerCapabilities{}
+	decodeCapability(raw["hoverProvider"], &c.HoverProvider)
+	decodeCapability(raw["codeActionProvider"], &c.CodeActionProvider)
+	decodeCapability(raw["referencesProvider"], &c.ReferencesProvider)
+	decodeCapability(raw["documentSymbolProvider"], &c.DocumentSymbolProvider)
+	decodeCapability(raw["definitionProvider"], &c.DefinitionProvider)
+	decodeCapability(raw["implementationProvider"], &c.ImplementationProvider)
+	decodeCapability(raw["typeDefinitionProvider"], &c.TypeDefinitionProvider)
+	decodeCapability(raw["completionProvider"], &c.CompletionProvider)
+	decodeCapability(raw["signatureHelpProvider"], &c.SignatureHelpProvider)
+	decodeCapability(raw["textDocumentSync"], &c.TextDocumentSync)
+	decodeCapability(raw["documentFormattingProvider"], &c.DocumentFormattingProvider)
+	decodeCapability(raw["documentRangeFormattingProvider"], &c.DocumentRangeFormattingProvider)
+	decodeCapability(raw["diagnosticProvider"], &c.DiagnosticProvider)
+	decodeCapability(raw["inlayHintProvider"], &c.InlayHintProvider)
+	decodeCapability(raw["semanticTokensProvider"], &c.SemanticTokensProvider)
+	return nil
+}
+
 // SemanticTokenTypes is the semantic token vocabulary ttt styles, advertised to
 // servers in this order. Lexical tokens are left to the grammar.
 func SemanticTokenTypes() []string {
@@ -199,6 +234,23 @@ type SemanticTokensOptions struct {
 type SemanticTokensLegend struct {
 	TokenTypes     []string `json:"tokenTypes"`
 	TokenModifiers []string `json:"tokenModifiers,omitempty"`
+}
+
+func (l *SemanticTokensLegend) UnmarshalJSON(data []byte) error {
+	type legend SemanticTokensLegend
+	// Some servers omit tokenModifiers. An explicit null is not a list.
+	v := legend{TokenModifiers: []string{}}
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	// JSON null inside []string decodes to an empty string. Removing just
+	// that entry would shift every following token index or modifier bit.
+	if len(v.TokenTypes) == 0 || v.TokenModifiers == nil ||
+		slices.Contains(v.TokenTypes, "") || slices.Contains(v.TokenModifiers, "") {
+		return errors.New("invalid semantic token legend")
+	}
+	*l = SemanticTokensLegend(v)
+	return nil
 }
 
 type SemanticTokensParams struct {
@@ -269,12 +321,15 @@ func (o *CodeActionOptions) UnmarshalJSON(data []byte) error {
 type BoolOrObject bool
 
 func (b *BoolOrObject) UnmarshalJSON(data []byte) error {
-	var v bool
-	if err := json.Unmarshal(data, &v); err == nil {
-		*b = BoolOrObject(v)
+	if len(data) > 0 && data[0] == '{' {
+		*b = true
 		return nil
 	}
-	*b = true
+	var v bool
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	*b = BoolOrObject(v)
 	return nil
 }
 
