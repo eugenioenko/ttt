@@ -295,6 +295,9 @@ func settingsCategories() []settingsCategory {
 			{Label: i18n.Text("settings.syntaxHighlight"), Kind: settingBool, Restart: true,
 				GetBool: func(s *config.Settings) bool { return s.Editor.IsSyntaxHighlightEnabled() },
 				SetBool: func(s *config.Settings, v bool) { s.Editor.SyntaxHighlight = boolPtr(v) }},
+			{Label: i18n.Text("general.semanticHighlighting"), Kind: settingBool,
+				GetBool: func(s *config.Settings) bool { return s.LSP.IsSemanticTokensEnabled() },
+				SetBool: func(s *config.Settings, v bool) { s.LSP.SemanticTokens = boolPtr(v) }},
 			{Label: i18n.Text("settings.bracketPairColors"), Kind: settingBool,
 				GetBool: func(s *config.Settings) bool { return s.Editor.BracketPairColorization },
 				SetBool: func(s *config.Settings, v bool) { s.Editor.BracketPairColorization = v }},
@@ -529,6 +532,7 @@ type settingsView struct {
 	selects            []*widgets.SelectWidget
 	shortcuts          []func()
 	refresh            []func()
+	syncBools          []func()
 	tools              *languageToolsView
 	tabbed             *widgets.TabbedWidget
 	languages          *widgets.VStackWidget
@@ -791,6 +795,14 @@ func (v *settingsView) boolControl(f settingField) widgets.Widget {
 	checkbox := widgets.NewCheckboxWidget(widgets.CheckboxConfig{
 		Checked:  f.GetBool(&v.working),
 		OnChange: func(checked bool) { f.SetBool(&v.working, checked) },
+	})
+	v.syncBools = append(v.syncBools, func() {
+		value := f.GetBool(v.app.Settings)
+		if baseline := f.GetBool(&v.baseline); value != baseline && f.GetBool(&v.working) == baseline {
+			f.SetBool(&v.baseline, value)
+			f.SetBool(&v.working, value)
+			checkbox.Config.Checked = value
+		}
 	})
 	v.refresh = append(v.refresh, func() { checkbox.Config.Checked = f.GetBool(&v.working) })
 	return checkbox

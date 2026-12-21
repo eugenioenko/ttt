@@ -5,25 +5,22 @@ import (
 	"testing"
 )
 
-func TestSemanticTokensEnabledByDefault(t *testing.T) {
-	var s LSPSettings
-	if !s.IsSemanticTokensEnabled() {
-		t.Fatal("semantic tokens are off without a setting")
-	}
-	disabled := false
-	s.SemanticTokens = &disabled
-	if s.IsSemanticTokensEnabled() {
-		t.Fatal("explicit off ignored")
-	}
-	enabled := true
-	s.SemanticTokens = &enabled
-	if !s.IsSemanticTokensEnabled() {
-		t.Fatal("explicit on ignored")
-	}
-	if err := json.Unmarshal([]byte(`{"semanticTokens":false}`), &s); err != nil {
-		t.Fatal(err)
-	}
-	if s.IsSemanticTokensEnabled() {
-		t.Fatal("settings key ignored")
+func TestSemanticTokensRequireOptIn(t *testing.T) {
+	for _, tc := range []struct {
+		input string
+		want  bool
+	}{
+		{`{}`, false},
+		{`{"semanticTokens":null}`, false},
+		{`{"semanticTokens":false}`, false},
+		{`{"semanticTokens":true}`, true},
+	} {
+		s := DefaultLSPSettings()
+		if err := json.Unmarshal([]byte(tc.input), &s); err != nil {
+			t.Fatal(err)
+		}
+		if got := s.IsSemanticTokensEnabled(); got != tc.want {
+			t.Errorf("%s: enabled = %v, want %v", tc.input, got, tc.want)
+		}
 	}
 }

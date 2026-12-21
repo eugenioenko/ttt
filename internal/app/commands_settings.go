@@ -145,6 +145,11 @@ func (a *App) ApplySettings(s config.Settings) {
 		a.language.updates.Stop()
 	}
 	*a.Settings = s
+	if v := a.settingsView; v != nil {
+		for _, syncBool := range v.syncBools {
+			syncBool()
+		}
+	}
 	a.publishLSPExclusions()
 	if prev.Language.Locale != s.Language.Locale || !slices.Equal(prev.Language.Packs, s.Language.Packs) {
 		a.refreshLanguagePacksPane()

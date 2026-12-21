@@ -165,10 +165,8 @@ func (l LSPSettings) IsHoverEnabled() bool {
 	return l.Hover == nil || *l.Hover
 }
 
-// Semantic tokens are on by default: they are highlighting, not an extra
-// annotation, so a server that offers them is used unless switched off.
 func (l LSPSettings) IsSemanticTokensEnabled() bool {
-	return l.SemanticTokens == nil || *l.SemanticTokens
+	return l.SemanticTokens != nil && *l.SemanticTokens
 }
 
 func (l LSPSettings) IsInlayHintsEnabled(server, languageID string) bool {
