@@ -78,6 +78,7 @@ func (a *App) applySidebarTabStyle(style string) {
 	a.Sidebar.SetPanelIcon("outline", string(icons.Rune(icons.PanelOutline)))
 	a.Sidebar.SetPanelIcon("plugins", string(icons.Rune(icons.PanelPlugins)))
 	a.Sidebar.SetPanelIcon(appsPanelID, string(icons.Rune(icons.PanelApps)))
+	a.Sidebar.SetPanelIcon("debug", string(icons.Rune(icons.PanelDebug)))
 	a.ApplyPluginPanelIcons()
 }
 
