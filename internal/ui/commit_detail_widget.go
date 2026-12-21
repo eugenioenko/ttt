@@ -1607,23 +1607,7 @@ func (d *CommitDetailWidget) HandleEvent(ev tcell.Event) EventResult {
 		if result := d.handleWheel(event); result != EventIgnored {
 			return result
 		}
-		buttons := event.Buttons()
-		sideways := widgets.HorizontalWheelMod(event.Modifiers())
-		switch {
-		case buttons&tcell.WheelUp != 0 && sideways:
-			d.LeftCol -= 4
-		case buttons&tcell.WheelDown != 0 && sideways:
-			d.LeftCol += 4
-		case buttons&tcell.WheelUp != 0:
-			d.TopLine -= d.mouseScrollLines
-		case buttons&tcell.WheelDown != 0:
-			d.TopLine += d.mouseScrollLines
-		case buttons&tcell.WheelLeft != 0:
-			d.LeftCol -= 4
-		case buttons&tcell.WheelRight != 0:
-			d.LeftCol += 4
-		default:
-			return d.handlePointer(event)
+		return d.handlePointer(event)
 	}
 	return EventIgnored
 }
