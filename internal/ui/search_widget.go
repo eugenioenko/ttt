@@ -65,7 +65,8 @@ type SearchWidget struct {
 	ScrollTop    int
 	scrollbar    Scrollbar
 	// scrollbarPress marks a gesture that began on the scrollbar: rows stay
-	// inert until Button1 is released, even if Render cancels the thumb drag.
+	// inert until Button1 is released, even if Render or CancelPointerCapture
+	// cancels the thumb drag.
 	scrollbarPress bool
 	WorkDirs       []string
 	Searching      bool
@@ -1078,11 +1079,10 @@ func (s *SearchWidget) activateSelected() {
 }
 
 func (s *SearchWidget) CancelPointerCapture() bool {
-	canceled := s.scrollbarPress
-	s.scrollbarPress = false
+	canceled := s.scrollbar.CancelDrag()
 	return cancelInputDrags(s.Input, s.ReplaceInput, s.Include, s.Exclude) || canceled
 }
 
 func (s *SearchWidget) OwnsPointerCapture() bool {
-	return ownsInputDrag(s.Input, s.ReplaceInput, s.Include, s.Exclude) || s.scrollbar.IsDragging() || s.scrollbarPress
+	return ownsInputDrag(s.Input, s.ReplaceInput, s.Include, s.Exclude) || s.scrollbar.IsDragging()
 }

@@ -574,8 +574,8 @@ func TestSearchScrollbarPressIgnoresRowsAfterDragCancel(t *testing.T) {
 	s.Groups = s.Groups[:2]
 	s.flatten()
 	render()
-	if s.scrollbar.IsDragging() || !s.OwnsPointerCapture() {
-		t.Fatalf("drag=%t capture=%t, want the gesture kept after the canceled drag",
+	if s.scrollbar.IsDragging() || s.OwnsPointerCapture() {
+		t.Fatalf("drag=%t capture=%t, want the canceled drag to release capture",
 			s.scrollbar.IsDragging(), s.OwnsPointerCapture())
 	}
 
@@ -594,6 +594,49 @@ func TestSearchScrollbarPressIgnoresRowsAfterDragCancel(t *testing.T) {
 	s.HandleEvent(tcell.NewEventMouse(2, rowY, tcell.Button1, tcell.ModNone))
 	if s.Groups[0].Expanded {
 		t.Fatal("a fresh press after release did not activate the row")
+	}
+}
+
+func TestSearchCancelPointerCaptureSuppressesHeldRowPress(t *testing.T) {
+	s := NewSearchWidget()
+	const w, h = 30, 12
+	s.SetRect(Rect{W: w, H: h})
+	for i := 0; i < 10; i++ {
+		s.Groups = append(s.Groups, SearchFileGroup{
+			FilePath: fmt.Sprintf("/repo/file%d.go", i),
+			RelPath:  fmt.Sprintf("file%d.go", i),
+			Expanded: true,
+			Matches:  []SearchMatch{{FilePath: fmt.Sprintf("/repo/file%d.go", i), LineNum: 1, LineText: "asdf"}},
+		})
+	}
+	s.flatten()
+	s.Render(NewRenderSurface(makeGrid(w, h), s.GetRect()))
+	if !s.scrollbar.Visible() {
+		t.Fatal("fixture: the results should need a scrollbar")
+	}
+
+	barX, rowY := s.scrollbar.X, s.scrollbar.Y
+	if got := s.HandleEvent(tcell.NewEventMouse(barX, rowY, tcell.Button1, tcell.ModNone)); got != EventCaptured {
+		t.Fatalf("scrollbar press result = %v, want captured", got)
+	}
+	if !s.CancelPointerCapture() {
+		t.Fatal("CancelPointerCapture did not cancel the scrollbar drag")
+	}
+	if s.scrollbar.IsDragging() || s.OwnsPointerCapture() {
+		t.Fatalf("drag=%t capture=%t, want cancellation to release the drag and capture",
+			s.scrollbar.IsDragging(), s.OwnsPointerCapture())
+	}
+
+	if got := s.HandleEvent(tcell.NewEventMouse(2, rowY, tcell.Button1, tcell.ModNone)); got != EventConsumed {
+		t.Fatalf("row press after cancellation = %v, want consumed", got)
+	}
+	if !s.Groups[0].Expanded {
+		t.Fatal("held row press after cancellation activated a result")
+	}
+
+	s.HandleEvent(tcell.NewEventMouse(2, rowY, tcell.ButtonNone, tcell.ModNone))
+	if s.scrollbarPress {
+		t.Fatal("release did not end the scrollbar gesture")
 	}
 }
 
