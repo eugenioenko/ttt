@@ -431,6 +431,27 @@ func TestTreeRenderActiveIDHighlightOverridesLabelStyle(t *testing.T) {
 	}
 }
 
+func TestTreeRenderActiveIDHighlightReachesIcon(t *testing.T) {
+	tree := NewTreeWidget(TreeConfig{
+		Items: []*TreeNode{
+			{ID: "a", Label: "a.py"},
+			{ID: "b", Label: "b.py", Icon: "I", IconStyle: term.StyleFileIconYellow},
+		},
+	})
+	tree.SetActiveID("b")
+	s := renderWidget(tree, 0, 0, 20, 10)
+	for x, cell := range s.cells[1] {
+		if cell.Ch != 'I' {
+			continue
+		}
+		if cell.Style != term.StyleFileIconYellow || cell.BgStyle != term.StyleSidebarSelected {
+			t.Errorf("icon at %d: style %v, bg %v", x, cell.Style, cell.BgStyle)
+		}
+		return
+	}
+	t.Fatal("icon not drawn")
+}
+
 func TestTreeRenderMutedOverridesLabelStyle(t *testing.T) {
 	tree := NewTreeWidget(TreeConfig{
 		Items: []*TreeNode{

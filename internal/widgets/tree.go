@@ -533,7 +533,7 @@ func (t *TreeWidget) renderNode(surface Surface, node *TreeNode, idx, y, w int) 
 		if iconStyle == term.StyleDefault {
 			iconStyle = style
 		}
-		x = drawRunesClipped(surface, x, y, maxX, []rune(icon), iconStyle)
+		x = drawRunesClippedOn(surface, x, y, maxX, []rune(icon), iconStyle, style)
 		if x < maxX {
 			surface.SetCell(x, y, term.Cell{Ch: ' ', Style: style})
 			x++
@@ -545,7 +545,7 @@ func (t *TreeWidget) renderNode(surface Surface, node *TreeNode, idx, y, w int) 
 		if labelIconStyle == term.StyleDefault || idx == t.selected {
 			labelIconStyle = style
 		}
-		x = drawRunesClipped(surface, x, y, maxX, []rune(node.LabelIcon), labelIconStyle)
+		x = drawRunesClippedOn(surface, x, y, maxX, []rune(node.LabelIcon), labelIconStyle, style)
 		if x < maxX {
 			surface.SetCell(x, y, term.Cell{Ch: ' ', Style: style})
 			x++
