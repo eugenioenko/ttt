@@ -145,7 +145,9 @@ func (a *App) ApplySettings(s config.Settings) {
 		a.language.updates.Stop()
 	}
 	*a.Settings = s
-	if v := a.settingsView; v != nil {
+	// The form advances its own baseline only after a successful save, so a
+	// failed Apply can be retried without losing the draft.
+	if v := a.settingsView; v != nil && !v.applying {
 		for _, syncBool := range v.syncBools {
 			syncBool()
 		}

@@ -293,12 +293,33 @@ func TestSemanticHighlightingSettingsAndOptions(t *testing.T) {
 	if !rowHas(h, label, uncheckedBox) || !rowHas(h, "Pointer shapes", uncheckedBox) {
 		t.Fatalf("Options should update the open form and preserve pending edits:\n%s", h.screenText())
 	}
-	if saved := config.LoadSettings().LSP.SemanticTokens; saved == nil || *saved {
+	saved := config.LoadSettings()
+	if saved.LSP.SemanticTokens == nil || *saved.LSP.SemanticTokens {
 		t.Fatal("Options did not persist an explicit false")
+	}
+	if !saved.Appearance.PointerShapesEnabled() || !h.app.Screen.PointerShapesEnabled() {
+		t.Fatal("Options committed the pending Pointer shapes edit before Apply")
 	}
 	clickRowControl(t, h, "Apply", "Apply")
 	if h.app.Settings.LSP.IsSemanticTokensEnabled() || h.app.Screen.PointerShapesEnabled() {
 		t.Fatal("Apply should commit the pending edit and keep highlighting off")
+	}
+}
+
+func TestSemanticHighlightingCanReverseMatchingOptionsToggle(t *testing.T) {
+	h := openSettings(t)
+	defer h.stop()
+	clickRowControl(t, h, "Appearance", "Appearance")
+	clickRowControl(t, h, "Semantic Highlighting", uncheckedBox)
+	h.exec("options.toggleLSPSemanticTokens")
+	if !h.app.Settings.LSP.IsSemanticTokensEnabled() {
+		t.Fatal("Options did not enable semantic highlighting")
+	}
+
+	clickRowControl(t, h, "Semantic Highlighting", checkedBox)
+	clickRowControl(t, h, "Apply", "Apply")
+	if h.app.Settings.LSP.IsSemanticTokensEnabled() || config.LoadSettings().LSP.IsSemanticTokensEnabled() {
+		t.Fatal("unchecking the matching draft did not disable semantic highlighting")
 	}
 }
 

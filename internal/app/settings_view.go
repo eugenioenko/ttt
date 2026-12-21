@@ -525,6 +525,7 @@ type settingsView struct {
 	app                *App
 	working            config.Settings
 	baseline           config.Settings
+	applying           bool
 	categories         []settingsCategory
 	adapter            *ui.WidgetAdapter
 	status             *widgets.LabelWidget
@@ -798,7 +799,7 @@ func (v *settingsView) boolControl(f settingField) widgets.Widget {
 	})
 	v.syncBools = append(v.syncBools, func() {
 		value := f.GetBool(v.app.Settings)
-		if baseline := f.GetBool(&v.baseline); value != baseline && f.GetBool(&v.working) == baseline {
+		if value != f.GetBool(&v.baseline) {
 			f.SetBool(&v.baseline, value)
 			f.SetBool(&v.working, value)
 			checkbox.Config.Checked = value
@@ -888,7 +889,10 @@ func (v *settingsView) apply() {
 		return
 	}
 	v.commitTo(v.app.Settings)
-	if !v.app.SaveAndApplySettings() {
+	v.applying = true
+	saved := v.app.SaveAndApplySettings()
+	v.applying = false
+	if !saved {
 		v.setStatus(i18n.Text("settings.notSaved"))
 		return
 	}
