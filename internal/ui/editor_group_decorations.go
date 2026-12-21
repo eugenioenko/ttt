@@ -6,8 +6,11 @@ import (
 	"unicode/utf8"
 
 	"github.com/eugenioenko/ttt/internal/core/buffer"
+	"github.com/eugenioenko/ttt/internal/highlight"
 	"github.com/eugenioenko/ttt/internal/term"
 )
+
+const SemanticTokensSource = "lsp:semanticTokens"
 
 // Decoration tints a range of buffer lines or highlights text. Lines and
 // columns are 0-based; columns are runes. Without Text it tints whole lines
@@ -191,15 +194,17 @@ func (g *EditorGroupWidget) applyDecorations(path string) {
 		return
 	}
 	t := &g.tabs[i]
-	t.Annotations = g.mergedDecorations(path, t.Buf, t.TabSize)
+	t.Annotations = g.mergedDecorations(t)
 	if i == g.active && t.Diff == nil {
 		g.Editor.SetDiffOverlay(t.Annotations)
 	}
 }
 
-// mergedDecorations returns the overlay for path on buf, or nil when no
-// source decorates it.
-func (g *EditorGroupWidget) mergedDecorations(path string, buf *buffer.Buffer, tabSize int) *DiffOverlay {
+func (g *EditorGroupWidget) mergedDecorations(t *editorTab) *DiffOverlay {
+	path, buf, tabSize := t.FilePath, t.Buf, t.TabSize
+	if t.readOnlyBuffer || (t.ReadOnly && g.workingFileTabIndex(path) >= 0) {
+		return nil
+	}
 	sources := make([]string, 0, len(g.decoSources))
 	for source, byPath := range g.decoSources {
 		if byPath[path] != nil {
@@ -216,6 +221,11 @@ func (g *EditorGroupWidget) mergedDecorations(path string, buf *buffer.Buffer, t
 		part := g.bindDecorations(g.decoSources[source][path], buf, tabSize)
 		if part == nil {
 			delete(g.decoSources[source], path)
+			continue
+		}
+		// Bind even hidden tokens to their buffer version so edits in
+		// Plain Text mode are replayed when highlighting returns.
+		if source == SemanticTokensSource && t.LanguageSelection == highlight.PlainText {
 			continue
 		}
 		for line, style := range part.LineBg {

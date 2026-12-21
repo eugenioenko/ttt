@@ -884,3 +884,75 @@ func TestWrappedMoveAcrossInlinePreviews(t *testing.T) {
 		t.Fatalf("landing inside preview col=%d goal=%d, want 2 and 3", col, goal)
 	}
 }
+
+func TestPlainTextHidesOnlySemanticTokensAcrossSplits(t *testing.T) {
+	left, right := sharedTestGroups(t)
+	groups := []*EditorGroupWidget{left, right}
+	path := left.ActiveFilePath()
+	tokens := []Decoration{{Foreground: true, StartCol: 8, EndCol: 12, Style: term.StyleSyntaxNamespace}}
+	for _, g := range groups {
+		g.SetDecorations(SemanticTokensSource, path, tokens)
+		g.SetDecorations("plugin:test", path, []Decoration{{Foreground: true, EndCol: 7, Style: term.StyleSyntaxFunction}})
+	}
+	check := func(want int) {
+		t.Helper()
+		for _, g := range groups {
+			o := g.Editor.DiffOverlay
+			if o == nil || len(o.FgSpans[0]) != want || o.FgSpans[0][want-1].Style != term.StyleSyntaxFunction {
+				t.Fatalf("want %d spans including the plugin in both views, got %+v", want, o)
+			}
+		}
+	}
+	check(2)
+	left.SetActiveLanguage(highlight.PlainText)
+	check(1)
+	for _, g := range groups {
+		g.SetDecorations(SemanticTokensSource, path, tokens)
+	}
+	check(1)
+	right.SetActiveLanguage("")
+	check(2)
+}
+
+func TestSnapshotLanguagePreservesWorkingDecorations(t *testing.T) {
+	g, dir := newDecoratedGroup(t, map[string]string{"a.go": "package a\n"})
+	path := filepath.Join(dir, "a.go")
+	openCommitted(t, g, path)
+	g.Editor.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "x", 0))
+	if !g.ActiveBuffer().Dirty {
+		t.Fatal("working buffer was not edited")
+	}
+	g.SetDecorations("plugin:test", path, []Decoration{tint(0, term.StyleDiffAdded)})
+	g.OpenBufferReadOnly("revision", path, []string{"package old"})
+	g.SetActiveLanguage(highlight.PlainText)
+	if g.Editor.DiffOverlay != nil {
+		t.Fatal("snapshot inherited working decorations")
+	}
+	g.SwitchToTabByPath(path)
+	g.SetDecorations("plugin:other", path, []Decoration{tint(1, term.StyleDiffDeleted)})
+	if o := g.Editor.DiffOverlay; o == nil || o.LineBg[0] != term.StyleDiffAdded {
+		t.Fatal("changing snapshot language removed the working decoration")
+	}
+}
+
+func TestSnapshotDoesNotInheritClosedFileDecorations(t *testing.T) {
+	g, dir := newDecoratedGroup(t, map[string]string{"a.go": "package a\n"})
+	path := filepath.Join(dir, "a.go")
+	openCommitted(t, g, path)
+	g.SetDecorations("plugin:test", path, []Decoration{tint(0, term.StyleDiffAdded)})
+	g.OpenBufferReadOnly("revision", path, []string{"package old"})
+	g.SwitchToTabByPath(path)
+	g.CloseTab()
+	g.SetActiveLanguage(highlight.PlainText)
+	if !g.IsActiveReadOnly() || g.Editor.DiffOverlay != nil {
+		t.Fatal("snapshot inherited closed file decorations")
+	}
+	openCommitted(t, g, path)
+	if o := g.Editor.DiffOverlay; o == nil || o.LineBg[0] != term.StyleDiffAdded {
+		t.Fatal("reopened working file lost its decoration")
+	}
+	g.SetDecorations("plugin:test", path, nil)
+	if g.Editor.DiffOverlay != nil {
+		t.Fatal("clearing decorations targeted the earlier snapshot")
+	}
+}

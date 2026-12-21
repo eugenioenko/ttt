@@ -401,6 +401,7 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	app.pulls = newDiagnosticPulls(app)
 	app.inlayHints = newInlayHintOwner(app)
 	app.semanticTokens = newSemanticTokenOwner(app)
+	editorGroup.OnFileReload = app.syncLSPReload
 	app.Repository = NewRepositoryState(changes, ws.Paths())
 	app.Repository.SetPollInterval(cfg.Settings.Git.PollDuration())
 	app.Repository.onStatusWarning = app.reportSCMStatusWarning

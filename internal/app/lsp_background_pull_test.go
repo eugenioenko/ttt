@@ -38,6 +38,7 @@ const (
 func runFakePullServer(interFile bool) error {
 	codec := jsonrpc.NewCodec(os.Stdin, os.Stdout)
 	pulls := map[string]int{}
+	semanticPulls := map[string]int{}
 	retrigger := os.Getenv(fakePullRetriggerEnv)
 	reply := func(id json.RawMessage, result any) error {
 		return codec.Send(map[string]any{"jsonrpc": "2.0", "id": id, "result": result})
@@ -148,8 +149,12 @@ func runFakePullServer(interFile bool) error {
 					return err
 				}
 			}
-			// package a: "package" as keyword, "a" as namespace.
-			if err := reply(msg.ID, map[string]any{"data": []int{0, 0, 7, 0, 0, 0, 8, 1, 1, 0}}); err != nil {
+			// Alternate namespace and variable so a retained overlay cannot
+			// satisfy an assertion about a replacement reply.
+			uri := params.TextDocument.URI
+			kind := 1 + semanticPulls[uri]%2
+			semanticPulls[uri]++
+			if err := reply(msg.ID, map[string]any{"data": []int{0, 0, 7, 0, 0, 0, 8, 1, kind, 0}}); err != nil {
 				return err
 			}
 		case "shutdown":
