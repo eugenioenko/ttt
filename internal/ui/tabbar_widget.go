@@ -50,6 +50,9 @@ type Tab struct {
 	ReadOnly   bool
 }
 
+// tabBarWheelStep is how many columns one wheel event scrolls the strip.
+const tabBarWheelStep = 6
+
 type TabDragAutoScrollTick struct {
 	Target     *TabBarWidget
 	Generation uint64
@@ -70,7 +73,9 @@ type TabBarWidget struct {
 	Tabs                      []Tab
 	Borders                   *term.BorderSet
 	ScrollOffset              int
-	NoWheelSwitch             bool
+	NoWheelSwitch             bool // the wheel scrolls the strip instead of switching tabs
+	wheelScrolled             bool // the strip was scrolled away from the active tab on purpose
+	wheelActive               int
 	MoreButton                *MoreButtonWidget
 	PreviewButton             *MoreButtonWidget
 	PreviewHint               string
@@ -287,8 +292,11 @@ func (t *TabBarWidget) Render(surface Surface) {
 	}
 	innerW := innerRight - innerLeft
 
+	if activeIdx != t.wheelActive {
+		t.wheelActive, t.wheelScrolled = activeIdx, false
+	}
 	// Scroll to keep active tab visible within the inner zone
-	if activeIdx >= 0 && !t.drag.Active() {
+	if activeIdx >= 0 && !t.drag.Active() && !t.wheelScrolled {
 		s := spans[activeIdx]
 		if s.end-t.ScrollOffset > innerW {
 			t.ScrollOffset = s.end - innerW
@@ -469,6 +477,12 @@ func (t *TabBarWidget) HandleEvent(ev tcell.Event) EventResult {
 
 	// Mouse wheel on tab bar switches tabs
 	if t.NoWheelSwitch && btn&(tcell.WheelUp|tcell.WheelDown) != 0 {
+		if btn&tcell.WheelUp != 0 {
+			t.ScrollOffset -= tabBarWheelStep
+		} else {
+			t.ScrollOffset += tabBarWheelStep
+		}
+		t.wheelScrolled = true
 		return EventConsumed
 	}
 	if btn&tcell.WheelUp != 0 && t.OnPrevTab != nil {
