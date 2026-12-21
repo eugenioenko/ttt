@@ -12,7 +12,7 @@ import (
 
 type statusBarSpan struct {
 	start, end int
-	onClick    func()
+	segment    *view.StatusSegment
 }
 
 type StatusBarWidget struct {
@@ -79,7 +79,7 @@ func (s *StatusBarWidget) Render(surface Surface) {
 		if seg.OnClick != nil {
 			// The span comes from what was drawn, not a second measurement, so
 			// a clipped segment can never claim columns it does not occupy.
-			s.spans = append(s.spans, statusBarSpan{r.X + start, r.X + x, seg.OnClick})
+			s.spans = append(s.spans, statusBarSpan{r.X + start, r.X + x, seg})
 		}
 		x += s.drawText(surface, x, "  ", term.StyleStatusBar)
 	}
@@ -113,7 +113,7 @@ func (s *StatusBarWidget) Render(surface Surface) {
 			start := pos
 			pos += s.drawText(surface, pos, seg.Text, style)
 			if seg.OnClick != nil {
-				s.spans = append(s.spans, statusBarSpan{r.X + start, r.X + pos, seg.OnClick})
+				s.spans = append(s.spans, statusBarSpan{r.X + start, r.X + pos, seg})
 			}
 		}
 	}
@@ -172,6 +172,15 @@ func (s *StatusBarWidget) renderNotification(surface Surface, w int) {
 	}
 }
 
+func (s *StatusBarWidget) SegmentHit(id string) HitRegion {
+	for _, span := range s.spans {
+		if span.segment.ID == id {
+			return HitRegion{X: span.start, Y: s.GetRect().Y, W: span.end - span.start}
+		}
+	}
+	return HitRegion{}
+}
+
 func (s *StatusBarWidget) PointerShapeAt(mx, my int) string {
 	r := s.GetRect()
 	if !r.Contains(mx, my) {
@@ -193,7 +202,7 @@ func (s *StatusBarWidget) PointerShapeAt(mx, my int) string {
 		return ""
 	}
 	for _, span := range s.spans {
-		if mx >= span.start && mx < span.end && span.onClick != nil {
+		if mx >= span.start && mx < span.end && span.segment.OnClick != nil {
 			return term.PointerHand
 		}
 	}
@@ -235,8 +244,8 @@ func (s *StatusBarWidget) HandleEvent(ev tcell.Event) EventResult {
 		return EventIgnored
 	}
 	for _, span := range s.spans {
-		if mx >= span.start && mx < span.end && span.onClick != nil {
-			span.onClick()
+		if mx >= span.start && mx < span.end && span.segment.OnClick != nil {
+			span.segment.OnClick()
 			return EventConsumed
 		}
 	}

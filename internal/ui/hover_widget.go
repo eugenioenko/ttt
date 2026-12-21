@@ -85,6 +85,9 @@ func (h *HoverWidget) Render(surface Surface) {
 	}
 
 	visLines := h.visibleLines()
+	if footerH > 0 && h.AnchorY-h.OffsetY == sh-1 {
+		visLines = min(visLines, max(0, sh-3-footerH))
+	}
 	hasVScroll := h.numLines > visLines
 
 	contentW := h.maxLineW + h.md.Box.PaddingLeft + h.md.Box.PaddingRight
@@ -124,6 +127,11 @@ func (h *HoverWidget) Render(surface Surface) {
 		} else {
 			y = 0
 		}
+	}
+
+	if menuH <= 0 {
+		h.SetRect(Rect{})
+		return
 	}
 
 	if h.BelowToolbar {
