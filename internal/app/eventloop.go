@@ -250,6 +250,10 @@ func RunEventLoop(
 		syncStatus()
 	}
 
+	isSidebarDrag := func(ev *tcell.EventMouse) bool {
+		return ev.Buttons() == tcell.Button1 && app.SplitPanel.Dragging()
+	}
+
 	if onStartupComplete != nil {
 		onStartupComplete()
 	}
@@ -309,7 +313,9 @@ func RunEventLoop(
 		case *tcell.EventMouse:
 			handleMouse(tev)
 			if isWheelOnly(tev) {
-				pending = drainWheelEvents(screen.TryPollEvent, handleMouse)
+				pending = drainMouseEvents(screen.TryPollEvent, isWheelOnly, handleMouse)
+			} else if isSidebarDrag(tev) {
+				pending = drainMouseEvents(screen.TryPollEvent, isSidebarDrag, handleMouse)
 			}
 			redraw()
 		case *tcell.EventFocus:
