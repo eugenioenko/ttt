@@ -99,6 +99,10 @@ func (a *App) applyFormattingResult(v *FormattingResult) {
 		a.StatusWarn(i18n.Text("status.formatFileReopened"))
 		return
 	}
+	if hasNegativeLine(v.Edits) {
+		a.StatusWarn(i18n.Text("status.workspaceEditNotApplied"))
+		return
+	}
 	if editor.Buf.Version() == v.source.version {
 		a.completion.flushAccepted()
 	}

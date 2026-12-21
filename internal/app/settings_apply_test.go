@@ -372,7 +372,7 @@ func TestChangedLSPServersReportsAddedEditedAndRemovedKeys(t *testing.T) {
 		"python": {Command: []string{"ruff", "server"}},
 		"rust":   {Command: []string{"rust-analyzer"}},
 	}
-	got := changedLSPServers(prev, next)
+	got := changedLSPServers(config.LSPSettings{Servers: prev}, config.LSPSettings{Servers: next})
 	want := []string{"python", "rust", "zig"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("changedLSPServers = %v, want %v", got, want)

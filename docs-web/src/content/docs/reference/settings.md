@@ -200,6 +200,7 @@ All editor settings are nested under the `editor` key.
 | `editor.previewTabs` | bool | `true` | Open files in a preview tab that the next opened file replaces, until the tab is kept, for example by pinning it or opening the file again; when off, every opened file gets its own tab |
 | `editor.syntaxHighlight` | bool | `true` | Enable syntax highlighting |
 | `editor.gitGutter` | bool | `true` | Show git change indicators in the gutter, compared against the staged version of the file (the git index) |
+| `editor.inlineBlame` | bool | `false` | Show the Git author and commit age beside the current line. Status-bar blame stays visible either way |
 | `editor.scrollbarGitMarks` | bool | `true` | Mark git changes on the editor's vertical scrollbar. Needs `editor.gitGutter` |
 | `editor.menuBar` | bool | `true` | Show the menu bar row at the top of the window |
 | `editor.transparentBackground` | bool | `false` | Leave the theme's background unset so the terminal's own background shows through. Also toggled from **Options → Transparent BG** |
@@ -306,6 +307,8 @@ Set these independently in **Settings > Sidebar > Quick Open**. Hidden files sti
 | `sidebar.tabStyle` | string | `"label"` | How the Explore, Find, Changes, Outline and Plugins tabs appear: `"label"`, `"label-icon"` or `"icon"`. Glyphs follow `appearance.icons`. A plugin panel uses the [`icon` it registers](/guides/plugin-authoring/#sidebar-icons) and shows only its title without one. Also in **Settings > Sidebar > Look**. |
 
 These are starting values. Once you drag a header, resize the sidebar, the commit history, or the panel, the new layout is saved to `state.json` next to `settings.json` and takes precedence. Delete `state.json` to return to these values.
+
+The sidebar starts on the left. Open its **⋮** menu and choose **Dock Sidebar Right** or **Dock Sidebar Left** to switch sides. Both commands are also available in the command palette. The choice is saved only in `state.json`. Deleting that file returns the sidebar to the left.
 
 ## Panel
 
@@ -600,6 +603,7 @@ When `editor.formatOnSave` is `true`, external formatters take priority over LSP
     "focusOnOpen": false,
     "syntaxHighlight": true,
     "gitGutter": true,
+    "inlineBlame": false,
     "menuBar": true,
     "tabBarStyle": "extended",
     "gutterStyle": "compact",

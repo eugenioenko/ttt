@@ -295,6 +295,7 @@ func TestAnnotationReverseSwapsTextColorsOnly(t *testing.T) {
 	e := newRowsEditor([]string{"x", "abc", "def"}, 20, 4)
 	o := NewAnnotationOverlay()
 	o.LineBg[1] = term.StyleReverse
+	o.LineBg[2] = term.StyleDiffAdded
 	o.Spans[2] = []ColSpan{{Start: 1, End: 2, Style: term.StyleReverse}}
 	e.SetDiffOverlay(o)
 	grid := renderGrid(e)
@@ -307,8 +308,12 @@ func TestAnnotationReverseSwapsTextColorsOnly(t *testing.T) {
 		if got := cell.Attrs&term.CellAttrReverse != 0; got != tc.reversed {
 			t.Errorf("row %d column %d reversed = %v, want %v", tc.y, tc.x, got, tc.reversed)
 		}
-		if cell.BgStyle == term.StyleReverse {
-			t.Errorf("row %d column %d kept StyleReverse as its background", tc.y, tc.x)
+		wantBg := term.StyleDefault
+		if tc.y == 2 && !tc.reversed {
+			wantBg = term.StyleDiffAdded
+		}
+		if cell.BgStyle != wantBg {
+			t.Errorf("row %d column %d background = %v, want %v", tc.y, tc.x, cell.BgStyle, wantBg)
 		}
 	}
 }
@@ -449,6 +454,36 @@ func TestSplitSelectionCursorsStayAtGhostTextAnchor(t *testing.T) {
 	}
 	if e.CursorX != e.GutterWidth()+1 {
 		t.Fatalf("primary caret x = %d, want %d", e.CursorX, e.GutterWidth()+1)
+	}
+}
+
+func TestGhostSourcesMergeByAnchor(t *testing.T) {
+	g, dir := newDecoratedGroup(t, map[string]string{"x.txt": "abc"})
+	path := filepath.Join(dir, "x.txt")
+	openCommitted(t, g, path)
+	g.SetDecorations("plugin:test", path, []Decoration{{GhostAtCol: true, StartCol: 1, GhostText: "plugin"}})
+	g.SetDecorations("git:blame", path, []Decoration{{GhostText: "blame"}})
+	g.SetDecorations("lsp:inlayHints", path, []Decoration{
+		{GhostAtCol: true, GhostText: "first"},
+		{GhostAtCol: true, StartCol: 1, GhostText: "second"},
+	})
+	want := []ghostText{{col: 0, text: "first"}, {col: 1, text: "plugin"}, {col: 3, text: "blame"}}
+	if got := g.Editor.DiffOverlay.GhostText[0]; !reflect.DeepEqual(got, want) {
+		t.Fatalf("merged previews = %+v", got)
+	}
+	g.ClearDecorationsSource("plugin:test")
+	want[1].text = "second"
+	if got := g.Editor.DiffOverlay.GhostText[0]; !reflect.DeepEqual(got, want) {
+		t.Fatalf("after clearing plugin = %+v", got)
+	}
+}
+
+func TestClippedBlamePreservesNewline(t *testing.T) {
+	e := newRowsEditor([]string{"abc"}, 5, 1)
+	ghosts := []ghostText{{col: 1, text: "x"}, {col: 3, text: "  界", noExtent: true}}
+	cells, end := e.renderLineSegmentToScreen("abc", nil, "", 0, 4, 2, 5, ghosts)
+	if end != 2 || cells[4].ch != ' ' {
+		t.Fatalf("newline column = %d, edge cell = %q", end, cells[4].ch)
 	}
 }
 
@@ -767,5 +802,38 @@ func TestArrivingPreviewsKeepCaretVisibleWhenScrollbarsAppear(t *testing.T) {
 	x := e.CursorX - e.GetRect().X - e.GutterWidth()
 	if x < 0 || x >= e.Viewport.Width {
 		t.Fatalf("caret column %d outside narrowed width %d", x, e.Viewport.Width)
+	}
+}
+
+func TestPreviewScrollbarKeepsLastRowVisible(t *testing.T) {
+	e := newRowsEditor([]string{"x", "y", "abcdef"}, 8, 3)
+	e.Cursor.Line = 2
+	renderGrid(e)
+	o := NewAnnotationOverlay()
+	o.GhostText[2] = []ghostText{{col: 1, text: "XXXX"}}
+	e.SetDiffOverlay(o)
+	renderGrid(e)
+	if e.Viewport.Height != 2 || e.Viewport.TopLine != 1 {
+		t.Fatalf("height=%d top=%d, want 2 and 1", e.Viewport.Height, e.Viewport.TopLine)
+	}
+}
+
+func TestWrappedMoveAcrossInlinePreviews(t *testing.T) {
+	e := newRowsEditor([]string{"abcd", "abcdefgh", "abcdef"}, 12, 3)
+	e.WordWrap = true
+	o := NewAnnotationOverlay()
+	o.GhostText[0] = []ghostText{{col: 1, text: "XXXX"}}
+	o.GhostText[2] = []ghostText{{col: 2, text: "XX"}}
+	e.SetDiffOverlay(o)
+	renderGrid(e)
+	e.Cursor.Col = 3
+	for i, want := range []int{7, 5} {
+		e.moveCursorRows(1)
+		if e.Cursor.Line != i+1 || e.Cursor.Col != want {
+			t.Fatalf("move to (%d,%d), want (%d,%d)", e.Cursor.Line, e.Cursor.Col, i+1, want)
+		}
+	}
+	if _, col, goal := e.wrappedRowMove(1, 3, 1, -1); col != 2 || goal != 3 {
+		t.Fatalf("landing inside preview col=%d goal=%d, want 2 and 3", col, goal)
 	}
 }

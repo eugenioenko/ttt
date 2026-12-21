@@ -29,9 +29,27 @@ func (g *EditorGroupWidget) SetDiagnostics(path string, diags []Diagnostic) {
 	g.SetDiagnosticsSource("lsp", path, diags)
 }
 
+type DiagnosticUpdate struct {
+	Source, Path string
+	Diagnostics  []Diagnostic
+}
+
 // SetDiagnosticsSource stores the diagnostics for a given source/path pair and
 // recomputes the merged diagnostics shown for that path.
 func (g *EditorGroupWidget) SetDiagnosticsSource(source, path string, diags []Diagnostic) {
+	g.SetDiagnosticsBatch([]DiagnosticUpdate{{Source: source, Path: path, Diagnostics: diags}})
+}
+
+func (g *EditorGroupWidget) SetDiagnosticsBatch(updates []DiagnosticUpdate) {
+	for _, update := range updates {
+		g.setDiagnosticsSource(update.Source, update.Path, update.Diagnostics)
+	}
+	if len(updates) > 0 && g.OnDiagnosticsChanged != nil {
+		g.OnDiagnosticsChanged()
+	}
+}
+
+func (g *EditorGroupWidget) setDiagnosticsSource(source, path string, diags []Diagnostic) {
 	if g.diagSources == nil {
 		g.diagSources = make(map[string]map[string][]Diagnostic)
 	}
@@ -46,9 +64,6 @@ func (g *EditorGroupWidget) SetDiagnosticsSource(source, path string, diags []Di
 		byPath[path] = diags
 	}
 	g.recomputeDiagnostics(path)
-	if g.OnDiagnosticsChanged != nil {
-		g.OnDiagnosticsChanged()
-	}
 }
 
 // DiagnosticsByPath returns every diagnostic across all sources, merged by
@@ -87,17 +102,20 @@ func (g *EditorGroupWidget) ClearDiagnosticsSource(source string) {
 	}
 }
 
-// recomputeDiagnostics merges every source's diagnostics for path and applies
-// the result to the matching tab (and the active editor if it is that tab).
-func (g *EditorGroupWidget) recomputeDiagnostics(path string) {
+func (g *EditorGroupWidget) mergedDiagnostics(path string) []Diagnostic {
 	var merged []Diagnostic
 	for _, byPath := range g.diagSources {
 		if diags := byPath[path]; len(diags) > 0 {
 			merged = append(merged, diags...)
 		}
 	}
+	return merged
+}
+
+func (g *EditorGroupWidget) recomputeDiagnostics(path string) {
 	for i := range g.tabs {
 		if g.tabs[i].FilePath == path {
+			merged := g.mergedDiagnostics(path)
 			g.tabs[i].Diagnostics = merged
 			if i == g.active {
 				g.Editor.Diagnostics = merged

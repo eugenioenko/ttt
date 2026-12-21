@@ -65,12 +65,17 @@ type App struct {
 	panelResizeFromClosed bool
 
 	Workspace           *workspace.Workspace
+	lspExclusions       atomic.Pointer[lspExclusions]
 	Watcher             *watcher.Watcher
 	Explorer            *NavigationPanel
 	ExplorerContextNode *widgets.TreeNode
 
 	EditorGroup     *ui.EditorGroupWidget // Tracks the active group for editor commands.
 	EditorSplit     *ui.EditorLayoutWidget
+	history         navigationHistory
+	activeView      navigationView
+	navigating      bool
+	nextGroupID     int
 	largeFiles      largeFileState
 	fileLinks       *asynctask.Task[map[string]string]
 	resolveFileLink func(string, string) string
@@ -101,7 +106,7 @@ type App struct {
 
 	Changes                   *ChangesPanel
 	Repository                *RepositoryState
-	runningRepoOp             string // Progress label, empty when idle.
+	repoTask                  repoTaskRunner
 	pendingCurrentChangesOpen bool
 	mergeCompletion           *asynctask.Task[mergeStageTarget]
 	diffOpenWorktreePath      string
@@ -171,6 +176,7 @@ type App struct {
 	References             *ui.ReferencesWidget
 	Problems               *ui.ProblemsWidget
 	pulls                  diagnosticPulls
+	workspaceDiags         workspaceDiagnostics
 	inlayHints             *inlayHintOwner
 	// Publishing clients for diagnostic cleanup. UI goroutine only.
 	lspDiagPublishers map[lspDiagKey]lspDiagPublisher
@@ -194,6 +200,13 @@ type App struct {
 	UpdateMethod      *update.Method
 	updateDialog      *updateDialogState
 	updateStartupTask *asynctask.Task[update.Release]
+}
+
+// change runs on the live state first and then on a fresh disk copy.
+// Compute which fields changed before calling updateState.
+func (a *App) updateState(change func(*config.State)) error {
+	change(&a.State)
+	return config.UpdateState(change)
 }
 
 func (a *App) eventLoopDoneSignal() chan struct{} {
@@ -234,6 +247,9 @@ func (a *App) refreshWorkspaceWidgets() {
 	a.refreshDebugConfiguration()
 	a.updateEditorSessionWorkspace()
 	paths := a.Workspace.Paths()
+	if a.Settings != nil {
+		a.publishLSPExclusions()
+	}
 	a.RememberRecentFolders()
 	wasEmpty := len(a.Explorer.Roots) == 0
 
@@ -284,6 +300,10 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 	a.Renderer = renderer
 	a.LspManager = lspManager
 	lspManager.LanguageOf = highlight.LanguageForFilename
+	if a.Settings != nil {
+		a.publishLSPExclusions()
+	}
+	lspManager.Excludes = a.lspExcluded
 	a.ImageLayer = imageLayer
 	if a.Root != nil {
 		a.Root.ImageLayer = imageLayer
@@ -349,7 +369,6 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 			a.NotifyLSPOpen(path, lang, a.EditorGroup.Editor.Buf.Lines)
 		}
 	}
-	a.Problems.OnNavigate = a.navigateToLocation
 	a.References.OnNavigate = a.navigateToLocation
 	a.EditorGroup.Editor.OnChange = func() {
 		path, lang := a.editorPathLang()

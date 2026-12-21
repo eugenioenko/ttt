@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/eugenioenko/ttt/internal/fuzzy"
 )
 
 func fileDetail(f string) string {
@@ -47,25 +49,21 @@ func fuzzyFilterFiles(files []PaletteFile, query string, maxResults int) []Palet
 		rel   string
 		tier  int
 	}
-	lowerQuery := strings.ToLower(query)
 	var matches []scored
 	for _, f := range files {
 		base := filepath.Base(f.Rel)
-		ok, score := fuzzyMatch(query, f.Rel)
-		baseOk, baseScore := fuzzyMatch(query, base)
-		baseStrong := baseOk && strings.Contains(strings.ToLower(base), lowerQuery)
-		pathStrong := ok && strings.Contains(strings.ToLower(f.Rel), lowerQuery)
-		tier := quickOpenTierWeakPath
+		pathMatch, pathOK := fuzzy.Rank(query, f.Rel)
+		nameMatch, nameOK := fuzzy.Rank(query, base)
+		tier, score := quickOpenTierWeakPath, pathMatch.Score
 		switch {
-		case baseStrong:
-			tier, score = quickOpenTierStrongName, baseScore
-		case pathStrong:
+		case nameMatch.Substring:
+			tier, score = quickOpenTierStrongName, nameMatch.Score
+		case pathMatch.Substring:
 			tier = quickOpenTierStrongPath
-		case baseOk:
-			tier, score = quickOpenTierWeakName, baseScore
+		case nameOK:
+			tier, score = quickOpenTierWeakName, nameMatch.Score
 		}
-		ok = ok || baseOk
-		if ok {
+		if pathOK || nameOK {
 			matches = append(matches, scored{
 				item: PaletteItem{
 					Label:  filepath.Base(f.Rel),

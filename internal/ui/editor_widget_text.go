@@ -61,6 +61,9 @@ func (e *EditorPaneWidget) MoveToFileEdge(end, shift bool) {
 	if e.Buf == nil || len(e.Buf.Lines) == 0 {
 		return
 	}
+	if !shift && e.OnCursorJump != nil {
+		defer e.OnCursorJump(e.Cursor.Line, e.Cursor.Col)
+	}
 	e.collapseMulti()
 	e.ResetCursorGoal()
 	e.startOrExtendSelection(shift)

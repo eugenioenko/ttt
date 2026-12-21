@@ -113,6 +113,15 @@ func gitRun(t *testing.T, dir string, args ...string) {
 	}
 }
 
+func branchUpstream(t *testing.T, dir, name string) string {
+	t.Helper()
+	out, err := exec.Command("git", "-C", dir, "for-each-ref", "--format=%(upstream:short)", "refs/heads/"+name).Output()
+	if err != nil {
+		t.Fatalf("upstream of %q: %v", name, err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
 func TestShowIndexFileBytesContextUsesExplicitStageZero(t *testing.T) {
 	dir := setupTestRepo(t)
 	writeFile(t, dir, "2:notes.txt", "stage zero\n")
@@ -328,6 +337,297 @@ func TestCheckoutNewBranchRejectsInvalidName(t *testing.T) {
 	}
 	if got := BranchName(dir); got != before {
 		t.Fatalf("current branch changed to %q after rejected branch name, want %q", got, before)
+	}
+}
+
+func TestBranchesAndCheckoutBranch(t *testing.T) {
+	dir := setupTestRepo(t)
+	writeFile(t, dir, "initial.txt", "initial\n")
+	gitRun(t, dir, "add", "initial.txt")
+	gitRun(t, dir, "commit", "-m", "initial")
+	initial := BranchName(dir)
+
+	gitRun(t, dir, "checkout", "-qb", "feature/topic")
+	gitRun(t, dir, "update-ref", "refs/remotes/origin/remoteonly", "HEAD")
+	writeFile(t, dir, "topic.txt", "topic\n")
+	gitRun(t, dir, "add", "topic.txt")
+	gitRun(t, dir, "commit", "-m", "topic")
+
+	branches, err := Branches(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(branches) != 3 {
+		t.Fatalf("Branches() = %v, want locals followed by the remote-only branch", branches)
+	}
+	if branches[2].Name != "origin/remoteonly" {
+		t.Fatalf("Branches() = %v, want the remote-only branch last", branches)
+	}
+	byName := make(map[string]BranchInfo, len(branches))
+	for _, branch := range branches {
+		byName[branch.Name] = branch
+	}
+	if info := byName["feature/topic"]; !info.Local || !info.Current {
+		t.Errorf("feature/topic info = %+v, want the current local branch", info)
+	}
+	if info := byName[initial]; !info.Local || info.Current {
+		t.Errorf("%s info = %+v, want a non-current local branch", initial, info)
+	}
+	if info := byName["origin/remoteonly"]; info.Local || info.Current {
+		t.Errorf("origin/remoteonly info = %+v, want a non-local branch", info)
+	}
+
+	if err := CheckoutBranch(dir, initial); err != nil {
+		t.Fatal(err)
+	}
+	if got := BranchName(dir); got != initial {
+		t.Fatalf("current branch = %q, want %q", got, initial)
+	}
+
+	if err := CheckoutBranch(dir, "origin/remoteonly"); err != nil {
+		t.Fatal(err)
+	}
+	if got := BranchName(dir); got != "remoteonly" {
+		t.Fatalf("current branch = %q, want created local %q", got, "remoteonly")
+	}
+
+	if err := CheckoutBranch(dir, "missing-branch"); err == nil {
+		t.Fatal("expected checkout of a missing branch to fail")
+	}
+	if got := BranchName(dir); got != "remoteonly" {
+		t.Fatalf("current branch changed to %q after failed checkout", got)
+	}
+}
+
+func TestCheckoutBranchRemoteOnlyRefspecMismatch(t *testing.T) {
+	root := t.TempDir()
+	bare := filepath.Join(root, "origin.git")
+	gitRun(t, root, "init", "--bare", "-q", bare)
+	work := filepath.Join(root, "work")
+	gitRun(t, root, "clone", "-q", bare, work)
+	gitRun(t, work, "config", "user.email", "test@test.com")
+	gitRun(t, work, "config", "user.name", "Test User")
+	writeFile(t, work, "initial.txt", "initial\n")
+	gitRun(t, work, "add", "initial.txt")
+	gitRun(t, work, "commit", "-m", "initial")
+	initial := BranchName(work)
+	gitRun(t, work, "push", "-q", "origin", "HEAD:"+initial)
+
+	gitRun(t, work, "checkout", "-qb", "topic")
+	writeFile(t, work, "topic.txt", "topic\n")
+	gitRun(t, work, "add", "topic.txt")
+	gitRun(t, work, "commit", "-m", "topic")
+	gitRun(t, work, "push", "-q", "-u", "origin", "topic")
+	gitRun(t, work, "checkout", "-q", initial)
+	gitRun(t, work, "branch", "-D", "topic")
+	gitRun(t, work, "config", "remote.origin.fetch", "refs/heads/"+initial+":refs/remotes/origin/"+initial)
+	gitRun(t, work, "fetch", "-q", "origin", "topic:refs/remotes/origin/topic")
+
+	err := CheckoutBranch(work, "origin/topic")
+	branches, branchesErr := Branches(work)
+	if branchesErr != nil {
+		t.Fatal(branchesErr)
+	}
+	for _, branch := range branches {
+		if branch.Name == "topic" && branch.Local {
+			if err != nil {
+				t.Fatalf("local topic created despite tracked checkout error: %v", err)
+			}
+			if upstream := branchUpstream(t, work, "topic"); upstream != "origin/topic" {
+				t.Fatalf("local topic upstream = %q, want origin/topic (never created untracked)", upstream)
+			}
+			return
+		}
+	}
+	if err == nil {
+		t.Fatal("CheckoutBranch succeeded but no local topic exists")
+	}
+	if got := BranchName(work); got != initial {
+		t.Fatalf("current branch = %q, want %q after failed checkout", got, initial)
+	}
+}
+
+func TestCheckoutBranchRemoteOnlySetsUpstream(t *testing.T) {
+	root := t.TempDir()
+	bare := filepath.Join(root, "origin.git")
+	gitRun(t, root, "init", "--bare", "-q", bare)
+	work := filepath.Join(root, "work")
+	gitRun(t, root, "clone", "-q", bare, work)
+	gitRun(t, work, "config", "user.email", "test@test.com")
+	gitRun(t, work, "config", "user.name", "Test User")
+	writeFile(t, work, "initial.txt", "initial\n")
+	gitRun(t, work, "add", "initial.txt")
+	gitRun(t, work, "commit", "-m", "initial")
+	initial := BranchName(work)
+	gitRun(t, work, "push", "-q", "origin", "HEAD:"+initial)
+
+	gitRun(t, work, "checkout", "-qb", "topic")
+	writeFile(t, work, "topic.txt", "topic\n")
+	gitRun(t, work, "add", "topic.txt")
+	gitRun(t, work, "commit", "-m", "topic")
+	gitRun(t, work, "push", "-q", "-u", "origin", "topic")
+	gitRun(t, work, "checkout", "-q", initial)
+	gitRun(t, work, "branch", "-D", "topic")
+	gitRun(t, work, "config", "branch.autoSetupMerge", "false")
+
+	if err := CheckoutBranch(work, "origin/topic"); err != nil {
+		t.Fatal(err)
+	}
+	if got := BranchName(work); got != "topic" {
+		t.Fatalf("current branch = %q, want topic", got)
+	}
+	branches, err := Branches(work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, branch := range branches {
+		if branch.Name == "topic" {
+			if upstream := branchUpstream(t, work, "topic"); upstream != "origin/topic" {
+				t.Errorf("topic upstream = %q, want origin/topic", upstream)
+			}
+			return
+		}
+	}
+	t.Fatalf("Branches() = %v, missing topic", branches)
+}
+
+func TestBranchNameWithSameNamedTag(t *testing.T) {
+	dir := setupTestRepo(t)
+	writeFile(t, dir, "initial.txt", "initial\n")
+	gitRun(t, dir, "add", "initial.txt")
+	gitRun(t, dir, "commit", "-m", "initial")
+	gitRun(t, dir, "checkout", "-qb", "topic")
+	gitRun(t, dir, "tag", "topic")
+
+	if got := BranchName(dir); got != "topic" {
+		t.Fatalf("BranchName() = %q, want topic without heads/ prefix", got)
+	}
+}
+
+func TestBranchNameHeadsPrefixAndDetached(t *testing.T) {
+	dir := setupTestRepo(t)
+	writeFile(t, dir, "initial.txt", "initial\n")
+	gitRun(t, dir, "add", "initial.txt")
+	gitRun(t, dir, "commit", "-m", "initial")
+
+	gitRun(t, dir, "branch", "topic")
+	gitRun(t, dir, "checkout", "-qb", "heads/topic")
+	if got := BranchName(dir); got != "heads/topic" {
+		t.Fatalf("BranchName() = %q, want heads/topic", got)
+	}
+
+	gitRun(t, dir, "checkout", "-q", "--detach")
+	if got := BranchName(dir); got != "HEAD" {
+		t.Fatalf("detached BranchName() = %q, want HEAD", got)
+	}
+}
+
+func TestSplitRemoteBranch(t *testing.T) {
+	tests := []struct {
+		name    string
+		remotes []string
+		remote  string
+		local   string
+		ok      bool
+	}{
+		{name: "team/origin/topic", remotes: []string{"origin", "team/origin"}, remote: "team/origin", local: "topic", ok: true},
+		{name: "origin/topic", remotes: []string{"origin", "team/origin"}, remote: "origin", local: "topic", ok: true},
+		{name: "origin/feature/x", remotes: nil, remote: "origin", local: "feature/x", ok: true},
+		{name: "topic", remotes: []string{"origin"}, remote: "topic", local: "", ok: false},
+	}
+	for _, test := range tests {
+		remote, local, ok := splitRemoteBranch(test.name, test.remotes)
+		if remote != test.remote || local != test.local || ok != test.ok {
+			t.Errorf("splitRemoteBranch(%q, %v) = (%q, %q, %v), want (%q, %q, %v)",
+				test.name, test.remotes, remote, local, ok, test.remote, test.local, test.ok)
+		}
+	}
+}
+
+func TestCheckoutBranchLocalOriginPrefixedName(t *testing.T) {
+	dir := setupTestRepo(t)
+	writeFile(t, dir, "initial.txt", "initial\n")
+	gitRun(t, dir, "add", "initial.txt")
+	gitRun(t, dir, "commit", "-m", "initial")
+
+	gitRun(t, dir, "branch", "origin/topic")
+	gitRun(t, dir, "update-ref", "refs/remotes/origin/topic", "HEAD")
+
+	if err := CheckoutBranch(dir, "origin/topic"); err != nil {
+		t.Fatal(err)
+	}
+	if got := BranchName(dir); got != "origin/topic" {
+		t.Fatalf("current branch = %q, want the local origin/topic branch", got)
+	}
+}
+
+func TestCheckoutBranchContextCancelsHungHook(t *testing.T) {
+	dir := setupTestRepo(t)
+	writeFile(t, dir, "initial.txt", "initial\n")
+	gitRun(t, dir, "add", "initial.txt")
+	gitRun(t, dir, "commit", "-m", "initial")
+	initial := BranchName(dir)
+	gitRun(t, dir, "checkout", "-qb", "topic")
+	writeFile(t, dir, "topic.txt", "topic\n")
+	gitRun(t, dir, "add", "topic.txt")
+	gitRun(t, dir, "commit", "-m", "topic")
+	gitRun(t, dir, "update-ref", "refs/remotes/origin/topic", "HEAD")
+	gitRun(t, dir, "checkout", "-q", initial)
+	gitRun(t, dir, "branch", "-D", "topic")
+
+	hook := filepath.Join(dir, ".git", "hooks", "post-checkout")
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\nsleep 10\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	if err := CheckoutBranchContext(ctx, dir, "origin/topic"); err == nil {
+		t.Fatal("expected cancellation error from the hung hook")
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Fatalf("CheckoutBranchContext took %v, want cancellation to stop it promptly", elapsed)
+	}
+}
+
+func TestCheckoutBranchPreservesHookError(t *testing.T) {
+	dir := setupTestRepo(t)
+	writeFile(t, dir, "initial.txt", "initial\n")
+	gitRun(t, dir, "add", "initial.txt")
+	gitRun(t, dir, "commit", "-m", "initial")
+	initial := BranchName(dir)
+	gitRun(t, dir, "checkout", "-qb", "topic")
+	writeFile(t, dir, "topic.txt", "topic\n")
+	gitRun(t, dir, "add", "topic.txt")
+	gitRun(t, dir, "commit", "-m", "topic")
+	gitRun(t, dir, "update-ref", "refs/remotes/origin/topic", "HEAD")
+	gitRun(t, dir, "checkout", "-q", initial)
+	gitRun(t, dir, "branch", "-D", "topic")
+
+	hook := filepath.Join(dir, ".git", "hooks", "post-checkout")
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\necho hook-fail-marker >&2\nexit 1\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	err := CheckoutBranch(dir, "origin/topic")
+	if err == nil || !strings.Contains(err.Error(), "hook-fail-marker") {
+		t.Fatalf("CheckoutBranch error = %v, want the original hook diagnostic preserved", err)
+	}
+	if got := BranchName(dir); got != "topic" {
+		t.Fatalf("current branch = %q, want topic created despite hook failure", got)
+	}
+}
+
+func TestBranchesEmptyRepository(t *testing.T) {
+	dir := setupTestRepo(t)
+
+	branches, err := Branches(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(branches) != 0 {
+		t.Fatalf("Branches() = %v, want none in an unborn repository", branches)
 	}
 }
 
@@ -866,6 +1166,9 @@ func TestBlameLineBasic(t *testing.T) {
 	}
 	if info.Time.IsZero() {
 		t.Error("Time is zero, expected a valid timestamp")
+	}
+	if info.Summary != "add file" {
+		t.Errorf("Summary = %q, want %q", info.Summary, "add file")
 	}
 }
 

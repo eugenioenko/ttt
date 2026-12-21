@@ -30,11 +30,11 @@ func (a *App) prefillSearchInput(input *widgets.InputWidget) {
 }
 
 func (a *App) prefillFindBar(bar *ui.FindBarWidget) {
-	navigate := bar.OnNavigate
+	navigate, preview := bar.OnNavigate, bar.OnPreview
 	// Prefill must preserve the cursor that defines the editor selection.
-	bar.OnNavigate = nil
+	bar.OnNavigate, bar.OnPreview = nil, nil
 	a.prefillSearchInput(bar.Input)
-	bar.OnNavigate = navigate
+	bar.OnNavigate, bar.OnPreview = navigate, preview
 }
 
 func (a *App) OpenFind() {
@@ -74,9 +74,6 @@ func (a *App) newFindBar() *ui.FindBarWidget {
 	findBar.Borders = a.Borders
 	findBar.AnchorRect = a.activeEditorContentRect
 	a.wireFindPreview(&findBar.FindBarSearch)
-	findBar.OnNavigate = func(match ui.FindMatch) {
-		a.EditorGroup.NavigateSearchMatch(match, findBar.Current)
-	}
 	findBar.OnDismiss = func() {
 		a.cancelFindPreview()
 		a.EditorGroup.ClearFindHighlights()
@@ -258,9 +255,6 @@ func (a *App) newReplaceBar() *ui.ReplaceBarWidget {
 	bar.Borders = a.Borders
 	bar.AnchorRect = a.activeEditorContentRect
 	a.wireFindPreview(&bar.FindBarSearch)
-	bar.OnNavigate = func(match ui.FindMatch) {
-		a.EditorGroup.NavigateSearchMatch(match, bar.Current)
-	}
 	bar.OnReplace = func(match ui.FindMatch, replacement string) {
 		a.EditorGroup.ReplaceMatch(match, replacement)
 		a.FlushEditorOnChange()

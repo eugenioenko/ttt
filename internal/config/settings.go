@@ -48,6 +48,8 @@ const (
 	SidebarTabStyleLabel     = "label"
 	SidebarTabStyleLabelIcon = "label-icon"
 	SidebarTabStyleIcon      = "icon"
+	SidebarPositionLeft      = "left"
+	SidebarPositionRight     = "right"
 	ScrollbarGlyphsBlocks    = "blocks"
 	ScrollbarGlyphsLegacy    = "legacy"
 	ColorDepthAuto           = "auto"
@@ -123,6 +125,7 @@ type LSPServerConfig struct {
 	Languages             map[string]string `json:"languages,omitempty"`
 	Order                 int               `json:"order,omitempty"`
 	RootMarkers           []string          `json:"rootMarkers,omitempty"`
+	Ignore                []string          `json:"ignore,omitempty"`
 	// InitializationOptions is sent verbatim as initializationOptions of the
 	// initialize request. Settings is sent as workspace/didChangeConfiguration
 	// after initialization and answers the server's workspace/configuration
@@ -136,6 +139,7 @@ type LSPSettings struct {
 	Hover               *bool                      `json:"hover,omitempty"`
 	InlayHints          *bool                      `json:"inlayHints,omitempty"`
 	Servers             map[string]LSPServerConfig `json:"servers,omitempty"`
+	Ignore              []string                   `json:"ignore,omitempty"`
 	SaveOnRename        bool                       `json:"saveOnRename"`
 	CodeActionsOnSave   []string                   `json:"codeActionsOnSave,omitempty"`
 	ProviderGracePeriod int                        `json:"providerGracePeriod"`
@@ -218,6 +222,7 @@ type EditorSettings struct {
 	FocusOnOpen             bool               `json:"focusOnOpen"`
 	SyntaxHighlight         *bool              `json:"syntaxHighlight,omitempty"`
 	GitGutter               *bool              `json:"gitGutter,omitempty"`
+	InlineBlame             bool               `json:"inlineBlame"`
 	ScrollbarGitMarks       *bool              `json:"scrollbarGitMarks,omitempty"`
 	AutoDedent              *bool              `json:"autoDedent,omitempty"`
 	AutoIndent              *bool              `json:"autoIndent,omitempty"`

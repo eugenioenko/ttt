@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/gittest"
 	"github.com/eugenioenko/ttt/internal/jsonrpc"
 	"github.com/eugenioenko/ttt/internal/lsp"
 	"github.com/eugenioenko/ttt/internal/workspace"
@@ -30,27 +29,6 @@ const (
 	// request's file name to.
 	fakeInlayLogEnv = "TTT_APP_FAKE_INLAY_LOG"
 )
-
-func TestMain(m *testing.M) {
-	if len(os.Args) == 2 && strings.HasPrefix(os.Args[1], "fake-completion:") {
-		runFakeCompletionServer(strings.TrimPrefix(os.Args[1], "fake-completion:"))
-		os.Exit(0)
-	}
-	if os.Getenv(fakeSyncFailureEnv) != "" {
-		runFakeSyncFailureServer()
-		os.Exit(0)
-	}
-	if mode := os.Getenv(fakePullServerEnv); mode != "" {
-		if err := runFakePullServer(mode == "interfile"); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		os.Exit(0)
-	}
-	gittest.DisableAutoMaintenance()
-	initText()
-	os.Exit(m.Run())
-}
 
 // runFakePullServer answers each pull with one diagnostic naming the file and
 // how many times it has been pulled, e.g. "b.go#2".

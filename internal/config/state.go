@@ -30,6 +30,7 @@ type State struct {
 	Breakpoints            map[string]map[string][]SavedBreakpoint `json:"breakpoints,omitempty"`
 	PanelPosition          string                                  `json:"panelPosition,omitempty"`
 	SidebarWidth           int                                     `json:"sidebarWidth,omitempty"`
+	SidebarPosition        string                                  `json:"sidebarPosition,omitempty"`
 	SidebarHidden          bool                                    `json:"sidebarHidden,omitempty"`
 	SidebarPanelOrder      []string                                `json:"sidebarPanelOrder,omitempty"`
 	CommitHistoryHeight    int                                     `json:"commitHistoryHeight,omitempty"`
@@ -69,6 +70,15 @@ func readStateFrom(dirs []string) (State, error) {
 		return s, nil
 	}
 	return State{}, nil
+}
+
+func UpdateState(change func(*State)) error {
+	s, err := ReadState()
+	if err != nil {
+		return err
+	}
+	change(&s)
+	return SaveState(s)
 }
 
 func SaveState(s State) error {

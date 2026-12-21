@@ -1,6 +1,8 @@
 package app
 
 import (
+	"os"
+	"reflect"
 	"testing"
 
 	"github.com/eugenioenko/ttt/internal/command"
@@ -8,6 +10,96 @@ import (
 	"github.com/eugenioenko/ttt/internal/ui"
 	"github.com/eugenioenko/ttt/internal/workspace"
 )
+
+func TestSidebarPositionUsesStateOnly(t *testing.T) {
+	previous := config.OverrideConfigDir
+	config.OverrideConfigDir = t.TempDir()
+	t.Cleanup(func() { config.OverrideConfigDir = previous })
+
+	a := buildTestApp(t, config.DefaultSettings())
+	path := a.settingsFilePath()
+	const externalEdit = `{"editor":{"tabSize":7},"sidebar":{"position":"right"}}`
+	if err := os.WriteFile(path, []byte(externalEdit), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.SetSidebarPosition(config.SidebarPositionRight)
+	if got := config.LoadState().SidebarPosition; got != config.SidebarPositionRight {
+		t.Fatalf("saved sidebar position = %q, want right", got)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != externalEdit {
+		t.Error("docking overwrote external edits to settings.json")
+	}
+
+	settings, err := config.ReadSettingsFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !buildTestApp(t, settings).SplitPanel.SidebarRight {
+		t.Error("sidebar did not reopen on the right")
+	}
+	if err := os.Remove(config.ConfigFilePath("state.json")); err != nil {
+		t.Fatal(err)
+	}
+	if buildTestApp(t, settings).SplitPanel.SidebarRight {
+		t.Error("legacy sidebar.position overrode the default after deleting state.json")
+	}
+}
+
+func TestLayoutSavesPreserveChangesFromAnotherWindow(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		save func(*App)
+		want config.State
+	}{
+		{"sidebar position", func(a *App) { a.SetSidebarPosition(config.SidebarPositionRight) }, config.State{SidebarPosition: "right"}},
+		{"sidebar visibility", (*App).HideSidebar, config.State{SidebarHidden: true}},
+		{"sidebar order", func(a *App) {
+			a.persistSidebarPanelOrder([]string{"search", "explorer"})
+		}, config.State{SidebarPanelOrder: []string{"search", "explorer"}}},
+		{"panel position", func(a *App) { a.SetPanelPosition(ui.SplitRight) }, config.State{PanelPosition: "right"}},
+		{"panel visibility", (*App).ShowBottomPanel, config.State{PanelVisible: true}},
+		{"panel height", func(a *App) {
+			a.ContentSplit.BottomH = 14
+			a.persistPanelLayout()
+		}, config.State{PanelHeight: 14}},
+		{"commit history", func(a *App) {
+			a.Changes.SetHistoryHeight(12)
+			a.persistCommitHistoryHeight()
+		}, config.State{CommitHistoryHeight: 12}},
+		{"plugins", func(a *App) {
+			a.PluginsPanel = &PluginsPanel{Split: ui.NewContentSplitWidget()}
+			a.PluginsPanel.Split.BottomH = 9
+			a.persistPluginsInstalledHeight()
+		}, config.State{PluginsInstalledHeight: 9}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			previous := config.OverrideConfigDir
+			config.OverrideConfigDir = t.TempDir()
+			t.Cleanup(func() { config.OverrideConfigDir = previous })
+
+			a := buildTestApp(t, config.DefaultSettings())
+			t.Cleanup(func() { a.CloseTasks(); a.EditorGroup.CloseAllTabs() })
+			other := config.State{SidebarWidth: 33, PanelWidth: 50, RecentCommands: []string{"file.save"}}
+			requireNoError(t, config.SaveState(other))
+
+			tc.save(a)
+
+			got, err := config.ReadState()
+			requireNoError(t, err)
+			want := tc.want
+			want.RecentCommands = other.RecentCommands
+			want.SidebarWidth = other.SidebarWidth
+			want.PanelWidth = other.PanelWidth
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("saved state = %+v, want %+v", got, want)
+			}
+		})
+	}
+}
 
 func TestSidebarWidthRestoresAndPersists(t *testing.T) {
 	config.OverrideConfigDir = t.TempDir()

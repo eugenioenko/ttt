@@ -215,7 +215,7 @@ func RunEventLoop(
 
 	handleKey := func(tev *tcell.EventKey) {
 		app.completion.flushAccepted()
-		if app.hover.button != nil || app.hover.mergeHint.W != 0 {
+		if app.hover.button != nil || app.hover.mergeHint.W != 0 || app.hover.blame.W != 0 {
 			app.DismissHover()
 		}
 		app.stopHoverTask()
