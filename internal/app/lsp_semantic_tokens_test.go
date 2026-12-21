@@ -5,11 +5,19 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/eugenioenko/ttt/internal/highlight"
 	"github.com/eugenioenko/ttt/internal/lsp"
 	"github.com/eugenioenko/ttt/internal/term"
 )
 
+func withoutTokenTheme(t *testing.T) {
+	previous := highlight.CurrentTokenTheme()
+	highlight.SetTokenTheme(nil)
+	t.Cleanup(func() { highlight.SetTokenTheme(previous) })
+}
+
 func TestSemanticTokensColorTheOpenDocument(t *testing.T) {
+	withoutTokenTheme(t)
 	a, _ := fakePullServersApp(t, false, "a.go")
 	a.semanticTokens.Schedule(true)
 
@@ -116,6 +124,7 @@ func TestSemanticTokensDisabledDoNotRequest(t *testing.T) {
 }
 
 func TestSemanticTokenDecorationsDropDefaultStyles(t *testing.T) {
+	withoutTokenTheme(t)
 	decos := semanticTokenDecorations([]lsp.SemanticToken{
 		{Line: 0, Start: 0, Length: 3, Type: "keyword"},
 		// A type the theme does not color keeps the grammar's style.
