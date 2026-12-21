@@ -20,9 +20,16 @@ func withoutTokenTheme(t *testing.T) {
 	t.Cleanup(func() { highlight.SetTokenTheme(previous) })
 }
 
+func semanticTokensApp(t *testing.T, names ...string) (*App, []string) {
+	t.Helper()
+	settings := config.DefaultSettings()
+	settings.LSP.SemanticTokens = boolPtr(true)
+	return fakePullServersAppWithSettings(t, settings, false, names...)
+}
+
 func TestSemanticTokensColorTheOpenDocument(t *testing.T) {
 	withoutTokenTheme(t)
-	a, _ := fakePullServersApp(t, false, "a.go")
+	a, _ := semanticTokensApp(t, "a.go")
 	a.semanticTokens.Schedule(true)
 
 	overlay := a.EditorGroup.Editor.DiffOverlay
@@ -39,7 +46,7 @@ func TestSemanticTokensColorTheOpenDocument(t *testing.T) {
 }
 
 func TestSemanticTokensClearRemovesSpans(t *testing.T) {
-	a, paths := fakePullServersApp(t, false, "a.go")
+	a, paths := semanticTokensApp(t, "a.go")
 	a.semanticTokens.Schedule(true)
 	if a.EditorGroup.Editor.DiffOverlay == nil {
 		t.Fatal("semantic tokens were not applied")
@@ -51,7 +58,7 @@ func TestSemanticTokensClearRemovesSpans(t *testing.T) {
 }
 
 func TestSemanticTokensClearRootIsScoped(t *testing.T) {
-	a, paths := fakePullServersApp(t, false, "a.go")
+	a, paths := semanticTokensApp(t, "a.go")
 	a.semanticTokens.Schedule(true)
 	key, ok := a.semanticTokens.applied[paths[0]]
 	if !ok || a.EditorGroup.Editor.DiffOverlay == nil {
@@ -94,7 +101,7 @@ func requireSemanticSpans(t *testing.T, a *App, want term.Style, paths ...string
 
 func TestSemanticTokensReturnAfterInlineDiff(t *testing.T) {
 	withoutTokenTheme(t)
-	a, paths := fakePullServersApp(t, false, "a.go")
+	a, paths := semanticTokensApp(t, "a.go")
 	repo := &baselineRepository{testSCMRepository: testSCMRepository{root: filepath.Dir(paths[0])}}
 	a.Repository.Close()
 	a.Repository = NewRepositoryState(NewChangesPanelWithProvider(&testSCMProvider{repo: repo}, repo.Root()), []string{repo.Root()})
@@ -115,14 +122,14 @@ func TestSemanticTokensReturnAfterInlineDiff(t *testing.T) {
 
 func TestSemanticTokensRefreshAllColorsEveryDocument(t *testing.T) {
 	withoutTokenTheme(t)
-	a, paths := fakePullServersApp(t, false, "b.go", "a.go")
+	a, paths := semanticTokensApp(t, "b.go", "a.go")
 	a.semanticTokens.RefreshAll()
 	requireSemanticSpans(t, a, term.StyleSyntaxNamespace, paths...)
 }
 
 func TestSemanticTokensServerRefreshColorsEveryDocument(t *testing.T) {
 	withoutTokenTheme(t)
-	a, paths := fakePullServersApp(t, false, "b.go", "a.go")
+	a, paths := semanticTokensApp(t, "b.go", "a.go")
 	a.semanticTokens.Refresh("go")
 	requireSemanticSpans(t, a, term.StyleSyntaxNamespace, paths...)
 }
@@ -131,7 +138,7 @@ func TestSemanticTokensServerRefreshCoalescesAndKeepsColors(t *testing.T) {
 	withoutTokenTheme(t)
 	logPath := filepath.Join(t.TempDir(), "semantic.log")
 	t.Setenv(fakeSemanticLogEnv, logPath)
-	a, paths := fakePullServersApp(t, false, "b.go", "c.ts", "a.go")
+	a, paths := semanticTokensApp(t, "b.go", "c.ts", "a.go")
 	a.semanticTokens.RefreshAll()
 	requireSemanticSpans(t, a, term.StyleSyntaxNamespace, paths...)
 	requireNoError(t, os.Truncate(logPath, 0))
@@ -154,7 +161,7 @@ func TestSemanticTokensServerRefreshCoalescesAndKeepsColors(t *testing.T) {
 
 func TestSemanticTokensRefreshKeepsOtherServersActiveRequest(t *testing.T) {
 	withoutTokenTheme(t)
-	a, paths := fakePullServersApp(t, false, "a.go")
+	a, paths := semanticTokensApp(t, "a.go")
 	drain := queueTaskDelivery(t, a)
 	a.semanticTokens.Schedule(false)
 	a.semanticTokens.Refresh("other-server")
@@ -166,7 +173,7 @@ func TestSemanticTokensUseReloadedText(t *testing.T) {
 	withoutTokenTheme(t)
 	logPath := filepath.Join(t.TempDir(), "sync.jsonl")
 	t.Setenv(fakePullSyncLogEnv, logPath)
-	a, paths := fakePullServersApp(t, false, "a.go")
+	a, paths := semanticTokensApp(t, "a.go")
 	path := paths[0]
 	for i, text := range []string{"package b", "package c"} {
 		requireNoError(t, os.WriteFile(path, []byte(text), 0600))
@@ -185,7 +192,7 @@ func TestSemanticTokensUseReloadedText(t *testing.T) {
 
 func TestSemanticTokensRefreshLetsRunningRequestFinish(t *testing.T) {
 	withoutTokenTheme(t)
-	a, paths := fakePullServersApp(t, false, "a.go")
+	a, paths := semanticTokensApp(t, "a.go")
 	a.semanticTokens.Schedule(true)
 	task := a.semanticTokens.requests[paths[0]]
 	queue := make(chan func(), 4)
@@ -214,16 +221,50 @@ func TestSemanticTokensRefreshLetsRunningRequestFinish(t *testing.T) {
 	}
 }
 
-func TestSemanticTokensDisabledDoNotRequest(t *testing.T) {
-	logPath := filepath.Join(t.TempDir(), "semantic.log")
-	t.Setenv(fakeSemanticLogEnv, logPath)
-	a, _ := fakePullServersApp(t, false, "a.go")
-	disabled := false
-	a.Settings.LSP.SemanticTokens = &disabled
+func TestSemanticTokensDisableAfterStartupWithOptIn(t *testing.T) {
+	withoutTokenTheme(t)
+	a, paths := semanticTokensApp(t, "a.go")
+	a.settingsFile = filepath.Join(t.TempDir(), "settings.json")
 	a.semanticTokens.Schedule(true)
-	if data, err := os.ReadFile(logPath); err == nil && len(data) > 0 {
-		t.Fatalf("disabled semantic tokens requested: %s", data)
+	requireSemanticSpans(t, a, term.StyleSyntaxNamespace, paths...)
+	a.ToggleLSPSemanticTokens()
+	if a.EditorGroup.Editor.DiffOverlay != nil {
+		t.Fatal("disabling a saved opt-in left semantic colors on screen")
 	}
+}
+
+func TestSemanticTokensOptInAcrossOpenFiles(t *testing.T) {
+	withoutTokenTheme(t)
+	dir := t.TempDir()
+	logPath := filepath.Join(dir, "semantic.log")
+	t.Setenv(fakeSemanticLogEnv, logPath)
+	requireNoError(t, os.WriteFile(logPath, nil, 0600))
+	a, paths := fakePullServersApp(t, false, "b.go", "a.go")
+	a.settingsFile = filepath.Join(dir, "settings.json")
+	requireNoRequests := func() {
+		t.Helper()
+		a.semanticTokens.Schedule(true)
+		a.semanticTokens.RefreshAll()
+		a.semanticTokens.Refresh("go")
+		data, err := os.ReadFile(logPath)
+		requireNoError(t, err)
+		if len(data) > 0 {
+			t.Fatalf("disabled semantic tokens requested: %s", data)
+		}
+	}
+
+	requireNoRequests()
+	a.ToggleLSPSemanticTokens()
+	requireSemanticSpans(t, a, term.StyleSyntaxNamespace, paths...)
+
+	requireNoError(t, os.Truncate(logPath, 0))
+	a.ToggleLSPSemanticTokens()
+	for _, path := range paths {
+		if !a.EditorGroup.SwitchToTabByPath(path) || a.EditorGroup.Editor.DiffOverlay != nil {
+			t.Fatalf("expected tab without semantic colors for %s", path)
+		}
+	}
+	requireNoRequests()
 }
 
 func TestSemanticTokenDecorationsDropDefaultStyles(t *testing.T) {

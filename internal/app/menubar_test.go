@@ -90,7 +90,7 @@ func TestOptionsMenuGroupsControls(t *testing.T) {
 	wantCommands := map[int][]string{
 		2: {"options.toggleExplorerShowHiddenFiles", "options.toggleExplorerShowGitIgnoredFiles", "options.toggleExplorerCompactFolders", "options.toggleExplorerAutoReveal", "", "options.toggleExplorerGitStatusColors", "options.toggleExplorerDimStagedGitColors"},
 		0: {"options.toggleFontIcons", menuBarToggleCommand, "options.toggleTransparentBackground", "options.toggleAnimations", "", "options.gutterStyle", "options.tabBarStyle", "options.borderStyle"},
-		3: {"options.toggleLSP", "options.toggleLSPHover", "options.toggleLSPInlayHints", "", "languageTools.show"},
+		3: {"options.toggleLSP", "options.toggleLSPHover", "options.toggleLSPInlayHints", "options.toggleLSPSemanticTokens", "", "languageTools.show"},
 		1: {"options.toggleWordWrap", "options.toggleLineNumbers", "options.toggleIndentGuides", "options.toggleHighlightFirstIndentGuide", "options.toggleSyntaxHighlight", "options.toggleBracketColors", "", "options.toggleAutoIndent", "options.toggleAutoDedent", "", "options.indentation", "", "options.toggleGitGutter", "options.toggleScrollbarGitMarks", "options.toggleInlineBlame"},
 		6: {"options.markdownWordWrap", "options.markdownWrapWidth", "options.markdownPreviewWrapWidth", "options.toggleMarkdownRememberViewState"},
 		7: {"options.toggleTerminalForwardShortcuts", "", "options.terminalSelectionStyle"},
@@ -116,7 +116,8 @@ func TestOptionsMenuGroupsControls(t *testing.T) {
 		}
 	}
 	assist := items[3].Submenu
-	if assist[0].Label != "Enable Code Assist" || assist[1].Label != "Hover Information" || assist[2].Label != "Inlay Hints" {
+	if assist[0].Label != "Enable Code Assist" || assist[1].Label != "Hover Information" || assist[2].Label != "Inlay Hints" ||
+		assist[3].Label != "Semantic Highlighting" {
 		t.Fatalf("Code Assist labels = %+v", assist)
 	}
 }

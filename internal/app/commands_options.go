@@ -261,6 +261,11 @@ func (a *App) ToggleLSPInlayHints() {
 	a.SaveAndApplySettings()
 }
 
+func (a *App) ToggleLSPSemanticTokens() {
+	a.Settings.LSP.SemanticTokens = boolPtr(!a.Settings.LSP.IsSemanticTokensEnabled())
+	a.SaveAndApplySettings()
+}
+
 func (a *App) ToggleInlineBlame() {
 	a.Settings.Editor.InlineBlame = !a.Settings.Editor.InlineBlame
 	a.SaveAndApplySettings()
@@ -577,6 +582,7 @@ func (a *App) BuildOptionsMenu() []ui.ContextMenuItem {
 			{Label: i18n.Text("menu.lSPCodeAssist"), Command: "options.toggleLSP", Checked: lspChecked},
 			{Label: i18n.Text("menu.lSPHover"), Command: "options.toggleLSPHover", Checked: menuChecked(a.Settings.LSP.IsHoverEnabled())},
 			{Label: i18n.Text("menu.inlayHints"), Command: "options.toggleLSPInlayHints", Checked: menuChecked(a.activeInlayHintsEnabled())},
+			{Label: i18n.Text("general.semanticHighlighting"), Command: "options.toggleLSPSemanticTokens", Checked: menuChecked(a.Settings.LSP.IsSemanticTokensEnabled())},
 			ui.MenuSep(),
 			{Label: i18n.Text("menu.languageTools"), Command: "languageTools.show"},
 		}},
@@ -888,6 +894,12 @@ func registerOptionsCommands(app *App) {
 		ID: "options.toggleLSPInlayHints", Title: i18n.Text("command.toggleLSPInlayHints"),
 		Keywords: []string{"preferences", "settings", "language", "server", "inlay", "hints", "types", "annotations"},
 		Handler:  app.ToggleLSPInlayHints,
+	})
+
+	reg.Register(command.Command{
+		ID: "options.toggleLSPSemanticTokens", Title: i18n.Text("command.toggleLSPSemanticTokens"),
+		Keywords: []string{"preferences", "settings", "language", "server", "lsp", "semantic", "tokens", "colors"},
+		Handler:  app.ToggleLSPSemanticTokens,
 	})
 
 	reg.Register(command.Command{
