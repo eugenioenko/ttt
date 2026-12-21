@@ -98,7 +98,7 @@ func TestInitializeAdvertisesSemanticTokens(t *testing.T) {
 	if st.MultilineTokenSupport || st.OverlappingTokenSupport {
 		t.Errorf("client claims multiline or overlapping token support: %+v", st)
 	}
-	if !slices.Contains(st.TokenTypes, "function") || len(st.TokenModifiers) != 0 {
+	if !slices.Contains(st.TokenTypes, "function") || !slices.Equal(st.TokenModifiers, []string{"readonly", "defaultLibrary"}) {
 		t.Errorf("advertised token types = %v, modifiers = %v", st.TokenTypes, st.TokenModifiers)
 	}
 	wst := p.Capabilities.Workspace.SemanticTokens
@@ -117,9 +117,6 @@ func TestInitializeAdvertisesSemanticTokens(t *testing.T) {
 		t.Fatal(err)
 	}
 	stRaw := raw.Capabilities.TextDocument.SemanticTokens
-	if got := string(stRaw["tokenModifiers"]); got != "[]" {
-		t.Errorf("tokenModifiers = %s, want []", got)
-	}
 	if got := string(stRaw["formats"]); got != `["relative"]` {
 		t.Errorf("formats = %s", got)
 	}
@@ -185,12 +182,19 @@ func TestSemanticTokensNotRequestedWithoutSupport(t *testing.T) {
 	}
 }
 
-func TestDecodeSemanticTokensIgnoresModifiersAndTrailingInts(t *testing.T) {
-	legend := SemanticTokensLegend{TokenTypes: []string{"variable"}, TokenModifiers: []string{"readonly"}}
-	lines := []string{"abc"}
-	// The fifth integer is the modifier bitset and is not applied.
-	got := DecodeSemanticTokens([]int{0, 0, 3, 0, 1, 0}, legend, lines)
-	if len(got) != 1 || got[0].Start != 0 || got[0].Length != 3 {
+func TestDecodeSemanticTokensUsesServerModifierOrderAndIgnoresTrailingInts(t *testing.T) {
+	legend := SemanticTokensLegend{TokenTypes: []string{"variable"}, TokenModifiers: []string{"defaultLibrary", "declaration", "readonly"}}
+	got := DecodeSemanticTokens([]int{
+		0, 0, 1, 0, 6,
+		0, 1, 1, 0, 1,
+		0, 1, 1, 0, 5,
+		0, 1, 1, 0, 2,
+		0,
+	}, legend, []string{"abcd"})
+	if len(got) != 4 || !got[0].Readonly || got[0].DefaultLibrary ||
+		got[1].Readonly || !got[1].DefaultLibrary ||
+		!got[2].Readonly || !got[2].DefaultLibrary ||
+		got[3].Readonly || got[3].DefaultLibrary {
 		t.Fatalf("tokens = %+v", got)
 	}
 }

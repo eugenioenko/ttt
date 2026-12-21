@@ -267,7 +267,7 @@ func (a *App) applySemanticTokens(key semanticTokensKey, reply semanticTokensRep
 		!a.LspManager.IsCurrentClient(key.server, key.root, reply.client) {
 		return
 	}
-	decos := semanticTokenDecorations(reply.tokens)
+	decos := semanticTokenDecorations(a.Screen, reply.tokens)
 	key.client = reply.client
 	a.semanticTokens.applied[key.path] = key
 	for _, group := range a.editorGroups() {
@@ -278,17 +278,21 @@ func (a *App) applySemanticTokens(key semanticTokensKey, reply semanticTokensRep
 // semanticTokenDecorations turns a server's tokens into foreground overrides.
 // A token the active theme leaves at the default color is dropped, so the
 // grammar keeps its own color there.
-func semanticTokenDecorations(tokens []lsp.SemanticToken) []ui.Decoration {
+func semanticTokenDecorations(screen *term.TcellScreen, tokens []lsp.SemanticToken) []ui.Decoration {
 	if len(tokens) == 0 {
 		return nil
 	}
 	decos := make([]ui.Decoration, 0, len(tokens))
-	styles := make(map[string]term.Style, len(tokens))
+	styles := make(map[highlight.SemanticTokenKind]term.Style)
 	for _, tok := range tokens {
-		style, ok := styles[tok.Type]
+		kind := highlight.SemanticTokenKind{Type: tok.Type, Readonly: tok.Readonly, DefaultLibrary: tok.DefaultLibrary}
+		style, ok := styles[kind]
 		if !ok {
-			style = highlight.SemanticTokenStyle(tok.Type)
-			styles[tok.Type] = style
+			style = kind.Style()
+			if screen != nil && screen.HasDefaultForeground(style) {
+				style = term.StyleDefault
+			}
+			styles[kind] = style
 		}
 		if style == term.StyleDefault || tok.Length <= 0 {
 			continue

@@ -178,13 +178,12 @@ type ServerCapabilities struct {
 }
 
 // SemanticTokenTypes is the semantic token vocabulary ttt styles, advertised to
-// servers in this order. It is the standard LSP set; a server may use fewer.
+// servers in this order. Lexical tokens are left to the grammar.
 func SemanticTokenTypes() []string {
 	return []string{
 		"namespace", "type", "class", "enum", "interface", "struct",
 		"typeParameter", "parameter", "variable", "property", "enumMember",
-		"event", "function", "method", "macro", "keyword", "modifier",
-		"comment", "string", "number", "regexp", "operator", "decorator",
+		"event", "function", "method", "macro", "decorator",
 	}
 }
 

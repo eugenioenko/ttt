@@ -409,11 +409,9 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 					ResolveSupport: &InlayHintResolveSupport{Properties: []string{"tooltip", "label.tooltip"}},
 				},
 				SemanticTokens: &SemanticTokensClientCapabilities{
-					Requests:   SemanticTokensRequests{Full: true},
-					TokenTypes: SemanticTokenTypes(),
-					// ttt applies no modifiers, but the field must be a sequence:
-					// a nil slice marshals as null, which strict servers reject.
-					TokenModifiers: []string{},
+					Requests:       SemanticTokensRequests{Full: true},
+					TokenTypes:     SemanticTokenTypes(),
+					TokenModifiers: []string{"readonly", "defaultLibrary"},
 					Formats:        []string{"relative"},
 				},
 			},

@@ -10,12 +10,12 @@ import (
 // Every semantic token type the client advertises must have a rendering.
 func TestSemanticTokenStylesCoverAdvertisedTypes(t *testing.T) {
 	for _, tokenType := range lsp.SemanticTokenTypes() {
-		style := SemanticTokenStyle(tokenType)
+		style := (SemanticTokenKind{Type: tokenType}).Style()
 		if style == term.StyleDefault {
-			t.Errorf("SemanticTokenStyle(%q) = default, want a color", tokenType)
+			t.Errorf("style for %q = default, want a color", tokenType)
 		}
 	}
-	if got := SemanticTokenStyle("notATokenType"); got != term.StyleDefault {
+	if got := (SemanticTokenKind{Type: "notATokenType"}).Style(); got != term.StyleDefault {
 		t.Errorf("unknown type style = %v, want default", got)
 	}
 }
@@ -33,17 +33,18 @@ func TestSemanticTokenStylesUseSyntaxStyles(t *testing.T) {
 		"enumMember": term.StyleSyntaxReadonlyVariable,
 		"function":   term.StyleSyntaxFunction,
 		"method":     term.StyleSyntaxFunction,
-		"keyword":    term.StyleSyntaxKeyword,
-		"comment":    term.StyleSyntaxComment,
-		"string":     term.StyleSyntaxString,
-		"number":     term.StyleSyntaxNumber,
-		"regexp":     term.StyleSyntaxRegexp,
-		"operator":   term.StyleSyntaxOperator,
+		"modifier":   term.StyleDefault,
+		"keyword":    term.StyleDefault,
+		"comment":    term.StyleDefault,
+		"string":     term.StyleDefault,
+		"number":     term.StyleDefault,
+		"regexp":     term.StyleDefault,
+		"operator":   term.StyleDefault,
 		"decorator":  term.StyleSyntaxDecorator,
 	}
 	for tokenType, want := range tests {
-		if got := SemanticTokenStyle(tokenType); got != want {
-			t.Errorf("SemanticTokenStyle(%q) = %v, want %v", tokenType, got, want)
+		if got := (SemanticTokenKind{Type: tokenType}).Style(); got != want {
+			t.Errorf("style for %q = %v, want %v", tokenType, got, want)
 		}
 	}
 }
@@ -61,17 +62,17 @@ func TestSemanticTokenStylesFollowTokenTheme(t *testing.T) {
 	SetTokenTheme(theme)
 	t.Cleanup(func() { SetTokenTheme(nil) })
 
-	if got, want := SemanticTokenStyle("function"), theme.resolve([]string{"entity.name.function"}); got != want {
+	if got, want := (SemanticTokenKind{Type: "function"}).Style(), theme.resolve([]string{"entity.name.function"}); got != want {
 		t.Errorf("function style = %v, want %v", got, want)
 	}
-	if got, want := SemanticTokenStyle("variable"), theme.resolve([]string{"variable.other"}); got != want {
+	if got, want := (SemanticTokenKind{Type: "variable"}).Style(), theme.resolve([]string{"variable.other"}); got != want {
 		t.Errorf("variable style = %v, want %v", got, want)
 	}
-	if SemanticTokenStyle("function") == SemanticTokenStyle("variable") {
+	if (SemanticTokenKind{Type: "function"}).Style() == (SemanticTokenKind{Type: "variable"}).Style() {
 		t.Error("distinct token types share one style")
 	}
 	// A type the theme does not color stays with the grammar.
-	if got := SemanticTokenStyle("comment"); got != term.StyleDefault {
-		t.Errorf("comment style = %v, want default", got)
+	if got := (SemanticTokenKind{Type: "namespace"}).Style(); got != term.StyleDefault {
+		t.Errorf("namespace style = %v, want default", got)
 	}
 }

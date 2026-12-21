@@ -5,8 +5,9 @@ package lsp
 type SemanticToken struct {
 	Line int
 	// Start is the token's first rune on the line, Length its rune count.
-	Start, Length int
-	Type          string
+	Start, Length            int
+	Type                     string
+	Readonly, DefaultLibrary bool
 }
 
 // utf16Scanner turns UTF-16 offsets into rune columns. Tokens arrive in line
@@ -44,11 +45,20 @@ func (s *utf16Scanner) toRune(lines []string, line, offset int) int {
 // tokens reply. Lines are needed to turn the UTF-16 character offsets on the
 // wire into rune columns. A malformed list yields the tokens decoded before it.
 func DecodeSemanticTokens(data []int, legend SemanticTokensLegend, lines []string) []SemanticToken {
+	var readonly, defaultLibrary int
+	for i, name := range legend.TokenModifiers {
+		switch name {
+		case "readonly":
+			readonly = 1 << i
+		case "defaultLibrary":
+			defaultLibrary = 1 << i
+		}
+	}
 	tokens := make([]SemanticToken, 0, len(data)/5)
 	line, char := 0, 0
 	scan := &utf16Scanner{line: -1}
 	for i := 0; i+4 < len(data); i += 5 {
-		deltaLine, deltaStart, length, typ, _ := data[i], data[i+1], data[i+2], data[i+3], data[i+4]
+		deltaLine, deltaStart, length, typ, modifiers := data[i], data[i+1], data[i+2], data[i+3], data[i+4]
 		if deltaLine < 0 || deltaStart < 0 || length <= 0 {
 			return tokens
 		}
@@ -66,7 +76,11 @@ func DecodeSemanticTokens(data []int, legend SemanticTokensLegend, lines []strin
 		if end <= start {
 			continue
 		}
-		tokens = append(tokens, SemanticToken{Line: line, Start: start, Length: end - start, Type: legend.TokenTypes[typ]})
+		tokens = append(tokens, SemanticToken{
+			Line: line, Start: start, Length: end - start, Type: legend.TokenTypes[typ],
+			Readonly:       modifiers > 0 && modifiers&readonly != 0,
+			DefaultLibrary: modifiers > 0 && modifiers&defaultLibrary != 0,
+		})
 	}
 	return tokens
 }
