@@ -84,6 +84,22 @@ func TestTcellScreen_SetCellInheritsReverseFromBgStyle(t *testing.T) {
 	}
 }
 
+func TestTcellScreen_SetCellKeepsUnderlineUnderBgStyle(t *testing.T) {
+	sim := NewSimScreen()
+	sim.SetSize(1, 1)
+	ts := NewTcellScreenFrom(sim)
+	styles := DefaultStyleMap()
+	styles[TokenStyle(0)] = tcell.StyleDefault.Underline(true)
+	styles[StyleActiveLine] = tcell.StyleDefault.Background(color.Green)
+	ts.SetStyleMap(styles)
+
+	ts.SetCell(0, 0, Cell{Ch: 'a', Style: TokenStyle(0), BgStyle: StyleActiveLine})
+
+	if _, style, _ := sim.Get(0, 0); style.GetUnderlineStyle() == tcell.UnderlineStyleNone {
+		t.Error("underlined style lost its underline under a BgStyle")
+	}
+}
+
 func TestTcellScreen_HideUsesTheRenderedBackground(t *testing.T) {
 	for _, tc := range []struct {
 		name string
