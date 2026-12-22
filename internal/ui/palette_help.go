@@ -4,8 +4,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eugenioenko/ttt/internal/command"
-	"github.com/eugenioenko/ttt/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/command"
+	"github.com/eugenioenko/ttt/v2/internal/fuzzy"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
 )
 
 type paletteItemKind uint8
@@ -164,9 +165,9 @@ func paletteTopicMatchesCommand(topic paletteHelpTopic, item PaletteItem) bool {
 }
 
 func scorePaletteHelpItem(query string, item PaletteItem) (bool, int) {
-	bestOK, bestScore := fuzzyMatch(query, item.Label)
+	bestOK, bestScore := fuzzy.Match(query, item.Label)
 	for _, text := range item.searchText {
-		if ok, score := fuzzyMatch(query, text); ok {
+		if ok, score := fuzzy.Match(query, text); ok {
 			if text != item.Label {
 				score /= 2
 			}

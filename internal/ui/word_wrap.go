@@ -4,7 +4,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/eugenioenko/ttt/internal/textwidth"
+	"github.com/eugenioenko/ttt/v2/internal/textwidth"
 )
 
 // wrapLineSegments returns the starting rune offsets for each visual row of a wrapped line.

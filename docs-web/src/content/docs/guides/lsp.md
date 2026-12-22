@@ -322,6 +322,44 @@ Matching by highlighter name depends on which grammar highlights the file, and t
 }
 ```
 
+### Ignoring files: the `ignore` field
+
+A server skips files whose path matches a glob in its `ignore` list: ttt doesn't open them on that server or show its diagnostics for them. Renames and code actions started in other files can still edit them, so references stay in sync. For example, the YAML server doesn't understand Helm templates:
+
+```json
+{
+  "lsp": {
+    "servers": {
+      "yaml": {
+        "command": ["yaml-language-server", "--stdio"],
+        "ignore": ["charts/**", "**/templates/*.{yaml,yml}"]
+      }
+    }
+  }
+}
+```
+
+The top-level `lsp.ignore` list applies to every server:
+
+```json
+{
+  "lsp": {
+    "ignore": ["**/vendor/**", "**/generated/**"]
+  }
+}
+```
+
+Patterns use `/` on every platform. A pattern that starts with `/` or a drive letter such as `C:/` matches the absolute path; any other pattern matches the path relative to the workspace folder that contains the file, and does nothing for files outside a workspace folder.
+
+| Pattern | Matches |
+| --- | --- |
+| `*`, `?` | Any characters, or one character, within a folder or file name |
+| `**` | Any number of folders, including none |
+| `{a,b}` | `a` or `b` |
+| `[ab]`, `[!ab]` | One character that is, or isn't, in the set |
+
+Changing a server's `ignore` list restarts that server, and changing `lsp.ignore` restarts all of them. After you add or remove a workspace folder, reopen files that are already open to apply patterns that now match differently.
+
 ### Additional completion providers
 
 Keep your primary server configured in Language Tools. To add Tailwind CSS suggestions alongside TypeScript, install both servers and add this entry under `lsp.servers` in `settings.json`.
@@ -349,9 +387,9 @@ TTT combines the answers received so far in server order and removes duplicate d
 
 **Find All References** and **Outline** ask every matching server that supports the command. They wait for all replies or a shared 10-second deadline, keeping successful results if another server fails or times out. References appear in server order with each destination listed once. Outline combines symbols with the same name, kind and selection position, keeps their children and sorts siblings in source order.
 
-**Show Hover** displays debugger values and diagnostics first, then adds distinct answers as servers respond. The popup keeps the servers in priority order even when a lower-ranked server answers first. Mouse hover uses the same popup after the usual `lsp.hoverDelay`.
+**Show Hover** displays debugger values and diagnostics first, then adds distinct answers as servers respond. When diagnostics overlap, the most severe one wins. Ties follow source name and then the order sent by that source. The popup keeps the servers in priority order even when a lower-ranked server answers first. Mouse hover uses the same popup after the usual `lsp.hoverDelay`.
 
-**Code Actions** sends each server only its own diagnostics for the selected range. When several servers match, the picker prefixes actions with the server name. The selected server resolves the action and runs its command. TTT checks edit ownership before listing actions and again after resolution. For files with configured providers, only the primary for each edited file can change it. Organize Imports, Fix All and actions on save still use the primary.
+**Code Actions** sends each server only its own diagnostics for the selected range. When several servers match, the picker prefixes actions with the server name. The selected server resolves the action and runs its command. TTT checks edit ownership before listing actions and again after resolution. For files with configured providers, only the primary for each edited file can change it. If a command asks TTT to apply an edit that its server does not own, TTT rejects the edit and warns you even if the command reports success. Organize Imports, Fix All and actions on save still use the primary.
 
 **Signature Help** asks one server at a time in priority order. A server must support signature help and recognize the typed character. If it lists no triggers, TTT uses `(` and `,`. When a request fails or returns no usable signature, TTT tries the next eligible server. The first usable signature appears immediately. The navigation grace period has no effect on signature help.
 
@@ -401,6 +439,26 @@ To return to per-language behavior, remove the top-level `inlayHints` field insi
 These settings control TTT's requests and display. The server's own hint preferences still determine which annotations it returns.
 
 TTT requests hints for the whole document after the active file settles, so hints appear without scrolling. When the server advertises `resolveProvider`, hovering a hint shows its tooltip (or the tooltip of the label part under the pointer), resolving it on first hover when the tooltip was left out. TTT advertises `tooltip` and `label.tooltip` as resolvable, so a hint keeps its label parts and their tooltips when it is sent back to the server; a part's `location` and `command` are preserved but not used, as hints have no click target. Hints that carry `textEdits` are not drawn, and a server asking for a refresh with `workspace/inlayHint/refresh` re-requests hints for every open file it serves.
+
+### Semantic tokens
+
+Semantic highlighting is **off by default**. Turn it on in **Settings → Appearance → Code → Semantic Highlighting** and select **Apply**, or use **Options → Code Assist → Semantic Highlighting**. The command palette also offers **Toggle Semantic Highlighting**. Changes take effect across open files without restarting.
+
+With semantic highlighting enabled, TTT requests the active document's full token list from servers that advertise `semanticTokensProvider`. It refreshes the list after edits settle and when you switch tabs. The server can identify variables, parameters and properties that the grammar treats as plain text, so TTT can color them by role.
+
+TTT maps identifiers to the active theme's TextMate scopes. It treats `readonly` variables as constants and uses built-in scopes for `defaultLibrary` functions and types. The grammar keeps control of lexical details such as operators, control keywords, quotes and format verbs. A token type the theme leaves at the plain foreground, or one TTT does not map, keeps the grammar's color. TTT advertises full-document requests in the `relative` format and asks for standard token types only; it does not request multiline or overlapping tokens.
+
+To enable semantic highlighting for all supported languages in `settings.json`, set `lsp.semanticTokens` to `true`.
+
+```json
+{
+  "lsp": {
+    "semanticTokens": true
+  }
+}
+```
+
+Turning semantic highlighting off clears the colors it added and stops semantic token requests. Tokens are also dropped when a file closes or its server stops, and requested again on the next edit or tab switch. TTT combines repeated `workspace/semanticTokens/refresh` requests from the same server and refreshes all of its open documents after 400 ms of quiet or at most two seconds of continuous requests. If a token request is still running, TTT queues one follow-up for that file. Existing colors stay visible until the replacements arrive. Plain Text mode hides semantic colors while keeping other decorations visible.
 
 ### Project roots: the `rootMarkers` field
 
@@ -636,8 +694,11 @@ All LSP settings are nested under `lsp.*` in `settings.json`. Autocomplete setti
 | `lsp.providerGracePeriod` | int | `100` | Milliseconds to wait for the primary after another server finds a navigation target. Set to `0` to use the first useful reply immediately. |
 | `lsp.hoverDelay` | number | `500` | Delay in milliseconds before showing hover info |
 | `lsp.inlayHints` | boolean or null | `null` | Global override for inlay hints. `true` or `false` overrides per-server and per-language settings; omitted or `null` uses those settings, with hints off when none enable them. See [Inlay hints](#inlay-hints). |
+| `lsp.semanticTokens` | boolean | `false` | Color identifiers from the language server's semantic tokens. A `false` value sends no requests and clears tokens already shown. See [Semantic tokens](#semantic-tokens). |
 | `lsp.saveOnRename` | boolean | `false` | Auto-save files affected by a rename |
 | `lsp.codeActionsOnSave` | string[] | `[]` | Code actions to run before each save |
 | `lsp.notifyAvailability` | boolean | `true` | Suggest setting up a language server when one is available |
 | `lsp.notifyMissingServer` | boolean | `true` | Warn when a configured language server executable is missing |
+| `lsp.ignore` | string[] | `[]` | Glob patterns of files no language server should process. See [Ignoring files](#ignoring-files-the-ignore-field). |
 | `lsp.servers` | object | `{}` | Configured language servers. The built-in Language Tools catalog provides configurations to enable; it does not enable servers by default. |
+| `lsp.servers.<key>.ignore` | string[] | `[]` | Glob patterns of files this server should skip. See [Ignoring files](#ignoring-files-the-ignore-field). |

@@ -7,9 +7,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/command"
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/command"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 )
 
 func forEachCompactMode(t *testing.T, run func(t *testing.T, compact bool)) {

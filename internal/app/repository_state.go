@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/scm"
-	"github.com/eugenioenko/ttt/internal/view"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/scm"
+	"github.com/eugenioenko/ttt/v2/internal/view"
 	"github.com/gdamore/tcell/v3"
 )
 
@@ -1062,7 +1062,7 @@ func (a *App) SyncRepositoryBranch() string {
 	}
 	a.Repository.SetActiveFile(filePath)
 	root, branch := a.Repository.ActiveRepository()
-	a.Status.SetSegment(view.StatusSegment{ID: "branch", Side: "left", Priority: 100, Text: branch})
+	a.Status.SetSegment(view.StatusSegment{ID: "branch", Side: "left", Priority: 100, Text: branch, OnClick: a.CheckoutBranchDialog})
 	return root
 }
 

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/config/debugadapter"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/config/debugadapter"
 )
 
 //go:embed catalog.json
@@ -213,7 +213,12 @@ func Enable(s *config.Settings, t Tool) {
 		if s.LSP.Servers == nil {
 			s.LSP.Servers = map[string]config.LSPServerConfig{}
 		}
-		s.LSP.Servers[t.Key] = clone(t.Server)
+		cfg := clone(t.Server)
+		// Ignore is user-only: re-enabling must not wipe the user's patterns.
+		if prev, ok := s.LSP.Servers[t.Key]; ok {
+			cfg.Ignore = prev.Ignore
+		}
+		s.LSP.Servers[t.Key] = cfg
 		return
 	}
 	if Enabled(s, t) {

@@ -4,9 +4,9 @@ import (
 	"context"
 	"slices"
 
-	"github.com/eugenioenko/ttt/internal/core/buffer"
-	"github.com/eugenioenko/ttt/internal/core/undo"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/core/undo"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 )
 
 // findSession keeps the editor query after its bar closes and tracks which buffer version the matches describe.
@@ -266,6 +266,9 @@ func (g *EditorGroupWidget) stepFind(delta int) {
 	p.ResetCursorGoal()
 	p.Selection.Clear()
 	p.ExpandFoldContaining(m.Line)
+	if p.OnCursorJump != nil {
+		defer p.OnCursorJump(p.Cursor.Line, p.Cursor.Col)
+	}
 	p.Cursor.Line, p.Cursor.Col = m.Line, m.Col
 	p.scrollViewport()
 }
@@ -326,6 +329,13 @@ func (g *EditorGroupWidget) SearchPane() *EditorPaneWidget {
 }
 
 func (g *EditorGroupWidget) NavigateSearchMatch(match FindMatch, index int) {
+	if p := g.SearchPane(); p.OnCursorJump != nil && g.ActiveMarkdownPreview() == nil {
+		defer p.OnCursorJump(p.Cursor.Line, p.Cursor.Col)
+	}
+	g.PreviewSearchMatch(match, index)
+}
+
+func (g *EditorGroupWidget) PreviewSearchMatch(match FindMatch, index int) {
 	g.SetSearchActive(index)
 	if md := g.ActiveMarkdownPreview(); md != nil {
 		md.ScrollToSearchMatch(widgets.MarkdownSearchMatch(match))

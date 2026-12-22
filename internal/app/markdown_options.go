@@ -5,9 +5,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/i18n"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 )
 
 func (a *App) ToggleMarkdownRememberViewState() {
@@ -123,7 +123,9 @@ func (a *App) ShowMarkdownWrapWidthPicker() {
 	}
 	a.showSelectDialog(i18n.Text("markdown.wrapWidthTitle"), markdownWrapWidthItems(), selected, func(id string) {
 		if id == "custom" {
-			a.showMarkdownWrapColumnInput(markdownCustomColumn(a.Settings))
+			a.showMarkdownWrapColumnInput(i18n.Text("markdown.customWidthTitle"), markdownCustomColumn(a.Settings), func(column int) {
+				setMarkdownWrapWidth(a.Settings, strconv.Itoa(column))
+			})
 			return
 		}
 		setMarkdownWrapWidth(a.Settings, id)
@@ -131,15 +133,24 @@ func (a *App) ShowMarkdownWrapWidthPicker() {
 	}, nil)
 }
 
-func (a *App) showMarkdownWrapColumnInput(initial string) {
-	a.ShowInputDialog(i18n.Text("markdown.customWidthTitle"), i18n.Text("markdown.columnHint"), initial, func(value string) {
+func (a *App) ShowMarkdownPreviewWrapWidth() {
+	if a.Root.HasModalOverlay() {
+		return
+	}
+	a.showMarkdownWrapColumnInput(i18n.Text("markdown.previewWrapWidthTitle"), strconv.Itoa(a.Settings.Markdown.WrapWidth), func(column int) {
+		a.Settings.Markdown.WrapWidth = column
+	})
+}
+
+func (a *App) showMarkdownWrapColumnInput(title, initial string, setColumn func(int)) {
+	a.ShowInputDialog(title, i18n.Text("markdown.columnHint"), initial, func(value string) {
 		column, err := strconv.Atoi(strings.TrimSpace(value))
 		if err != nil || column < 1 {
 			a.StatusWarn(i18n.Text("markdown.invalidColumn"))
-			a.showMarkdownWrapColumnInput(value)
+			a.showMarkdownWrapColumnInput(title, value, setColumn)
 			return
 		}
-		setMarkdownWrapWidth(a.Settings, strconv.Itoa(column))
+		setColumn(column)
 		a.SaveAndApplySettings()
 	})
 }

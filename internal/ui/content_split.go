@@ -3,9 +3,9 @@ package ui
 import (
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/anim"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/anim"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 
 	"github.com/gdamore/tcell/v3"
 )
@@ -62,7 +62,10 @@ func (cs *ContentSplitWidget) WidgetChildren() []Widget {
 	return children
 }
 
-const DefaultPanelWidth = 60
+const (
+	DefaultPanelWidth  = 60
+	DefaultPanelHeight = 15
+)
 
 // Panel sizes below these are never saved or restored: the panel can be
 // dragged through them on its way closed, and reopening at one would leave
@@ -75,7 +78,7 @@ const (
 func NewContentSplitWidget() *ContentSplitWidget {
 	return &ContentSplitWidget{
 		ShowBottom: false,
-		BottomH:    15,
+		BottomH:    DefaultPanelHeight,
 		RightW:     DefaultPanelWidth,
 	}
 }

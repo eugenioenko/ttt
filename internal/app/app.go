@@ -1,7 +1,7 @@
 package app
 
 import (
-	"github.com/eugenioenko/ttt/internal/highlight"
+	"github.com/eugenioenko/ttt/v2/internal/highlight"
 	"log/slog"
 	"net/url"
 	"os/exec"
@@ -10,20 +10,20 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/asynctask"
-	"github.com/eugenioenko/ttt/internal/command"
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/image"
-	"github.com/eugenioenko/ttt/internal/lsp"
-	"github.com/eugenioenko/ttt/internal/plugin"
-	"github.com/eugenioenko/ttt/internal/render"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/ui"
-	"github.com/eugenioenko/ttt/internal/update"
-	"github.com/eugenioenko/ttt/internal/view"
-	"github.com/eugenioenko/ttt/internal/watcher"
-	"github.com/eugenioenko/ttt/internal/widgets"
-	"github.com/eugenioenko/ttt/internal/workspace"
+	"github.com/eugenioenko/ttt/v2/internal/asynctask"
+	"github.com/eugenioenko/ttt/v2/internal/command"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/image"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
+	"github.com/eugenioenko/ttt/v2/internal/plugin"
+	"github.com/eugenioenko/ttt/v2/internal/render"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/update"
+	"github.com/eugenioenko/ttt/v2/internal/view"
+	"github.com/eugenioenko/ttt/v2/internal/watcher"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/workspace"
 
 	"github.com/gdamore/tcell/v3"
 )
@@ -55,6 +55,9 @@ type App struct {
 	loadedGrammars []config.GrammarSetting
 	// Last applied snapshot. Callers may mutate Settings before ApplySettings.
 	appliedSettings config.Settings
+	// Theme whose colors are on screen. Compared by contents, so editing a
+	// theme file under the same name still rebuilds the semantic token colors.
+	appliedTheme config.ThemeConfig
 
 	Sidebar               *ui.SidebarWidget
 	SplitPanel            *ui.SplitPanelWidget
@@ -65,12 +68,17 @@ type App struct {
 	panelResizeFromClosed bool
 
 	Workspace           *workspace.Workspace
+	lspExclusions       atomic.Pointer[lspExclusions]
 	Watcher             *watcher.Watcher
 	Explorer            *NavigationPanel
 	ExplorerContextNode *widgets.TreeNode
 
 	EditorGroup     *ui.EditorGroupWidget // Tracks the active group for editor commands.
 	EditorSplit     *ui.EditorLayoutWidget
+	history         navigationHistory
+	activeView      navigationView
+	navigating      bool
+	nextGroupID     int
 	largeFiles      largeFileState
 	fileLinks       *asynctask.Task[map[string]string]
 	resolveFileLink func(string, string) string
@@ -101,7 +109,7 @@ type App struct {
 
 	Changes                   *ChangesPanel
 	Repository                *RepositoryState
-	runningRepoOp             string // Progress label, empty when idle.
+	repoTask                  repoTaskRunner
 	pendingCurrentChangesOpen bool
 	mergeCompletion           *asynctask.Task[mergeStageTarget]
 	diffOpenWorktreePath      string
@@ -167,11 +175,14 @@ type App struct {
 	LspManager             *lsp.Manager
 	LspNotified            map[string]bool
 	interactiveCodeActions *asynctask.Task[[]*CodeActionsResult]
+	lspEditRejections      uint64
 	roslynResolve          *asynctask.Task[*lsp.CodeAction]
 	References             *ui.ReferencesWidget
 	Problems               *ui.ProblemsWidget
 	pulls                  diagnosticPulls
+	workspaceDiags         workspaceDiagnostics
 	inlayHints             *inlayHintOwner
+	semanticTokens         *semanticTokenOwner
 	// Publishing clients for diagnostic cleanup. UI goroutine only.
 	lspDiagPublishers map[lspDiagKey]lspDiagPublisher
 
@@ -194,6 +205,13 @@ type App struct {
 	UpdateMethod      *update.Method
 	updateDialog      *updateDialogState
 	updateStartupTask *asynctask.Task[update.Release]
+}
+
+// change runs on the live state first and then on a fresh disk copy.
+// Compute which fields changed before calling updateState.
+func (a *App) updateState(change func(*config.State)) error {
+	change(&a.State)
+	return config.UpdateState(change)
 }
 
 func (a *App) eventLoopDoneSignal() chan struct{} {
@@ -234,6 +252,9 @@ func (a *App) refreshWorkspaceWidgets() {
 	a.refreshDebugConfiguration()
 	a.updateEditorSessionWorkspace()
 	paths := a.Workspace.Paths()
+	if a.Settings != nil {
+		a.publishLSPExclusions()
+	}
 	a.RememberRecentFolders()
 	wasEmpty := len(a.Explorer.Roots) == 0
 
@@ -284,6 +305,11 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 	a.Renderer = renderer
 	a.LspManager = lspManager
 	lspManager.LanguageOf = highlight.LanguageForFilename
+	if a.Settings != nil {
+		a.publishLSPExclusions()
+	}
+	lspManager.Excludes = a.lspExcluded
+	lspManager.OnEditRejected = a.postRejectedLSPEdit
 	a.ImageLayer = imageLayer
 	if a.Root != nil {
 		a.Root.ImageLayer = imageLayer
@@ -332,6 +358,7 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 	}
 	a.EditorGroup.OnFileClose = func(path, lang string) {
 		a.inlayHints.Clear(path)
+		a.semanticTokens.Clear(path)
 		a.NotifyLSPClose(path, lang)
 		if a.PluginManager != nil {
 			a.PluginManager.DispatchEvent("file.close", path)
@@ -349,7 +376,6 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 			a.NotifyLSPOpen(path, lang, a.EditorGroup.Editor.Buf.Lines)
 		}
 	}
-	a.Problems.OnNavigate = a.navigateToLocation
 	a.References.OnNavigate = a.navigateToLocation
 	a.EditorGroup.Editor.OnChange = func() {
 		path, lang := a.editorPathLang()
@@ -363,6 +389,7 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 		a.ScheduleAutocomplete()
 		a.CheckSignatureHelpTrigger()
 		a.inlayHints.Schedule(false)
+		a.semanticTokens.Schedule(false)
 		a.ScheduleGitGutter()
 		a.scheduleFindRefresh()
 		if a.PluginManager != nil {
@@ -413,6 +440,9 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 	}
 	lspManager.OnInlayHintRefresh = func(server string) {
 		_ = screen.PostEvent(tcell.NewEventInterrupt(&LSPInlayHintRefresh{Server: server}))
+	}
+	lspManager.OnSemanticTokensRefresh = func(server string) {
+		_ = screen.PostEvent(tcell.NewEventInterrupt(&LSPSemanticTokensRefresh{Server: server}))
 	}
 
 	lspManager.OnDiagnostics = func(server, root string, client *lsp.Client, params lsp.PublishDiagnosticsParams) {

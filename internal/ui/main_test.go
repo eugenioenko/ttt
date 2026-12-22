@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/gittest"
+	"github.com/eugenioenko/ttt/v2/internal/gittest"
 )
 
 func TestMain(m *testing.M) {

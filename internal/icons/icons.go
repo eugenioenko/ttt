@@ -5,8 +5,8 @@ package icons
 import (
 	"fmt"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/textwidth"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/textwidth"
 )
 
 type Name string
@@ -23,7 +23,10 @@ const (
 	PendingBreakpoint Name = "breakpoint-pending"
 	DebugExecution    Name = "debug-execution"
 	Branch            Name = "branch"
+	GitMerge          Name = "git-merge"
 	Commit            Name = "commit"
+	BlameAuthor       Name = "blame-author"
+	Copy              Name = "copy"
 	Lock              Name = "lock"
 	Pinned            Name = "pinned"
 
@@ -71,6 +74,7 @@ const (
 	PanelOutline  Name = "panel-outline"
 	PanelPlugins  Name = "panel-plugins"
 	PanelApps     Name = "panel-apps"
+	PanelDebug    Name = "panel-debug"
 )
 
 const (
@@ -99,7 +103,10 @@ var table = map[Name]glyphs{
 	PendingBreakpoint: {Plain: "◦", Nerd: "\uf1db"},
 	DebugExecution:    {Plain: "▶", Nerd: "\uf04b"},
 	Branch:            {Plain: "⎇", Nerd: "\ue702"},
+	GitMerge:          {Plain: "⎇", Nerd: "\uf419"},
 	Commit:            {Plain: "●", Nerd: "\ueafc"},
+	BlameAuthor:       {Plain: "♙", Nerd: "\ueb99"},
+	Copy:              {Plain: "❐", Nerd: "\U000f018f"},
 	Lock:              {Plain: "⚿", Nerd: ""},
 	Pinned:            {Plain: "♦", Nerd: ""},
 
@@ -147,6 +154,7 @@ var table = map[Name]glyphs{
 	PanelOutline:   {Plain: "ƒ", Nerd: "\ueb86"},
 	PanelPlugins:   {Plain: "⧉", Nerd: "\ueae6"},
 	PanelApps:      {Plain: "⏵", Nerd: "\U000f003b"},
+	PanelDebug:     {Plain: "⌖", Nerd: "\ueb91"},
 }
 
 var (

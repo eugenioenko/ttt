@@ -1,6 +1,12 @@
 package ui
 
-import "github.com/eugenioenko/ttt/internal/term"
+import (
+	"cmp"
+	"maps"
+	"slices"
+
+	"github.com/eugenioenko/ttt/v2/internal/term"
+)
 
 type DiagnosticSeverity int
 
@@ -29,9 +35,27 @@ func (g *EditorGroupWidget) SetDiagnostics(path string, diags []Diagnostic) {
 	g.SetDiagnosticsSource("lsp", path, diags)
 }
 
+type DiagnosticUpdate struct {
+	Source, Path string
+	Diagnostics  []Diagnostic
+}
+
 // SetDiagnosticsSource stores the diagnostics for a given source/path pair and
 // recomputes the merged diagnostics shown for that path.
 func (g *EditorGroupWidget) SetDiagnosticsSource(source, path string, diags []Diagnostic) {
+	g.SetDiagnosticsBatch([]DiagnosticUpdate{{Source: source, Path: path, Diagnostics: diags}})
+}
+
+func (g *EditorGroupWidget) SetDiagnosticsBatch(updates []DiagnosticUpdate) {
+	for _, update := range updates {
+		g.setDiagnosticsSource(update.Source, update.Path, update.Diagnostics)
+	}
+	if len(updates) > 0 && g.OnDiagnosticsChanged != nil {
+		g.OnDiagnosticsChanged()
+	}
+}
+
+func (g *EditorGroupWidget) setDiagnosticsSource(source, path string, diags []Diagnostic) {
 	if g.diagSources == nil {
 		g.diagSources = make(map[string]map[string][]Diagnostic)
 	}
@@ -46,19 +70,19 @@ func (g *EditorGroupWidget) SetDiagnosticsSource(source, path string, diags []Di
 		byPath[path] = diags
 	}
 	g.recomputeDiagnostics(path)
-	if g.OnDiagnosticsChanged != nil {
-		g.OnDiagnosticsChanged()
-	}
 }
 
 // DiagnosticsByPath returns every diagnostic across all sources, merged by
 // file path — used to populate the Diagnostics panel.
 func (g *EditorGroupWidget) DiagnosticsByPath() map[string][]Diagnostic {
 	merged := make(map[string][]Diagnostic)
-	for _, byPath := range g.diagSources {
-		for path, diags := range byPath {
+	for _, source := range slices.Sorted(maps.Keys(g.diagSources)) {
+		for path, diags := range g.diagSources[source] {
 			merged[path] = append(merged[path], diags...)
 		}
+	}
+	for _, diags := range merged {
+		sortDiagnostics(diags)
 	}
 	return merged
 }
@@ -87,17 +111,33 @@ func (g *EditorGroupWidget) ClearDiagnosticsSource(source string) {
 	}
 }
 
-// recomputeDiagnostics merges every source's diagnostics for path and applies
-// the result to the matching tab (and the active editor if it is that tab).
-func (g *EditorGroupWidget) recomputeDiagnostics(path string) {
+func (g *EditorGroupWidget) mergedDiagnostics(path string) []Diagnostic {
 	var merged []Diagnostic
-	for _, byPath := range g.diagSources {
-		if diags := byPath[path]; len(diags) > 0 {
-			merged = append(merged, diags...)
-		}
+	for _, source := range slices.Sorted(maps.Keys(g.diagSources)) {
+		merged = append(merged, g.diagSources[source][path]...)
 	}
+	sortDiagnostics(merged)
+	return merged
+}
+
+// Hover and underlines take the first match. Preserve source and publication
+// order for ties, including diagnostics with identical ranges.
+func sortDiagnostics(diags []Diagnostic) {
+	rank := func(severity DiagnosticSeverity) DiagnosticSeverity {
+		if severity < DiagError || severity > DiagHint {
+			return DiagHint + 1
+		}
+		return severity
+	}
+	slices.SortStableFunc(diags, func(a, b Diagnostic) int {
+		return cmp.Compare(rank(a.Severity), rank(b.Severity))
+	})
+}
+
+func (g *EditorGroupWidget) recomputeDiagnostics(path string) {
 	for i := range g.tabs {
 		if g.tabs[i].FilePath == path {
+			merged := g.mergedDiagnostics(path)
 			g.tabs[i].Diagnostics = merged
 			if i == g.active {
 				g.Editor.Diagnostics = merged

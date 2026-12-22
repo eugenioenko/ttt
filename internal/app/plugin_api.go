@@ -15,10 +15,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/core/undo"
-	"github.com/eugenioenko/ttt/internal/plugin"
-	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/core/undo"
+	"github.com/eugenioenko/ttt/v2/internal/plugin"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 )
 
 const maxResponseBody = 10 * 1024 * 1024 // 10 MB
@@ -1014,8 +1014,8 @@ func (s *PluginSettingsAPI) Set(key string, value any) error {
 	if err != nil {
 		return err
 	}
-	var updated config.Settings
-	if err := json.Unmarshal(data, &updated); err != nil {
+	updated, err := config.DecodeSettings(data)
+	if err != nil {
 		return err
 	}
 	if err := s.app.saveSettings(updated); err != nil {

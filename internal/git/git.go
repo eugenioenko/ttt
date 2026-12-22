@@ -9,12 +9,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/scm"
+	"github.com/eugenioenko/ttt/v2/internal/scm"
 )
 
 type FileStatus struct {
@@ -281,12 +282,176 @@ func CheckoutNewBranch(dir, name string) error {
 	return nil
 }
 
+type BranchInfo struct {
+	Name    string
+	Local   bool
+	Current bool
+}
+
+// Branches returns the local branches in ref order, followed by
+// remote-tracking branches (for example "origin/topic") that have no local
+// counterpart, so checking one out creates its local tracking branch.
+func Branches(dir string) ([]BranchInfo, error) {
+	current := BranchName(dir)
+	locals, err := branchNames(dir, "refs/heads/")
+	if err != nil {
+		return nil, err
+	}
+	remotes, err := branchNames(dir, "refs/remotes/")
+	if err != nil {
+		return nil, err
+	}
+	branches := make([]BranchInfo, 0, len(locals)+len(remotes))
+	seen := make(map[string]bool, len(locals))
+	for _, name := range locals {
+		branches = append(branches, BranchInfo{Name: name, Local: true, Current: name == current})
+		seen[name] = true
+	}
+	remotesConfigured := configuredRemotes(dir)
+	for _, name := range remotes {
+		_, local, found := splitRemoteBranch(name, remotesConfigured)
+		if !found || local == "HEAD" || seen[local] {
+			continue
+		}
+		branches = append(branches, BranchInfo{Name: name})
+	}
+	return branches, nil
+}
+
+func branchNames(dir, pattern string) ([]string, error) {
+	cmd := exec.Command("git", "-C", dir, "for-each-ref", "--format=%(refname)", pattern)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return nil, fmt.Errorf("%s: %s", err, strings.TrimSpace(string(out)))
+	}
+	var names []string
+	for _, line := range strings.Split(string(out), "\n") {
+		if name := strings.TrimPrefix(strings.TrimSpace(line), pattern); name != "" {
+			names = append(names, name)
+		}
+	}
+	return names, nil
+}
+
+// splitRemoteBranch splits a remote-tracking name ("team/origin/topic")
+// into remote and branch parts. Remote names may contain slashes, so the
+// longest configured remote matching a prefix wins; without a match the
+// first segment is treated as the remote.
+func splitRemoteBranch(name string, remotes []string) (string, string, bool) {
+	bestRemote, bestLocal := "", ""
+	for _, remote := range remotes {
+		if local, found := strings.CutPrefix(name, remote+"/"); found && len(remote) > len(bestRemote) {
+			bestRemote, bestLocal = remote, local
+		}
+	}
+	if bestLocal != "" {
+		return bestRemote, bestLocal, true
+	}
+	remote, local, found := strings.Cut(name, "/")
+	return remote, local, found && remote != "" && local != ""
+}
+
+func configuredRemotes(dir string) []string {
+	return configuredRemotesContext(context.Background(), dir)
+}
+
+func configuredRemotesContext(ctx context.Context, dir string) []string {
+	out, err := gitCommandContext(ctx, "-C", dir, "remote").Output()
+	if err != nil {
+		return nil
+	}
+	var remotes []string
+	for _, line := range strings.Split(string(out), "\n") {
+		if name := strings.TrimSpace(line); name != "" {
+			remotes = append(remotes, name)
+		}
+	}
+	return remotes
+}
+
+func CheckoutBranch(dir, name string) error {
+	return CheckoutBranchContext(context.Background(), dir, name)
+}
+
+func CheckoutBranchContext(ctx context.Context, dir, name string) error {
+	if base, ok := remoteOnlyBranchBaseContext(ctx, dir, name); ok {
+		trackedErr := runSwitchContext(ctx, dir, "-c", base, "--track", name)
+		if trackedErr == nil {
+			return nil
+		}
+		if ctx.Err() != nil {
+			return trackedErr
+		}
+		// The tracked attempt may already have created the branch before
+		// failing (for example a post-checkout hook); preserve its
+		// diagnostic instead of masking it with an "already exists"
+		// retry error. The plain fallback is only for the supported
+		// no-remote case: with a configured remote whose refspec does
+		// not cover this ref, creating an untracked local branch would
+		// silently diverge from the requested tracking checkout.
+		if branchExistsContext(ctx, dir, base) {
+			return trackedErr
+		}
+		remote, _, _ := splitRemoteBranch(name, configuredRemotesContext(ctx, dir))
+		if remoteConfiguredContext(ctx, dir, remote) {
+			return trackedErr
+		}
+		return runSwitchContext(ctx, dir, "-c", base, name)
+	}
+	return runSwitchContext(ctx, dir, name)
+}
+
+func remoteConfiguredContext(ctx context.Context, dir, remote string) bool {
+	return slices.Contains(configuredRemotesContext(ctx, dir), remote)
+}
+
+func branchExistsContext(ctx context.Context, dir, base string) bool {
+	return gitCommandContext(ctx, "-C", dir, "show-ref", "--verify", "--quiet", "refs/heads/"+base).Run() == nil
+}
+
+func runSwitchContext(ctx context.Context, dir string, args ...string) error {
+	cmd := gitMutationCommandContext(ctx, append([]string{"-C", dir, "switch"}, args...)...)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("%s: %s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// remoteOnlyBranchBaseContext returns the local branch name for a
+// remote-tracking branch ("origin/topic") that has no local counterpart yet.
+func remoteOnlyBranchBaseContext(ctx context.Context, dir, name string) (string, bool) {
+	_, local, found := splitRemoteBranch(name, configuredRemotesContext(ctx, dir))
+	if !found || local == "" {
+		return "", false
+	}
+	if gitCommandContext(ctx, "-C", dir, "show-ref", "--verify", "--quiet", "refs/heads/"+name).Run() == nil {
+		return "", false
+	}
+	if gitCommandContext(ctx, "-C", dir, "show-ref", "--verify", "--quiet", "refs/heads/"+local).Run() == nil {
+		return "", false
+	}
+	if gitCommandContext(ctx, "-C", dir, "show-ref", "--verify", "--quiet", "refs/remotes/"+name).Run() != nil {
+		return "", false
+	}
+	return local, true
+}
+
 func BranchName(dir string) string {
 	name, _ := BranchNameContext(context.Background(), dir)
 	return name
 }
 
 func BranchNameContext(ctx context.Context, dir string) (string, error) {
+	// The full symbolic ref is unambiguous: rev-parse --abbrev-ref answers
+	// "heads/<name>" when a tag shares the branch's name, and also for a
+	// branch literally named "heads/<name>".
+	if out, err := gitCommandContext(ctx, "-C", dir, "symbolic-ref", "-q", "HEAD").Output(); err == nil {
+		if name, found := strings.CutPrefix(strings.TrimSpace(string(out)), "refs/heads/"); found && name != "" {
+			return name, nil
+		}
+	} else if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
 	cmd := gitCommandContext(ctx, "-C", dir, "rev-parse", "--abbrev-ref", "HEAD")
 	out, err := cmd.Output()
 	if err != nil {
@@ -504,7 +669,12 @@ func CommitMessageContext(ctx context.Context, dir, hash string) (string, error)
 
 type BlameInfo struct {
 	Author string
-	Time   time.Time
+	Email  string
+	Hash   string
+	// ShortHash is the seven-character prefix used in blame hints.
+	ShortHash string
+	Summary   string
+	Time      time.Time
 }
 
 func BlameLine(ctx context.Context, dir, file string, line int) *BlameInfo {
@@ -532,19 +702,30 @@ func blameLine(ctx context.Context, dir, file string, line int, contents *string
 	}
 
 	// Lines not committed yet carry the all-zero object ID.
-	if hash, _, _ := strings.Cut(string(out), " "); strings.Trim(hash, "0") == "" {
+	hash, _, _ := strings.Cut(string(out), " ")
+	if strings.Trim(hash, "0") == "" {
 		return nil
 	}
 
-	info := &BlameInfo{}
+	info := &BlameInfo{Hash: hash}
+	if len(hash) > 7 {
+		info.ShortHash = hash[:7]
+	} else {
+		info.ShortHash = hash
+	}
 	for _, l := range strings.Split(string(out), "\n") {
 		if strings.HasPrefix(l, "author ") {
 			info.Author = strings.TrimPrefix(l, "author ")
+		} else if strings.HasPrefix(l, "author-mail ") {
+			mail := strings.TrimPrefix(l, "author-mail ")
+			info.Email = strings.Trim(mail, "<>")
 		} else if strings.HasPrefix(l, "author-time ") {
 			ts, err := strconv.ParseInt(strings.TrimPrefix(l, "author-time "), 10, 64)
 			if err == nil {
 				info.Time = time.Unix(ts, 0)
 			}
+		} else if strings.HasPrefix(l, "summary ") {
+			info.Summary = strings.TrimPrefix(l, "summary ")
 		}
 	}
 

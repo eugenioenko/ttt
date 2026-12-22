@@ -1,8 +1,8 @@
 package plugin
 
 import (
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 )
 
 type WidgetKind int
@@ -183,5 +183,6 @@ type WidgetDesc struct {
 	FullWidthDividers bool
 	MarkdownContent   string
 	Follow            bool
+	KeyScroll         bool
 	WrapWidth         int
 }

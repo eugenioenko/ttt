@@ -6,12 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/command"
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/render"
-	"github.com/eugenioenko/ttt/internal/ui"
-	"github.com/eugenioenko/ttt/internal/widgets"
-	"github.com/eugenioenko/ttt/internal/workspace"
+	"github.com/eugenioenko/ttt/v2/internal/command"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/render"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/workspace"
 )
 
 func sessionTestApp(t *testing.T, dir string, enabled bool, files ...FileTarget) *App {
@@ -60,6 +60,9 @@ func TestEditorSessionRestoresTabsPositionsAndPins(t *testing.T) {
 	}
 	if line, col := g.ActiveCursor(); line != 49 || col != 3 || g.Editor.Viewport.TopLine != 45 {
 		t.Fatalf("restored cursor %d:%d, scroll %d", line, col, g.Editor.Viewport.TopLine)
+	}
+	if len(restored.history.entries) != 0 {
+		t.Fatalf("restoring tabs populated navigation history: %+v", restored.history.entries)
 	}
 	if disabled := sessionTestApp(t, dir, false); disabled.EditorGroup.TabCount() != 1 || disabled.EditorGroup.ActiveFilePath() != "untitled" {
 		t.Fatal("disabled setting restored tabs")

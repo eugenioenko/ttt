@@ -7,17 +7,17 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/core/buffer"
-	"github.com/eugenioenko/ttt/internal/core/cursor"
-	"github.com/eugenioenko/ttt/internal/core/diff"
-	"github.com/eugenioenko/ttt/internal/core/fold"
-	"github.com/eugenioenko/ttt/internal/core/multicursor"
-	"github.com/eugenioenko/ttt/internal/core/selection"
-	"github.com/eugenioenko/ttt/internal/core/undo"
-	"github.com/eugenioenko/ttt/internal/highlight"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/view"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/core/cursor"
+	"github.com/eugenioenko/ttt/v2/internal/core/diff"
+	"github.com/eugenioenko/ttt/v2/internal/core/fold"
+	"github.com/eugenioenko/ttt/v2/internal/core/multicursor"
+	"github.com/eugenioenko/ttt/v2/internal/core/selection"
+	"github.com/eugenioenko/ttt/v2/internal/core/undo"
+	"github.com/eugenioenko/ttt/v2/internal/highlight"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/view"
 
 	"github.com/gdamore/tcell/v3"
 )
@@ -35,6 +35,7 @@ type EditorPaneWidget struct {
 	Buf                              *buffer.Buffer
 	Cursor                           *cursor.Cursor
 	Viewport                         *view.Viewport
+	MouseScrollLines                 int
 	hScrollPending                   bool
 	Undo                             *undo.UndoStack
 	Selection                        *selection.Selection
@@ -96,6 +97,7 @@ type EditorPaneWidget struct {
 	BookmarkOverlay                  func(int) (Bookmark, bool)
 	Bookmarks                        map[int]Bookmark
 	OnBookmarkChange                 func(line int, action string, b Bookmark)
+	OnCursorJump                     func(line, col int)
 	OnGutterClick                    func(line int) bool
 	mergeTextEdit                    func(mergeConflict, int, []string) undo.EditCommand
 	ReadOnly                         bool
@@ -120,6 +122,7 @@ type EditorPaneWidget struct {
 	phantoms                         map[int]int
 	phantomGen                       uint64
 	conflicts                        map[int]mergeConflict
+	conflictHeaders                  []int
 	conflictValid                    bool
 	conflictIncomplete               bool
 	conflictVer                      uint64
@@ -161,6 +164,7 @@ func NewEditorPaneWidget(buf *buffer.Buffer, cur *cursor.Cursor, vp *view.Viewpo
 		Buf:               buf,
 		Cursor:            cur,
 		Viewport:          vp,
+		MouseScrollLines:  config.DefaultMouseScrollLines,
 		AutoDedent:        true,
 		AutoIndent:        true,
 		AutoClosing:       config.DefaultAutoClosingSettings(),
@@ -269,6 +273,9 @@ func (e *EditorPaneWidget) computeMaxLineWidth() int {
 				e.previewLineWidths = map[int]int{}
 			}
 			for _, ghost := range ghosts {
+				if ghost.noExtent {
+					continue
+				}
 				lw += ghost.width(tabW)
 			}
 			e.previewLineWidths[i] = lw
@@ -321,6 +328,9 @@ func (e *EditorPaneWidget) syncPreviewWidths(prev, next *DiffOverlay) {
 		}
 		w := bufColToVisualCol(e.Buf.Lines[line], len([]rune(e.Buf.Lines[line])), tabW)
 		for _, ghost := range ghosts {
+			if ghost.noExtent {
+				continue
+			}
 			w += ghost.width(tabW)
 		}
 		e.previewLineWidths[line] = w

@@ -3,13 +3,13 @@ package app
 import (
 	"slices"
 
-	"github.com/eugenioenko/ttt/internal/command"
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/highlight"
-	"github.com/eugenioenko/ttt/internal/i18n"
-	"github.com/eugenioenko/ttt/internal/ui"
-	"github.com/eugenioenko/ttt/internal/view"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/command"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/highlight"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/view"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 )
 
 func (a *App) OpenCommandPalette(fileMode bool, initialText ...string) {
@@ -106,6 +106,10 @@ func (a *App) ShowThemePicker() {
 		a.applyBorderStyle(&borders)
 		a.Renderer.Clear()
 		a.invalidateImageLayer()
+		// Semantic token colors are resolved against the theme when they are
+		// applied, so the tokens on every open document are stale.
+		a.semanticTokens.ClearAll()
+		a.semanticTokens.RefreshAll()
 	}
 	sel := widgets.NewSelectWidget(widgets.SelectConfig{
 		Items:       items,
@@ -131,6 +135,8 @@ func (a *App) ShowThemePicker() {
 			a.DismissDialog()
 			a.Screen.SetStyleMap(originalStyleMap)
 			highlight.SetTokenTheme(originalTokenTheme)
+			a.semanticTokens.ClearAll()
+			a.semanticTokens.RefreshAll()
 			*a.Palette = originalPalette
 			*a.Borders = originalBorders
 			a.Renderer.Clear()

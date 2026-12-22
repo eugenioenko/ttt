@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/core/buffer"
-	"github.com/eugenioenko/ttt/internal/i18n"
-	"github.com/eugenioenko/ttt/internal/lsp"
-	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 
 	"github.com/gdamore/tcell/v3"
 )
@@ -106,6 +106,7 @@ func (a *App) jumpToLocation(loc lsp.Location) {
 			return
 		}
 	}
+	defer a.beginEditorJump()()
 	if err := a.EditorGroup.OpenFileForNavigation(path); err != nil {
 		a.StatusWarn(err.Error())
 		return

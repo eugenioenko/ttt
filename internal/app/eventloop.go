@@ -2,18 +2,18 @@ package app
 
 import (
 	"fmt"
-	"github.com/eugenioenko/ttt/internal/highlight"
-	"github.com/eugenioenko/ttt/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/highlight"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
 	"log/slog"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/git"
-	"github.com/eugenioenko/ttt/internal/lsp"
-	"github.com/eugenioenko/ttt/internal/plugin"
-	"github.com/eugenioenko/ttt/internal/render"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/ui"
-	"github.com/eugenioenko/ttt/internal/view"
+	"github.com/eugenioenko/ttt/v2/internal/git"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
+	"github.com/eugenioenko/ttt/v2/internal/plugin"
+	"github.com/eugenioenko/ttt/v2/internal/render"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/view"
 
 	"github.com/gdamore/tcell/v3"
 )
@@ -133,6 +133,7 @@ func RunEventLoop(
 			app.EnsureLSPOpen(filePath)
 			app.ScheduleDiagnosticPull(true)
 			app.inlayHints.Schedule(true)
+			app.semanticTokens.Schedule(true)
 			app.RefreshSymbols()
 		} else if line != lastOutlineLine {
 			lastOutlineLine = line
@@ -215,7 +216,7 @@ func RunEventLoop(
 
 	handleKey := func(tev *tcell.EventKey) {
 		app.completion.flushAccepted()
-		if app.hover.button != nil || app.hover.mergeHint.W != 0 {
+		if app.hover.button != nil || app.hover.mergeHint.W != 0 || app.hover.blame.W != 0 {
 			app.DismissHover()
 		}
 		app.stopHoverTask()
@@ -248,6 +249,10 @@ func RunEventLoop(
 		app.Root.HandleEvent(tev)
 		app.FlushEditorOnChange()
 		syncStatus()
+	}
+
+	isSidebarDrag := func(ev *tcell.EventMouse) bool {
+		return ev.Buttons() == tcell.Button1 && app.SplitPanel.Dragging()
 	}
 
 	if onStartupComplete != nil {
@@ -309,7 +314,9 @@ func RunEventLoop(
 		case *tcell.EventMouse:
 			handleMouse(tev)
 			if isWheelOnly(tev) {
-				pending = drainWheelEvents(screen.TryPollEvent, handleMouse)
+				pending = drainMouseEvents(screen.TryPollEvent, isWheelOnly, handleMouse)
+			} else if isSidebarDrag(tev) {
+				pending = drainMouseEvents(screen.TryPollEvent, isSidebarDrag, handleMouse)
 			}
 			redraw()
 		case *tcell.EventFocus:
@@ -413,11 +420,7 @@ func RunEventLoop(
 			case *CodeActionResult:
 				app.applyCodeActionResult(v)
 			case *CodeActionCommandResult:
-				if v.Err != nil {
-					app.StatusWarn(v.Err.Error())
-				} else if v.Notify {
-					app.StatusNotify(i18n.Text("status.codeActionCompleted"))
-				}
+				app.handleCodeActionCommandResult(v)
 			case *LSPApplyEditRequest:
 				if !v.Lifecycle.claim() {
 					break
@@ -442,6 +445,8 @@ func RunEventLoop(
 				app.pulls.refresh(v.Server)
 			case *LSPInlayHintRefresh:
 				app.inlayHints.Refresh(v.Server)
+			case *LSPSemanticTokensRefresh:
+				app.semanticTokens.Refresh(v.Server)
 			case *LSPServerStopped:
 				app.handleLSPServerStopped(v)
 			case *LSPServerRestarted:

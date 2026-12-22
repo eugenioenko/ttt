@@ -1,8 +1,8 @@
 package plugin
 
 import (
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 	"github.com/gdamore/tcell/v3"
 )
 
@@ -202,6 +202,7 @@ func updateWidget(w widgets.Widget, desc WidgetDesc, p *Plugin) {
 				vs.Children = reconcileChildren(vs.Children, desc.Children, p)
 			}
 			sv.Follow = desc.Follow
+			sv.KeyScroll = desc.KeyScroll
 			applyBoxModel(&sv.Box, desc)
 		}
 	case WidgetBox:
@@ -267,6 +268,7 @@ func updateWidget(w widgets.Widget, desc WidgetDesc, p *Plugin) {
 				md.SetContent(desc.MarkdownContent)
 			}
 			sv.Follow = desc.Follow
+			sv.KeyScroll = desc.KeyScroll
 		}
 	case WidgetTabs:
 		if tw, ok := w.(*widgets.TabsWidget); ok {
@@ -514,6 +516,7 @@ func createScrollViewWidget(desc WidgetDesc, p *Plugin) *widgets.ScrollViewWidge
 	child.MeasureGrow = true
 	sv := widgets.NewScrollViewWidget(child)
 	sv.Follow = desc.Follow
+	sv.KeyScroll = desc.KeyScroll
 	applyBoxModel(&sv.Box, desc)
 	return sv
 }
@@ -719,6 +722,7 @@ func createMarkdownWidget(desc WidgetDesc, p *Plugin) *widgets.ScrollViewWidget 
 	applyBoxModel(&md.Box, desc)
 	sv := widgets.NewScrollViewWidget(md)
 	sv.Follow = desc.Follow
+	sv.KeyScroll = desc.KeyScroll
 	md.SetScrollParent(sv)
 	return sv
 }

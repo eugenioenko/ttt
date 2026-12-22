@@ -3,10 +3,10 @@ package app
 import (
 	"strings"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/highlight"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/highlight"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 
 	"github.com/gdamore/tcell/v3"
 	"github.com/gdamore/tcell/v3/color"
@@ -149,6 +149,12 @@ func buildThemeStyles(theme config.ThemeConfig, opts ...StyleMapOption) (term.St
 	applyStyleDef(&m, term.StyleSearchMatch, theme.Editor.SearchMatch)
 	applyStyleDef(&m, term.StyleSearchActive, theme.Editor.SearchActive)
 	applyStyleDef(&m, term.StyleBracketMatch, theme.Editor.BracketMatch)
+	applyStyleDef(&m, term.StyleMergeCurrent, theme.Diff.Current)
+	applyStyleDef(&m, term.StyleMergeIncoming, theme.Diff.Incoming)
+	applyStyleDef(&m, term.StyleMergeCurrentMarker, theme.Diff.CurrentMarker)
+	applyStyleDef(&m, term.StyleMergeIncomingMarker, theme.Diff.IncomingMarker)
+	m[term.StyleMergeCurrentFocused] = m[term.StyleMergeCurrentMarker].Reverse(true)
+	m[term.StyleMergeIncomingFocused] = m[term.StyleMergeIncomingMarker].Reverse(true)
 	applyStyleDef(&m, term.StyleDiffAdded, theme.Diff.Added)
 	applyStyleDef(&m, term.StyleDiffDeleted, theme.Diff.Deleted)
 	applyStyleDef(&m, term.StyleDiffModified, theme.Diff.Modified)

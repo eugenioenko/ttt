@@ -5,9 +5,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eugenioenko/ttt/internal/highlight"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/textwidth"
+	"github.com/eugenioenko/ttt/v2/internal/highlight"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/textwidth"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
@@ -160,9 +160,16 @@ type renderer struct {
 	indent []Span
 }
 
+const maxVisibleIndent = 100
+
+func (r *renderer) visibleIndent() []Span {
+	return r.indent[:min(len(r.indent), maxVisibleIndent)]
+}
+
 func (r *renderer) emit(line Line) {
-	line.Spans = append(append([]Span(nil), r.indent...), line.Spans...)
-	line.Hang = append(append([]Span(nil), r.indent...), line.Hang...)
+	indent := r.visibleIndent()
+	line.Spans = append(append([]Span(nil), indent...), line.Spans...)
+	line.Hang = append(append([]Span(nil), indent...), line.Hang...)
 	r.lines = append(r.lines, line)
 }
 
@@ -170,7 +177,7 @@ func (r *renderer) emitBlank() {
 	if n := len(r.lines); n > 0 && r.lines[n-1].Kind == KindBlank {
 		return
 	}
-	spans := trimTrailingSpaces(r.indent)
+	spans := trimTrailingSpaces(r.visibleIndent())
 	if len(spans) == 0 {
 		spans = []Span{{Text: "", Style: term.StyleDefault}}
 	}

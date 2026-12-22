@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/core/undo"
-	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/core/undo"
+	"github.com/eugenioenko/ttt/v2/internal/term"
 	"github.com/gdamore/tcell/v3"
 )
 
@@ -133,7 +133,7 @@ func TestMergeConflictHoverFeedback(t *testing.T) {
 	x := actionX(e, 1)
 	e.HandleEvent(tcell.NewEventMouse(x, e.GetRect().Y+1, tcell.ButtonNone, tcell.ModNone))
 	grid := renderGrid(e)
-	if cell := grid[1][x-e.GetRect().X]; cell.Style != term.StyleButtonFocused {
+	if cell := grid[1][x-e.GetRect().X]; cell.Style != term.StyleMergeIncomingFocused {
 		t.Fatalf("hovered button style = %v, want focused", cell.Style)
 	}
 	if shape := e.PointerShapeAt(x, e.GetRect().Y+1); shape != term.PointerHand {
@@ -258,5 +258,62 @@ func TestIncompleteShortConflictRecognizesInsertedMarkers(t *testing.T) {
 		if len(e.conflictBlocks()) != 1 {
 			t.Fatal("stale cached conflict", e.Buf.Lines)
 		}
+	}
+}
+
+func TestMergeTextColors(t *testing.T) {
+	e := newRowsEditor(append([]string(nil), conflictedLines...), 70, 12)
+	grid := renderGrid(e)
+	for i, want := range []term.Style{term.StyleMergeCurrentMarker, term.StyleMergeIncomingMarker, term.StyleButton} {
+		if got := grid[1][actionX(e, i)-e.GetRect().X].Style; got != want {
+			t.Fatalf("button %d style %v, want %v", i, got, want)
+		}
+	}
+	for row, want := range map[int]term.Style{
+		2: term.StyleMergeCurrentMarker,
+		3: term.StyleMergeCurrent,
+		4: term.StyleDefault,
+		5: term.StyleDefault,
+		6: term.StyleDefault,
+		7: term.StyleMergeIncoming,
+		8: term.StyleMergeIncomingMarker,
+		9: term.StyleDefault,
+	} {
+		if got := grid[row][e.GutterWidth()].BgStyle; got != want {
+			t.Fatalf("row %d background %v, want %v", row, got, want)
+		}
+	}
+	clickAt(e, actionX(e, 0), e.GetRect().Y+1)
+	if got := renderGrid(e)[1][e.GutterWidth()].BgStyle; got != term.StyleActiveLine {
+		t.Fatalf("resolved text background = %v, want active line", got)
+	}
+}
+
+func TestMergeTextColorsPreserveLineDecorations(t *testing.T) {
+	e := newRowsEditor(append([]string(nil), conflictedLines...), 70, 12)
+	o := NewAnnotationOverlay()
+	o.LineBg[2] = term.StyleHide
+	o.LineBg[6] = term.StyleReverse
+	e.SetDiffOverlay(o)
+	e.Selection.Start(2, 0)
+	e.Cursor.Line, e.Cursor.Col = 2, 1
+	e.SearchMatches = []FindMatch{{Line: 2, Col: 1, Len: 1}}
+	e.buildSearchIndex()
+	grid := renderGrid(e)
+	x := e.GutterWidth()
+	if c := grid[3][x]; c.BgStyle != term.StyleSelection || c.Attrs&term.CellAttrHide != 0 {
+		t.Errorf("selection over hidden text = %+v", c)
+	}
+	if c := grid[3][x+1]; c.Style != term.StyleSearchActive || c.Attrs&term.CellAttrHide != 0 {
+		t.Errorf("search over hidden text = %+v", c)
+	}
+	if c := grid[3][x+2]; c.BgStyle != term.StyleMergeCurrent || c.Attrs&term.CellAttrHide == 0 {
+		t.Errorf("hidden current text = %+v", c)
+	}
+	if c := grid[7][x]; c.BgStyle != term.StyleMergeIncoming || c.Attrs&term.CellAttrReverse == 0 {
+		t.Errorf("reversed incoming text = %+v", c)
+	}
+	if c := grid[7][x+9]; c.BgStyle != term.StyleMergeIncoming || c.Attrs != 0 {
+		t.Errorf("padding after reversed text = %+v", c)
 	}
 }

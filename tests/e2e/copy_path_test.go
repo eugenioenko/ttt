@@ -4,8 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/core/clipboard"
-	"github.com/eugenioenko/ttt/internal/core/diff"
+	"github.com/eugenioenko/ttt/v2/internal/core/clipboard"
+	"github.com/eugenioenko/ttt/v2/internal/core/diff"
 )
 
 func TestCopyAbsolutePathFromEditor(t *testing.T) {

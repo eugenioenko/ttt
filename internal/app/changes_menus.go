@@ -3,10 +3,10 @@ package app
 import (
 	"slices"
 
-	"github.com/eugenioenko/ttt/internal/command"
-	"github.com/eugenioenko/ttt/internal/i18n"
-	"github.com/eugenioenko/ttt/internal/scm"
-	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/command"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/scm"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 )
 
 func (a *App) BuildChangesPanelMenu() []ui.ContextMenuItem {
@@ -21,6 +21,7 @@ func (a *App) BuildChangesPanelMenu() []ui.ContextMenuItem {
 		{Label: i18n.Text("menu.push"), Command: "git.push"},
 		{Label: i18n.Text("menu.sync"), Command: "git.sync"},
 		{Label: i18n.Text("menu.newBranch"), Command: "git.newBranch"},
+		{Label: i18n.Text("menu.checkoutBranch"), Command: "git.checkoutBranch"},
 		ui.MenuSep(),
 		{Label: i18n.Text("menu.openPRDiff"), Command: "pr.openDiff"},
 	}

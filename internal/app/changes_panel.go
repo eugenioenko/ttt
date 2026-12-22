@@ -3,17 +3,17 @@ package app
 import (
 	"context"
 	"fmt"
-	"github.com/eugenioenko/ttt/internal/i18n"
-	"github.com/eugenioenko/ttt/internal/icons"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/icons"
 	"path/filepath"
 	"strings"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/git"
-	"github.com/eugenioenko/ttt/internal/scm"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/ui"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/git"
+	"github.com/eugenioenko/ttt/v2/internal/scm"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 	"github.com/gdamore/tcell/v3"
 )
 
@@ -198,8 +198,8 @@ func (a *App) persistCommitHistoryHeight() {
 	if height == a.State.CommitHistoryHeight {
 		return
 	}
-	a.State.CommitHistoryHeight = height
-	if err := config.SaveState(a.State); err != nil {
+	err := a.updateState(func(s *config.State) { s.CommitHistoryHeight = height })
+	if err != nil {
 		a.StatusError(i18n.Format("status.failedToSaveCommitHistoryHeight", i18n.Args{"error": err.Error()}))
 	}
 }

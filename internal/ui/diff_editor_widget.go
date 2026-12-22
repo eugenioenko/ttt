@@ -6,15 +6,15 @@ import (
 	"sort"
 	"unsafe"
 
-	"github.com/eugenioenko/ttt/internal/core/buffer"
-	"github.com/eugenioenko/ttt/internal/core/cursor"
-	"github.com/eugenioenko/ttt/internal/core/diff"
-	"github.com/eugenioenko/ttt/internal/core/selection"
-	"github.com/eugenioenko/ttt/internal/core/undo"
-	"github.com/eugenioenko/ttt/internal/highlight"
-	"github.com/eugenioenko/ttt/internal/i18n"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/view"
+	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/core/cursor"
+	"github.com/eugenioenko/ttt/v2/internal/core/diff"
+	"github.com/eugenioenko/ttt/v2/internal/core/selection"
+	"github.com/eugenioenko/ttt/v2/internal/core/undo"
+	"github.com/eugenioenko/ttt/v2/internal/highlight"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/view"
 
 	"github.com/gdamore/tcell/v3"
 )
@@ -1488,6 +1488,23 @@ func (d *DiffEditorWidget) ScrollToLine(line int) {
 		return
 	}
 	d.scrollToDiffRow(line, sideOf(d.searchActiveRight), false)
+}
+
+// ScrollToLineOnSide reveals a diff row on the given projection side: the
+// right (added) side when right is set, the left (removed) side otherwise.
+// In split mode it also makes that pane the lead pane; in unified mode it
+// picks that side's projection of a changed row.
+func (d *DiffEditorWidget) ScrollToLineOnSide(line int, right bool) {
+	if d.editable {
+		d.searchActiveRight = right
+		d.scrollToLiveHit(line)
+		return
+	}
+	d.searchActiveRight = right
+	if !d.IsUnified() {
+		d.focusLeft = !right
+	}
+	d.scrollToDiffRow(line, sideOf(right), false)
 }
 
 // DiffCombinedLines is CombinedLines for a changes-only diff that has no tab.

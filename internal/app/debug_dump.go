@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eugenioenko/ttt/internal/ui"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 )
 
 type DebugState struct {
@@ -398,8 +398,9 @@ func walkWidget(w widgets.Widget) *DebugWidgetNode {
 	// UI-level widgets
 	case *ui.SplitPanelWidget:
 		node.Props = map[string]any{
-			"show_left":   v.ShowLeft,
-			"divider_pos": v.DividerPos,
+			"show_left":     v.ShowLeft,
+			"sidebar_right": v.SidebarRight,
+			"divider_pos":   v.DividerPos,
 		}
 		if v.Left != nil {
 			node.Children = append(node.Children, walkWidget(v.Left))

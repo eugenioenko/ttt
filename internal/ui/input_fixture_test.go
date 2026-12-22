@@ -1,6 +1,6 @@
 package ui
 
-import "github.com/eugenioenko/ttt/internal/widgets"
+import "github.com/eugenioenko/ttt/v2/internal/widgets"
 
 func seedInputText(input *widgets.InputWidget, text string) {
 	onChange := input.Config.OnChange

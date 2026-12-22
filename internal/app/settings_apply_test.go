@@ -5,12 +5,12 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/core/diff"
-	"github.com/eugenioenko/ttt/internal/icons"
-	"github.com/eugenioenko/ttt/internal/plugin"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/core/diff"
+	"github.com/eugenioenko/ttt/v2/internal/icons"
+	"github.com/eugenioenko/ttt/v2/internal/plugin"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 )
 
 func TestCommitHistoryHeightRestoresAndPersists(t *testing.T) {
@@ -372,7 +372,7 @@ func TestChangedLSPServersReportsAddedEditedAndRemovedKeys(t *testing.T) {
 		"python": {Command: []string{"ruff", "server"}},
 		"rust":   {Command: []string{"rust-analyzer"}},
 	}
-	got := changedLSPServers(prev, next)
+	got := changedLSPServers(config.LSPSettings{Servers: prev}, config.LSPSettings{Servers: next})
 	want := []string{"python", "rust", "zig"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("changedLSPServers = %v, want %v", got, want)

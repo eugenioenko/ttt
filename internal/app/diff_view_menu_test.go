@@ -3,9 +3,9 @@ package app
 import (
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/core/diff"
-	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/core/diff"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 )
 
 func assertActiveDiffViewMenu(t *testing.T, items []ui.ContextMenuItem, checkedCommands ...string) {

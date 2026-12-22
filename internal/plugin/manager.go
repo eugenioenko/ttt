@@ -13,7 +13,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eugenioenko/ttt/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
 	"github.com/gdamore/tcell/v3"
 	lua "github.com/yuin/gopher-lua"
 )
@@ -702,6 +702,7 @@ func (m *Manager) Uninstall(name string) error {
 	if m.IsSystemPlugin(name) {
 		return systemManagedError()
 	}
+	dir := m.installedDir(name)
 	for i, p := range m.plugins {
 		if p.Name == name {
 			p.Destroy()
@@ -710,9 +711,10 @@ func (m *Manager) Uninstall(name string) error {
 		}
 	}
 
-	dir := filepath.Join(m.pluginsDir, name)
-	if err := os.RemoveAll(dir); err != nil {
-		slog.Error("remove plugin directory", "error", err)
+	if dir != "" {
+		if err := os.RemoveAll(dir); err != nil {
+			slog.Error("remove plugin directory", "error", err)
+		}
 	}
 	if path, err := storagePath(m.storageDir, name); err == nil {
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
@@ -800,7 +802,7 @@ type PluginUpdate struct {
 }
 
 func (m *Manager) PrepareUpdate(name string) *PluginUpdate {
-	u := &PluginUpdate{name: name, dir: filepath.Join(m.pluginsDir, name), sourceDir: filepath.Dir(m.registryPath)}
+	u := &PluginUpdate{name: name, dir: m.installedDir(name), sourceDir: filepath.Dir(m.registryPath)}
 	if m.IsSystemPlugin(name) {
 		u.err = systemManagedError()
 	}

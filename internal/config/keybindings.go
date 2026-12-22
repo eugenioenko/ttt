@@ -306,6 +306,8 @@ func DefaultKeybindings() []KeyBinding {
 		{Key: "ctrl+y", Command: "editor.redo"},
 		{Key: "ctrl+q", Command: "editor.quit"},
 		{Key: "ctrl+0", Command: "sidebar.focus"},
+		{Key: "alt+left", Command: "editor.navigateBack"},
+		{Key: "alt+right", Command: "editor.navigateForward"},
 		{Key: "alt+.", Command: "tab.next"},
 		{Key: "alt+,", Command: "tab.prev"},
 		{Key: "ctrl+w", Command: "tab.close"},

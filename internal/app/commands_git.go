@@ -6,14 +6,15 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/eugenioenko/ttt/internal/command"
-	"github.com/eugenioenko/ttt/internal/core/clipboard"
-	"github.com/eugenioenko/ttt/internal/git"
-	"github.com/eugenioenko/ttt/internal/github"
-	"github.com/eugenioenko/ttt/internal/i18n"
-	"github.com/eugenioenko/ttt/internal/scm"
-	"github.com/eugenioenko/ttt/internal/widgets"
-	"github.com/eugenioenko/ttt/internal/workspace"
+	"github.com/eugenioenko/ttt/v2/internal/command"
+	"github.com/eugenioenko/ttt/v2/internal/core/clipboard"
+	"github.com/eugenioenko/ttt/v2/internal/git"
+	"github.com/eugenioenko/ttt/v2/internal/github"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/scm"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/workspace"
 )
 
 func (a *App) DiscardSelected() {
@@ -64,6 +65,7 @@ func (a *App) openFolderPath(abs string) {
 		a.StatusError(i18n.Format("status.notADirectory", i18n.Args{"abs": abs}))
 		return
 	}
+	a.resetNavigationHistory()
 	a.Workspace.Folders = nil
 	a.Workspace.FilePath = ""
 	a.Workspace.AddFolder(abs)
@@ -120,9 +122,10 @@ func (a *App) RemoveWorkspaceFolder() {
 }
 
 func (a *App) CloseWorkspace() {
-	if len(a.Workspace.Paths()) == 0 {
+	if len(a.Workspace.Folders) == 0 && a.Workspace.FilePath == "" {
 		return
 	}
+	a.resetNavigationHistory()
 	a.Workspace.Folders = nil
 	a.Workspace.FilePath = ""
 	a.refreshWorkspaceWidgets()
@@ -140,6 +143,7 @@ func (a *App) OpenWorkspace() {
 			a.StatusError(i18n.Format("status.error", i18n.Args{"error": err.Error()}))
 			return
 		}
+		a.resetNavigationHistory()
 		a.Workspace.Folders = ws.Folders
 		a.Workspace.FilePath = ws.FilePath
 		a.refreshWorkspaceWidgets()
@@ -248,7 +252,7 @@ func (a *App) RefreshChanges() {
 	a.Changes.Refresh()
 }
 
-func (a *App) NewBranchDialog() {
+func (a *App) gitRepoDirs() []string {
 	groups := a.Changes.Groups()
 	dirs := make([]string, 0, len(groups))
 	seen := make(map[string]bool)
@@ -263,6 +267,11 @@ func (a *App) NewBranchDialog() {
 		seen[dir] = true
 		dirs = append(dirs, dir)
 	}
+	return dirs
+}
+
+func (a *App) NewBranchDialog() {
+	dirs := a.gitRepoDirs()
 	if len(dirs) == 0 {
 		a.StatusWarn(i18n.Text("status.noGitRepositoriesInChangesPanel"))
 		return
@@ -276,6 +285,67 @@ func (a *App) NewBranchDialog() {
 			Ops:      []RepoOp{OpCreateBranch(name)},
 		})
 	})
+}
+
+func (a *App) CheckoutBranchDialog() {
+	if a.Root != nil && a.Root.HasModalOverlay() {
+		return
+	}
+	root := a.SyncRepositoryBranch()
+	if a.Repository != nil {
+		root, _ = a.Repository.ActiveRepository()
+	}
+	noActiveFile := a.EditorGroup == nil || a.EditorGroup.ActiveFilePath() == "" || a.EditorGroup.IsActiveVirtual()
+	if root == "" && noActiveFile {
+		if dirs := a.gitRepoDirs(); len(dirs) == 1 {
+			root = dirs[0]
+		}
+	}
+	if root == "" {
+		a.StatusWarn(i18n.Text("status.notAGitRepository"))
+		return
+	}
+	if a.isJJDir(root) {
+		a.StatusWarn(i18n.Text("status.notAvailableInJJRepositories"))
+		return
+	}
+	branches, err := git.Branches(root)
+	if err != nil {
+		a.StatusError(i18n.Format("status.error", i18n.Args{"error": err.Error()}))
+		return
+	}
+	if len(branches) == 0 {
+		a.StatusWarn(i18n.Text("git.noBranches"))
+		return
+	}
+	sel := widgets.NewSelectWidget(widgets.SelectConfig{
+		Items:           branchItems(branches),
+		Fuzzy:           true,
+		Placeholder:     i18n.Text("git.filterBranches"),
+		MaxVisibleItems: 30,
+		ShowDivider:     true,
+		OnSelect: func(name string) {
+			a.DismissDialog()
+			if name == "" || name == git.BranchName(root) {
+				return
+			}
+			a.RunRepoTask(RepoTask{
+				Progress: i18n.Format("git.checkingOutBranch", i18n.Args{"name": name}),
+				Done:     i18n.Format("git.checkedOutBranch", i18n.Args{"name": name}),
+				Dirs:     []string{root},
+				Ops:      []RepoOp{OpCheckoutBranch(name)},
+			})
+		},
+		OnDismiss: func() { a.DismissDialog() },
+	})
+
+	dialog := widgets.NewDialogWidget(60)
+	dialog.Title = i18n.Text("git.checkoutBranch")
+	dialog.Borders = *a.Borders
+	dialog.SetContent(sel)
+	dialog.OnDismiss = sel.Config.OnDismiss
+	dialog.Build()
+	a.ShowDialog(ui.NewWidgetAdapter(dialog))
 }
 
 func registerGitCommands(app *App) {
@@ -438,6 +508,12 @@ func registerGitCommands(app *App) {
 		Title:    i18n.Text("command.gitNewBranch"),
 		Keywords: []string{"git", "branch", "create"},
 		Handler:  app.NewBranchDialog,
+	})
+	reg.Register(command.Command{
+		ID:       "git.checkoutBranch",
+		Title:    i18n.Text("command.gitCheckoutBranch"),
+		Keywords: []string{"git", "branch", "switch", "checkout"},
+		Handler:  app.CheckoutBranchDialog,
 	})
 
 	reg.Register(command.Command{

@@ -3,7 +3,7 @@ package plugin
 import (
 	"strings"
 
-	"github.com/eugenioenko/ttt/internal/textwidth"
+	"github.com/eugenioenko/ttt/v2/internal/textwidth"
 	lua "github.com/yuin/gopher-lua"
 )
 

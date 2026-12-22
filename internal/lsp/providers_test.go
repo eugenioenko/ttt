@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/config"
 )
 
 func TestProviders(t *testing.T) {
@@ -28,6 +28,67 @@ func TestProviders(t *testing.T) {
 		if got := m.Providers(tc.path, tc.lang); !slices.Equal(got, tc.want) {
 			t.Errorf("providers for %s = %v, want %v", tc.path, got, tc.want)
 		}
+	}
+}
+
+func TestExcludedFilesHaveNoProviders(t *testing.T) {
+	m := NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{
+		"yaml": {Languages: map[string]string{".yaml": "yaml"}},
+	}})
+	m.Excludes = func(server, path string) bool {
+		return path == "/w/charts/values.yaml"
+	}
+	if got := m.Providers("/w/charts/values.yaml", "YAML"); len(got) != 0 {
+		t.Fatalf("excluded providers = %v", got)
+	}
+	if _, _, ok := m.ResolveLanguage("/w/other/values.yaml", "YAML"); !ok {
+		t.Fatal("unexcluded file should resolve")
+	}
+	// Dropping these edits would leave an ignored file out of a refactoring.
+	if !m.OwnsEdit("yaml", WorkspaceEdit{Changes: map[string][]TextEdit{FileURI("/w/charts/values.yaml"): nil}}) {
+		t.Fatal("an edit that reaches an ignored file was rejected")
+	}
+}
+
+func TestExcludedFilesRejectDiagnostics(t *testing.T) {
+	m := fakeServerManager(t, "ok")
+	t.Cleanup(m.Shutdown)
+	cfg := m.config.Servers["fake"]
+	cfg.Languages = map[string]string{".yaml": "yaml"}
+	m.config.Servers["fake"] = cfg
+	m.Excludes = func(server, path string) bool {
+		return path == "/w/charts/values.yaml" || path == "/w/generated/noext"
+	}
+	var paths []string
+	m.OnDiagnostics = func(server, root string, client *Client, params PublishDiagnosticsParams) {
+		paths = append(paths, params.URI)
+	}
+	c, err := m.ClientForLanguage("fake", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/w/charts/values.yaml", "/w/generated/noext", "/w/other/values.yaml", "/w/README"} {
+		c.OnDiagnostics(PublishDiagnosticsParams{URI: FileURI(path)})
+	}
+	// /w/README has no configured extension: workspace diagnostics for it
+	// stay accepted, unlike the explicitly excluded files.
+	if !slices.Equal(paths, []string{FileURI("/w/other/values.yaml"), FileURI("/w/README")}) {
+		t.Fatalf("accepted diagnostics for %v", paths)
+	}
+}
+
+func TestWorkspaceDiagnosticsUseRequestingServersIgnoreList(t *testing.T) {
+	settings := config.LSPSettings{Servers: map[string]config.LSPServerConfig{
+		"yaml": {Ignore: []string{"charts/**"}},
+		"go":   {},
+	}}
+	m := NewManager(&settings)
+	m.Excludes = func(server, path string) bool { return settings.LSPExcluded(server, path, "/w") }
+	if !m.acceptsDiagnostics("go", "/w/charts/README") {
+		t.Fatal("yaml's ignore must not reject go's diagnostics")
+	}
+	if m.acceptsDiagnostics("yaml", "/w/charts/README") {
+		t.Fatal("yaml must not publish diagnostics for an ignored file")
 	}
 }
 

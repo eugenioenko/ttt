@@ -51,6 +51,8 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 
     The installer selects `ttt-android-arm64` and installs it to `$PREFIX/bin`. Set `INSTALL_DIR` on `sh` to choose another directory.
 
+    [TermuxVoid](https://github.com/termuxvoid/ttt-termux) also provides Android builds for ARM64, ARM, x86_64 and i686. You can install and update them through TermuxVoid's APT or Pacman repositories.
+
     Android has no `/etc/resolv.conf`, so the `ttt-android-arm64` release binary reads its DNS servers from Termux's `$PREFIX/etc/resolv.conf`; edit its `nameserver` lines to choose them. Without that file it uses Cloudflare (`1.1.1.1`) and Google (`8.8.8.8`). Builds with cgo enabled use Android's resolver instead.
   </TabItem>
   <TabItem label="Arch Linux (AUR)">
@@ -90,8 +92,12 @@ Pre-built binaries for Linux, macOS, FreeBSD, Android (arm64), and Windows (amd6
 Requires [Go](https://go.dev/) 1.26 or newer:
 
 ```sh
-go install github.com/eugenioenko/ttt/cmd/ttt@latest
+go install github.com/eugenioenko/ttt/v2/cmd/ttt@latest
 ```
+
+:::note
+The `/v2` path starts with v2.0.1. If you installed v1 or pinned the v2.0.0 commit with `go install`, run the command above once to switch to v2 updates. For v2.0.0, use the [release binaries](https://github.com/eugenioenko/ttt/releases/tag/v2.0.0).
+:::
 
 This installs the `ttt` binary to your `$GOPATH/bin` (or `$HOME/go/bin` by default). Make sure that directory is in your `PATH`.
 

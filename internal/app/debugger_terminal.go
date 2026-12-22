@@ -4,7 +4,7 @@ import (
 	"context"
 	"path/filepath"
 
-	"github.com/eugenioenko/ttt/internal/dap"
+	"github.com/eugenioenko/ttt/v2/internal/dap"
 )
 
 func (a *App) runDebugTerminal(ctx context.Context, root, r *debugRun, req dap.TerminalRequest, deliver func(func())) (int, error) {

@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/eugenioenko/ttt/internal/core/buffer"
-	"github.com/eugenioenko/ttt/internal/lsp"
-	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 )
 
 type LocationResult struct {
@@ -21,6 +21,7 @@ type DiagnosticsResult struct {
 	Version *int
 	client  *lsp.Client
 	doc     *lspDocument
+	pull    bool
 	// Root is the root of the client that published. A document that moved
 	// roots after this result was sent must not have it applied.
 	Root        string
@@ -66,8 +67,9 @@ type codeActionBufferSnapshot struct {
 }
 
 type CodeActionCommandResult struct {
-	Err    error
-	Notify bool
+	rejections uint64
+	Err        error
+	Notify     bool
 }
 
 type LSPApplyEditRequest struct {

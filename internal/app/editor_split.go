@@ -3,10 +3,10 @@ package app
 import (
 	"strings"
 
-	"github.com/eugenioenko/ttt/internal/asynctask"
-	"github.com/eugenioenko/ttt/internal/core/buffer"
-	"github.com/eugenioenko/ttt/internal/core/fold"
-	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/asynctask"
+	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/core/fold"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 	"github.com/gdamore/tcell/v3"
 )
 
@@ -33,6 +33,21 @@ func (a *App) editorTabGroupAt(x, y int) *ui.EditorGroupWidget {
 }
 
 func (a *App) wireEditorGroupActivation(g *ui.EditorGroupWidget) {
+	a.nextGroupID++
+	g.GroupID = a.nextGroupID
+	g.BeginMouseActivation = func() func() {
+		if g == a.EditorGroup {
+			return nil
+		}
+		// The same click can both focus a split and jump inside it.
+		return a.beginEditorJump()
+	}
+	g.OnFileViewChange = func() {
+		if g == a.EditorGroup {
+			a.activeView = a.navigationView()
+		}
+	}
+	g.Editor.OnCursorJump = func(line, col int) { a.recordCursorJump(g, line, col) }
 	g.OnActivate = func() {
 		a.activateEditorGroup(g)
 		if !a.Root.HasModalOverlay() {
@@ -102,6 +117,7 @@ func (a *App) removeEditorGroup(closing *ui.EditorGroupWidget, merge bool) {
 	if a.Root.HasOverlay() || a.EditorSplit == nil || len(a.editorGroups()) < 2 {
 		return
 	}
+	defer a.beginEditorJump()()
 	a.FlushEditorOnChange()
 	a.Root.CancelPointerCapture()
 	groups := a.editorGroups()
@@ -186,6 +202,7 @@ func (a *App) newEditorGroupLike(left *ui.EditorGroupWidget) *ui.EditorGroupWidg
 	right.OnError = left.OnError
 	right.OnNotify = left.OnNotify
 	right.OnFileOpen = left.OnFileOpen
+	right.OnFileReload = left.OnFileReload
 	right.OnFileClose = left.OnFileClose
 	right.OnContentTabClose = left.OnContentTabClose
 	right.OnDiagnosticsChanged = left.OnDiagnosticsChanged
@@ -267,6 +284,7 @@ func (a *App) isInlineDiffPath(path string) bool {
 }
 
 func (app *App) editorTabChanged() {
+	app.trackEditorChange()
 	app.detectTextConflict()
 	app.updateDebugSource(app.EditorGroup.ActiveFilePath(), app.EditorGroup.ActiveBuffer())
 	app.refreshDebugControls()

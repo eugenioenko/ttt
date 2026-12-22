@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/asynctask"
-	"github.com/eugenioenko/ttt/internal/lsp"
-	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/asynctask"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 )
 
 // Filter before choosing a provider. Different servers can give the same
@@ -317,6 +317,15 @@ func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit
 		return false
 	}
 	editor := a.EditorGroup.Editor
+
+	if textEdit != nil && (textEdit.Range.Start.Line < 0 || textEdit.Range.End.Line < 0) {
+		return false
+	}
+	for _, edit := range item.AdditionalEdits {
+		if edit.StartLine < 0 || edit.EndLine < 0 {
+			return false
+		}
+	}
 
 	var text string
 	var startLine, startCol, endLine, endCol int

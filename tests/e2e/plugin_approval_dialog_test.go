@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/plugin"
+	"github.com/eugenioenko/ttt/v2/internal/plugin"
 )
 
 const longExecPath = "/opt/homebrew/Cellar/postgresql@16/16.4/libexec/bin/psql"

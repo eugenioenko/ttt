@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/dap"
-	"github.com/eugenioenko/ttt/internal/jsonrpc"
+	"github.com/eugenioenko/ttt/v2/internal/dap"
+	"github.com/eugenioenko/ttt/v2/internal/jsonrpc"
 )
 
 type delayedContinueStream struct {
@@ -34,15 +34,13 @@ func (s delayedContinueStream) Write(data []byte) (int, error) {
 	return n, err
 }
 
+const fakeDAPConfigureEnv = "TTT_TEST_DAP_CONFIGURE"
+
 func TestDebugLaunchConfigurationAndThread(t *testing.T) {
-	if mode := os.Getenv("TTT_TEST_DAP_CONFIGURE"); mode != "" {
-		simulateConfiguringAdapter(mode)
-		os.Exit(0)
-	}
 	for _, mode := range []string{"exception", "exception-empty", "filters-only", "configuration-done", "superseded", "individual", "continue-response", "continue-partial", "continue-event", "continue-new-stop", "continue-partial-new-stop", "continue-write-stop", "continue-new-stop-delayed", "continue-partial-new-stop-delayed"} {
 		t.Run(mode, func(t *testing.T) {
 			cmd := exec.Command(os.Args[0], "-test.run=^TestDebugLaunchConfigurationAndThread$")
-			cmd.Env = append(os.Environ(), "TTT_TEST_DAP_CONFIGURE="+mode, "GORACE=atexit_sleep_ms=0")
+			cmd.Env = append(os.Environ(), fakeDAPConfigureEnv+"="+mode, "GORACE=atexit_sleep_ms=0")
 			cmd.Stderr = os.Stderr
 			delayWrite := mode == "continue-write-stop" || strings.HasSuffix(mode, "-delayed")
 			mode := strings.TrimSuffix(mode, "-delayed")

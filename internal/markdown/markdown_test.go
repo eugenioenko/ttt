@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/highlight"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/textwidth"
+	"github.com/eugenioenko/ttt/v2/internal/highlight"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/textwidth"
 )
 
 func textLines(lines []Line) []string {
@@ -1378,6 +1378,67 @@ func TestDetailsOpenAttributeIgnoresQuotedAndHyphenatedMatches(t *testing.T) {
 		}
 		if !doc.Details()[0].Open {
 			t.Fatalf("expected details open for %q", sample)
+		}
+	}
+}
+
+func TestDeeplyNestedBlockquoteCapsVisibleIndent(t *testing.T) {
+	input := strings.Repeat(">", 10000) + " deep"
+	lines := Render(input)
+	if len(lines) == 0 {
+		t.Fatal("expected rendered lines for deeply nested blockquote")
+	}
+	foundDeep := false
+	for i, line := range lines {
+		if strings.Contains(line.Text(), "deep") {
+			foundDeep = true
+		}
+		if len(line.Hang) > maxVisibleIndent {
+			t.Fatalf("line %d hang len = %d, want <= %d", i, len(line.Hang), maxVisibleIndent)
+		}
+		// At most maxVisibleIndent prefix spans plus the text span.
+		if len(line.Spans) > maxVisibleIndent+1 {
+			t.Fatalf("line %d span count = %d, want <= %d", i, len(line.Spans), maxVisibleIndent+1)
+		}
+	}
+	if !foundDeep {
+		t.Fatal("expected rendered output to contain \"deep\"")
+	}
+
+	prefix := strings.Repeat(">", 150)
+	twoBlocks := Render(prefix + " # first\n" + prefix + "\n" + prefix + " second")
+	sawBlank := false
+	for i, line := range twoBlocks {
+		if line.Kind == KindBlank {
+			sawBlank = true
+			if len(line.Spans) > maxVisibleIndent {
+				t.Fatalf("blank line %d span count = %d, want <= %d", i, len(line.Spans), maxVisibleIndent)
+			}
+		}
+	}
+	if !sawBlank {
+		t.Fatal("expected a blank separator line inside deeply nested blockquote")
+	}
+}
+
+func TestDeeplyNestedListCapsVisibleIndent(t *testing.T) {
+	const depth = 150
+	var b strings.Builder
+	for i := range depth {
+		b.WriteString(strings.Repeat("  ", i))
+		b.WriteString("- item\n")
+	}
+	lines := Render(b.String())
+	if len(lines) == 0 {
+		t.Fatal("expected rendered lines for deeply nested list")
+	}
+	for i, line := range lines {
+		// List items add one marker/hang span of their own on top of the enclosing indent.
+		if len(line.Hang) > maxVisibleIndent+1 {
+			t.Fatalf("line %d hang len = %d, want <= %d", i, len(line.Hang), maxVisibleIndent+1)
+		}
+		if len(line.Spans) > maxVisibleIndent+2 {
+			t.Fatalf("line %d span count = %d, want <= %d", i, len(line.Spans), maxVisibleIndent+2)
 		}
 	}
 }

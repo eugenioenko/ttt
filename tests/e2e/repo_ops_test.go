@@ -1,11 +1,12 @@
 package e2e
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/app"
+	"github.com/eugenioenko/ttt/v2/internal/app"
 	"github.com/gdamore/tcell/v3"
 )
 
@@ -166,5 +167,45 @@ func TestRepoTaskStopsAtFirstFailure(t *testing.T) {
 	h.awaitRepoOp()
 	if secondRan {
 		t.Error("the second op ran after the first failed")
+	}
+}
+
+// A hung subprocess (e.g. a post-checkout hook that never finishes) must not
+// block every later repository task forever: cancelling via shutdown ends
+// the task with an error and clears the running guard.
+func TestRepoTaskContextCancelOnShutdown(t *testing.T) {
+	h := newTestHarness(t, 100, 30)
+
+	started := make(chan struct{})
+	h.app.RunRepoTask(app.RepoTask{
+		Progress: "Checking out",
+		Done:     "Checked out",
+		Dirs:     []string{h.dir},
+		Ops: []app.RepoOp{{
+			Name: "checkout",
+			RunCtx: func(ctx context.Context, _ string) error {
+				close(started)
+				<-ctx.Done()
+				return ctx.Err()
+			},
+		}},
+	})
+	<-started
+	h.app.ShutdownGitReads()
+
+	res := h.awaitRepoOp()
+	if res.Err == nil {
+		t.Fatal("expected the cancelled task to report an error")
+	}
+	h.assertContains("Checking out failed")
+
+	h.app.RunRepoTask(app.RepoTask{
+		Progress: "Pushing",
+		Done:     "Pushed successfully",
+		Dirs:     []string{h.dir},
+		Ops:      []app.RepoOp{{Name: "push", Run: func(string) error { return nil }}},
+	})
+	if res := h.awaitRepoOp(); res.Err != nil {
+		t.Fatalf("task after cancellation: %v", res.Err)
 	}
 }

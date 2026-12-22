@@ -1,9 +1,12 @@
 package ui
 
 import (
-	"github.com/eugenioenko/ttt/internal/core/buffer"
-	"github.com/eugenioenko/ttt/internal/core/cursor"
-	"github.com/eugenioenko/ttt/internal/textwidth"
+	"encoding/binary"
+	"hash/fnv"
+
+	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/core/cursor"
+	"github.com/eugenioenko/ttt/v2/internal/textwidth"
 )
 
 type cursorGoalContext struct {
@@ -11,6 +14,7 @@ type cursorGoalContext struct {
 	version         uint64
 	tabWidth, width int
 	wrap, words     bool
+	previews        uint64
 }
 
 func (e *EditorPaneWidget) ResetCursorGoal() {
@@ -28,6 +32,10 @@ func (e *EditorPaneWidget) goalColumn(line, col int, goal *cursor.Goal) int {
 		buffer: e.Buf, version: e.Buf.Version(),
 		tabWidth: l.tabW, width: l.key.width, wrap: l.wrap, words: l.words,
 	}
+	if l.wrap {
+		// Previews only shift text on wrapped rows.
+		context.previews = e.previewGeometry()
+	}
 	if e.goalContext != context {
 		e.ResetCursorGoal()
 		e.goalContext = context
@@ -37,6 +45,74 @@ func (e *EditorPaneWidget) goalColumn(line, col int, goal *cursor.Goal) int {
 		x = bufColToVisualCol(e.Buf.Lines[line], col, l.tabW)
 	}
 	return goal.Column(line, col, x)
+}
+
+// previewGeometry signs the inline previews that movement can see: the ones
+// ghostTextsAt keeps on the wrapped rows. It visits only preview-bearing lines,
+// so moving vertically never re-wraps unrelated lines. Lines hidden by a fold
+// or a hidden overlay region cannot be reached, so their previews are skipped.
+// Clipped previews are neither drawn nor do they shift text, so changes to
+// their geometry must not invalidate the remembered cursor goals.
+func (e *EditorPaneWidget) previewGeometry() uint64 {
+	if e.DiffOverlay == nil || e.DiffOverlay.stale || len(e.DiffOverlay.GhostText) == 0 {
+		return 0
+	}
+	tabW := e.resolveTabSize()
+	l := e.layout()
+	width := e.Viewport.Width
+	var signature uint64
+	var buf [8]byte
+	add := func(line int, ghost ghostText) {
+		h := fnv.New64a()
+		binary.LittleEndian.PutUint64(buf[:], uint64(line))
+		h.Write(buf[:])
+		binary.LittleEndian.PutUint64(buf[:], uint64(ghost.col))
+		h.Write(buf[:])
+		binary.LittleEndian.PutUint64(buf[:], uint64(ghost.width(tabW)))
+		h.Write(buf[:])
+		signature ^= h.Sum64()
+	}
+	for line := range e.DiffOverlay.GhostText {
+		if l.visibleLine(line) != line {
+			continue
+		}
+		ghosts := e.previewsOnLine(line)
+		if len(ghosts) == 0 {
+			continue
+		}
+		text := e.Buf.Lines[line]
+		segs := l.segments(line)
+		gi := 0
+		byteStart := 0
+		for i, startCol := range segs {
+			nextCol := nextSegment(segs, i)
+			byteEnd := len(text)
+			if nextCol > 0 {
+				byteEnd = byteStart + runeByteOffset(text[byteStart:], nextCol-startCol)
+			}
+			for gi < len(ghosts) && ghosts[gi].col < startCol {
+				gi++
+			}
+			if gi >= len(ghosts) || (nextCol > 0 && ghosts[gi].col >= nextCol) {
+				byteStart = byteEnd
+				continue
+			}
+			// The previews are sorted by column, so each one belongs to exactly
+			// one wrapped row. Carry the byte offsets forward instead of
+			// rescanning the line prefix for every row.
+			used := wrapTextWidth(text[byteStart:byteEnd], tabW)
+			for ; gi < len(ghosts) && (nextCol == 0 || ghosts[gi].col < nextCol); gi++ {
+				ghost := ghosts[gi]
+				used += ghost.width(tabW)
+				if used > width {
+					break
+				}
+				add(line, ghost)
+			}
+			byteStart = byteEnd
+		}
+	}
+	return signature
 }
 
 func (e *EditorPaneWidget) moveCursorRows(delta int) {

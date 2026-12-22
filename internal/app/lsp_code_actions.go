@@ -7,10 +7,10 @@ import (
 	"log/slog"
 	"strconv"
 
-	"github.com/eugenioenko/ttt/internal/asynctask"
-	"github.com/eugenioenko/ttt/internal/i18n"
-	"github.com/eugenioenko/ttt/internal/lsp"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/asynctask"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 
 	"github.com/gdamore/tcell/v3"
 )
@@ -353,9 +353,27 @@ func (a *App) executeCodeActionCommand(source *CodeActionsResult, command lsp.Co
 	case lsp.RoslynCommandNestedCodeAction:
 		a.handleRoslynNestedCodeAction(source, command, notify)
 	default:
+		rejections := a.lspEditRejections
 		go func() {
 			err := source.client.ExecuteCommand(command.Command, command.Arguments)
-			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeActionCommandResult{Err: err, Notify: notify}))
+			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeActionCommandResult{Err: err, Notify: notify, rejections: rejections}))
 		}()
+	}
+}
+
+func (a *App) postRejectedLSPEdit(server string) {
+	_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&taskDelivery{run: func() {
+		a.lspEditRejections++
+		a.StatusWarn(i18n.Format("lsp.actionEditRejected", i18n.Args{"server": server}))
+	}}))
+}
+
+func (a *App) handleCodeActionCommandResult(v *CodeActionCommandResult) {
+	// workspace/applyEdit has no command ID. Keep a newer rejection visible
+	// without attributing it to any particular command.
+	if v.Err != nil {
+		a.StatusWarn(v.Err.Error())
+	} else if v.Notify && v.rejections == a.lspEditRejections {
+		a.StatusNotify(i18n.Text("status.codeActionCompleted"))
 	}
 }

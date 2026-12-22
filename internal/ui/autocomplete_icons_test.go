@@ -3,7 +3,7 @@ package ui
 import (
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/config"
 )
 
 func TestCompletionSymbolFollowsIconMode(t *testing.T) {

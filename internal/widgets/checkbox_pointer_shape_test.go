@@ -3,7 +3,7 @@ package widgets
 import (
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/term"
 )
 
 func TestCheckboxPointerShapeInsideAndOutsideHitTests(t *testing.T) {

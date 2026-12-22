@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/plugin"
+	"github.com/eugenioenko/ttt/v2/internal/plugin"
 )
 
 // This fixture intentionally lives in the test: it exercises the manifest,

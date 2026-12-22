@@ -1,14 +1,16 @@
 package ui
 
 import (
+	"maps"
+	"slices"
 	"strings"
 	"unsafe"
 
-	"github.com/eugenioenko/ttt/internal/core/buffer"
-	"github.com/eugenioenko/ttt/internal/core/undo"
-	"github.com/eugenioenko/ttt/internal/i18n"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/textwidth"
+	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/core/undo"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/textwidth"
 )
 
 // mergeConflict locates one conflict block by the line indexes of its markers.
@@ -112,10 +114,30 @@ func (e *EditorPaneWidget) conflictBlocks() map[int]mergeConflict {
 	// the recorded changes already cover every edited line.
 	if !e.conflictValid || (e.conflictVer == ver && e.conflictData != data) || len(e.conflicts) > 0 || e.conflictInsertedSince() {
 		e.conflicts, e.conflictIncomplete = scanConflicts(lines)
+		e.conflictHeaders = slices.Sorted(maps.Keys(e.conflicts))
 		e.conflictGen++
 	}
 	e.conflictValid, e.conflictVer, e.conflictData = true, ver, data
 	return e.conflicts
+}
+
+func (e *EditorPaneWidget) conflictLineStyle(line int) term.Style {
+	i, exact := slices.BinarySearch(e.conflictHeaders, line)
+	if exact {
+		return term.StyleMergeCurrentMarker
+	}
+	if i > 0 {
+		c := e.conflicts[e.conflictHeaders[i-1]]
+		switch {
+		case line < c.currentEnd():
+			return term.StyleMergeCurrent
+		case line == c.end:
+			return term.StyleMergeIncomingMarker
+		case line > c.separator && line < c.end:
+			return term.StyleMergeIncoming
+		}
+	}
+	return term.StyleDefault
 }
 
 // conflictInsertedSince reports whether an edit since the last scan added a
@@ -327,9 +349,9 @@ func (e *EditorPaneWidget) renderConflictRow(surface Surface, y, gutterW, editor
 		if x >= end {
 			break
 		}
-		style := term.StyleButton
+		style := [...]term.Style{term.StyleMergeCurrentMarker, term.StyleMergeIncomingMarker, term.StyleButton}[i]
 		if e.conflictHover == [2]int{line, i} {
-			style = term.StyleButtonFocused
+			style = [...]term.Style{term.StyleMergeCurrentFocused, term.StyleMergeIncomingFocused, term.StyleButtonFocused}[i]
 		}
 		surface.DrawText(x, y, span.text, end, style)
 	}

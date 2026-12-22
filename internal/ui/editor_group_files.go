@@ -10,12 +10,12 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/eugenioenko/ttt/internal/core/buffer"
-	"github.com/eugenioenko/ttt/internal/core/cursor"
-	"github.com/eugenioenko/ttt/internal/core/fold"
-	"github.com/eugenioenko/ttt/internal/core/selection"
-	"github.com/eugenioenko/ttt/internal/i18n"
-	"github.com/eugenioenko/ttt/internal/view"
+	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/core/cursor"
+	"github.com/eugenioenko/ttt/v2/internal/core/fold"
+	"github.com/eugenioenko/ttt/v2/internal/core/selection"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/view"
 )
 
 func contentFileError(path string, content Widget) error {
@@ -30,6 +30,15 @@ func contentFileError(path string, content Widget) error {
 		return errors.New(i18n.Format("files.cannotOpen", i18n.Args{"path": path, "message": message}))
 	}
 	return nil
+}
+
+// OpenFile would create an empty document or replace a preview with a viewer.
+func CanReopenTextFile(path string) bool {
+	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	kind, _ := sniffFileKind(path)
+	return kind == fileKindText
 }
 
 // Location coordinates refer to the current buffer. OpenFile would reload a
@@ -64,7 +73,7 @@ func (g *EditorGroupWidget) OpenFile(path string) error {
 				return contentFileError(path, g.tabs[i].Content)
 			}
 			if g.tabs[i].Buf != nil && !g.tabs[i].Buf.Dirty {
-				if err := g.tabs[i].Buf.LoadFile(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+				if err := g.reloadTab(&g.tabs[i], path); err != nil && !errors.Is(err, os.ErrNotExist) {
 					err = fmt.Errorf("%s: %w", i18n.Format("editorGroup.reloadFileFailed", i18n.Args{"path": path}), err)
 					g.reportError(err.Error())
 					g.tabs[i].Preview = false
@@ -136,7 +145,8 @@ func (g *EditorGroupWidget) OpenFile(path string) error {
 	}
 	g.rebuildHighlighter(&newTab)
 	g.restoreMarkdownPreview(&newTab)
-	newTab.Annotations = g.mergedDecorations(path, newBuf, tabSize)
+	newTab.Diagnostics = g.mergedDiagnostics(path)
+	newTab.Annotations = g.mergedDecorations(&newTab)
 	if t := g.activeTab(); g.canReplaceTab(t) && (isFileViewerTab(t) || (t.Content == nil && t.Buf != nil && !t.Buf.Dirty)) {
 		g.notifyContentTabClose(*t)
 		g.tabs[g.active] = newTab
@@ -448,13 +458,24 @@ func (g *EditorGroupWidget) OpenBufferReadOnly(title, filePath string, lines []s
 	g.SwitchTab(len(g.tabs) - 1)
 }
 
+func (g *EditorGroupWidget) reloadTab(t *editorTab, path string) error {
+	previous := t.Buf.Lines
+	if err := t.Buf.LoadFile(path); err != nil {
+		return err
+	}
+	if g.OnFileReload != nil && !t.Virtual {
+		g.OnFileReload(path, t.DetectedLanguage, previous, t.Buf.Lines)
+	}
+	return nil
+}
+
 func (g *EditorGroupWidget) ReloadFile(path string) bool {
 	i := g.workingFileTabIndex(path)
 	if i < 0 {
 		return false
 	}
 	t := &g.tabs[i]
-	if err := t.Buf.LoadFile(path); err != nil {
+	if err := g.reloadTab(t, path); err != nil {
 		g.reportError(i18n.Format("editorGroup.failedToReload", i18n.Args{"path": path, "error": err}))
 		return false
 	}
@@ -655,5 +676,5 @@ func (g *EditorGroupWidget) ActiveFileName() string {
 func (g *EditorGroupWidget) IsActiveEditableFile(path string) bool {
 	t := g.activeTab()
 	return t != nil && t.FilePath == path && t.PluginKey == "" && t.Content == nil &&
-		t.Buf != nil && !t.Virtual && !t.Placeholder && t.Diff == nil && !t.ReadOnly
+		t.Buf != nil && !t.Virtual && !t.Placeholder && !t.ReadOnly
 }

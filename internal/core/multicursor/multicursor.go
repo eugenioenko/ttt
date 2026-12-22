@@ -4,8 +4,8 @@ import (
 	"cmp"
 	"sort"
 
-	"github.com/eugenioenko/ttt/internal/core/cursor"
-	"github.com/eugenioenko/ttt/internal/core/selection"
+	"github.com/eugenioenko/ttt/v2/internal/core/cursor"
+	"github.com/eugenioenko/ttt/v2/internal/core/selection"
 )
 
 type CursorState struct {

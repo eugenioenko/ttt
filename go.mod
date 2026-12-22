@@ -1,9 +1,10 @@
-module github.com/eugenioenko/ttt
+module github.com/eugenioenko/ttt/v2
 
 go 1.26.0
 
 require (
 	github.com/aymanbagabas/go-pty v0.2.3
+	github.com/bmatcuk/doublestar/v4 v4.10.7
 	github.com/clipperhouse/displaywidth v0.11.0
 	github.com/eugenioenko/textmate-go v0.7.0
 	github.com/eugenioenko/xterm-go v0.1.3

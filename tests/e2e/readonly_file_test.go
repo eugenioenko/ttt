@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/fileicons"
-	"github.com/eugenioenko/ttt/internal/icons"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/fileicons"
+	"github.com/eugenioenko/ttt/v2/internal/icons"
 )
 
 func openReadOnlyFile(t *testing.T, h *testHarness) string {

@@ -778,3 +778,16 @@ func TestLSPSettingsShouldNotifyMissingServer(t *testing.T) {
 		}
 	}
 }
+
+func TestMouseScrollLinesBounds(t *testing.T) {
+	for _, tc := range []struct{ value, want int }{
+		{-1, 1}, {0, 1}, {1, 1}, {7, 7}, {20, 20}, {21, 20},
+	} {
+		s := DefaultSettings()
+		s.Editor.MouseScrollLines = tc.value
+		normalizeSettings(&s)
+		if got := s.Editor.MouseScrollLines; got != tc.want {
+			t.Errorf("mouseScrollLines %d normalized to %d, want %d", tc.value, got, tc.want)
+		}
+	}
+}

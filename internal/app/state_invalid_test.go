@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/view"
-	"github.com/eugenioenko/ttt/internal/workspace"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/view"
+	"github.com/eugenioenko/ttt/v2/internal/workspace"
 )
 
 func noticeCount(a *App) int {
@@ -115,5 +115,31 @@ func TestValidAndMissingStateProduceNoStartupNotice(t *testing.T) {
 				t.Errorf("notice count = %d, want 0", got)
 			}
 		})
+	}
+}
+
+func TestDockSidebarReportsInvalidStateWithoutOverwritingIt(t *testing.T) {
+	previous := config.OverrideConfigDir
+	config.OverrideConfigDir = t.TempDir()
+	t.Cleanup(func() { config.OverrideConfigDir = previous })
+
+	a := buildTestApp(t, config.DefaultSettings())
+	t.Cleanup(func() { a.CloseTasks(); a.EditorGroup.CloseAllTabs() })
+	path := config.ConfigFilePath("state.json")
+	const corrupt = `{"recentFolders":["/project"],"breakpoints":`
+	requireNoError(t, os.WriteFile(path, []byte(corrupt), 0o644))
+
+	a.SetSidebarPosition(config.SidebarPositionRight)
+
+	if !a.SplitPanel.SidebarRight || a.State.SidebarPosition != config.SidebarPositionRight {
+		t.Error("failed save reverted the live sidebar position")
+	}
+	if a.Status.NotifyLevel != view.NotifyError || !strings.Contains(a.Status.Notification, path) {
+		t.Errorf("expected a save error mentioning %q, got %q", path, a.Status.Notification)
+	}
+	data, err := os.ReadFile(path)
+	requireNoError(t, err)
+	if string(data) != corrupt {
+		t.Errorf("docking overwrote invalid state.json with %q", data)
 	}
 }

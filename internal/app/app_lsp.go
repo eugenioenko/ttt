@@ -1,8 +1,8 @@
 package app
 
 import (
-	"github.com/eugenioenko/ttt/internal/core/buffer"
-	"github.com/eugenioenko/ttt/internal/lsp"
+	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
 )
 
 // editorBufferVersion is the change counter of the buffer being edited, so a
@@ -67,22 +67,4 @@ func (a *App) lspProviders(path, lang string) []lsp.Provider {
 		return nil
 	}
 	return a.LspManager.Providers(path, lang)
-}
-
-func (a *App) applyLSPDiagnostics(v *DiagnosticsResult) {
-	d := a.lspDocs.target(v.Path, v.Server)
-	if !a.Settings.LSP.IsEnabled() || a.lspDocs.isRestarting(v.Server) || d.doc != v.doc ||
-		(v.client != nil && !a.LspManager.IsCurrentClient(v.Server, v.Root, v.client)) ||
-		(d.doc != nil && (d.root != v.Root || (v.Version != nil && *v.Version != d.version))) {
-		return
-	}
-	source := lspDiagnosticsSource(v.Server)
-	a.recordLSPDiagPublisher(lspDiagKey{v.Server, source, v.Path}, v.Root, v.client, len(v.Diagnostics) > 0)
-	var lines []string
-	if len(v.Diagnostics) > 0 {
-		lines = a.lspLines(v.Path)
-	}
-	for _, group := range a.editorGroups() {
-		group.SetDiagnosticsSource(source, v.Path, LspToUIDiagnostics(v.Diagnostics, lines))
-	}
 }

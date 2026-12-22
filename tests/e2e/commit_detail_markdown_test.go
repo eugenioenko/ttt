@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/core/clipboard"
-	"github.com/eugenioenko/ttt/internal/textwidth"
-	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/core/clipboard"
+	"github.com/eugenioenko/ttt/v2/internal/textwidth"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 	"github.com/gdamore/tcell/v3"
 )
 
@@ -42,11 +42,15 @@ func TestCommitDetailMarkdownScrollAndCopyAcrossPages(t *testing.T) {
 	if d.TopLine != 0 {
 		t.Fatal("PageUp did not return to the first page")
 	}
+	settings := *h.app.Settings
+	settings.Editor.MouseScrollLines = 2
+	h.app.ApplySettings(settings)
+	h.redraw()
 	x, y := find("A界B語C")
 	h.app.Root.HandleEvent(tcell.NewEventMouse(x, y, tcell.WheelDown, 0))
 	h.redraw()
-	if d.TopLine <= 0 {
-		t.Fatal("wheel did not scroll Markdown")
+	if d.TopLine != 2 {
+		t.Fatalf("wheel scrolled to row %d, want 2", d.TopLine)
 	}
 	h.pressKey(tcell.KeyHome, 0)
 	r := d.GetRect()

@@ -6,12 +6,12 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/eugenioenko/ttt/internal/core/buffer"
-	"github.com/eugenioenko/ttt/internal/core/cursor"
-	"github.com/eugenioenko/ttt/internal/core/selection"
-	"github.com/eugenioenko/ttt/internal/highlight"
-	"github.com/eugenioenko/ttt/internal/i18n"
-	"github.com/eugenioenko/ttt/internal/view"
+	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/core/cursor"
+	"github.com/eugenioenko/ttt/v2/internal/core/selection"
+	"github.com/eugenioenko/ttt/v2/internal/highlight"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/view"
 )
 
 func (g *EditorGroupWidget) activeTab() *editorTab {
@@ -640,6 +640,7 @@ func (g *EditorGroupWidget) syncTabs() {
 	if path := documentPath(t); path != "" {
 		g.lastDocumentPath = path
 	}
+	wasInDiff := g.editorInDiff
 	if t.Content != nil || g.Editor.Buf != t.Buf {
 		g.Editor.goalContext = cursorGoalContext{}
 	}
@@ -751,6 +752,8 @@ func (g *EditorGroupWidget) syncTabs() {
 		if g.OnActiveTabChange != nil {
 			g.OnActiveTabChange()
 		}
+	} else if wasInDiff != g.editorInDiff && g.OnFileViewChange != nil {
+		g.OnFileViewChange()
 	}
 }
 

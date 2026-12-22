@@ -4,10 +4,33 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 	"github.com/gdamore/tcell/v3"
 )
+
+func TestSidebarMoreMenuDocksToOppositeSide(t *testing.T) {
+	h := newTestHarness(t, 100, 24)
+	defer h.stop()
+
+	openMore := func() {
+		tabs := h.app.Sidebar.Tabs.GetRect()
+		h.click(tabs.X+tabs.W-2, tabs.Y)
+	}
+	openMore()
+	h.assertNotContains("Dock Sidebar Left")
+	h.clickText("Dock Sidebar Right")
+	if !h.app.SplitPanel.SidebarRight {
+		t.Fatal("sidebar did not move to the right")
+	}
+
+	openMore()
+	h.assertNotContains("Dock Sidebar Right")
+	h.clickText("Dock Sidebar Left")
+	if h.app.SplitPanel.SidebarRight {
+		t.Fatal("sidebar did not move back to the left")
+	}
+}
 
 func TestSidebarHeaderDragReordersAndPersists(t *testing.T) {
 	h := newTestHarness(t, 100, 24)

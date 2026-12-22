@@ -3,14 +3,15 @@ package app
 import (
 	"slices"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/i18n"
-	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 )
 
 func (a *App) persistSidebarPanelOrder(ids []string) {
-	a.State.SidebarPanelOrder = slices.Clone(ids)
-	if err := config.SaveState(a.State); err != nil {
+	order := slices.Clone(ids)
+	err := a.updateState(func(s *config.State) { s.SidebarPanelOrder = order })
+	if err != nil {
 		a.StatusError(i18n.Format("status.failedToSaveSidebarOrder", i18n.Args{"error": err.Error()}))
 	}
 }

@@ -6,10 +6,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/config/langtools"
-	"github.com/eugenioenko/ttt/internal/i18n"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/config/langtools"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 )
 
 func (a *App) suggestLanguageTools(path, lang string) {
@@ -21,6 +21,9 @@ func (a *App) suggestLanguageTools(path, lang string) {
 		return
 	}
 	ext := strings.ToLower(filepath.Ext(path))
+	if a.lspIgnoredByServer(path, ext, lang) {
+		return
+	}
 	for _, tool := range tools {
 		if tool.Kind != langtools.KindLSP || !tool.Serves(ext, lang, "") {
 			continue

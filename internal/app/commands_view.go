@@ -1,11 +1,11 @@
 package app
 
 import (
-	"github.com/eugenioenko/ttt/internal/command"
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/i18n"
-	"github.com/eugenioenko/ttt/internal/ui"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/command"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 )
 
 func (a *App) ToggleTerminal() {
@@ -362,6 +362,18 @@ func registerViewCommands(app *App) {
 		ID: "sidebar.focus", Title: i18n.Text("command.viewFocusSidebar"),
 		Keywords: []string{"view"},
 		Handler:  app.FocusSidebar,
+	})
+
+	reg.Register(command.Command{
+		ID: "sidebar.dockLeft", Title: i18n.Text("command.viewDockSidebarLeft"),
+		Keywords: []string{"view", "sidebar", "dock", "position", "side", "left"},
+		Handler:  func() { app.SetSidebarPosition(config.SidebarPositionLeft) },
+	})
+
+	reg.Register(command.Command{
+		ID: "sidebar.dockRight", Title: i18n.Text("command.viewDockSidebarRight"),
+		Keywords: []string{"view", "sidebar", "dock", "position", "side", "right"},
+		Handler:  func() { app.SetSidebarPosition(config.SidebarPositionRight) },
 	})
 
 	reg.Register(command.Command{

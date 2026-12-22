@@ -5,10 +5,10 @@ import (
 	"slices"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/asynctask"
-	"github.com/eugenioenko/ttt/internal/core/buffer"
-	"github.com/eugenioenko/ttt/internal/i18n"
-	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/asynctask"
+	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 )
 
 const findCancelDelay = 350 * time.Millisecond
@@ -61,6 +61,24 @@ func (a *App) wireFindPreview(bar *ui.FindBarSearch) {
 			return
 		}
 		a.startFindPreview(query, opts, nil, apply)
+	}
+	var lastPreview editorLocation
+	var previewRevision uint64
+	bar.OnNavigate = func(match ui.FindMatch) {
+		lastPreview = editorLocation{}
+		group.NavigateSearchMatch(match, bar.Current)
+	}
+	bar.OnPreview = func(match ui.FindMatch) {
+		from := a.navigationView().location()
+		group.PreviewSearchMatch(match, bar.Current)
+		to := a.navigationView().location()
+		if from != to {
+			if !a.navigating && (from != lastPreview || previewRevision != a.history.revision) {
+				a.history.record(from, to)
+			}
+			lastPreview = to
+			previewRevision = a.history.revision
+		}
 	}
 	bar.OnActive = group.SetSearchActive
 	bar.OnCancel = a.cancelFindPreview

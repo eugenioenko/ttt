@@ -4,9 +4,9 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/eugenioenko/ttt/internal/core/multicursor"
-	"github.com/eugenioenko/ttt/internal/core/selection"
-	"github.com/eugenioenko/ttt/internal/core/undo"
+	"github.com/eugenioenko/ttt/v2/internal/core/multicursor"
+	"github.com/eugenioenko/ttt/v2/internal/core/selection"
+	"github.com/eugenioenko/ttt/v2/internal/core/undo"
 )
 
 func wordBoundaryLeft(runes []rune, col int) int {
@@ -60,6 +60,9 @@ func wordBoundaryRight(runes []rune, col int) int {
 func (e *EditorPaneWidget) MoveToFileEdge(end, shift bool) {
 	if e.Buf == nil || len(e.Buf.Lines) == 0 {
 		return
+	}
+	if !shift && e.OnCursorJump != nil {
+		defer e.OnCursorJump(e.Cursor.Line, e.Cursor.Col)
 	}
 	e.collapseMulti()
 	e.ResetCursorGoal()

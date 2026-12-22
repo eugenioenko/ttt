@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eugenioenko/ttt/internal/lsp"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
 )
 
 // Call on the UI thread; async requests keep this immutable text snapshot.
@@ -14,6 +14,14 @@ func (a *App) lspLines(path string) []string {
 		if buf := group.BufferForPath(path); buf != nil {
 			return slices.Clone(buf.Lines)
 		}
+	}
+	return readLSPLines(path)
+}
+
+func readLSPLines(path string) []string {
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return nil
 	}
 	text, err := os.ReadFile(path)
 	if err != nil {

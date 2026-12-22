@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/term"
 )
 
 const terminalPaletteQueryTimeout = 350 * time.Millisecond

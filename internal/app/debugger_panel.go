@@ -10,13 +10,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/command"
-	"github.com/eugenioenko/ttt/internal/core/clipboard"
-	"github.com/eugenioenko/ttt/internal/i18n"
-	"github.com/eugenioenko/ttt/internal/icons"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/ui"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/command"
+	"github.com/eugenioenko/ttt/v2/internal/core/clipboard"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/icons"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 )
 
 type debugFrame struct {
@@ -445,6 +445,7 @@ func (a *App) revealDebugLocation(path string, line int) {
 	if a.Root.HasModalOverlay() {
 		return
 	}
+	defer a.beginEditorJump()()
 	focus := a.Root.Focused
 	follow := focus == a.EditorGroup || focus == a.debugger.panel.adapter || a.focusedDebugTerminal()
 	if a.EditorGroup.ActiveFilePath() != path {

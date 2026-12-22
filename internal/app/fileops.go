@@ -11,10 +11,10 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/eugenioenko/ttt/internal/asynctask"
-	"github.com/eugenioenko/ttt/internal/core/clipboard"
-	"github.com/eugenioenko/ttt/internal/i18n"
-	"github.com/eugenioenko/ttt/internal/trash"
+	"github.com/eugenioenko/ttt/v2/internal/asynctask"
+	"github.com/eugenioenko/ttt/v2/internal/core/clipboard"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/trash"
 )
 
 func (a *App) FileOpNewFile(path string, reload func()) {
@@ -93,6 +93,7 @@ func (a *App) FileOpRename(path string, reload func()) {
 		for _, group := range a.editorGroups() {
 			group.RenamePath(path, newPath)
 		}
+		a.renameHistoryPath(path, newPath)
 		reload()
 	})
 }

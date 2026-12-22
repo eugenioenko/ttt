@@ -7,8 +7,8 @@ import (
 	"maps"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/asynctask"
-	"github.com/eugenioenko/ttt/internal/lsp"
+	"github.com/eugenioenko/ttt/v2/internal/asynctask"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
 )
 
 const pullDiagnosticsDelay = 500 * time.Millisecond
@@ -285,20 +285,15 @@ func (dp *diagnosticPulls) apply(server string, key pullKey, res pulledDiagnosti
 }
 
 func (dp *diagnosticPulls) set(server string, key pullKey, res pulledDiagnostics) bool {
-	a := dp.app
-	if !res.replace {
+	if !res.replace || key.doc == nil {
 		return false
 	}
-	d := a.lspDocs.target(key.path, server)
-	if d.doc == nil || d.pullKey() != key || d.root != res.root ||
-		(res.client != nil && a.LspManager.ReadyClient(server, res.root) != res.client) {
+	if !dp.app.applyLSPDiagnostics(&DiagnosticsResult{
+		Server: server, Path: key.path, Root: res.root, Version: &key.version,
+		doc: key.doc, client: res.client, pull: true, Diagnostics: res.diags,
+	}) {
 		return false
 	}
 	dp.last[lspDocumentKey{key.path, server}] = key
-	source := lspPullDiagnosticsSource(server)
-	a.recordLSPDiagPublisher(lspDiagKey{server, source, key.path}, res.root, res.client, len(res.diags) > 0)
-	for _, group := range a.editorGroups() {
-		group.SetDiagnosticsSource(source, key.path, LspToUIDiagnostics(res.diags, a.lspLines(key.path)))
-	}
 	return true
 }

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strings"
 	"sync"
 )
@@ -11,6 +12,21 @@ func (a *App) EnsureLSPOpen(path string) {
 		return
 	}
 	a.NotifyLSPOpen(path, a.EditorGroup.ActiveLanguage(), a.EditorGroup.Editor.Buf.Lines)
+}
+
+func (a *App) syncLSPReload(path, lang string, previous, lines []string) {
+	server, _, ok := a.lspResolve(path, lang)
+	if !ok || a.lspDocs.target(path, server).doc == nil {
+		return
+	}
+	if !slices.Equal(previous, lines) {
+		a.NotifyLSPChange(path, lang, lines)
+	}
+	// Even an identical reload invalidates text spans, including when
+	// opening an inline diff without switching tabs.
+	if a.semanticTokens.enabled() {
+		a.semanticTokens.schedule(path, lang, "", true)
+	}
 }
 
 func (a *App) NotifyLSPOpen(path, lang string, lines []string) {
@@ -54,6 +70,9 @@ func (a *App) syncLSPDocuments(path, lang string, lines []string, method string)
 				continue
 			}
 			d = a.lspDocs.open(a, key, p.LanguageID, text())
+			if method == "didOpen" {
+				a.applyPendingDiagnosticsOnOpen(d)
+			}
 		} else if method == "didChange" {
 			d.sent = a.lspDocs.change(a, key, d.doc, text())
 		}

@@ -4,8 +4,8 @@ import (
 	"log/slog"
 	"path/filepath"
 
-	"github.com/eugenioenko/ttt/internal/i18n"
-	"github.com/eugenioenko/ttt/internal/lsp"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
 
 	"github.com/gdamore/tcell/v3"
 )
@@ -97,6 +97,10 @@ func (a *App) applyFormattingResult(v *FormattingResult) {
 	}
 	if v.source.buf == nil || editor.Buf != v.source.buf {
 		a.StatusWarn(i18n.Text("status.formatFileReopened"))
+		return
+	}
+	if hasNegativeLine(v.Edits) {
+		a.StatusWarn(i18n.Text("status.workspaceEditNotApplied"))
 		return
 	}
 	if editor.Buf.Version() == v.source.version {

@@ -5,9 +5,9 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/eugenioenko/ttt/internal/core/undo"
-	"github.com/eugenioenko/ttt/internal/i18n"
-	"github.com/eugenioenko/ttt/internal/lsp"
+	"github.com/eugenioenko/ttt/v2/internal/core/undo"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
 )
 
 func (a *App) workspaceTextEdits(edit *lsp.WorkspaceEdit) ([]lsp.FileEdits, bool) {
@@ -39,7 +39,20 @@ func (a *App) applyRename(edit *lsp.WorkspaceEdit, open map[string]codeActionBuf
 	}
 }
 
+func hasNegativeLine(edits []lsp.TextEdit) bool {
+	return slices.ContainsFunc(edits, func(edit lsp.TextEdit) bool {
+		return edit.Range.Start.Line < 0 || edit.Range.End.Line < 0
+	})
+}
+
 func (a *App) applyWorkspaceEditBatches(batches []lsp.FileEdits, saveOnRename bool) (int, bool) {
+	// Checked for every file up front: batches apply one file at a time.
+	for _, batch := range batches {
+		if hasNegativeLine(batch.Edits) {
+			a.StatusWarn(i18n.Text("status.workspaceEditNotApplied"))
+			return 0, false
+		}
+	}
 	currentPath := a.EditorGroup.ActiveFilePath()
 
 	if buf := a.editorBuffer(); a.completion.fallback != nil && buf != nil {
@@ -96,6 +109,10 @@ func (a *App) applyWorkspaceEditBatches(batches []lsp.FileEdits, saveOnRename bo
 
 func (a *App) ApplyTextEdits(edits []lsp.TextEdit) {
 	if !a.EditorGroup.IsEditorActive() && !a.EditorGroup.IsActiveEditableFile(a.EditorGroup.ActiveFilePath()) {
+		return
+	}
+	if hasNegativeLine(edits) {
+		a.StatusWarn(i18n.Text("status.workspaceEditNotApplied"))
 		return
 	}
 	a.applyRuneTextEdits(runeTextEdits(a.EditorGroup.Editor.Buf.Lines, edits), nil)

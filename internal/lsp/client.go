@@ -17,15 +17,17 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/jsonrpc"
+	"github.com/eugenioenko/ttt/v2/internal/jsonrpc"
 )
 
 type Client struct {
-	cmd      *exec.Cmd
-	conn     *jsonrpc.Conn
-	stdin    io.Closer
-	closing  atomic.Bool
-	waitOnce sync.Once
+	cmd        *exec.Cmd
+	conn       *jsonrpc.Conn
+	stdin      io.Closer
+	closing    atomic.Bool
+	waitOnce   sync.Once
+	stderrDone chan struct{}
+	waitDone   chan struct{}
 
 	// Per server from lsp.servers, sent during initialize.
 	initializationOptions any
@@ -43,6 +45,7 @@ type Client struct {
 	diagnosticProvider *DiagnosticOptions
 	inlayHints         bool
 	inlayHintResolve   bool
+	semanticTokens     *SemanticTokensOptions
 	formatting         bool
 	rangeFormatting    bool
 
@@ -51,7 +54,10 @@ type Client struct {
 	OnDiagnostics       func(params PublishDiagnosticsParams)
 	OnDiagnosticRefresh func()
 	OnInlayHintRefresh  func()
-	OnApplyEdit         func(edit WorkspaceEdit) ApplyWorkspaceEditResult
+	// OnSemanticTokensRefresh fires when a server asks for its semantic tokens
+	// to be requested again, usually after its configuration changed.
+	OnSemanticTokensRefresh func()
+	OnApplyEdit             func(edit WorkspaceEdit) ApplyWorkspaceEditResult
 }
 
 // ClientHooks are passed to NewClient rather than assigned afterwards: the
@@ -91,9 +97,17 @@ func NewClient(command []string, workDir string, hooks ClientHooks) (*Client, er
 		return nil, fmt.Errorf("start %s: %w", command[0], err)
 	}
 
-	c := &Client{cmd: cmd, hooks: hooks}
+	c := &Client{
+		cmd:        cmd,
+		hooks:      hooks,
+		stderrDone: make(chan struct{}),
+		waitDone:   make(chan struct{}),
+	}
 	c.connect(stdout, stdin)
-	go c.drainStderr(stderr)
+	go func() {
+		defer close(c.stderrDone)
+		c.drainStderr(stderr)
+	}()
 	return c, nil
 }
 
@@ -145,6 +159,11 @@ func (c *Client) connect(r io.Reader, w io.Writer) {
 		OnRequest:      c.answer,
 		OnCancel:       c.cancelRequest,
 		OnClose:        c.handleClose,
+		MaxMessageSize: maxMessageSize,
+		MaxBadMessages: 10,
+		OnBadMessage: func(err error) {
+			c.log("warn", "skipped "+err.Error())
+		},
 	})
 }
 
@@ -170,11 +189,28 @@ func (c *Client) drainStderr(r io.ReadCloser) {
 }
 
 func (c *Client) handleClose(err error) {
-	if !c.closing.Load() {
-		c.log("error", "server exited unexpectedly: "+err.Error())
-		if c.hooks.OnExit != nil {
-			c.hooks.OnExit()
-		}
+	if c.closing.Load() {
+		return
+	}
+	c.log("error", "server exited unexpectedly: "+err.Error())
+	if c.cmd != nil {
+		_ = c.cmd.Process.Kill()
+		// Wait closes the stderr pipe, so reap only once drainStderr has
+		// logged the server's last lines.
+		go func() {
+			if c.stderrDone != nil {
+				// A descendant may keep stderr open after the server is
+				// killed; do not let that block reaping forever.
+				select {
+				case <-c.stderrDone:
+				case <-time.After(5 * time.Second):
+				}
+			}
+			c.wait()
+		}()
+	}
+	if c.hooks.OnExit != nil {
+		c.hooks.OnExit()
 	}
 }
 
@@ -222,6 +258,11 @@ func (c *Client) answer(method string, params json.RawMessage) (any, error) {
 			c.OnInlayHintRefresh()
 		}
 		return nil, nil
+	case "workspace/semanticTokens/refresh":
+		if c.OnSemanticTokensRefresh != nil {
+			c.OnSemanticTokensRefresh()
+		}
+		return nil, nil
 	}
 	return nil, &jsonrpc.Error{Code: jsonrpc.CodeMethodNotFound, Message: "method not supported: " + method}
 }
@@ -257,6 +298,10 @@ func (c *Client) callContext(ctx context.Context, method string, params any) (js
 }
 
 var requestTimeout = 10 * time.Second
+
+// Above what real servers send, so a normal message is never rejected, while a
+// bogus Content-Length ends the connection instead of crashing the editor.
+const maxMessageSize = 64 << 20
 
 func WithRequestTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(ctx, requestTimeout)
@@ -363,6 +408,12 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 				InlayHint: &InlayHintClientCapabilities{
 					ResolveSupport: &InlayHintResolveSupport{Properties: []string{"tooltip", "label.tooltip"}},
 				},
+				SemanticTokens: &SemanticTokensClientCapabilities{
+					Requests:       SemanticTokensRequests{Full: true},
+					TokenTypes:     SemanticTokenTypes(),
+					TokenModifiers: []string{"readonly", "defaultLibrary"},
+					Formats:        []string{"relative"},
+				},
 			},
 			Workspace: &WorkspaceClientCapabilities{
 				ApplyEdit:     true,
@@ -370,8 +421,9 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 				ExecuteCommand: &ExecuteCommandClientCapabilities{
 					DynamicRegistration: false,
 				},
-				Diagnostics: &DiagnosticWorkspaceClientCapabilities{RefreshSupport: true},
-				InlayHint:   &InlayHintWorkspaceClientCapabilities{RefreshSupport: true},
+				Diagnostics:    &DiagnosticWorkspaceClientCapabilities{RefreshSupport: true},
+				InlayHint:      &InlayHintWorkspaceClientCapabilities{RefreshSupport: true},
+				SemanticTokens: &SemanticTokensWorkspaceClientCapabilities{RefreshSupport: true},
 			},
 		},
 	})
@@ -399,6 +451,10 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 	c.diagnosticProvider = caps.DiagnosticProvider
 	c.inlayHints = caps.InlayHintProvider.Supported
 	c.inlayHintResolve = caps.InlayHintProvider.ResolveProvider
+	c.semanticTokens = nil
+	if p := caps.SemanticTokensProvider; p != nil && bool(p.Full) && len(p.Legend.TokenTypes) > 0 {
+		c.semanticTokens = p
+	}
 	c.formatting = bool(caps.DocumentFormattingProvider)
 	c.rangeFormatting = bool(caps.DocumentRangeFormattingProvider)
 
@@ -479,6 +535,38 @@ func (c *Client) InterFileDependencies() bool {
 
 func (c *Client) SupportsInlayHints() bool {
 	return c.inlayHints
+}
+
+// SupportsSemanticTokens reports whether the server offers full-document
+// semantic tokens with a usable legend.
+func (c *Client) SupportsSemanticTokens() bool {
+	return c.semanticTokens != nil
+}
+
+func (c *Client) SemanticTokenLegend() SemanticTokensLegend {
+	if c.semanticTokens == nil {
+		return SemanticTokensLegend{}
+	}
+	return c.semanticTokens.Legend
+}
+
+// SemanticTokens asks for every token of the document. A server that did not
+// advertise support is never asked, as the protocol requires.
+func (c *Client) SemanticTokens(ctx context.Context, uri string) (SemanticTokens, error) {
+	if c.semanticTokens == nil {
+		return SemanticTokens{}, nil
+	}
+	result, err := c.callContext(ctx, "textDocument/semanticTokens/full", SemanticTokensParams{
+		TextDocument: TextDocumentIdentifier{URI: uri},
+	})
+	if err != nil || isNullResult(result) {
+		return SemanticTokens{}, err
+	}
+	var tokens SemanticTokens
+	if err := json.Unmarshal(result, &tokens); err != nil {
+		return SemanticTokens{}, fmt.Errorf("parse semanticTokens result: %w", err)
+	}
+	return tokens, nil
 }
 
 func (c *Client) SupportsInlayHintResolve() bool {
@@ -897,5 +985,13 @@ func (c *Client) Close() {
 }
 
 func (c *Client) wait() {
-	c.waitOnce.Do(func() { _ = c.cmd.Wait() })
+	if c.cmd == nil {
+		return
+	}
+	c.waitOnce.Do(func() {
+		_ = c.cmd.Wait()
+		if c.waitDone != nil {
+			close(c.waitDone)
+		}
+	})
 }

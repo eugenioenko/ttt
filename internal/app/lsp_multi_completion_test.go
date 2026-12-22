@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/jsonrpc"
-	"github.com/eugenioenko/ttt/internal/lsp"
-	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/jsonrpc"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
+	"github.com/eugenioenko/ttt/v2/internal/term"
 )
 
 func runFakeCompletionServer(server string) {
@@ -151,6 +151,17 @@ func runFakeCompletionServer(server string) {
 			if json.Unmarshal(msg.Params, &cmd) != nil || server != "extra" || cmd.Command != server {
 				return
 			}
+			if len(cmd.Arguments) == 1 {
+				params := map[string]any{"edit": cmd.Arguments[0]}
+				if codec.Send(map[string]any{"jsonrpc": "2.0", "id": "edit", "method": "workspace/applyEdit", "params": params}) != nil {
+					return
+				}
+				reply, err := codec.Receive()
+				var applied lsp.ApplyWorkspaceEditResult
+				if err != nil || json.Unmarshal(reply.Result, &applied) != nil || applied.Applied {
+					return
+				}
+			}
 		case "textDocument/references":
 			var params lsp.ReferenceParams
 			if !changed || json.Unmarshal(msg.Params, &params) != nil || !params.Context.IncludeDeclaration || params.Position.Character != 1 {
@@ -218,6 +229,7 @@ func multiCompletionApp(t *testing.T, primary string) (*App, string, <-chan stru
 		"extra": {Command: []string{exe, "fake-completion:extra"}, Languages: langs, Order: 1},
 	}})
 	pending := make(chan struct{})
+	a.LspManager.OnEditRejected = a.postRejectedLSPEdit
 	a.LspManager.OnLog = func(server, _, message string) {
 		if server == "go" && (message == "completion pending" || message == "signature pending" || message == "format failed") {
 			close(pending)

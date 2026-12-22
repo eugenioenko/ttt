@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/app"
+	"github.com/eugenioenko/ttt/v2/internal/app"
 )
 
 // TestTerminalDebugStateExposesRawPTYTail drives a real PTY through the

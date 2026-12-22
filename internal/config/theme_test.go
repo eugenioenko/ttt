@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/config/themes"
+	"github.com/eugenioenko/ttt/v2/internal/config/themes"
 )
 
 func testColorLuminance(color string) float64 {
@@ -146,11 +146,45 @@ func TestBundledThemeSemanticDiffForegroundsMeetNormalTextContrast(t *testing.T)
 		for _, pair := range []struct{ name, fg, bg string }{
 			{"added", theme.Diff.GutterAdded.Fg, theme.Diff.Added.Bg},
 			{"deleted", theme.Diff.GutterDeleted.Fg, theme.Diff.Deleted.Bg},
+			{"current", theme.Diff.CurrentMarker.Fg, theme.Diff.CurrentMarker.Bg},
+			{"incoming", theme.Diff.IncomingMarker.Fg, theme.Diff.IncomingMarker.Bg},
 		} {
 			if ratio := testColorContrast(pair.fg, pair.bg); ratio < 4.5 {
 				t.Errorf("%s %s contrast %.2f:1 (%s on %s), want >=4.5:1", entry.Name(), pair.name, ratio, pair.fg, pair.bg)
 			}
 		}
+	}
+}
+
+func TestMergeSideColors(t *testing.T) {
+	theme := DefaultTheme()
+	theme.Default.Bg = "#101010"
+	theme.Terminal.Green = "#10d810"
+	theme.Terminal.Blue = "#1010d8"
+	theme.ResolveColors()
+	for _, side := range []struct {
+		name                  string
+		content, marker       StyleDef
+		accent, light, strong string
+	}{
+		{"current", theme.Diff.Current, theme.Diff.CurrentMarker, "#10d810", "#102e10", "#104c10"},
+		{"incoming", theme.Diff.Incoming, theme.Diff.IncomingMarker, "#1010d8", "#10102e", "#10104c"},
+	} {
+		if side.content.Fg != side.accent || side.content.Bg != side.light || side.marker.Bg != side.strong {
+			t.Errorf("%s: content %+v, marker %+v, want accent %s and backgrounds %s, %s", side.name, side.content, side.marker, side.accent, side.light, side.strong)
+		}
+	}
+}
+
+func TestMergeSideThemeOverrides(t *testing.T) {
+	theme := DefaultTheme()
+	requireNoError(t, json.Unmarshal([]byte(`{"diff":{"current":{"fg":"#ffffff"},"incoming":{"bg":"#123456"}}}`), &theme))
+	theme.ResolveColors()
+	if theme.Diff.CurrentMarker.Fg != "#ffffff" || theme.Diff.Current.Bg != "#414141" || theme.Diff.CurrentMarker.Bg != "#626262" {
+		t.Errorf("current accent override: content %+v, marker %+v", theme.Diff.Current, theme.Diff.CurrentMarker)
+	}
+	if theme.Diff.Incoming.Bg != "#123456" || theme.Diff.Incoming.Fg != theme.Terminal.Blue {
+		t.Errorf("incoming background override: %+v", theme.Diff.Incoming)
 	}
 }
 

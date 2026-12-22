@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/asynctask"
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/core/undo"
-	"github.com/eugenioenko/ttt/internal/lsp"
-	"github.com/eugenioenko/ttt/internal/plugin"
-	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/asynctask"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/core/undo"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
+	"github.com/eugenioenko/ttt/v2/internal/plugin"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 
 	"github.com/gdamore/tcell/v3"
 )
@@ -282,6 +282,102 @@ func TestCompletionEditStartingOnAnotherLineIsIgnored(t *testing.T) {
 	}
 	if line, col := a.EditorGroup.ActiveCursor(); line != 1 || col != 4 {
 		t.Fatalf("cursor = %d:%d, want 1:4", line, col)
+	}
+}
+
+func TestCompletionEditRejectsNegativeLines(t *testing.T) {
+	validEdit := &lsp.TextEdit{
+		Range:   lsp.Range{Start: lsp.Position{Line: 1, Character: 5}, End: lsp.Position{Line: 1, Character: 7}},
+		NewText: "Println",
+	}
+	tests := []struct {
+		name       string
+		textEdit   *lsp.TextEdit
+		additional []lsp.TextEdit
+		exactRange bool
+	}{
+		{
+			name:     "textEdit negative start line to zero",
+			textEdit: &lsp.TextEdit{Range: lsp.Range{Start: lsp.Position{Line: -1, Character: 0}, End: lsp.Position{Line: 0, Character: 7}}, NewText: "Println"},
+		},
+		{
+			name:     "textEdit negative end line",
+			textEdit: &lsp.TextEdit{Range: lsp.Range{Start: lsp.Position{Line: 1, Character: 5}, End: lsp.Position{Line: -1, Character: 7}}, NewText: "Println"},
+		},
+		{
+			name:       "exactRange textEdit negative start line",
+			textEdit:   &lsp.TextEdit{Range: lsp.Range{Start: lsp.Position{Line: -1, Character: 0}, End: lsp.Position{Line: 0, Character: 0}}, NewText: "Println"},
+			exactRange: true,
+		},
+		{
+			name:       "additionalTextEdits negative start line",
+			textEdit:   validEdit,
+			additional: []lsp.TextEdit{{Range: lsp.Range{Start: lsp.Position{Line: -1, Character: 0}, End: lsp.Position{Line: 0, Character: 0}}, NewText: "import \"fmt\"\n"}},
+		},
+		{
+			name:       "additionalTextEdits negative end line",
+			textEdit:   validEdit,
+			additional: []lsp.TextEdit{{Range: lsp.Range{Start: lsp.Position{Line: 0, Character: 0}, End: lsp.Position{Line: -1, Character: 0}}, NewText: "import \"fmt\"\n"}},
+		},
+		{
+			name:       "additionalTextEdits negative line with nil textEdit",
+			additional: []lsp.TextEdit{{Range: lsp.Range{Start: lsp.Position{Line: -1, Character: 0}, End: lsp.Position{Line: -1, Character: 0}}, NewText: "import \"fmt\"\n"}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a := completionTestApp(t, "a.go", "package p\n\tfmt.Pr\n")
+			moveCursor(a, 1, 7)
+			a.EditorGroup.Editor.Selection.Start(1, 5)
+			a.completion.lines = append([]string(nil), a.EditorGroup.ActiveBuffer().Lines...)
+			item := LspToUICompletions([]lsp.CompletionItem{{
+				Label:               "Println",
+				InsertText:          "Println",
+				AdditionalTextEdits: tt.additional,
+			}}, a.completion.lines)[0]
+			if a.applyCompletionEdit(item, tt.textEdit, tt.exactRange) {
+				t.Fatal("applyCompletionEdit = true, want false")
+			}
+			if got := a.EditorGroup.ActiveBuffer().Lines; len(got) != 3 || got[0] != "package p" || got[1] != "\tfmt.Pr" || got[2] != "" {
+				t.Fatalf("buffer modified: %q", got)
+			}
+			if line, col := a.EditorGroup.ActiveCursor(); line != 1 || col != 7 {
+				t.Fatalf("cursor = %d:%d, want 1:7", line, col)
+			}
+			if !a.EditorGroup.Editor.Selection.Active {
+				t.Fatal("selection was cleared on rejected edit")
+			}
+		})
+	}
+}
+
+func TestCompletionEditWithAdditionalAutoImport(t *testing.T) {
+	a := completionTestApp(t, "a.go", "package p\n\nfunc f() { fmt.Pr }\n")
+	moveCursor(a, 2, 17)
+	a.completion.lines = append([]string(nil), a.EditorGroup.ActiveBuffer().Lines...)
+	item := LspToUICompletions([]lsp.CompletionItem{{
+		Label: "Println",
+		AdditionalTextEdits: []lsp.TextEdit{{
+			Range:   lsp.Range{Start: lsp.Position{Line: 1, Character: 0}, End: lsp.Position{Line: 1, Character: 0}},
+			NewText: "import \"fmt\"\n",
+		}},
+	}}, a.completion.lines)[0]
+	a.insertCompletion(item, &lsp.TextEdit{
+		Range:   lsp.Range{Start: lsp.Position{Line: 2, Character: 15}, End: lsp.Position{Line: 2, Character: 17}},
+		NewText: "Println",
+	})
+	want := []string{"package p", `import "fmt"`, "", "func f() { fmt.Println }", ""}
+	got := a.EditorGroup.ActiveBuffer().Lines
+	if len(got) != len(want) {
+		t.Fatalf("lines = %q, want %q", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("line %d = %q, want %q", i, got[i], want[i])
+		}
+	}
+	if line, col := a.EditorGroup.ActiveCursor(); line != 3 || col != 22 {
+		t.Fatalf("cursor = %d:%d, want 3:22", line, col)
 	}
 }
 

@@ -6,10 +6,11 @@ import (
 	"os"
 	"slices"
 
-	"github.com/eugenioenko/ttt/internal/i18n"
-	"github.com/eugenioenko/ttt/internal/plugin"
-	"github.com/eugenioenko/ttt/internal/terminal"
-	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/core/clipboard"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/plugin"
+	"github.com/eugenioenko/ttt/v2/internal/terminal"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 
 	"github.com/gdamore/tcell/v3"
 )
@@ -313,9 +314,17 @@ func (a *App) ackTerminalUpdates() {
 	a.terminalWake.Store(false)
 	for _, tt := range a.Terminals {
 		tt.Term.AckUpdate()
+		applyTerminalClipboard(tt.Term)
 	}
 	for _, tt := range a.EditorTerminals {
 		tt.Term.AckUpdate()
+		applyTerminalClipboard(tt.Term)
+	}
+}
+
+func applyTerminalClipboard(t *terminal.Terminal) {
+	if text, ok := t.TakeClipboard(); ok {
+		clipboard.Set(text)
 	}
 }
 

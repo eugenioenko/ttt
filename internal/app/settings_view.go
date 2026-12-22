@@ -5,13 +5,13 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/config/langtools"
-	"github.com/eugenioenko/ttt/internal/i18n"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/textwidth"
-	"github.com/eugenioenko/ttt/internal/ui"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/config/langtools"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/textwidth"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 )
 
 const (
@@ -44,6 +44,7 @@ type settingField struct {
 	// carries omitempty must set Min >= 1, since a stored 0 would be dropped on
 	// save and silently revert to the default on the next load.
 	Min int
+	Max int
 
 	GetBool func(*config.Settings) bool
 	SetBool func(*config.Settings, bool)
@@ -184,6 +185,10 @@ func settingsCategories() []settingsCategory {
 			{Label: i18n.Text("settings.scrollLines"), Kind: settingInt, Min: 0,
 				GetInt: func(s *config.Settings) int { return s.Editor.ScrollLines },
 				SetInt: func(s *config.Settings, v int) { s.Editor.ScrollLines = v }},
+			{Label: i18n.Format("settings.mouseScrollLines", i18n.Args{"min": config.MinMouseScrollLines, "max": config.MaxMouseScrollLines}),
+				Kind: settingInt, Min: config.MinMouseScrollLines, Max: config.MaxMouseScrollLines,
+				GetInt: func(s *config.Settings) int { return s.Editor.MouseScrollLines },
+				SetInt: func(s *config.Settings, v int) { s.Editor.MouseScrollLines = v }},
 			{Label: i18n.Text("settings.lineNumbers"), Kind: settingBool,
 				GetBool: func(s *config.Settings) bool { return s.Editor.LineNumbers },
 				SetBool: func(s *config.Settings, v bool) { s.Editor.LineNumbers = v }},
@@ -196,6 +201,9 @@ func settingsCategories() []settingsCategory {
 			{Label: i18n.Text("settings.showTrailingNewline"), Kind: settingBool,
 				GetBool: func(s *config.Settings) bool { return s.Editor.IsShowTrailingNewlineEnabled() },
 				SetBool: func(s *config.Settings, v bool) { s.Editor.ShowTrailingNewline = boolPtr(v) }},
+			{Label: i18n.Text("settings.inlineBlame"), Kind: settingBool,
+				GetBool: func(s *config.Settings) bool { return s.Editor.InlineBlame },
+				SetBool: func(s *config.Settings, v bool) { s.Editor.InlineBlame = v }},
 			section(i18n.Text("settings.onSave")),
 			{Label: i18n.Text("settings.formatOnSave"), Kind: settingBool,
 				GetBool: func(s *config.Settings) bool { return s.Editor.FormatOnSave },
@@ -287,6 +295,9 @@ func settingsCategories() []settingsCategory {
 			{Label: i18n.Text("settings.syntaxHighlight"), Kind: settingBool, Restart: true,
 				GetBool: func(s *config.Settings) bool { return s.Editor.IsSyntaxHighlightEnabled() },
 				SetBool: func(s *config.Settings, v bool) { s.Editor.SyntaxHighlight = boolPtr(v) }},
+			{Label: i18n.Text("general.semanticHighlighting"), Kind: settingBool,
+				GetBool: func(s *config.Settings) bool { return s.LSP.IsSemanticTokensEnabled() },
+				SetBool: func(s *config.Settings, v bool) { s.LSP.SemanticTokens = boolPtr(v) }},
 			{Label: i18n.Text("settings.bracketPairColors"), Kind: settingBool,
 				GetBool: func(s *config.Settings) bool { return s.Editor.BracketPairColorization },
 				SetBool: func(s *config.Settings, v bool) { s.Editor.BracketPairColorization = v }},
@@ -334,6 +345,9 @@ func settingsCategories() []settingsCategory {
 				GetBool: func(s *config.Settings) bool { return s.Explorer.CompactFolders },
 				SetBool: func(s *config.Settings, v bool) { s.Explorer.CompactFolders = v }},
 			section(i18n.Text("settings.appearance")),
+			{Label: i18n.Text("settings.folderIcons"), Kind: settingBool,
+				GetBool: func(s *config.Settings) bool { return s.Explorer.FolderIcons },
+				SetBool: func(s *config.Settings, v bool) { s.Explorer.FolderIcons = v }},
 			{Label: i18n.Text("settings.gitStatusColors"), Kind: settingBool,
 				GetBool: func(s *config.Settings) bool { return s.Explorer.GitStatusColors },
 				SetBool: func(s *config.Settings, v bool) { s.Explorer.GitStatusColors = v }},
@@ -511,6 +525,7 @@ type settingsView struct {
 	app                *App
 	working            config.Settings
 	baseline           config.Settings
+	applying           bool
 	categories         []settingsCategory
 	adapter            *ui.WidgetAdapter
 	status             *widgets.LabelWidget
@@ -518,6 +533,7 @@ type settingsView struct {
 	selects            []*widgets.SelectWidget
 	shortcuts          []func()
 	refresh            []func()
+	syncBools          []func()
 	tools              *languageToolsView
 	tabbed             *widgets.TabbedWidget
 	languages          *widgets.VStackWidget
@@ -781,6 +797,21 @@ func (v *settingsView) boolControl(f settingField) widgets.Widget {
 		Checked:  f.GetBool(&v.working),
 		OnChange: func(checked bool) { f.SetBool(&v.working, checked) },
 	})
+	// A failed Apply changes live settings but must leave the draft pending
+	// for retry, even if an unrelated option is toggled before the retry.
+	lastLive := f.GetBool(&v.baseline)
+	v.syncBools = append(v.syncBools, func() {
+		value := f.GetBool(v.app.Settings)
+		if value == lastLive {
+			return
+		}
+		lastLive = value
+		if !v.applying && value != f.GetBool(&v.baseline) {
+			f.SetBool(&v.baseline, value)
+			f.SetBool(&v.working, value)
+			checkbox.Config.Checked = value
+		}
+	})
 	v.refresh = append(v.refresh, func() { checkbox.Config.Checked = f.GetBool(&v.working) })
 	return checkbox
 }
@@ -841,7 +872,7 @@ func (v *settingsView) textControl(category string, f settingField) widgets.Widg
 			return ""
 		}
 		n, err := strconv.Atoi(strings.TrimSpace(text))
-		if err != nil || n < f.Min {
+		if err != nil || n < f.Min || (f.Max > 0 && n > f.Max) {
 			inp.SetText(strconv.Itoa(f.GetInt(&v.working)))
 			return category + " → " + f.Label
 		}
@@ -865,7 +896,10 @@ func (v *settingsView) apply() {
 		return
 	}
 	v.commitTo(v.app.Settings)
-	if !v.app.SaveAndApplySettings() {
+	v.applying = true
+	saved := v.app.SaveAndApplySettings()
+	v.applying = false
+	if !saved {
 		v.setStatus(i18n.Text("settings.notSaved"))
 		return
 	}

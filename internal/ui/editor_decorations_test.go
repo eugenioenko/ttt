@@ -8,8 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/core/diff"
-	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/core/diff"
+	"github.com/eugenioenko/ttt/v2/internal/highlight"
+	"github.com/eugenioenko/ttt/v2/internal/term"
 	"github.com/gdamore/tcell/v3"
 )
 
@@ -63,6 +64,52 @@ func TestAnnotationSpansDropWhenTheirLineIsEdited(t *testing.T) {
 	renderGrid(e)
 	if got := e.DiffOverlay.Spans; len(got[0]) != 0 || len(got[1]) != 1 {
 		t.Fatalf("spans = %v, want the edited line's span dropped and the other kept", got)
+	}
+}
+
+func TestDecorationForegroundOverridesSyntaxHighlight(t *testing.T) {
+	e := newRowsEditor([]string{"package main", "x"}, 40, 4)
+	e.Cursor.Line = 1
+	e.Highlighter = highlight.New("x.go")
+	o := NewAnnotationOverlay()
+	o.FgSpans[0] = []ColSpan{{Start: 0, End: 7, Style: term.StyleSyntaxFunction}}
+	e.SetDiffOverlay(o)
+	grid := renderGrid(e)
+	gutterW := e.GutterWidth()
+	if got := grid[0][gutterW].Style; got != term.StyleSyntaxFunction {
+		t.Fatalf("foreground style = %v, want StyleSyntaxFunction", got)
+	}
+	if got := grid[0][gutterW].BgStyle; got != 0 {
+		t.Fatalf("foreground span tinted the cell: %v", got)
+	}
+	// Past the span the grammar's own color still applies.
+	if got := grid[0][gutterW+8].Style; got == term.StyleSyntaxFunction {
+		t.Fatal("foreground span covered text past its end")
+	}
+}
+
+func TestDecorationForegroundMovesAndDropsWithEdits(t *testing.T) {
+	o := decorationOverlay([]Decoration{
+		{StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 3, Text: true, Foreground: true, Style: term.StyleSyntaxKeyword},
+		{StartLine: 1, StartCol: 0, EndLine: 1, EndCol: 3, Text: true, Foreground: true, Style: term.StyleSyntaxString},
+	}, []string{"abc", "def"}, 4)
+	if len(o.Spans) != 0 {
+		t.Fatalf("foreground decorations tinted lines: %v", o.Spans)
+	}
+	if len(o.FgSpans[1]) != 1 || o.FgSpans[1][0].Style != term.StyleSyntaxString {
+		t.Fatalf("foreground spans = %v", o.FgSpans)
+	}
+	e := newRowsEditor([]string{"abc", "def"}, 20, 4)
+	e.SetDiffOverlay(o)
+	e.Buf.InsertLine(0, "new")
+	renderGrid(e)
+	if got := e.DiffOverlay.FgSpans; len(got[2]) != 1 || len(got[0]) != 0 {
+		t.Fatalf("foreground span did not move with its line: %v", got)
+	}
+	e.Buf.InsertRune(2, 0, 'x')
+	renderGrid(e)
+	if got := e.DiffOverlay.FgSpans; len(got[2]) != 0 {
+		t.Fatalf("foreground span survived an edit of its line: %v", got)
 	}
 }
 
@@ -295,6 +342,7 @@ func TestAnnotationReverseSwapsTextColorsOnly(t *testing.T) {
 	e := newRowsEditor([]string{"x", "abc", "def"}, 20, 4)
 	o := NewAnnotationOverlay()
 	o.LineBg[1] = term.StyleReverse
+	o.LineBg[2] = term.StyleDiffAdded
 	o.Spans[2] = []ColSpan{{Start: 1, End: 2, Style: term.StyleReverse}}
 	e.SetDiffOverlay(o)
 	grid := renderGrid(e)
@@ -307,8 +355,12 @@ func TestAnnotationReverseSwapsTextColorsOnly(t *testing.T) {
 		if got := cell.Attrs&term.CellAttrReverse != 0; got != tc.reversed {
 			t.Errorf("row %d column %d reversed = %v, want %v", tc.y, tc.x, got, tc.reversed)
 		}
-		if cell.BgStyle == term.StyleReverse {
-			t.Errorf("row %d column %d kept StyleReverse as its background", tc.y, tc.x)
+		wantBg := term.StyleDefault
+		if tc.y == 2 && !tc.reversed {
+			wantBg = term.StyleDiffAdded
+		}
+		if cell.BgStyle != wantBg {
+			t.Errorf("row %d column %d background = %v, want %v", tc.y, tc.x, cell.BgStyle, wantBg)
 		}
 	}
 }
@@ -449,6 +501,36 @@ func TestSplitSelectionCursorsStayAtGhostTextAnchor(t *testing.T) {
 	}
 	if e.CursorX != e.GutterWidth()+1 {
 		t.Fatalf("primary caret x = %d, want %d", e.CursorX, e.GutterWidth()+1)
+	}
+}
+
+func TestGhostSourcesMergeByAnchor(t *testing.T) {
+	g, dir := newDecoratedGroup(t, map[string]string{"x.txt": "abc"})
+	path := filepath.Join(dir, "x.txt")
+	openCommitted(t, g, path)
+	g.SetDecorations("plugin:test", path, []Decoration{{GhostAtCol: true, StartCol: 1, GhostText: "plugin"}})
+	g.SetDecorations("git:blame", path, []Decoration{{GhostText: "blame"}})
+	g.SetDecorations("lsp:inlayHints", path, []Decoration{
+		{GhostAtCol: true, GhostText: "first"},
+		{GhostAtCol: true, StartCol: 1, GhostText: "second"},
+	})
+	want := []ghostText{{col: 0, text: "first"}, {col: 1, text: "plugin"}, {col: 3, text: "blame"}}
+	if got := g.Editor.DiffOverlay.GhostText[0]; !reflect.DeepEqual(got, want) {
+		t.Fatalf("merged previews = %+v", got)
+	}
+	g.ClearDecorationsSource("plugin:test")
+	want[1].text = "second"
+	if got := g.Editor.DiffOverlay.GhostText[0]; !reflect.DeepEqual(got, want) {
+		t.Fatalf("after clearing plugin = %+v", got)
+	}
+}
+
+func TestClippedBlamePreservesNewline(t *testing.T) {
+	e := newRowsEditor([]string{"abc"}, 5, 1)
+	ghosts := []ghostText{{col: 1, text: "x"}, {col: 3, text: "  界", noExtent: true}}
+	cells, end := e.renderLineSegmentToScreen("abc", nil, "", 0, 4, 2, 5, ghosts)
+	if end != 2 || cells[4].ch != ' ' {
+		t.Fatalf("newline column = %d, edge cell = %q", end, cells[4].ch)
 	}
 }
 
@@ -800,5 +882,77 @@ func TestWrappedMoveAcrossInlinePreviews(t *testing.T) {
 	}
 	if _, col, goal := e.wrappedRowMove(1, 3, 1, -1); col != 2 || goal != 3 {
 		t.Fatalf("landing inside preview col=%d goal=%d, want 2 and 3", col, goal)
+	}
+}
+
+func TestPlainTextHidesOnlySemanticTokensAcrossSplits(t *testing.T) {
+	left, right := sharedTestGroups(t)
+	groups := []*EditorGroupWidget{left, right}
+	path := left.ActiveFilePath()
+	tokens := []Decoration{{Foreground: true, StartCol: 8, EndCol: 12, Style: term.StyleSyntaxNamespace}}
+	for _, g := range groups {
+		g.SetDecorations(SemanticTokensSource, path, tokens)
+		g.SetDecorations("plugin:test", path, []Decoration{{Foreground: true, EndCol: 7, Style: term.StyleSyntaxFunction}})
+	}
+	check := func(want int) {
+		t.Helper()
+		for _, g := range groups {
+			o := g.Editor.DiffOverlay
+			if o == nil || len(o.FgSpans[0]) != want || o.FgSpans[0][want-1].Style != term.StyleSyntaxFunction {
+				t.Fatalf("want %d spans including the plugin in both views, got %+v", want, o)
+			}
+		}
+	}
+	check(2)
+	left.SetActiveLanguage(highlight.PlainText)
+	check(1)
+	for _, g := range groups {
+		g.SetDecorations(SemanticTokensSource, path, tokens)
+	}
+	check(1)
+	right.SetActiveLanguage("")
+	check(2)
+}
+
+func TestSnapshotLanguagePreservesWorkingDecorations(t *testing.T) {
+	g, dir := newDecoratedGroup(t, map[string]string{"a.go": "package a\n"})
+	path := filepath.Join(dir, "a.go")
+	openCommitted(t, g, path)
+	g.Editor.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "x", 0))
+	if !g.ActiveBuffer().Dirty {
+		t.Fatal("working buffer was not edited")
+	}
+	g.SetDecorations("plugin:test", path, []Decoration{tint(0, term.StyleDiffAdded)})
+	g.OpenBufferReadOnly("revision", path, []string{"package old"})
+	g.SetActiveLanguage(highlight.PlainText)
+	if g.Editor.DiffOverlay != nil {
+		t.Fatal("snapshot inherited working decorations")
+	}
+	g.SwitchToTabByPath(path)
+	g.SetDecorations("plugin:other", path, []Decoration{tint(1, term.StyleDiffDeleted)})
+	if o := g.Editor.DiffOverlay; o == nil || o.LineBg[0] != term.StyleDiffAdded {
+		t.Fatal("changing snapshot language removed the working decoration")
+	}
+}
+
+func TestSnapshotDoesNotInheritClosedFileDecorations(t *testing.T) {
+	g, dir := newDecoratedGroup(t, map[string]string{"a.go": "package a\n"})
+	path := filepath.Join(dir, "a.go")
+	openCommitted(t, g, path)
+	g.SetDecorations("plugin:test", path, []Decoration{tint(0, term.StyleDiffAdded)})
+	g.OpenBufferReadOnly("revision", path, []string{"package old"})
+	g.SwitchToTabByPath(path)
+	g.CloseTab()
+	g.SetActiveLanguage(highlight.PlainText)
+	if !g.IsActiveReadOnly() || g.Editor.DiffOverlay != nil {
+		t.Fatal("snapshot inherited closed file decorations")
+	}
+	openCommitted(t, g, path)
+	if o := g.Editor.DiffOverlay; o == nil || o.LineBg[0] != term.StyleDiffAdded {
+		t.Fatal("reopened working file lost its decoration")
+	}
+	g.SetDecorations("plugin:test", path, nil)
+	if g.Editor.DiffOverlay != nil {
+		t.Fatal("clearing decorations targeted the earlier snapshot")
 	}
 }

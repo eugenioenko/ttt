@@ -1,8 +1,8 @@
 package ui
 
 import (
-	"github.com/eugenioenko/ttt/internal/icons"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/icons"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 	"math"
 )
 
@@ -22,6 +22,7 @@ type FindBarSearch struct {
 	OnSearch            func(string, SearchOptions, func(FindResults, bool))
 	OnCancel            func()
 	OnNavigate          func(FindMatch)
+	OnPreview           func(FindMatch)
 	OnActive            func(int)
 	SearchTargetChanged func() bool
 	actions             [3]widgets.InputAction
@@ -83,7 +84,10 @@ func (s *FindBarSearch) run(first, complete func()) {
 }
 
 func (s *FindBarSearch) search() {
-	navigate := s.OnNavigate
+	navigate := s.OnPreview
+	if navigate == nil {
+		navigate = s.OnNavigate
+	}
 	s.run(func() {
 		if navigate != nil && s.Current < len(s.Matches) {
 			navigate(s.Matches[s.Current])

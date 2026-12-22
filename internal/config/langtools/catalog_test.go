@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/config/debugadapter"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/config/debugadapter"
 )
 
 func TestCatalogEntriesAreComplete(t *testing.T) {
@@ -91,6 +91,20 @@ func TestEnablingAnAlternativeReplacesTheLanguageServer(t *testing.T) {
 	Disable(&s, ruff)
 	if _, ok := s.LSP.Servers["python"]; ok {
 		t.Fatal("disabling ruff should remove the Python server")
+	}
+}
+
+func TestEnablingKeepsTheUsersIgnorePatterns(t *testing.T) {
+	s := config.DefaultSettings()
+	pyright := catalogTool(t, "pyright")
+
+	Enable(&s, pyright)
+	cfg := s.LSP.Servers[pyright.Key]
+	cfg.Ignore = []string{"generated/**"}
+	s.LSP.Servers[pyright.Key] = cfg
+	Enable(&s, pyright)
+	if got := s.LSP.Servers[pyright.Key].Ignore; len(got) != 1 || got[0] != "generated/**" {
+		t.Fatalf("re-enabling dropped Ignore: %v", got)
 	}
 }
 
