@@ -26,7 +26,7 @@ func TestMultiLSPReferencesAndOutline(t *testing.T) {
 			drain()
 			cols, children := []int{0, 1}, []string{"go", "extra"}
 			if primary != "go" {
-				cols, children = []int{1, 0}, []string{"extra"}
+				cols, children = []int{1}, []string{"extra"}
 			}
 			var got []int
 			for _, item := range a.References.Items {
@@ -261,13 +261,26 @@ func TestReferencesFinalReplyRetainedWhenPanelHidden(t *testing.T) {
 		t.Fatal("partial reply did not activate the references panel")
 	}
 
+	partialCount := len(a.References.Items)
 	a.HideBottomPanel()
 	if a.ContentSplit.ShowBottom {
 		t.Fatal("panel not hidden")
 	}
-	// Deliver the remaining partial/final replies while hidden.
-	for len(a.References.Items) < 2 {
+	// Deliver callbacks until the reference task completes, so the final
+	// reply (not just a second partial) is what gets retained.
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		task, ok := any(a.referenceSearch.task).(interface{ Pending() bool })
+		if !ok || !task.Pending() {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("reference task still pending after final delivery window")
+		}
 		runNext()
+	}
+	if partialCount >= 2 {
+		t.Fatalf("partial reply already contained %d items, want fewer than the final reply", partialCount)
 	}
 	if a.ContentSplit.ShowBottom {
 		t.Fatal("late reply reopened the hidden panel")

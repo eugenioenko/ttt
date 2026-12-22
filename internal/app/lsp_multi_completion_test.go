@@ -182,7 +182,7 @@ func runFakeCompletionServer(server string) {
 			if server == "extra" {
 				pos = 1
 			}
-			result = []lsp.Location{{URI: params.TextDocument.URI, Range: lsp.Range{Start: lsp.Position{Character: pos}}}, {URI: params.TextDocument.URI}}
+			result = []lsp.Location{{URI: params.TextDocument.URI, Range: lsp.Range{Start: lsp.Position{Character: pos}}}}
 		case "textDocument/documentSymbol":
 			if !changed {
 				return
