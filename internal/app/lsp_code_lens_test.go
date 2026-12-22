@@ -219,6 +219,13 @@ func TestCodeLensCommandResultGeneration(t *testing.T) {
 	}
 
 	a.Status.Notification = ""
+	a.handleCodeLensCommandResult(&CodeLensCommandResult{
+		Path: path, Generation: 2, Session: a.codeLenses.session,
+	})
+	if a.Status.Notification != "" {
+		t.Fatalf("notification = %q, want none for a successful command without reference results", a.Status.Notification)
+	}
+
 	setTestLSPDocument(a, path, "go", &lspDocument{root: root, version: 1})
 	a.handleCodeLensCommandResult(&CodeLensCommandResult{
 		Path: path, Generation: 1, Session: a.codeLenses.session,

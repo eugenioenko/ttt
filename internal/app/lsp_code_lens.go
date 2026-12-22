@@ -455,6 +455,9 @@ func (a *App) handleCodeLensCommandResult(v *CodeLensCommandResult) {
 		a.StatusWarn(v.Err.Error())
 		return
 	}
+	if !v.Jump && !v.ShowReferences {
+		return
+	}
 	if v.Generation == 0 || v.Generation != cached.generation {
 		a.StatusNotify(i18n.Text("status.codeLensStale"))
 		return
@@ -465,9 +468,6 @@ func (a *App) handleCodeLensCommandResult(v *CodeLensCommandResult) {
 	}
 	if v.Jump && len(v.References) > 0 {
 		a.jumpToLocation(v.References[0])
-		return
-	}
-	if !v.ShowReferences {
 		return
 	}
 	if len(v.References) == 0 {
