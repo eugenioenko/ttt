@@ -44,6 +44,17 @@ func (a *App) RequestRename(path, lang string, line, col int, newName string) {
 }
 
 func (a *App) ShowReferences(locs []lsp.Location) {
+	a.setReferenceItems(locs)
+	a.BottomPanel.SetActivePanel("references")
+	if !a.ContentSplit.ShowBottom {
+		a.ShowBottomPanel()
+	}
+}
+
+// setReferenceItems replaces the References panel contents without
+// activating the panel, so a late reply can retain its final results
+// after the user has hidden the panel.
+func (a *App) setReferenceItems(locs []lsp.Location) {
 	items := make([]ui.ReferenceItem, 0, len(locs))
 	documents := make(map[string][]string)
 	for _, loc := range locs {
@@ -65,10 +76,6 @@ func (a *App) ShowReferences(locs []lsp.Location) {
 		})
 	}
 	a.References.SetItems(items)
-	a.BottomPanel.SetActivePanel("references")
-	if !a.ContentSplit.ShowBottom {
-		a.ShowBottomPanel()
-	}
 }
 
 // The caller passes the path validated by FilePathFromURI. Re-parsing loc.URI
@@ -83,17 +90,61 @@ func (a *App) applyLocationResultAt(path string, loc lsp.Location) bool {
 			return false
 		}
 	}
+	navigated, _ := a.openLocationAt(path, loc, func(p string) error {
+		if a.editorBufferForPath(p) != nil {
+			// An unchanged open buffer switches without reloading it
+			// from disk; openLocationAt already rejected a clean
+			// buffer with a pending disk change.
+			return a.EditorGroup.OpenFileForNavigation(p)
+		}
+		return a.EditorGroup.OpenFileWithErrorHandler(p, func(msg string) {
+			a.StatusError(lsp.SanitizeLSPText(msg, maxWorkspaceSymbolErrorRunes))
+		})
+	})
+	// Every createNew=false error return already went through the handler.
+	return navigated
+}
+
+// openLocationAt opens path with open and moves to loc. It applies
+// the stale-destination protections shared by every location opener: a
+// clean buffer with a pending disk change rejects the jump, and edits
+// since the snapshot adjust the target line (an edit at the destination
+// line itself invalidates it). The opener error is returned separately
+// so callers can report it their own way; a bare false with a nil error
+// means the destination went stale.
+func (a *App) openLocationAt(path string, loc lsp.Location, open func(path string) error) (bool, error) {
+	// A queued plugin can switch tabs while acceptance finishes.
+	buf := a.editorBufferForPath(path)
+	var version uint64
+	if buf != nil {
+		version = buf.Version()
+	}
+	a.completion.flushAccepted()
+	if buf != a.editorBufferForPath(path) || (buf != nil && !buf.Dirty && buf.DiskChanged(path)) {
+		return false, nil
+	}
+	if buf != nil && buf.Version() != version {
+		// Follow edits above the destination. An edit to the destination
+		// itself invalidates the server's UTF-16 column.
+		pos := &loc.Range.Start
+		if !buf.ChangesSince(version, func(c buffer.Change) {
+			if pos.Line >= c.Start+c.Removed {
+				pos.Line += c.Added - c.Removed
+			} else if pos.Line >= c.Start {
+				pos.Line = -1
+			}
+		}) || pos.Line < 0 {
+			return false, nil
+		}
+	}
 	defer a.beginEditorJump()()
-	if err := a.EditorGroup.OpenFileWithErrorHandler(path, func(msg string) {
-		a.StatusError(lsp.SanitizeLSPText(msg, maxWorkspaceSymbolErrorRunes))
-	}); err != nil {
-		// Every createNew=false error return already went through the handler.
-		return false
+	if err := open(path); err != nil {
+		return false, err
 	}
 	pos := lsp.PositionToRunes(a.lspLines(path), loc.Range.Start)
 	a.EditorGroup.GoToLineCol(pos.Line+1, pos.Character+1)
 	a.Root.SetFocus(a.EditorGroup)
-	return true
+	return true, nil
 }
 
 func (a *App) RequestDefinition(path, lang string, line, col int) {
@@ -109,42 +160,13 @@ func (a *App) RequestTypeDefinition(path, lang string, line, col int) {
 }
 
 func (a *App) jumpToLocation(loc lsp.Location) {
-	path := URIToPath(loc.URI)
-	// A queued plugin can switch tabs while acceptance finishes.
-	buf := a.editorBufferForPath(path)
-	var version uint64
-	if buf != nil {
-		version = buf.Version()
-	}
-	a.completion.flushAccepted()
-	if buf != a.editorBufferForPath(path) || (buf != nil && !buf.Dirty && buf.DiskChanged(path)) {
-		return
-	}
-	if buf != nil && buf.Version() != version {
-		// Follow edits above the destination. An edit to the destination
-		// itself invalidates the server's UTF-16 column.
-		pos := &loc.Range.Start
-		if !buf.ChangesSince(version, func(c buffer.Change) {
-			if pos.Line >= c.Start+c.Removed {
-				pos.Line += c.Added - c.Removed
-			} else if pos.Line >= c.Start {
-				pos.Line = -1
-			}
-		}) || pos.Line < 0 {
-			return
-		}
-	}
-	defer a.beginEditorJump()()
-	if err := a.EditorGroup.OpenFileForNavigation(path); err != nil {
+	if _, err := a.openLocationAt(URIToPath(loc.URI), loc, a.EditorGroup.OpenFileForNavigation); err != nil {
 		a.StatusWarn(err.Error())
-		return
 	}
-	pos := lsp.PositionToRunes(a.lspLines(path), loc.Range.Start)
-	a.EditorGroup.GoToLineCol(pos.Line+1, pos.Character+1)
-	a.Root.SetFocus(a.EditorGroup)
 }
 
 type navigationRequest struct {
+	ctx       context.Context
 	cancel    context.CancelFunc
 	method    string
 	group     *ui.EditorGroupWidget
@@ -192,7 +214,7 @@ func (a *App) requestLocation(method, path, lang string, line, col int) {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	r := &navigationRequest{cancel: cancel, method: method, group: a.EditorGroup, buf: buf, version: buf.Version(), line: line, col: col, targets: targets}
+	r := &navigationRequest{ctx: ctx, cancel: cancel, method: method, group: a.EditorGroup, buf: buf, version: buf.Version(), line: line, col: col, targets: targets}
 	a.navigation = r
 	ms := min(int64(max(0, a.Settings.LSP.ProviderGracePeriod)), math.MaxInt64/int64(time.Millisecond))
 	grace := time.Duration(ms) * time.Millisecond
@@ -244,7 +266,7 @@ func (a *App) handleLocations(result *LocationResult) {
 	a.CloseAutocomplete()
 	a.DismissSignatureHelp()
 	if r.method == "textDocument/implementation" {
-		a.showImplementationList(r, result.Locations)
+		a.prepareImplementationList(r, result.Locations)
 		return
 	}
 	x, y, _ := a.EditorGroup.CursorPosition()
@@ -291,52 +313,112 @@ func (a *App) handleLocations(result *LocationResult) {
 	a.Root.SetFocus(menu)
 }
 
-func (a *App) showImplementationList(r *navigationRequest, locs []lsp.Location) {
-	type target struct {
-		path    string
-		loc     lsp.Location
-		buf     *buffer.Buffer
-		version uint64
+type implementationTarget struct {
+	path    string
+	loc     lsp.Location
+	buf     *buffer.Buffer
+	version uint64
+}
+
+type implementationListResult struct {
+	request *navigationRequest
+	items   []widgets.SelectItem
+	targets []implementationTarget
+}
+
+// prepareImplementationList captures destination state on the event loop,
+// then reads the label lines of closed files in a cancellable worker so a
+// slow or large file cannot stall input while the picker is prepared. The
+// prepared list is posted back as an interrupt and revalidated there.
+func (a *App) prepareImplementationList(r *navigationRequest, locs []lsp.Location) {
+	type entry struct {
+		target      implementationTarget
+		displayPath string
+		lineText    string
+		haveLine    bool
 	}
-	items := make([]widgets.SelectItem, 0, min(len(locs), maxWorkspaceSymbolPickerEntries))
-	targets := make([]target, 0, cap(items))
-	documents := make(map[string][]string)
+	entries := make([]entry, 0, min(len(locs), maxWorkspaceSymbolPickerEntries))
+	wanted := make(map[string]map[int]bool)
 	for _, loc := range locs {
-		if len(items) == cap(items) {
+		if len(entries) == maxWorkspaceSymbolPickerEntries {
 			break
 		}
 		path, ok := lsp.FilePathFromURI(loc.URI)
 		if !ok {
 			continue
 		}
-		lines, seen := documents[path]
-		if !seen {
-			lines = a.lspLines(path)
-			documents[path] = lines
+		e := entry{
+			target:      implementationTarget{path: path, loc: loc, buf: a.editorBufferForPath(path)},
+			displayPath: a.workspaceSymbolPath(path),
 		}
-		name := filepath.Base(path)
-		start, end := loc.Range.Start, loc.Range.End
-		if start.Line >= 0 && start.Line < len(lines) && end.Line == start.Line {
-			line := lines[start.Line]
-			from, to := lsp.UTF16ToRune(line, start.Character), lsp.UTF16ToRune(line, end.Character)
-			if from < to {
-				name = string([]rune(line)[from:to])
+		if e.target.buf != nil {
+			e.target.version = e.target.buf.Version()
+			if loc.Range.Start.Line >= 0 && loc.Range.Start.Line < len(e.target.buf.Lines) && loc.Range.End.Line == loc.Range.Start.Line {
+				e.lineText = e.target.buf.Lines[loc.Range.Start.Line]
+				e.haveLine = true
 			}
+		} else if loc.Range.Start.Line >= 0 && loc.Range.End.Line == loc.Range.Start.Line {
+			if wanted[path] == nil {
+				wanted[path] = make(map[int]bool)
+			}
+			wanted[path][loc.Range.Start.Line] = true
 		}
-		label := fmt.Sprintf("%s — %s:%d", name, a.workspaceSymbolPath(path), start.Line+1)
-		items = append(items, widgets.SelectItem{ID: strconv.Itoa(len(targets)), Label: lsp.SanitizeLSPText(label, maxWorkspaceSymbolLabelRunes)})
-		dst := target{path: path, loc: loc, buf: a.editorBufferForPath(path)}
-		if dst.buf != nil {
-			dst.version = dst.buf.Version()
-		}
-		targets = append(targets, dst)
+		entries = append(entries, e)
 	}
-	if len(items) == 0 {
+	ctx := r.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	go func() {
+		linesByPath := make(map[string]map[int]string, len(wanted))
+		for path, lines := range wanted {
+			if ctx.Err() != nil {
+				return
+			}
+			linesByPath[path] = readNeededLines(ctx, path, lines)
+		}
+		items := make([]widgets.SelectItem, 0, len(entries))
+		targets := make([]implementationTarget, 0, len(entries))
+		for _, e := range entries {
+			if ctx.Err() != nil {
+				return
+			}
+			name := filepath.Base(e.target.path)
+			start, end := e.target.loc.Range.Start, e.target.loc.Range.End
+			lineText, haveLine := e.lineText, e.haveLine
+			if !haveLine && e.target.buf == nil {
+				if lines, ok := linesByPath[e.target.path]; ok {
+					lineText, haveLine = lines[start.Line]
+				}
+			}
+			if haveLine && start.Line >= 0 && end.Line == start.Line {
+				from, to := lsp.UTF16ToRune(lineText, start.Character), lsp.UTF16ToRune(lineText, end.Character)
+				if from < to {
+					name = string([]rune(lineText)[from:to])
+				}
+			}
+			label := fmt.Sprintf("%s — %s:%d", name, e.displayPath, start.Line+1)
+			items = append(items, widgets.SelectItem{ID: strconv.Itoa(len(targets)), Label: lsp.SanitizeLSPText(label, maxWorkspaceSymbolLabelRunes)})
+			targets = append(targets, e.target)
+		}
+		if ctx.Err() == nil && a.Screen != nil {
+			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&implementationListResult{request: r, items: items, targets: targets}))
+		}
+	}()
+}
+
+func (a *App) showImplementationList(result *implementationListResult) {
+	r := result.request
+	if r == nil || a.navigation != r {
+		return
+	}
+	if len(result.items) == 0 || a.Root.HasModalOverlay() || !r.current(a) {
 		a.cancelNavigation()
 		return
 	}
+	targets := result.targets
 	sel := widgets.NewSelectWidget(widgets.SelectConfig{
-		Items: items, ShowDivider: true, OnDismiss: a.cancelNavigation,
+		Items: result.items, ShowDivider: true, OnDismiss: a.cancelNavigation,
 		OnSelect: func(id string) {
 			idx, err := strconv.Atoi(id)
 			if err != nil || idx < 0 || idx >= len(targets) {

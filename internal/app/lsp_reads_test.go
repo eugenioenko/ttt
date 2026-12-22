@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -228,5 +229,55 @@ func TestSecondaryCommandCannotReportSuccessAfterRejectedEdit(t *testing.T) {
 	a.handleCodeActionCommandResult(syncFailureEvent(t, sim).(*CodeActionCommandResult))
 	if a.Status.Notification != i18n.Text("status.codeActionCompleted") {
 		t.Fatalf("subsequent command reported %q", a.Status.Notification)
+	}
+}
+
+func TestReferencesFinalReplyRetainedWhenPanelHidden(t *testing.T) {
+	a, path, _ := multiCompletionApp(t, "go")
+	queue := make(chan func(), 64)
+	a.tasks.post = func(run func()) error {
+		queue <- run
+		return nil
+	}
+	for _, task := range a.tasks.tasks {
+		task.SetPost(a.tasks.post)
+	}
+	a.RequestReferences(path, "go", 0, 1)
+
+	runNext := func() {
+		t.Helper()
+		select {
+		case run := <-queue:
+			run()
+		case <-time.After(10 * time.Second):
+			t.Fatal("no task delivery")
+		}
+	}
+	runNext()
+	if len(a.References.Items) == 0 {
+		t.Fatal("partial reply did not populate references")
+	}
+	if !a.ContentSplit.ShowBottom || a.BottomPanel.ActivePanel != "references" {
+		t.Fatal("partial reply did not activate the references panel")
+	}
+
+	a.HideBottomPanel()
+	if a.ContentSplit.ShowBottom {
+		t.Fatal("panel not hidden")
+	}
+	// Deliver the remaining partial/final replies while hidden.
+	for len(a.References.Items) < 2 {
+		runNext()
+	}
+	if a.ContentSplit.ShowBottom {
+		t.Fatal("late reply reopened the hidden panel")
+	}
+	var cols []int
+	for _, item := range a.References.Items {
+		cols = append(cols, item.Col)
+	}
+	slices.Sort(cols)
+	if !reflect.DeepEqual(cols, []int{0, 1}) {
+		t.Fatalf("final reference columns = %v, want [0 1] (final reply retained)", cols)
 	}
 }

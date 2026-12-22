@@ -262,9 +262,13 @@ func RunEventLoop(
 	}
 
 	var pending tcell.Event
+	var deferred []tcell.Event
 	for *running {
 		ev := pending
 		pending = nil
+		if ev == nil && len(deferred) > 0 {
+			ev, deferred = deferred[0], deferred[1:]
+		}
 		if ev == nil {
 			ev = screen.PollEvent()
 		}
@@ -279,6 +283,7 @@ func RunEventLoop(
 						break
 					}
 					if interrupt, ok := pev.(*tcell.EventInterrupt); ok {
+						handled := true
 						switch interrupt.Data().(type) {
 						case eventLoopShutdown:
 							*running = false
@@ -287,9 +292,17 @@ func RunEventLoop(
 							// Else the frame timer counts as pending forever and no
 							// animation gets another frame.
 							app.handleAnimFrame()
+						default:
+							handled = false
 						}
 						if tick, ok := interrupt.Data().(*borderTracerTick); ok && tick.tracer == app.borderTracer {
 							tick.tracer.schedule(screen)
+							handled = true
+						}
+						if !handled {
+							// Dispatch after paste collection (e.g. late
+							// workspace-symbol replies) instead of dropping.
+							deferred = append(deferred, pev)
 						}
 					}
 					if pe, ok := pev.(*tcell.EventPaste); ok && !pe.Start() {
@@ -416,6 +429,9 @@ func RunEventLoop(
 				}
 			case *LocationResult:
 				app.handleLocations(v)
+				syncStatus()
+			case *implementationListResult:
+				app.showImplementationList(v)
 				syncStatus()
 			case *RenameResult:
 				app.applyRenameResult(v)

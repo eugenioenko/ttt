@@ -115,3 +115,28 @@ func locationColumns(ctx context.Context, locations []lsp.Location) map[int]int 
 	}
 	return columns
 }
+
+// readNeededLines returns the text of the requested zero-based lines of a
+// closed file, stopping at the last wanted line.
+func readNeededLines(ctx context.Context, path string, wanted map[int]bool) map[int]string {
+	out := make(map[int]string, len(wanted))
+	if len(wanted) == 0 {
+		return out
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return out
+	}
+	defer func() { _ = f.Close() }()
+	reader := bufio.NewReader(f)
+	for line := 0; ctx.Err() == nil && len(out) < len(wanted); line++ {
+		text, readErr := reader.ReadString('\n')
+		if text != "" && wanted[line] {
+			out[line] = strings.TrimRight(text, "\r\n")
+		}
+		if readErr != nil {
+			break
+		}
+	}
+	return out
+}

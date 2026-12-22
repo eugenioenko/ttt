@@ -57,6 +57,15 @@ func (a *App) RequestReferences(path, lang string, line, col int) {
 			return
 		}
 		if len(shown.locations) > 0 && (!a.ContentSplit.ShowBottom || a.BottomPanel.ActivePanel != "references") {
+			// The user hid the panel after a partial reply: retain the
+			// final items without reopening the panel they dismissed.
+			if !slices.Equal(shown.locations, reply.locations) {
+				a.setReferenceItems(reply.locations)
+			}
+			if reply.textMatches && !shown.textMatches {
+				a.StatusNotify(i18n.Text("references.includesTextMatches"))
+			}
+			shown = reply
 			return
 		}
 		if !slices.Equal(shown.locations, reply.locations) {
