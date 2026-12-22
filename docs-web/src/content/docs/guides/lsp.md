@@ -658,7 +658,7 @@ Run **Reload Settings** after editing `settings.json` to apply the change. The s
 - **Find All References** (Ctrl+L R) shows all usages in the bottom panel REFERENCES tab
 - **Rename Symbol** (F2) renames across all files in the workspace, applying multi-file workspace edits automatically
 
-Enable `lsp.saveOnRename` to auto-save files affected by a rename:
+Enable `lsp.saveOnRename` to auto-save files affected by a rename. If a file has changed on disk, ttt warns you and leaves the renamed buffer unsaved so you can review it:
 
 ```json
 {

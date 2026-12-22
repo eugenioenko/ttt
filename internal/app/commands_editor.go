@@ -376,17 +376,27 @@ func (a *App) saveFileCheckingDisk(save func()) {
 		}
 	}
 	if buf != nil && !a.EditorGroup.IsActiveVirtual() && buf.DiskChanged(path) {
-		a.ShowConfirmDialog(
-			i18n.Format("dialog.wasModifiedOnDiskOverwriteWithYourVersion", i18n.Args{"filename": filepath.Base(path)}),
-			[]string{i18n.Text("general.overwrite"), i18n.Text("general.cancel")},
-			[]func(){
-				func() { a.DismissDialog(); saveInDirectory() },
-				func() { a.DismissDialog() },
-			},
-		)
+		a.confirmDiskOverwrite(path, saveInDirectory)
 		return
 	}
 	saveInDirectory()
+}
+
+func (a *App) confirmDiskOverwrite(path string, save func()) {
+	buf := a.EditorGroup.ActiveBuffer()
+	a.ShowConfirmDialog(
+		i18n.Format("dialog.wasModifiedOnDiskOverwriteWithYourVersion", i18n.Args{"filename": filepath.Base(path)}),
+		[]string{i18n.Text("general.overwrite"), i18n.Text("general.cancel")},
+		[]func(){
+			func() {
+				a.DismissDialog()
+				if a.EditorGroup.ActiveBuffer() == buf && a.EditorGroup.ActiveFilePath() == path {
+					save()
+				}
+			},
+			func() { a.DismissDialog() },
+		},
+	)
 }
 
 func (a *App) doSaveFile(onSaved func()) {
@@ -395,21 +405,41 @@ func (a *App) doSaveFile(onSaved func()) {
 		return
 	}
 	path, lang := a.editorPathLang()
-	if lang != "" && a.EditorGroup.MergeEditor() == nil {
+	hasActions := a.Settings.Editor.FormatOnSave || len(a.Settings.LSP.CodeActionsOnSave) > 0
+	if hasActions && lang != "" && a.EditorGroup.MergeEditor() == nil {
+		// The user may already have approved an overwrite. Only prompt again
+		// for a new change during the synchronous save actions.
+		before, _ := os.Stat(path)
 		a.RunCodeActionsOnSave(path, lang)
 		if a.Settings.Editor.FormatOnSave {
 			if !a.FormatExternalOnSave(path) {
 				a.FormatOnSave(path, lang)
 			}
 		}
+		if !a.EditorGroup.IsActiveVirtual() && changedDuringSave(path, before) {
+			a.confirmDiskOverwrite(path, func() { a.writeActiveFile(onSaved) })
+			return
+		}
 	}
+	a.writeActiveFile(onSaved)
+}
+
+func changedDuringSave(path string, before os.FileInfo) bool {
+	now, err := os.Stat(path)
+	if err != nil {
+		return !errors.Is(err, os.ErrNotExist)
+	}
+	return before == nil || !os.SameFile(before, now) || before.Size() != now.Size() || !before.ModTime().Equal(now.ModTime())
+}
+
+func (a *App) writeActiveFile(onSaved func()) {
 	if !a.EditorGroup.Save() {
 		if onSaved == nil || a.EditorGroup.IsActiveVirtual() {
 			a.showSaveFileAs(onSaved)
 		}
 		return
 	}
-	path, lang = a.editorPathLang()
+	path, lang := a.editorPathLang()
 	a.afterFileSave(path, lang)
 	if onSaved != nil {
 		onSaved()
