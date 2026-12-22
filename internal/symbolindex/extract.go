@@ -683,7 +683,7 @@ func scanStringLiteral(r []rune, start int) int {
 	for i+quotes < len(r) && r[i+quotes] == '"' {
 		quotes++
 	}
-	raw := quotes >= 3
+	raw := !verbatim && quotes >= 3
 	if raw {
 		i += quotes
 	} else {
