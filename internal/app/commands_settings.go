@@ -230,6 +230,9 @@ func (a *App) ApplySettings(s config.Settings) {
 		a.DismissHover()
 	}
 	changedServers := changedLSPServers(prev.LSP, s.LSP)
+	if a.LspManager != nil {
+		a.LspManager.UpdateConfig(&s.LSP)
+	}
 	inlayChanged := !reflect.DeepEqual(s.LSP.InlayHints, prev.LSP.InlayHints) ||
 		s.LSP.IsEnabled() != prev.LSP.IsEnabled() || len(changedServers) > 0
 	if inlayChanged {

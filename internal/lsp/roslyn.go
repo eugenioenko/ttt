@@ -8,6 +8,9 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
+
+	"github.com/eugenioenko/ttt/v2/internal/jsonrpc"
 )
 
 // Roslyn does not load a project from rootUri: it keeps files covered by no
@@ -92,7 +95,9 @@ func (c *Client) OpenRoslynWorkspace(ctx context.Context, root string) error {
 	}
 	switch {
 	case solution != "":
+		c.projectInitAwaited.Store(true)
 		if err := c.notifyContext(ctx, "solution/open", roslynSolutionParams{Solution: FileURI(solution)}); err != nil {
+			c.projectInitAwaited.Store(false)
 			return fmt.Errorf("solution/open: %w", err)
 		}
 		c.log("info", "loading solution "+solution)
@@ -101,7 +106,9 @@ func (c *Client) OpenRoslynWorkspace(ctx context.Context, root string) error {
 		for i, project := range projects {
 			uris[i] = FileURI(project)
 		}
+		c.projectInitAwaited.Store(true)
 		if err := c.notifyContext(ctx, "project/open", roslynProjectsParams{Projects: uris}); err != nil {
+			c.projectInitAwaited.Store(false)
 			return fmt.Errorf("project/open: %w", err)
 		}
 		c.log("info", fmt.Sprintf("loading %d project(s)", len(projects)))
@@ -109,6 +116,70 @@ func (c *Client) OpenRoslynWorkspace(ctx context.Context, root string) error {
 		c.log("info", "no .sln or .csproj found under "+root)
 	}
 	return nil
+}
+
+func (c *Client) Warmed() bool {
+	if c == nil || !c.projectInitAwaited.Load() {
+		return true
+	}
+	return c.warmed.Load()
+}
+
+func (c *Client) ProjectInitializationPending() bool {
+	return c != nil && c.projectInitAwaited.Load() && !c.projectInitFallback.Load() &&
+		!c.projectInitializationConfirmed()
+}
+
+func (c *Client) ProjectInitializationUnconfirmed() bool {
+	return c != nil && c.projectInitFallback.Load() && !c.projectInitializationConfirmed()
+}
+
+func (c *Client) projectInitializationConfirmed() bool {
+	if !c.projectInitAwaited.Load() {
+		return false
+	}
+	select {
+	case <-c.projectInitDone:
+		return true
+	default:
+		return false
+	}
+}
+
+func (c *Client) markWarmed() {
+	if !c.warmed.Swap(true) {
+		c.notifyProjectStateChange()
+	}
+}
+
+func (c *Client) notifyProjectStateChange() {
+	if c.hooks.OnProjectStateChange != nil {
+		c.hooks.OnProjectStateChange()
+	}
+}
+
+// Roslyn can answer workspace/symbol with an empty list while loading.
+// Older servers might omit the completion notification, so bound the wait.
+func (c *Client) awaitProjectInitialization(ctx context.Context) error {
+	if !c.projectInitAwaited.Load() || c.projectInitFallback.Load() {
+		return ctx.Err()
+	}
+	timer := time.NewTimer(3 * time.Minute)
+	defer timer.Stop()
+	select {
+	case <-c.projectInitDone:
+		return ctx.Err()
+	case <-c.conn.Done():
+		return jsonrpc.ErrClosed
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		if !c.projectInitFallback.Swap(true) {
+			c.notifyProjectStateChange()
+		}
+		c.log("info", "timed out waiting for Roslyn project initialization; querying anyway")
+		return ctx.Err()
+	}
 }
 
 // FindRoslynWorkspace prefers a solution next to root or in one of its

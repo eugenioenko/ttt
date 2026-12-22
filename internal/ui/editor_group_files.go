@@ -53,29 +53,61 @@ func (g *EditorGroupWidget) OpenFileForNavigation(path string) error {
 }
 
 func (g *EditorGroupWidget) OpenFile(path string) error {
+	return g.openFile(path, g.reportError, true)
+}
+
+// OpenFileWithErrorHandler opens an existing file and reports errors through
+// reportError. Unlike OpenFile it never creates a new document for a path
+// that does not exist; an already-open buffer still navigates.
+func (g *EditorGroupWidget) OpenFileWithErrorHandler(path string, reportError func(string)) error {
+	return g.openFile(path, reportError, false)
+}
+
+// hasContentView reports whether any related group already shows a content
+// tab for path (the rejected uncommitted content is not in any tab yet).
+func (g *EditorGroupWidget) hasContentView(path string) bool {
+	for _, group := range g.relatedGroups() {
+		for _, other := range group.tabs {
+			if other.Content != nil && other.FilePath == path {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (g *EditorGroupWidget) openFile(path string, reportError func(string), createNew bool) error {
 	if g.OpenFileElsewhere != nil && g.workingFileTabIndex(path) < 0 && g.OpenFileElsewhere(path) {
 		return nil
 	}
 	if isSpecialFile(path) {
 		err := errors.New(i18n.Format("files.cannotOpenSpecialFile", i18n.Args{"path": path}))
-		g.reportError(err.Error())
+		reportError(err.Error())
 		return err
 	}
 	for i := range g.tabs {
 		if g.tabs[i].FilePath == path && (!g.tabs[i].ReadOnly || g.tabs[i].Content != nil) {
 			if g.tabs[i].Content != nil {
-				g.tabs[i].Preview = false
-				g.applyImagePrefs(g.tabs[i].Content)
 				if refresher, ok := g.tabs[i].Content.(interface{ Refresh() }); ok {
 					refresher.Refresh()
 				}
+				err := contentFileError(path, g.tabs[i].Content)
+				if err != nil && !createNew {
+					reportError(err.Error())
+					return err
+				}
+				g.tabs[i].Preview = false
+				g.applyImagePrefs(g.tabs[i].Content)
 				g.SwitchTab(i)
-				return contentFileError(path, g.tabs[i].Content)
+				return err
 			}
 			if g.tabs[i].Buf != nil && !g.tabs[i].Buf.Dirty {
 				if err := g.reloadTab(&g.tabs[i], path); err != nil && !errors.Is(err, os.ErrNotExist) {
 					err = fmt.Errorf("%s: %w", i18n.Format("editorGroup.reloadFileFailed", i18n.Args{"path": path}), err)
-					g.reportError(err.Error())
+					reportError(err.Error())
+					if !createNew {
+						return err
+					}
 					g.tabs[i].Preview = false
 					g.SwitchTab(i)
 					return err
@@ -89,26 +121,45 @@ func (g *EditorGroupWidget) OpenFile(path string) error {
 	switch kind, head := sniffFileKind(path); kind {
 	case fileKindImage:
 		content := NewImageViewWidget(path)
+		if err := contentFileError(path, content); err != nil && !createNew {
+			reportError(err.Error())
+			return err
+		}
 		g.openContentFileTab(path, content)
 		return contentFileError(path, content)
 	case fileKindBinary:
 		if g.FileHandler != nil {
 			if content := g.FileHandler(path, head); content != nil {
+				if _, err := os.Stat(path); err != nil && !createNew {
+					if closer, ok := content.(interface{ Close() }); ok {
+						closer.Close()
+					}
+					if g.OnContentTabClose != nil && !g.hasContentView(path) {
+						g.OnContentTabClose(path)
+					}
+					err = fmt.Errorf("%s: %w", i18n.Format("editorGroup.openFileFailed", i18n.Args{"path": path}), err)
+					reportError(err.Error())
+					return err
+				}
 				g.openContentFileTab(path, content)
 				g.fileHandled(path)
 				return nil
 			}
 		}
 		content := NewBinaryFileWidget(path)
+		if err := contentFileError(path, content); err != nil && !createNew {
+			reportError(err.Error())
+			return err
+		}
 		g.openContentFileTab(path, content)
 		return contentFileError(path, content)
 	}
 	newBuf := &buffer.Buffer{Lines: []string{""}, ShowTrailingNewline: g.ShowTrailingNewline}
 	ec := g.applySaveSettings(newBuf, path)
 	if err := newBuf.LoadFile(path); err != nil {
-		if !errors.Is(err, os.ErrNotExist) {
+		if !errors.Is(err, os.ErrNotExist) || !createNew {
 			err = fmt.Errorf("%s: %w", i18n.Format("editorGroup.openFileFailed", i18n.Args{"path": path}), err)
-			g.reportError(err.Error())
+			reportError(err.Error())
 			return err
 		}
 		g.notify(i18n.Format("editorGroup.newFile", i18n.Args{"filename": filepath.Base(path)}))

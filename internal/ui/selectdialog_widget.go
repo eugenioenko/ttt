@@ -23,6 +23,7 @@ const (
 	paletteFileMode
 	paletteGoToLineMode
 	paletteHelpMode
+	paletteSymbolMode
 )
 
 const (
@@ -66,6 +67,7 @@ type SelectDialogWidget struct {
 	files             []PaletteFile
 	filesRequested    bool
 	filesLoading      bool
+	symbolStatus      string
 	helpTopics        []PaletteItem
 	helpCommands      []PaletteItem
 	recentCommands    []string
@@ -76,6 +78,8 @@ type SelectDialogWidget struct {
 	OnGoToLine        func(line int)
 	OnDismiss         func()
 	OnRequestFiles    func()
+	OnSymbolQuery     func(string)
+	OnSymbolSelect    func(string)
 	OnSelectionChange func(id string)
 	Borders           *term.BorderSet
 	Icons             string
@@ -102,6 +106,39 @@ func NewSelectDialogWidget(commands []command.Command) *SelectDialogWidget {
 	}
 	p.filter()
 	return p
+}
+
+func NewSymbolDialogWidget() *SelectDialogWidget {
+	p := &SelectDialogWidget{mode: paletteSymbolMode}
+	p.Input = newPanelInput()
+	p.Input.Config.Prefix = " "
+	p.Input.Config.Placeholder = i18n.Text("lsp.symbolName")
+	p.Input.Config.OnChange = func(string) { p.filter() }
+	return p
+}
+
+func (p *SelectDialogWidget) SetSymbols(items []PaletteItem) {
+	var selected string
+	if p.Selected >= 0 && p.Selected < len(p.Items) {
+		selected = p.Items[p.Selected].ID
+	}
+	p.Items = items
+	p.Selected = 0
+	for i, item := range items {
+		if item.ID == selected {
+			p.Selected = i
+			break
+		}
+	}
+	p.notifySelectionChange()
+}
+
+func (p *SelectDialogWidget) SetSymbolStatus(message string) {
+	p.symbolStatus = message
+}
+
+func (p *SelectDialogWidget) SymbolStatus() string {
+	return p.symbolStatus
 }
 
 func (p *SelectDialogWidget) SetRecentCommands(ids []string) {
@@ -138,11 +175,17 @@ func calculatePaletteWidth(screenWidth int) int {
 
 func (p *SelectDialogWidget) calculateLayout(sw, sh int) selectDialogLayout {
 	boxW := calculatePaletteWidth(sw)
+	if p.mode == paletteSymbolMode {
+		boxW = min(90, max(sw-4, 1))
+	}
 	var boxH int
 	if p.mode == paletteGoToLineMode {
 		boxH = 3
 	} else {
 		maxItems := 10
+		if p.mode == paletteSymbolMode {
+			maxItems = 18
+		}
 		chromeRows := 4
 		if p.mode == paletteHelpMode {
 			// Help reserves one divider and one detail row beneath the list.
@@ -150,6 +193,9 @@ func (p *SelectDialogWidget) calculateLayout(sw, sh int) selectDialogLayout {
 		}
 		itemRows := len(p.Items)
 		if p.mode == paletteFileMode && p.filesLoading {
+			itemRows = 1
+		}
+		if p.mode == paletteSymbolMode && itemRows == 0 && p.symbolStatus != "" {
 			itemRows = 1
 		}
 		if p.mode == paletteHelpMode && p.helpQuery != "" && itemRows == 0 {
@@ -249,6 +295,9 @@ func (p *SelectDialogWidget) Render(surface Surface) {
 	}
 	if p.mode == paletteFileMode && p.filesLoading && visibleItems > 0 {
 		surface.DrawText(boxX+2, boxY+3, i18n.Text("general.loading"), contentRight-1, term.StyleMuted)
+	}
+	if p.mode == paletteSymbolMode && len(p.Items) == 0 && visibleItems > 0 {
+		surface.DrawText(boxX+2, boxY+3, p.symbolStatus, contentRight-1, term.StyleMuted)
 	}
 	if p.mode == paletteHelpMode && p.helpQuery != "" && len(p.Items) == 0 && visibleItems > 0 {
 		y := boxY + 3
@@ -462,6 +511,12 @@ func (p *SelectDialogWidget) HandleEvent(ev tcell.Event) EventResult {
 }
 
 func (p *SelectDialogWidget) activateItem(item PaletteItem) {
+	if p.mode == paletteSymbolMode {
+		if p.OnSymbolSelect != nil {
+			p.OnSymbolSelect(item.ID)
+		}
+		return
+	}
 	if p.mode == paletteHelpMode {
 		if item.kind == paletteHelpTopicItem {
 			p.activeHelpTopic = item.topicID
@@ -504,6 +559,12 @@ func (p *SelectDialogWidget) notifySelectionChange() {
 
 func (p *SelectDialogWidget) filter() {
 	text := p.Input.Text()
+	if p.mode == paletteSymbolMode {
+		if p.OnSymbolQuery != nil {
+			p.OnSymbolQuery(text)
+		}
+		return
+	}
 	if strings.HasPrefix(text, ">") {
 		p.mode = paletteCommandMode
 		p.activeHelpTopic = ""

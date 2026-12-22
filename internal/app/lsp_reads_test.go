@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -25,7 +26,7 @@ func TestMultiLSPReferencesAndOutline(t *testing.T) {
 			drain()
 			cols, children := []int{0, 1}, []string{"go", "extra"}
 			if primary != "go" {
-				cols, children = []int{1, 0}, []string{"extra"}
+				cols, children = []int{1}, []string{"extra"}
 			}
 			var got []int
 			for _, item := range a.References.Items {
@@ -228,5 +229,68 @@ func TestSecondaryCommandCannotReportSuccessAfterRejectedEdit(t *testing.T) {
 	a.handleCodeActionCommandResult(syncFailureEvent(t, sim).(*CodeActionCommandResult))
 	if a.Status.Notification != i18n.Text("status.codeActionCompleted") {
 		t.Fatalf("subsequent command reported %q", a.Status.Notification)
+	}
+}
+
+func TestReferencesFinalReplyRetainedWhenPanelHidden(t *testing.T) {
+	a, path, _ := multiCompletionApp(t, "go")
+	queue := make(chan func(), 64)
+	a.tasks.post = func(run func()) error {
+		queue <- run
+		return nil
+	}
+	for _, task := range a.tasks.tasks {
+		task.SetPost(a.tasks.post)
+	}
+	a.RequestReferences(path, "go", 0, 1)
+
+	runNext := func() {
+		t.Helper()
+		select {
+		case run := <-queue:
+			run()
+		case <-time.After(10 * time.Second):
+			t.Fatal("no task delivery")
+		}
+	}
+	runNext()
+	if len(a.References.Items) == 0 {
+		t.Fatal("partial reply did not populate references")
+	}
+	if !a.ContentSplit.ShowBottom || a.BottomPanel.ActivePanel != "references" {
+		t.Fatal("partial reply did not activate the references panel")
+	}
+
+	partialCount := len(a.References.Items)
+	a.HideBottomPanel()
+	if a.ContentSplit.ShowBottom {
+		t.Fatal("panel not hidden")
+	}
+	// Deliver callbacks until the reference task completes, so the final
+	// reply (not just a second partial) is what gets retained.
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		task, ok := any(a.referenceSearch.task).(interface{ Pending() bool })
+		if !ok || !task.Pending() {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("reference task still pending after final delivery window")
+		}
+		runNext()
+	}
+	if partialCount >= 2 {
+		t.Fatalf("partial reply already contained %d items, want fewer than the final reply", partialCount)
+	}
+	if a.ContentSplit.ShowBottom {
+		t.Fatal("late reply reopened the hidden panel")
+	}
+	var cols []int
+	for _, item := range a.References.Items {
+		cols = append(cols, item.Col)
+	}
+	slices.Sort(cols)
+	if !reflect.DeepEqual(cols, []int{0, 1}) {
+		t.Fatalf("final reference columns = %v, want [0 1] (final reply retained)", cols)
 	}
 }

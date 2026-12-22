@@ -176,6 +176,7 @@ type ServerCapabilities struct {
 	DiagnosticProvider              *DiagnosticOptions       `json:"diagnosticProvider,omitempty"`
 	InlayHintProvider               InlayHintOptions         `json:"inlayHintProvider,omitempty"`
 	SemanticTokensProvider          *SemanticTokensOptions   `json:"semanticTokensProvider,omitempty"`
+	WorkspaceSymbolProvider         BoolOrObject             `json:"workspaceSymbolProvider,omitempty"`
 }
 
 // An invalid optional provider must not disable the entire language server.
@@ -209,6 +210,7 @@ func (c *ServerCapabilities) UnmarshalJSON(data []byte) error {
 	decodeCapability(raw["diagnosticProvider"], &c.DiagnosticProvider)
 	decodeCapability(raw["inlayHintProvider"], &c.InlayHintProvider)
 	decodeCapability(raw["semanticTokensProvider"], &c.SemanticTokensProvider)
+	decodeCapability(raw["workspaceSymbolProvider"], &c.WorkspaceSymbolProvider)
 	return nil
 }
 
@@ -705,6 +707,22 @@ type SymbolInformation struct {
 	Kind          SymbolKind `json:"kind"`
 	Location      Location   `json:"location"`
 	ContainerName string     `json:"containerName,omitempty"`
+}
+
+type WorkspaceSymbolParams struct {
+	Query string `json:"query"`
+}
+
+// WorkspaceSymbol is one workspace/symbol result. Servers reply with either
+// this or the deprecated SymbolInformation shape; both carry the same
+// name/kind/location/containerName fields this client reads.
+type WorkspaceSymbol struct {
+	Name          string          `json:"name"`
+	Kind          SymbolKind      `json:"kind"`
+	Tags          []int           `json:"tags,omitempty"`
+	ContainerName string          `json:"containerName,omitempty"`
+	Location      Location        `json:"location"`
+	Data          json.RawMessage `json:"data,omitempty"`
 }
 
 type HoverResult struct {

@@ -22,6 +22,7 @@ func runFakeCompletionServer(server string) {
 	}
 	var lastText string
 	var pending json.RawMessage
+	var symbolURI string
 	opened, changed, ready := false, false, server != "go"
 	for {
 		msg, err := codec.Receive()
@@ -31,7 +32,10 @@ func runFakeCompletionServer(server string) {
 		var result any
 		switch msg.Method {
 		case "initialize":
-			caps := map[string]any{"definitionProvider": true, "completionProvider": map[string]bool{"resolveProvider": true}}
+			caps := map[string]any{"definitionProvider": true, "implementationProvider": true, "completionProvider": map[string]bool{"resolveProvider": true}}
+			if strings.HasPrefix(server, "symbols-") {
+				caps["workspaceSymbolProvider"] = true
+			}
 			if server == "roots" {
 				var params lsp.InitializeParams
 				if json.Unmarshal(msg.Params, &params) != nil {
@@ -58,6 +62,13 @@ func runFakeCompletionServer(server string) {
 			result = map[string]any{"capabilities": caps}
 		case "textDocument/didOpen":
 			opened = true
+			if strings.HasPrefix(server, "symbols-") {
+				var params lsp.DidOpenTextDocumentParams
+				if json.Unmarshal(msg.Params, &params) != nil {
+					return
+				}
+				symbolURI = lsp.FileURI(filepath.Join(filepath.Dir(lsp.URIToPath(params.TextDocument.URI)), "declaration.go"))
+			}
 		case "textDocument/didChange":
 			var change lsp.DidChangeTextDocumentParams
 			changed = opened && json.Unmarshal(msg.Params, &change) == nil &&
@@ -179,7 +190,16 @@ func runFakeCompletionServer(server string) {
 			if server == "extra" {
 				pos = 1
 			}
-			result = []lsp.Location{{URI: params.TextDocument.URI, Range: lsp.Range{Start: lsp.Position{Character: pos}}}, {URI: params.TextDocument.URI}}
+			result = []lsp.Location{{URI: params.TextDocument.URI, Range: lsp.Range{Start: lsp.Position{Character: pos}}}}
+		case "textDocument/implementation":
+			var pos lsp.TextDocumentPositionParams
+			if !changed || json.Unmarshal(msg.Params, &pos) != nil || pos.Position.Character != 1 {
+				return
+			}
+			result = []lsp.Location{
+				{URI: pos.TextDocument.URI, Range: lsp.Range{Start: lsp.Position{Character: 0}, End: lsp.Position{Character: 1}}},
+				{URI: pos.TextDocument.URI, Range: lsp.Range{Start: lsp.Position{Character: 1}, End: lsp.Position{Character: 2}}},
+			}
 		case "textDocument/documentSymbol":
 			if !changed {
 				return
@@ -205,7 +225,35 @@ func runFakeCompletionServer(server string) {
 				continue
 			}
 			result = items
+		case "workspace/symbol":
+			var params lsp.WorkspaceSymbolParams
+			if !opened || json.Unmarshal(msg.Params, &params) != nil || params.Query != "DefaultAlias" {
+				return
+			}
+			if server != "symbols-secondary" {
+				pending = msg.ID
+				_, _ = os.Stderr.WriteString("workspace symbols pending\n")
+				continue
+			}
+			shared := workspaceSymbol("DefaultAliasProvider", symbolURI, lsp.Position{}, lsp.Position{})
+			shared.ContainerName = "Secondary"
+			result = []lsp.WorkspaceSymbol{shared, workspaceSymbol("SecondaryOnly", symbolURI, lsp.Position{Line: 1}, lsp.Position{Line: 1})}
 		case "textDocument/didSave":
+			if strings.HasPrefix(server, "symbols-") {
+				msg.ID, pending = pending, nil
+				switch server {
+				case "symbols-merge":
+					shared := workspaceSymbol("DefaultAliasProvider", symbolURI, lsp.Position{}, lsp.Position{})
+					shared.ContainerName = "Primary"
+					result = []lsp.WorkspaceSymbol{workspaceSymbol("PrimaryOnly", symbolURI, lsp.Position{Line: 2}, lsp.Position{Line: 2}), shared}
+				case "symbols-error":
+					if msg.HasID() && codec.Send(map[string]any{"jsonrpc": "2.0", "id": msg.ID, "error": map[string]any{"code": -32603, "message": "unavailable"}}) != nil {
+						return
+					}
+					continue
+				}
+				break
+			}
 			ready = ready || pending != nil
 			msg.ID, pending = pending, nil
 			if server != "held" {

@@ -150,6 +150,7 @@ func TestLSPToastMissingAndReinstalledBinary(t *testing.T) {
 	a.Settings.LSP.NotifyAvailability = &no
 	executable := filepath.Join(t.TempDir(), "server.exe")
 	a.Settings.LSP.Servers["go"] = config.LSPServerConfig{Command: []string{executable}, Languages: map[string]string{".go": "go"}}
+	a.LspManager.UpdateConfig(&a.Settings.LSP)
 	a.NotifyLSPOpen("file.go", "go", nil)
 	if a.Root.Toast == nil {
 		t.Fatal("missing configured server did not warn independently")
@@ -205,6 +206,7 @@ func TestLSPToastCustomServerPreservesLanguageToolsSelection(t *testing.T) {
 			a.Settings.LSP.Servers["custom-go"] = config.LSPServerConfig{
 				Command: []string{filepath.Join(dir, "missing-server")}, Languages: map[string]string{".go": "go"},
 			}
+			a.LspManager.UpdateConfig(&a.Settings.LSP)
 			requireNoError(t, a.EditorGroup.OpenFile(goFile))
 			a.NotifyLSPOpen(goFile, "go", nil)
 			if a.Root.Toast == nil {

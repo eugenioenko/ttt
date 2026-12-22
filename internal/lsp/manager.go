@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -39,8 +40,11 @@ type serverStart struct {
 
 type Manager struct {
 	servers map[string]*serverStart
-	config  *config.LSPSettings
-	mu      sync.Mutex
+	// config is a detached copy of the caller's settings; configMu guards
+	// its replacement in UpdateConfig against concurrent readers.
+	config   *config.LSPSettings
+	configMu sync.RWMutex
+	mu       sync.Mutex
 
 	// One entry per running client, keyed like servers. State() aggregates
 	// them, since the editor shows a single indicator per server.
@@ -80,11 +84,42 @@ type Manager struct {
 }
 
 func NewManager(cfg *config.LSPSettings) *Manager {
+	// The manager owns a detached copy: callers keep mutating the
+	// persisted settings struct in place (ApplySettings), and goroutines
+	// reading the config must not race those writes.
 	return &Manager{
 		servers: make(map[string]*serverStart),
 		states:  make(map[string]ServerState),
-		config:  cfg,
+		config:  cloneLSPConfig(cfg),
 	}
+}
+
+func cloneLSPConfig(cfg *config.LSPSettings) *config.LSPSettings {
+	if cfg == nil {
+		return nil
+	}
+	clone := *cfg
+	clone.Servers = maps.Clone(cfg.Servers)
+	return &clone
+}
+
+// UpdateConfig replaces the configuration the manager serves from with a
+// detached copy of cfg.
+func (m *Manager) UpdateConfig(cfg *config.LSPSettings) {
+	m.configMu.Lock()
+	defer m.configMu.Unlock()
+	m.config = cloneLSPConfig(cfg)
+}
+
+// serverConfigs returns the server map. Installed maps are never
+// mutated, so callers may read the snapshot without holding the lock.
+func (m *Manager) serverConfigs() map[string]config.LSPServerConfig {
+	m.configMu.RLock()
+	defer m.configMu.RUnlock()
+	if m.config == nil {
+		return nil
+	}
+	return m.config.Servers
 }
 
 // clientKey identifies one server process by the root it was initialized in.
@@ -155,7 +190,7 @@ func (m *Manager) log(server, level, message string) {
 }
 
 func (m *Manager) ServerConfig(key string) config.LSPServerConfig {
-	if cfg, ok := m.config.Servers[strings.ToLower(key)]; ok {
+	if cfg, ok := m.serverConfigs()[strings.ToLower(key)]; ok {
 		return cfg
 	}
 	return config.LSPServerConfig{}
@@ -196,7 +231,7 @@ func (m *Manager) clientForLanguage(lang, workDir string, current func() bool) (
 		m.mu.Unlock()
 		return client, err
 	}
-	serverCfg, ok := m.config.Servers[server]
+	serverCfg, ok := m.serverConfigs()[server]
 	if !ok || len(serverCfg.Command) == 0 {
 		m.mu.Unlock()
 		return nil, fmt.Errorf("no LSP server command configured for %q", lang)
@@ -249,7 +284,8 @@ func (m *Manager) startClient(ctx context.Context, server, key, lang, workDir st
 	m.log(server, "info", "starting "+strings.Join(serverCfg.Command, " "))
 
 	client, err := NewClient(serverCfg.Command, workDir, ClientHooks{
-		OnLog: func(level, message string) { m.log(server, level, message) },
+		OnProjectStateChange: func() { m.notifyStateChange(true) },
+		OnLog:                func(level, message string) { m.log(server, level, message) },
 		OnExit: func() {
 			if m.forget(key, start) && m.OnRootFailed != nil {
 				m.OnRootFailed(server, workDir)
@@ -409,6 +445,18 @@ func (m *Manager) Providers(filePath, languageName string) []Provider {
 	return m.providers(filePath, languageName)
 }
 
+func (m *Manager) ConfiguredServers() []string {
+	configs := m.serverConfigs()
+	servers := make([]string, 0, len(configs))
+	for key, cfg := range configs {
+		if len(cfg.Command) != 0 {
+			servers = append(servers, key)
+		}
+	}
+	sort.Slice(servers, func(i, j int) bool { return serverBefore(configs, servers[i], servers[j]) })
+	return servers
+}
+
 // documentProviders serves server messages, which name a file only by URI, so
 // they reach the same servers the file's own requests do.
 func (m *Manager) documentProviders(path string) []Provider {
@@ -428,7 +476,8 @@ func (m *Manager) providers(filePath, languageName string) []Provider {
 	ext := strings.ToLower(filepath.Ext(filePath))
 	key := strings.ToLower(languageName)
 	var providers []Provider
-	for name, cfg := range m.config.Servers {
+	configs := m.serverConfigs()
+	for name, cfg := range configs {
 		if m.excludes(name, filePath) {
 			continue
 		}
@@ -438,14 +487,18 @@ func (m *Manager) providers(filePath, languageName string) []Provider {
 			providers = append(providers, Provider{name, key})
 		}
 	}
-	sort.Slice(providers, func(i, j int) bool {
-		oi, oj := m.config.Servers[providers[i].Server].Order, m.config.Servers[providers[j].Server].Order
-		if oi != oj {
-			return oi < oj
-		}
-		return providers[i].Server < providers[j].Server
-	})
+	sort.Slice(providers, func(i, j int) bool { return serverBefore(configs, providers[i].Server, providers[j].Server) })
 	return providers
+}
+
+// serverBefore orders by the given configuration snapshot, so a sort
+// never mixes Order values from two configurations.
+func serverBefore(configs map[string]config.LSPServerConfig, a, b string) bool {
+	first, second := configs[a].Order, configs[b].Order
+	if first != second {
+		return first < second
+	}
+	return a < b
 }
 
 func (m *Manager) acceptsDiagnostics(server, path string) bool {
