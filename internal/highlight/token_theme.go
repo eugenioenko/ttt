@@ -75,7 +75,8 @@ type tokenRule struct {
 }
 
 // NewTokenTheme returns nil when rules is empty or the rules would need more
-// style slots than term reserves; tokens then use the syntax styles.
+// style slots than term reserves; tokens then use the syntax styles. A theme
+// that fits only without underline and strikethrough is compiled without them.
 func NewTokenTheme(rules []TokenRule) *TokenTheme {
 	t := &TokenTheme{fgs: map[string]int{"": 0}, fonts: map[fontStyle]int{0: 0}}
 	fgList := []string{""}
@@ -103,6 +104,18 @@ func NewTokenTheme(rules []TokenRule) *TokenTheme {
 			}
 		}
 		t.rules = append(t.rules, compiled)
+	}
+	if len(fgList)*len(fontList) > term.MaxTokenStyles {
+		// Bold and italic alone need at most four slots per foreground.
+		t.fonts, fontList = map[fontStyle]int{0: 0}, []fontStyle{0}
+		for i := range t.rules {
+			font := t.rules[i].font & (fontBold | fontItalic)
+			t.rules[i].font = font
+			if _, ok := t.fonts[font]; !ok {
+				t.fonts[font] = len(fontList)
+				fontList = append(fontList, font)
+			}
+		}
 	}
 	if len(t.rules) == 0 || len(fgList)*len(fontList) > term.MaxTokenStyles {
 		return nil

@@ -1,6 +1,7 @@
 package highlight
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/eugenioenko/ttt/v2/internal/term"
@@ -55,6 +56,29 @@ func TestTokenThemeResolvesLikeVSCode(t *testing.T) {
 	}
 	if NewTokenTheme(nil) != nil {
 		t.Error("empty rules should compile to nil")
+	}
+}
+
+func TestTokenThemeDropsUnderlineWhenSlotsRunOut(t *testing.T) {
+	rules := []TokenRule{
+		{Selector: "a", FontStyle: ptr("bold")},
+		{Selector: "b", FontStyle: ptr("italic")},
+		{Selector: "c", FontStyle: ptr("bold italic")},
+		{Selector: "d", FontStyle: ptr("bold underline")},
+		{Selector: "e", FontStyle: ptr("strikethrough")},
+	}
+	for i := 1; i < term.MaxTokenStyles/4; i++ {
+		rules = append(rules, TokenRule{Selector: fmt.Sprintf("fg%d", i), Foreground: fmt.Sprintf("#%06x", i)})
+	}
+	theme := NewTokenTheme(rules)
+	if theme == nil {
+		t.Fatal("a theme that fits with bold and italic alone was rejected")
+	}
+	if got, want := theme.Styles[theme.resolve([]string{"d"})-term.TokenStyle(0)], (TokenStyle{Bold: true}); got != want {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+	if NewTokenTheme(append(rules, TokenRule{Selector: "more", Foreground: "#abcdef"})) != nil {
+		t.Error("a theme with too many foregrounds should compile to nil")
 	}
 }
 
