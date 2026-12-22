@@ -138,6 +138,7 @@ type LSPSettings struct {
 	Enabled             *bool                      `json:"enabled,omitempty"`
 	Hover               *bool                      `json:"hover,omitempty"`
 	InlayHints          *bool                      `json:"inlayHints,omitempty"`
+	InlayHintsOnHold    bool                       `json:"inlayHintsOnHold,omitempty"`
 	SemanticTokens      *bool                      `json:"semanticTokens,omitempty"`
 	Servers             map[string]LSPServerConfig `json:"servers,omitempty"`
 	Ignore              []string                   `json:"ignore,omitempty"`

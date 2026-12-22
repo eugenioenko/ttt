@@ -292,3 +292,56 @@ func TestInlayHintClearAllKeepsBufferHover(t *testing.T) {
 		t.Fatal("clearing inlay hints closed an unrelated hover")
 	}
 }
+
+func TestInlayHintsOnHoldDrawOnlyWhileHeld(t *testing.T) {
+	a, paths := fakePullServersApp(t, false, "a.go")
+	enabled := true
+	s := *a.Settings
+	s.LSP.InlayHints = &enabled
+	s.LSP.InlayHintsOnHold = true
+	a.ApplySettings(s)
+	a.inlayHints.holdReported = true
+	shown := func() bool {
+		overlay := a.EditorGroup.Editor.DiffOverlay
+		return overlay != nil && len(overlay.GhostText) != 0
+	}
+
+	d := a.lspDocs.target(paths[0], "go")
+	key := inlayKey{path: paths[0], version: d.version, epoch: d.epoch, root: d.root, languageID: "go"}
+	reply := inlayHintsReply{hints: []lsp.InlayHint{{Label: lsp.InlayHintLabel{Value: "HINT"}}}}
+	a.applyInlayHints(key, "go", reply, nil)
+	if shown() {
+		t.Fatal("hints drawn before the hold")
+	}
+	a.inlayHints.SetHeld(true)
+	if !shown() {
+		t.Fatal("hints not drawn while held")
+	}
+	if _, _, ok := a.inlayHints.HintAt(paths[0], 0, 0, 0); !ok {
+		t.Fatal("no hint under the pointer while held")
+	}
+	a.inlayHints.SetHeld(false)
+	if shown() {
+		t.Fatal("hints still drawn after the release")
+	}
+	if _, _, ok := a.inlayHints.HintAt(paths[0], 0, 0, 0); ok {
+		t.Fatal("a hidden hint answered a hover")
+	}
+}
+
+// A screen that cannot report the hold must not hide hints for good.
+func TestInlayHintsOnHoldStayDrawnWithoutHoldReports(t *testing.T) {
+	a, paths := fakePullServersApp(t, false, "a.go")
+	enabled := true
+	s := *a.Settings
+	s.LSP.InlayHints = &enabled
+	s.LSP.InlayHintsOnHold = true
+	a.ApplySettings(s)
+
+	d := a.lspDocs.target(paths[0], "go")
+	key := inlayKey{path: paths[0], version: d.version, epoch: d.epoch, root: d.root, languageID: "go"}
+	a.applyInlayHints(key, "go", inlayHintsReply{hints: []lsp.InlayHint{{Label: lsp.InlayHintLabel{Value: "HINT"}}}}, nil)
+	if overlay := a.EditorGroup.Editor.DiffOverlay; overlay == nil || len(overlay.GhostText) == 0 {
+		t.Fatal("hints hidden on a screen that never reports the hold")
+	}
+}
