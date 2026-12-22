@@ -223,6 +223,15 @@ func TestTableKeyboardPageHomeEnd(t *testing.T) {
 			t.Fatalf("key %v: selected should be %d, got %d", step.key, step.want, tbl.SelectedIndex())
 		}
 	}
+
+	// Wheel-scrolled away from row 0: Home must reveal it even though the
+	// selected index does not change.
+	tbl.scrollTop = 20
+	tbl.HandleEvent(tcell.NewEventKey(tcell.KeyHome, "", tcell.ModNone))
+	renderWidget(tbl, 0, 0, 20, 10)
+	if tbl.scrollTop != 0 {
+		t.Fatalf("after Home with scrollTop away, scrollTop should be 0, got %d", tbl.scrollTop)
+	}
 }
 
 func TestTableKeyboardEnterFiresOnSelect(t *testing.T) {

@@ -793,9 +793,11 @@ func (t *TableWidget) handleKey(ev *tcell.EventKey) EventResult {
 		return EventConsumed
 	case tcell.KeyHome:
 		t.selected = 0
+		t.lastSel = -1
 		return EventConsumed
 	case tcell.KeyEnd:
 		t.selected = max(0, len(t.Config.Rows)-1)
+		t.lastSel = -1
 		return EventConsumed
 	case tcell.KeyPgUp, tcell.KeyPgDn:
 		if len(t.Config.Rows) > 0 {
@@ -805,6 +807,7 @@ func (t *TableWidget) handleKey(ev *tcell.EventKey) EventResult {
 			} else {
 				t.selected = min(len(t.Config.Rows)-1, t.selected+step)
 			}
+			t.lastSel = -1
 		}
 		return EventConsumed
 	case tcell.KeyEscape:
