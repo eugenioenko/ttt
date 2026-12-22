@@ -683,6 +683,8 @@ Configure automatic code actions that run before each save:
 }
 ```
 
+ttt requests each kind in the listed order, using the text left by the previous action. For each request it applies the first enabled text edit of the requested kind or a more specific kind, such as `source.fixAll.eslint` for `source.fixAll`.
+
 ## LSP Settings Reference
 
 All LSP settings are nested under `lsp.*` in `settings.json`. Autocomplete settings are separate, under `autocomplete.*`.

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"strconv"
+	"strings"
 
 	"github.com/eugenioenko/ttt/v2/internal/asynctask"
 	"github.com/eugenioenko/ttt/v2/internal/i18n"
@@ -19,31 +20,52 @@ func (a *App) RunCodeActionsOnSave(path, lang string) {
 	if len(a.Settings.LSP.CodeActionsOnSave) == 0 {
 		return
 	}
-	source, ok := a.primaryEdit(path, lang, true)
-	if !ok {
-		return
-	}
-	client := source.editClient(a)
-	if client == nil {
-		return
-	}
-	lineCount := len(source.buf.Lines)
-	fullRange := lsp.Range{
-		Start: lsp.Position{Line: 0, Character: 0},
-		End:   lsp.Position{Line: lineCount, Character: 0},
-	}
-	actions, err := client.CodeAction(FileURI(path), fullRange, a.Settings.LSP.CodeActionsOnSave)
-	if err != nil {
-		slog.Error("lsp codeActionsOnSave", "err", err)
-		return
-	}
-	if !source.editCurrent(a) {
-		return
-	}
-	for _, action := range actions {
-		if action.Edit != nil {
-			a.applyCodeActionEdit(path, action.Edit)
+	ctx, cancel := lsp.WithRequestTimeout(context.Background())
+	defer cancel()
+	a.runCodeActionsOnSave(ctx, path, lang)
+}
+
+func (a *App) runCodeActionsOnSave(ctx context.Context, path, lang string) {
+	// All alternatives in a reply address the same document version.
+	// Request the next kind only after syncing the previous edit.
+	for _, kind := range a.Settings.LSP.CodeActionsOnSave {
+		if ctx.Err() != nil {
+			return
 		}
+		if kind == "" {
+			continue
+		}
+		source, ok := a.primaryEdit(path, lang, true)
+		if !ok {
+			return
+		}
+		client := source.editClientContext(ctx, a)
+		if client == nil {
+			return
+		}
+		lineCount := len(source.buf.Lines)
+		edit := waitForSaveAction(ctx, func() *lsp.WorkspaceEdit {
+			return requestCodeActionEdit(ctx, client, path, kind, lineCount)
+		})
+		if ctx.Err() != nil || !source.editCurrent(a) {
+			return
+		}
+		if edit != nil {
+			a.applyCodeActionEdit(path, edit)
+		}
+	}
+}
+
+// A blocked transport write can outlive ctx until the LSP write timer fires.
+// Keep the UI wait bounded and let the worker discard any late result.
+func waitForSaveAction(ctx context.Context, request func() *lsp.WorkspaceEdit) *lsp.WorkspaceEdit {
+	result := make(chan *lsp.WorkspaceEdit, 1)
+	go func() { result <- request() }()
+	select {
+	case edit := <-result:
+		return edit
+	case <-ctx.Done():
+		return nil
 	}
 }
 
@@ -77,27 +99,31 @@ func (a *App) RequestCodeAction(path, lang, kind string) {
 		if client == nil {
 			return
 		}
-		fullRange := lsp.Range{
-			Start: lsp.Position{Line: 0, Character: 0},
-			End:   lsp.Position{Line: lineCount, Character: 0},
-		}
-		actions, err := client.CodeAction(FileURI(path), fullRange, []string{kind})
-		if err != nil {
-			slog.Error("lsp codeAction", "err", err)
-			return
-		}
-		if edit := pickCodeActionEdit(actions); edit != nil {
+		if edit := requestCodeActionEdit(context.Background(), client, path, kind, lineCount); edit != nil {
 			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeActionResult{source: source, Edit: edit}))
 		}
 	}()
 }
 
+func requestCodeActionEdit(ctx context.Context, client *lsp.Client, path, kind string, lineCount int) *lsp.WorkspaceEdit {
+	fullRange := lsp.Range{End: lsp.Position{Line: lineCount}}
+	actions, err := client.CodeActionWithDiagnostics(ctx, FileURI(path), fullRange, []string{kind}, nil)
+	if err != nil {
+		slog.Error("lsp codeAction", "kind", kind, "err", err)
+		return nil
+	}
+	return pickCodeActionEdit(actions, kind, path)
+}
+
 // pickCodeActionEdit returns the first action's edit that ttt can apply. If
 // none can, it returns the first one with file operations, so applying it
 // reports why nothing changed.
-func pickCodeActionEdit(actions []lsp.CodeAction) *lsp.WorkspaceEdit {
+func pickCodeActionEdit(actions []lsp.CodeAction, kind, path string) *lsp.WorkspaceEdit {
 	var unsupported *lsp.WorkspaceEdit
 	for _, action := range actions {
+		if action.Disabled != nil || (action.Kind != kind && !strings.HasPrefix(action.Kind, kind+".")) {
+			continue
+		}
 		batches, err := action.Edit.TextEdits()
 		if errors.Is(err, lsp.ErrFileOperations) {
 			if unsupported == nil {
@@ -105,8 +131,10 @@ func pickCodeActionEdit(actions []lsp.CodeAction) *lsp.WorkspaceEdit {
 			}
 			continue
 		}
-		if len(batches) > 0 {
-			return action.Edit
+		for _, batch := range batches {
+			if URIToPath(batch.URI) == path {
+				return action.Edit
+			}
 		}
 	}
 	return unsupported

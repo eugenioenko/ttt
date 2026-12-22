@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -90,6 +91,32 @@ func TestMultiLSPFormatOnSaveSeesCodeActionEdits(t *testing.T) {
 	}
 }
 
+func TestSaveRequestsEachCodeActionAgainstUpdatedText(t *testing.T) {
+	a, path, _ := multiCompletionApp(t, "edit")
+	<-a.lspDocs.target(path, "go").sent
+	a.EditorGroup.Editor.OnChange = func() { a.NotifyLSPChange(path, "go", a.editorBuffer().Lines) }
+	a.Settings.LSP.CodeActionsOnSave = []string{"source.organizeImports", "source.fixAll"}
+	a.SaveFile()
+	b, err := os.ReadFile(path)
+	requireNoError(t, err)
+	if got := string(b); got != "fix(imports(s))\n" {
+		t.Fatalf("saved %q, want Fix All applied to organized imports", got)
+	}
+}
+
+func TestOrganizeImportsIgnoresUnrequestedActions(t *testing.T) {
+	a, path, _ := multiCompletionApp(t, "edit")
+	sim := term.NewSimScreen()
+	requireNoError(t, sim.Init())
+	t.Cleanup(sim.Fini)
+	a.Screen = term.NewTcellScreenFrom(sim)
+	a.RequestCodeAction(path, "go", "source.organizeImports")
+	a.applyCodeActionResult(syncFailureEvent(t, sim).(*CodeActionResult))
+	if got := a.editorBuffer().Lines[0]; got != "imports(s)" {
+		t.Fatalf("organized imports produced %q", got)
+	}
+}
+
 func TestMultiLSPRenameChecksAllOpenTargets(t *testing.T) {
 	a, path, _ := multiCompletionApp(t, "edit")
 	<-a.lspDocs.target(path, "go").sent
@@ -151,4 +178,36 @@ func TestMultiLSPRangeFormattingUsesUTF16(t *testing.T) {
 	if got := a.editorBuffer().Lines[0]; got != "😀edit(s)" {
 		t.Fatalf("formatted the wrong selection: %q", got)
 	}
+}
+
+func TestSaveCodeActionsShareCancellation(t *testing.T) {
+	a, path, _ := multiCompletionApp(t, "edit")
+	<-a.lspDocs.target(path, "go").sent
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	a.EditorGroup.Editor.OnChange = func() {
+		a.NotifyLSPChange(path, "go", a.editorBuffer().Lines)
+		cancel()
+	}
+	a.Settings.LSP.CodeActionsOnSave = []string{"source.organizeImports", "source.fixAll"}
+	a.runCodeActionsOnSave(ctx, path, "go")
+	if got := a.editorBuffer().Lines[0]; got != "imports(s)" {
+		t.Fatalf("actions after cancellation: %q", got)
+	}
+}
+
+func TestSaveActionDeadlineWhileWriteBlocked(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		release := make(chan struct{})
+		defer close(release)
+		edit := waitForSaveAction(ctx, func() *lsp.WorkspaceEdit {
+			<-release
+			return &lsp.WorkspaceEdit{}
+		})
+		if edit != nil || ctx.Err() != context.DeadlineExceeded {
+			t.Fatalf("blocked write returned edit=%v, err=%v", edit, ctx.Err())
+		}
+	})
 }
