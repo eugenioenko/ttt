@@ -1,6 +1,7 @@
 package symbolserver
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -28,7 +29,7 @@ func TestReferencePreviewUsesOpenTextAndExactIdentifier(t *testing.T) {
 		declaration: {text: "interface IDataContext {}"},
 		openUse:     {text: "\nIDataContext NewField;"},
 	}}
-	result, err := s.references(declaration, lsp.Position{Line: 0, Character: 11}, false)
+	result, err := references(context.Background(), s.referencesSnapshot(declaration), declaration, lsp.Position{Line: 0, Character: 11}, false)
 	if err != nil {
 		t.Fatal(err)
 	}

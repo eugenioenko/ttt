@@ -1,6 +1,7 @@
 package symbolserver
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,7 +31,7 @@ func TestDeclarationPreview(t *testing.T) {
 		{"DefaultAlias.*", nil},
 		{"  ", nil},
 	} {
-		result, err := s.search(tc.query)
+		result, err := searchSymbols(context.Background(), s.searchSnapshot(), tc.query)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -40,7 +41,7 @@ func TestDeclarationPreview(t *testing.T) {
 		}
 	}
 	s.open[path] = overlay{}
-	result, err := s.search("DefaultAlias")
+	result, err := searchSymbols(context.Background(), s.searchSnapshot(), "DefaultAlias")
 	if err != nil || len(result.([]symbol)) > 0 {
 		t.Fatalf("nonmatching overlay did not mask disk: result=%v err=%v", result, err)
 	}
@@ -69,7 +70,7 @@ func TestClosedDeclarationFileSizeBoundary(t *testing.T) {
 			for _, input := range []struct{ name, path string }{{"directory", root}, {"file", path}} {
 				t.Run(input.name, func(t *testing.T) {
 					s := server{roots: []string{input.path}}
-					result, err := s.search("SizeBoundary")
+					result, err := searchSymbols(context.Background(), s.searchSnapshot(), "SizeBoundary")
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -85,6 +86,48 @@ func TestClosedDeclarationFileSizeBoundary(t *testing.T) {
 						t.Fatalf("closed file of %d bytes returned %+v; want SizeBoundary at its declaration", tc.size, hits)
 					}
 				})
+			}
+		})
+	}
+}
+
+func TestDeclarationPreviewEdgeCases(t *testing.T) {
+	requireRipgrep(t)
+	for _, tc := range []struct {
+		name   string
+		source string
+		query  string
+		want   []string
+		line   int // expected line of first hit when want is non-empty
+	}{
+		{"escaped identifier", "class @event {}\n", "event", []string{"event"}, 0},
+		{"name on next line", "class\nSplitName {}\n", "SplitName", []string{"SplitName"}, 1},
+		{"two declarations one line", "class One {} class Other {}\n", "O", []string{"One", "Other"}, 0},
+		{"comment ghost", "// class Ghost {}\n", "Ghost", nil, 0},
+		{"string ghost", "class Holder { string s = \"class Phantom {}\"; }\n", "Phantom", nil, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			path := filepath.Join(root, "Edge.cs")
+			if err := os.WriteFile(path, []byte(tc.source), 0600); err != nil {
+				t.Fatal(err)
+			}
+			s := server{roots: []string{root}, open: make(map[string]overlay)}
+			result, err := searchSymbols(context.Background(), s.searchSnapshot(), tc.query)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := result.([]symbol)
+			if len(got) != len(tc.want) {
+				t.Fatalf("got %+v, want names %v", got, tc.want)
+			}
+			for i, want := range tc.want {
+				if got[i].Name != want {
+					t.Fatalf("got %+v, want names %v", got, tc.want)
+				}
+			}
+			if len(got) > 0 && got[0].Location.Range.Start.Line != tc.line {
+				t.Fatalf("first hit line = %d, want %d (%+v)", got[0].Location.Range.Start.Line, tc.line, got[0])
 			}
 		})
 	}

@@ -12,48 +12,80 @@ import (
 	"github.com/eugenioenko/ttt/v2/internal/symbolindex"
 )
 
-func (s *server) ripgrepDeclarationSymbols(ctx context.Context, query string, limit int) ([]symbol, error) {
+// ripgrepDeclarationSymbols uses ripgrep only as a candidate prefilter:
+// every candidate file is then validated with the comment/string-aware
+// C# extractor, which yields the real name span (handling escaped @names,
+// names on the line after the keyword, and several declarations per line).
+func ripgrepDeclarationSymbols(ctx context.Context, query string, limit int, roots []string, ignored map[string]bool) ([]symbol, error) {
 	q := strings.TrimSpace(query)
-	if q == "" || len(s.roots) == 0 {
+	if q == "" || len(roots) == 0 {
 		return nil, nil
 	}
-	pattern := `(?i)\b(class|interface|struct|record|enum)\s+\w*` + regexp.QuoteMeta(q)
+	pattern := `(?i)\b(class|interface|struct|record|enum)\s+@?\w*` + regexp.QuoteMeta(q)
 	found, err := search.FindAllMatches(ctx, search.Options{
 		CaseSensitive: false,
 		UseRegex:      true,
+		Multiline:     true,
 		Include:       "*.cs",
 		Exclude:       "**/bin/**,**/obj/**,**/node_modules/**,**/.pdca/**",
 		Query:         pattern,
 		MaxFileBytes:  symbolindex.MaxSourceBytes,
-	}, s.searchRoots())
+	}, roots)
 	if err != nil || len(found) == 0 {
 		return nil, err
 	}
+	lowerQuery := strings.ToLower(q)
 	results := make([]symbol, 0)
-	for _, m := range sortedMatches(found, s.open) {
+	seen := make(map[symbol]bool)
+	for _, path := range candidateFiles(found, ignored) {
 		if len(results) >= limit {
 			break
 		}
-		name, kind, col, ok := declarationNameAt(m.LineText, q)
-		if !ok {
-			continue
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return results, ctxErr
 		}
-		hit := symbol{
-			Name: name,
-			Kind: int(kind),
-			Location: location{
-				URI: lsp.FileURI(m.FilePath),
-				Range: span{
-					Start: position{Line: m.LineNum - 1, Character: lsp.RuneToUTF16(m.LineText, col)},
-					End:   position{Line: m.LineNum - 1, Character: lsp.RuneToUTF16(m.LineText, col+len([]rune(name)))},
+		for _, r := range extractCandidate(path) {
+			if !isTypeRecordKind(r.Kind) || !strings.Contains(strings.ToLower(r.Name), lowerQuery) {
+				continue
+			}
+			hit := symbol{
+				Name: r.Name,
+				Kind: r.Kind,
+				Location: location{
+					URI:   lsp.FileURI(path),
+					Range: span{Start: position{Line: r.Line, Character: r.Col}, End: position{Line: r.EndLine, Character: r.EndCol}},
 				},
-			},
-		}
-		if len(results) == 0 || results[len(results)-1] != hit {
-			results = append(results, hit)
+			}
+			if !seen[hit] {
+				seen[hit] = true
+				results = append(results, hit)
+				if len(results) >= limit {
+					break
+				}
+			}
 		}
 	}
 	return results, nil
+}
+
+func isTypeRecordKind(kind int) bool {
+	switch kind {
+	case symbolindex.KindClass, symbolindex.KindInterface, symbolindex.KindStruct, symbolindex.KindEnum:
+		return true
+	}
+	return false
+}
+
+func candidateFiles(found map[string][]search.Match, ignored map[string]bool) []string {
+	var files []string
+	seen := make(map[string]bool)
+	for _, m := range sortedMatches(found, ignored) {
+		if !seen[m.FilePath] {
+			seen[m.FilePath] = true
+			files = append(files, m.FilePath)
+		}
+	}
+	return files
 }
 
 func (s *server) searchRoots() []string {
@@ -68,7 +100,7 @@ func (s *server) searchRoots() []string {
 	return roots
 }
 
-func sortedMatches(found map[string][]search.Match, ignored map[string]overlay) []search.Match {
+func sortedMatches(found map[string][]search.Match, ignored map[string]bool) []search.Match {
 	flat := make([]search.Match, 0, len(found))
 	for path, ms := range found {
 		if _, open := ignored[path]; !open && strings.HasSuffix(strings.ToLower(path), ".cs") {

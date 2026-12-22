@@ -60,11 +60,20 @@ func TestWorkspaceSymbolDocumentLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	replies := jsonrpc.NewCodec(&out, nil)
+	// Search workers reply out of order; collect by ID.
+	byID := make(map[string]jsonrpc.Message)
+	for len(byID) < 7 {
+		msg, err := replies.Receive()
+		if err != nil {
+			t.Fatalf("receive: %v", err)
+		}
+		byID[string(msg.ID)] = msg
+	}
 	receive := func(id string) jsonrpc.Message {
 		t.Helper()
-		msg, err := replies.Receive()
-		if err != nil || string(msg.ID) != `"`+id+`"` {
-			t.Fatalf("%s: reply=%+v err=%v", id, msg, err)
+		msg, ok := byID[`"`+id+`"`]
+		if !ok {
+			t.Fatalf("no reply for %s", id)
 		}
 		return msg
 	}
@@ -87,7 +96,7 @@ func TestWorkspaceSymbolDocumentLifecycle(t *testing.T) {
 		msg := receive(want.id)
 		var got []symbol
 		if err := json.Unmarshal(msg.Result, &got); err != nil || len(got) != 1 {
-			t.Fatalf("%s: result %s (error: %v)", want.id, msg.Result, err)
+			t.Fatalf("%s: result %s replyError=%v (error: %v)", want.id, msg.Result, msg.Error, err)
 		}
 		expected := symbol{Name: want.name, Kind: 5, Location: location{URI: uri, Range: span{
 			Start: position{want.line, want.col},
@@ -102,5 +111,23 @@ func TestWorkspaceSymbolDocumentLifecycle(t *testing.T) {
 	}
 	if data, err := os.ReadFile(path); err != nil || string(data) != disk {
 		t.Fatalf("file changed: %q, %v", data, err)
+	}
+}
+
+func TestCancelInflightByID(t *testing.T) {
+	var cancelledByID, cancelledOther bool
+	s := &server{inflight: map[string]inflightRequest{
+		`1`: {method: "workspace/symbol", cancel: func() { cancelledOther = true }},
+		`2`: {method: "textDocument/references", cancel: func() { cancelledByID = true }},
+	}}
+	s.cancelInflight(jsonrpc.Message{Params: json.RawMessage(`{"id":2}`)})
+	if !cancelledByID || cancelledOther {
+		t.Fatalf("cancelInflight: byID=%v other=%v, want only the addressed request cancelled", cancelledByID, cancelledOther)
+	}
+	if _, ok := s.inflight[`2`]; ok {
+		t.Fatal("cancelled worker still tracked as inflight")
+	}
+	if _, ok := s.inflight[`1`]; !ok {
+		t.Fatal("unrelated worker was dropped from inflight")
 	}
 }

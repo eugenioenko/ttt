@@ -3,10 +3,11 @@ package symbolserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
-	"net/url"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -34,62 +35,282 @@ type server struct {
 	open                  map[string]overlay
 	index                 *symbolindex.Index
 	implementationIndex   implementationCache
+	// inflight tracks running search workers by request ID. It is owned
+	// by the receive loop; workers only receive immutable snapshots.
+	inflight map[string]inflightRequest
 }
 
+type inflightRequest struct {
+	cancel context.CancelFunc
+	method string
+}
+
+type workerDone struct {
+	id      string
+	refresh bool
+}
+
+const requestCancelledCode = -32800
+
+// Serve receives messages on one goroutine and owns all document state on
+// the receive loop. Long-running searches run in workers with per-request
+// contexts fed from immutable snapshots, so $/cancelRequest notifications
+// and replacement queries stay responsive while a scan is running.
 func Serve(in io.Reader, out io.Writer, cacheDir string) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	rpc := jsonrpc.NewCodec(in, out)
 	rpc.SetMaxContentLength(16 << 20)
-	s := server{open: make(map[string]overlay), implementationIndex: implementationCache{dir: cacheDir}}
+	s := server{
+		open:                make(map[string]overlay),
+		implementationIndex: implementationCache{dir: cacheDir},
+		inflight:            make(map[string]inflightRequest),
+	}
+	type incoming struct {
+		msg jsonrpc.Message
+		err error
+	}
+	messages := make(chan incoming, 16)
+	go func() {
+		for {
+			msg, err := rpc.Receive()
+			messages <- incoming{msg: msg, err: err}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	completions := make(chan workerDone, 16)
+	drainWorkers := func() {
+		for len(s.inflight) > 0 {
+			done := <-completions
+			delete(s.inflight, done.id)
+		}
+	}
 	for {
-		msg, err := rpc.Receive()
-		if err != nil {
-			return err
-		}
-		if msg.JSONRPC != "2.0" || msg.Method == "" {
-			continue
-		}
-		if !msg.HasID() {
-			if msg.Method == "exit" {
-				if s.shutdown {
-					return nil
+		select {
+		case done := <-completions:
+			delete(s.inflight, done.id)
+			if done.refresh {
+				s.refreshImplementations(ctx)
+			}
+		case item := <-messages:
+			if item.err != nil {
+				drainWorkers()
+				return item.err
+			}
+			msg := item.msg
+			if msg.JSONRPC != "2.0" || msg.Method == "" {
+				continue
+			}
+			if !msg.HasID() {
+				if msg.Method == "exit" {
+					drainWorkers()
+					if s.shutdown {
+						return nil
+					}
+					return fmt.Errorf("exit received before shutdown")
 				}
-				return fmt.Errorf("exit received before shutdown")
+				if msg.Method == "$/cancelRequest" {
+					s.cancelInflight(msg)
+				} else if s.initialized && !s.shutdown {
+					s.notify(msg)
+				}
+				continue
 			}
-			if s.initialized && !s.shutdown {
-				s.notify(msg)
-			}
-			continue
+			s.handleRequest(rpc, ctx, msg, completions)
 		}
-		result, rpcErr := s.request(msg)
+	}
+}
+
+// handleRequest runs on the receive loop. initialize/shutdown and error
+// replies are synchronous; searches are dispatched to workers.
+func (s *server) handleRequest(rpc *jsonrpc.Codec, ctx context.Context, msg jsonrpc.Message, completions chan<- workerDone) {
+	sendReply := func(result any, rpcErr *jsonrpc.Error) {
 		reply := jsonrpc.Reply{JSONRPC: "2.0", ID: msg.ID, Error: rpcErr}
 		if rpcErr == nil {
-			reply.Result, err = json.Marshal(result)
+			data, err := json.Marshal(result)
 			if err != nil {
-				return err
+				return
 			}
+			reply.Result = data
 		}
-		if err := rpc.Send(reply); err != nil {
-			return err
-		}
-		if msg.Method == "workspace/symbol" || msg.Method == "textDocument/implementation" ||
-			(msg.Method == "initialize" && s.hasImplementationCache()) {
+		_ = rpc.Send(reply)
+	}
+	switch {
+	case s.shutdown:
+		sendReply(nil, &jsonrpc.Error{Code: -32600, Message: "server already shut down"})
+		return
+	case !s.initialized && msg.Method != "initialize":
+		sendReply(nil, &jsonrpc.Error{Code: -32002, Message: "server not initialized"})
+		return
+	}
+	switch msg.Method {
+	case "workspace/symbol", "textDocument/references", "textDocument/implementation":
+		s.startWorker(rpc, ctx, msg, completions, sendReply)
+	default:
+		result, rpcErr := s.request(msg)
+		sendReply(result, rpcErr)
+		if msg.Method == "initialize" && rpcErr == nil && s.hasImplementationCache() {
 			s.refreshImplementations(ctx)
 		}
 	}
 }
 
-func localPath(uri string) string {
-	u, err := url.Parse(uri)
-	if err != nil || u.Scheme != "file" || u.Host != "" || u.RawQuery != "" || u.Fragment != "" {
-		return ""
+func (s *server) startWorker(rpc *jsonrpc.Codec, serverCtx context.Context, msg jsonrpc.Message, completions chan<- workerDone, sendReply func(any, *jsonrpc.Error)) {
+	invalidParams := &jsonrpc.Error{Code: -32602, Message: "invalid parameters"}
+	var work func(ctx context.Context) (any, *jsonrpc.Error)
+	switch msg.Method {
+	case "workspace/symbol":
+		var params struct {
+			Query *string `json:"query"`
+		}
+		if json.Unmarshal(msg.Params, &params) != nil || params.Query == nil {
+			sendReply(nil, invalidParams)
+			return
+		}
+		snap := s.searchSnapshot()
+		query := *params.Query
+		work = func(ctx context.Context) (any, *jsonrpc.Error) {
+			return searchSymbols(ctx, snap, query)
+		}
+	case "textDocument/references":
+		var params lsp.ReferenceParams
+		if json.Unmarshal(msg.Params, &params) != nil || !lsp.ValidPosition(params.Position) {
+			sendReply(nil, invalidParams)
+			return
+		}
+		path := localPath(params.TextDocument.URI)
+		if path == "" {
+			sendReply(nil, invalidParams)
+			return
+		}
+		snap := s.referencesSnapshot(path)
+		pos, includeDeclaration := params.Position, params.Context.IncludeDeclaration
+		work = func(ctx context.Context) (any, *jsonrpc.Error) {
+			return references(ctx, snap, path, pos, includeDeclaration)
+		}
+	case "textDocument/implementation":
+		var params lsp.TextDocumentPositionParams
+		if json.Unmarshal(msg.Params, &params) != nil || !lsp.ValidPosition(params.Position) {
+			sendReply(nil, invalidParams)
+			return
+		}
+		path := localPath(params.TextDocument.URI)
+		if path == "" {
+			sendReply(nil, invalidParams)
+			return
+		}
+		snap := s.implementationsSnapshot(path)
+		pos := params.Position
+		work = func(ctx context.Context) (any, *jsonrpc.Error) {
+			return implementations(ctx, snap, path, pos)
+		}
 	}
-	path := lsp.URIToPath(uri)
-	if !filepath.IsAbs(path) || strings.ContainsRune(path, 0) {
+	id := string(msg.ID)
+	reqCtx, cancel := context.WithTimeout(serverCtx, 10*time.Second)
+	s.inflight[id] = inflightRequest{cancel: cancel, method: msg.Method}
+	go func() {
+		defer cancel()
+		result, rpcErr := work(reqCtx)
+		if rpcErr == nil && errors.Is(reqCtx.Err(), context.Canceled) {
+			rpcErr = &jsonrpc.Error{Code: requestCancelledCode, Message: "request cancelled"}
+		}
+		sendReply(result, rpcErr)
+		completions <- workerDone{
+			id:      id,
+			refresh: msg.Method == "workspace/symbol" || msg.Method == "textDocument/implementation",
+		}
+	}()
+}
+
+func (s *server) cancelInflight(msg jsonrpc.Message) {
+	var params struct {
+		ID json.RawMessage `json:"id"`
+	}
+	if json.Unmarshal(msg.Params, &params) != nil {
+		return
+	}
+	id := string(params.ID)
+	if entry, ok := s.inflight[id]; ok {
+		entry.cancel()
+		delete(s.inflight, id)
+	}
+}
+
+func localPath(uri string) string {
+	path, ok := lsp.FilePathFromURI(uri)
+	if !ok || !filepath.IsAbs(path) || strings.ContainsRune(path, 0) {
 		return ""
 	}
 	return filepath.Clean(path)
+}
+
+// Immutable per-request snapshots captured on the receive loop.
+
+type searchSnapshot struct {
+	index *symbolindex.Index
+	roots []string
+	open  map[string]bool
+}
+
+func (s *server) searchSnapshot() searchSnapshot {
+	if s.index == nil {
+		var records []symbolindex.Record
+		paths := make([]string, 0, len(s.open))
+		for path := range s.open {
+			paths = append(paths, path)
+		}
+		sort.Strings(paths)
+		for _, path := range paths {
+			records = append(records, s.open[path].records...)
+		}
+		s.index = symbolindex.Build(records)
+	}
+	open := make(map[string]bool, len(s.open))
+	for path := range s.open {
+		open[path] = true
+	}
+	return searchSnapshot{index: s.index, roots: s.searchRoots(), open: open}
+}
+
+type referencesSnapshot struct {
+	docText string
+	open    map[string]string
+	roots   []string
+}
+
+func (s *server) referencesSnapshot(path string) referencesSnapshot {
+	open := make(map[string]string, len(s.open))
+	for p, doc := range s.open {
+		open[p] = doc.text
+	}
+	return referencesSnapshot{docText: s.open[path].text, open: open, roots: s.searchRoots()}
+}
+
+type implementationsSnapshot struct {
+	docText      string
+	records      []symbolindex.Record
+	parsed       map[string]bool
+	cacheRecords []symbolindex.Record
+	roots        []string
+}
+
+func (s *server) implementationsSnapshot(path string) implementationsSnapshot {
+	s.implementationIndex.applyUpdates()
+	var records []symbolindex.Record
+	parsed := make(map[string]bool)
+	for file, doc := range s.open {
+		records = append(records, doc.records...)
+		parsed[file] = true
+	}
+	return implementationsSnapshot{
+		docText:      s.open[path].text,
+		records:      records,
+		parsed:       parsed,
+		cacheRecords: slices.Clone(s.implementationIndex.records),
+		roots:        s.searchRoots(),
+	}
 }
 
 func (s *server) request(msg jsonrpc.Message) (any, *jsonrpc.Error) {
@@ -135,34 +356,6 @@ func (s *server) request(msg jsonrpc.Message) (any, *jsonrpc.Error) {
 	case "shutdown":
 		s.shutdown = true
 		return nil, nil
-	case "workspace/symbol":
-		var params struct {
-			Query *string `json:"query"`
-		}
-		if json.Unmarshal(msg.Params, &params) != nil || params.Query == nil {
-			return nil, invalidParams
-		}
-		return s.search(*params.Query)
-	case "textDocument/references":
-		var params lsp.ReferenceParams
-		if json.Unmarshal(msg.Params, &params) != nil || !lsp.ValidPosition(params.Position) {
-			return nil, invalidParams
-		}
-		path := localPath(params.TextDocument.URI)
-		if path == "" {
-			return nil, invalidParams
-		}
-		return s.references(path, params.Position, params.Context.IncludeDeclaration)
-	case "textDocument/implementation":
-		var params lsp.TextDocumentPositionParams
-		if json.Unmarshal(msg.Params, &params) != nil || !lsp.ValidPosition(params.Position) {
-			return nil, invalidParams
-		}
-		path := localPath(params.TextDocument.URI)
-		if path == "" {
-			return nil, invalidParams
-		}
-		return s.implementations(path, params.Position)
 	default:
 		return nil, &jsonrpc.Error{Code: jsonrpc.CodeMethodNotFound, Message: "method not found"}
 	}
@@ -213,31 +406,17 @@ func (s *server) notify(msg jsonrpc.Message) {
 	s.index = nil
 }
 
-func (s *server) search(query string) (any, *jsonrpc.Error) {
+func searchSymbols(ctx context.Context, snap searchSnapshot, query string) (any, *jsonrpc.Error) {
 	const limit = 100
 	query = strings.TrimSpace(query)
 	if query == "" {
 		return []symbol{}, nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if s.index == nil {
-		var records []symbolindex.Record
-		paths := make([]string, 0, len(s.open))
-		for path := range s.open {
-			paths = append(paths, path)
-		}
-		sort.Strings(paths)
-		for _, path := range paths {
-			records = append(records, s.open[path].records...)
-		}
-		s.index = symbolindex.Build(records)
-	}
-	results := symbols(s.index, query)
+	results := symbols(snap.index, query)
 	if len(results) == limit {
 		return results, nil
 	}
-	disk, err := s.ripgrepDeclarationSymbols(ctx, query, limit-len(results))
+	disk, err := ripgrepDeclarationSymbols(ctx, query, limit-len(results), snap.roots, snap.open)
 	if err != nil && len(results) == 0 {
 		return nil, &jsonrpc.Error{Code: -32803, Message: "workspace declaration search did not complete"}
 	}

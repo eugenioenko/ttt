@@ -4,7 +4,6 @@ import (
 	"context"
 	"regexp"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -14,14 +13,12 @@ import (
 	"github.com/eugenioenko/ttt/v2/internal/symbolindex"
 )
 
-func (s *server) references(path string, pos lsp.Position, includeDeclaration bool) (any, *jsonrpc.Error) {
+func references(ctx context.Context, snap referencesSnapshot, path string, pos lsp.Position, includeDeclaration bool) (any, *jsonrpc.Error) {
 	locations := make([]lsp.Location, 0)
-	name := identifierAt(strings.Split(s.open[path].text, "\n"), pos)
+	name := identifierAt(strings.Split(snap.docText, "\n"), pos)
 	if name == "" {
 		return locations, nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
 	found, err := search.FindAllMatches(ctx, search.Options{
 		CaseSensitive: true,
 		UseRegex:      true,
@@ -29,16 +26,16 @@ func (s *server) references(path string, pos lsp.Position, includeDeclaration bo
 		Include:       "*.cs",
 		Exclude:       "**/bin/**,**/obj/**,**/node_modules/**,**/.pdca/**",
 		MaxFileBytes:  symbolindex.MaxSourceBytes,
-	}, s.searchRoots())
+	}, snap.roots)
 	if err != nil {
 		return nil, &jsonrpc.Error{Code: -32803, Message: "workspace reference search did not complete"}
 	}
 	if found == nil {
 		found = make(map[string][]search.Match)
 	}
-	for path, doc := range s.open {
+	for path, docText := range snap.open {
 		delete(found, path)
-		for line, text := range strings.Split(doc.text, "\n") {
+		for line, text := range strings.Split(docText, "\n") {
 			for start := 0; start < len(text); {
 				offset := strings.Index(text[start:], name)
 				if offset < 0 {
