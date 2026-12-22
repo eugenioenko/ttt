@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"maps"
 	"os"
 	"os/signal"
 	"runtime/debug"
@@ -373,13 +372,12 @@ Docs: https://tttedit.dev
 		clipboard.SetOSCWriter(tty)
 	}
 
-	// The combined fastnav entry lives only in the manager's copy: injecting
-	// it into cfg.Settings would persist a synthetic server (with this
-	// executable's absolute path) into settings.json on the next save.
-	lspSettings := cfg.Settings.LSP
-	lspSettings.Servers = maps.Clone(cfg.Settings.LSP.Servers)
-	configureCSharpSymbolServers(&lspSettings, executable)
-	lspManager := lsp.NewManager(&lspSettings)
+	// Bundled C# symbol servers live only in the manager's effective
+	// configuration: injecting them into cfg.Settings would persist
+	// synthetic servers (with this executable's absolute path) into
+	// settings.json on the next save.
+	lspManager := lsp.NewManager(&cfg.Settings.LSP)
+	lspManager.SetSyntheticServers(syntheticCSharpServers(cfg.Settings.LSP.Servers, executable))
 	defer lspManager.Shutdown()
 
 	renderer := &render.Renderer{}
