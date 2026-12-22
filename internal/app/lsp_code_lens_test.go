@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
 	"github.com/eugenioenko/ttt/v2/internal/lsp"
 	"github.com/eugenioenko/ttt/v2/internal/term"
 	"github.com/gdamore/tcell/v3"
@@ -186,13 +187,26 @@ func TestCodeLensCommandResultGeneration(t *testing.T) {
 	if len(a.References.Items) != 0 {
 		t.Fatalf("references = %+v, want none after a stale lens generation", a.References.Items)
 	}
+	if a.Status.Notification != i18n.Text("status.codeLensStale") {
+		t.Fatalf("notification = %q, want the stale code lens message", a.Status.Notification)
+	}
 
+	a.Status.Notification = ""
 	a.handleCodeLensCommandResult(&CodeLensCommandResult{
 		Path: path, Generation: 1, Session: a.codeLenses.session,
 		References: locations, ShowReferences: true,
 	})
 	if len(a.References.Items) != 1 {
 		t.Fatalf("references = %+v, want 1 after the current lens generation", a.References.Items)
+	}
+
+	delete(a.codeLenses.byFile, path)
+	a.Status.Notification = ""
+	a.handleCodeLensCommandResult(&CodeLensCommandResult{
+		Path: path, Generation: 1, Session: a.codeLenses.session, Err: errors.New("closed file"),
+	})
+	if a.Status.Notification != "" {
+		t.Fatalf("notification = %q, want none for a missing cache entry", a.Status.Notification)
 	}
 }
 

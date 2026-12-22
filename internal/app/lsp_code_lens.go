@@ -448,7 +448,11 @@ func (a *App) handleCodeLensCommandResult(v *CodeLensCommandResult) {
 		return
 	}
 	cached, ok := a.codeLenses.byFile[v.Path]
-	if !ok || v.Generation == 0 || v.Generation != cached.generation {
+	if !ok {
+		return
+	}
+	if v.Generation == 0 || v.Generation != cached.generation {
+		a.StatusNotify(i18n.Text("status.codeLensStale"))
 		return
 	}
 	if v.Err != nil {

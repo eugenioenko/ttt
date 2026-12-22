@@ -1277,6 +1277,7 @@
   "status.couldNotRevealInFileManager": "Could not reveal in file manager",
   "status.codeActionApplied": "Code action applied",
   "status.codeActionCompleted": "Code action completed",
+  "status.codeLensStale": "Code lens result is stale; try again",
   "status.cursors": " ({cursorCount} cursors)",
   "status.dumpError": "Dump error: {error}",
   "status.emptyDiffFor": "Empty diff for {path}",
