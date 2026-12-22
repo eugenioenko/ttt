@@ -34,6 +34,7 @@ type codeLensKey struct {
 
 type codeLensReply struct {
 	lenses []lsp.CodeLens
+	client *lsp.Client
 }
 
 // LSPCodeLensRefresh reports that a server asked for its code lenses to be
@@ -45,6 +46,9 @@ type LSPCodeLensRefresh struct {
 type codeLensCache struct {
 	key    codeLensKey
 	server string
+	// client is the publishing client, so a delayed stop from an old client
+	// cannot clear a replacement client's lenses.
+	client *lsp.Client
 	// lenses holds the displayed lenses, indexed by the action ID on the
 	// decoration that draws each one.
 	lenses []lsp.CodeLens
@@ -133,7 +137,7 @@ func (o *codeLensOwner) schedule(path, lang, server string, immediate bool) {
 		if client.SupportsCodeLensResolve() {
 			lenses = resolveCodeLenses(ctx, client, lenses)
 		}
-		return codeLensReply{lenses: lenses}, nil
+		return codeLensReply{lenses: lenses, client: client}, nil
 	}, func(reply codeLensReply, err error) {
 		o.app.applyCodeLenses(key, serverKey, reply, err)
 	})
@@ -195,14 +199,21 @@ func (o *codeLensOwner) Clear(path string) {
 	}
 }
 
+// ClearRoot drops the lenses one server root published, unless a newer client
+// took that root over: a delayed stop from the old client must not remove the
+// replacement client's lenses.
 func (o *codeLensOwner) ClearRoot(server, root string) {
 	if o == nil {
 		return
 	}
 	for path, cached := range o.byFile {
-		if cached.server == server && cached.key.root == root {
-			o.Clear(path)
+		if cached.server != server || cached.key.root != root {
+			continue
 		}
+		if o.app.LspManager != nil && o.app.LspManager.IsCurrentClient(server, root, cached.client) {
+			continue
+		}
+		o.Clear(path)
 	}
 }
 
@@ -243,7 +254,7 @@ func (a *App) applyCodeLenses(key codeLensKey, serverKey string, reply codeLensR
 	}
 	decos, lenses := codeLensDecorations(reply.lenses, a.lspLines(key.path))
 	if a.codeLenses != nil {
-		a.codeLenses.byFile[key.path] = codeLensCache{key: key, server: serverKey, lenses: lenses}
+		a.codeLenses.byFile[key.path] = codeLensCache{key: key, server: serverKey, client: reply.client, lenses: lenses}
 	}
 	for _, group := range a.editorGroups() {
 		group.SetDecorations(codeLensSource, key.path, decos)
