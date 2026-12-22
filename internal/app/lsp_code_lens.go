@@ -51,9 +51,10 @@ type codeLensCache struct {
 }
 
 type codeLensOwner struct {
-	app    *App
-	tasks  map[string]*asynctask.Task[codeLensReply]
-	byFile map[string]codeLensCache
+	app     *App
+	tasks   map[string]*asynctask.Task[codeLensReply]
+	byFile  map[string]codeLensCache
+	actions sync.WaitGroup
 }
 
 func newCodeLensOwner(a *App) *codeLensOwner {
@@ -342,7 +343,7 @@ func (a *App) runCodeLensAction(path, action string) {
 	}
 	lens := cached.lenses[index]
 	target, manager := a.lspDocs.target(path, cached.server), a.LspManager
-	go func() {
+	a.codeLenses.actions.Go(func() {
 		ctx, cancel := lsp.WithRequestTimeout(context.Background())
 		defer cancel()
 		client, err := a.lspDocumentClient(ctx, manager, target)
@@ -398,7 +399,7 @@ func (a *App) runCodeLensAction(path, action string) {
 		if a.Screen != nil {
 			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeLensCommandResult{Err: err}))
 		}
-	}()
+	})
 }
 
 func (a *App) handleCodeLensCommandResult(v *CodeLensCommandResult) {

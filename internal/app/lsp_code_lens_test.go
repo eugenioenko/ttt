@@ -202,8 +202,8 @@ func TestCodeLensClickIgnoresStaleDocument(t *testing.T) {
 	a.EditorGroup.Editor.Buf.InsertLine(0, "x")
 	a.NotifyLSPChange(paths[0], "go", a.EditorGroup.Editor.Buf.Lines)
 	a.runCodeLensAction(paths[0], "0")
-	time.Sleep(100 * time.Millisecond)
-	if entries := readCodeLensLog(t, logPath); strings.Contains(entries, "stale.run") {
+	a.codeLenses.actions.Wait()
+	if entries := readCodeLensLog(t, logPath); strings.Contains(entries, "execute test.run") {
 		t.Fatalf("log = %q, stale lens executed", entries)
 	}
 }
