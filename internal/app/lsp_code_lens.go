@@ -49,16 +49,20 @@ type codeLensCache struct {
 	// client is the publishing client, so a delayed stop from an old client
 	// cannot clear a replacement client's lenses.
 	client *lsp.Client
+	// generation distinguishes a replacement lens set from the one before it,
+	// even when both answer the same document state.
+	generation uint64
 	// lenses holds the displayed lenses, indexed by the action ID on the
 	// decoration that draws each one.
 	lenses []lsp.CodeLens
 }
 
 type codeLensOwner struct {
-	app     *App
-	tasks   map[string]*asynctask.Task[codeLensReply]
-	byFile  map[string]codeLensCache
-	actions sync.WaitGroup
+	app        *App
+	tasks      map[string]*asynctask.Task[codeLensReply]
+	byFile     map[string]codeLensCache
+	generation uint64
+	actions    sync.WaitGroup
 }
 
 func newCodeLensOwner(a *App) *codeLensOwner {
@@ -260,7 +264,11 @@ func (a *App) applyCodeLenses(key codeLensKey, serverKey string, reply codeLensR
 	}
 	decos, lenses := codeLensDecorations(reply.lenses, a.lspLines(key.path))
 	if a.codeLenses != nil {
-		a.codeLenses.byFile[key.path] = codeLensCache{key: key, server: serverKey, client: reply.client, lenses: lenses}
+		a.codeLenses.generation++
+		a.codeLenses.byFile[key.path] = codeLensCache{
+			key: key, server: serverKey, client: reply.client,
+			generation: a.codeLenses.generation, lenses: lenses,
+		}
 	}
 	for _, group := range a.editorGroups() {
 		group.SetDecorations(codeLensSource, key.path, decos)
@@ -338,7 +346,12 @@ func (a *App) ShowCodeLensPicker() {
 		a.StatusNotify(i18n.Text("status.noCodeLensesAvailable"))
 		return
 	}
+	generation := cached.generation
 	a.ShowSelectDialog(i18n.Text("command.runCodeLens"), items, func(id string) {
+		current, ok := a.codeLenses.byFile[path]
+		if !ok || current.generation != generation {
+			return
+		}
 		a.runCodeLensAction(path, id)
 	}, nil)
 }
