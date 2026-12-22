@@ -60,3 +60,20 @@ func TestExtractCSharpCombiningMarkIdentifier(t *testing.T) {
 	}
 	t.Fatalf("records %+v missing complete combining-mark name %q", records, name)
 }
+
+func TestExtractCSharpEmptyStringsAndEscapedBraces(t *testing.T) {
+	src := "class Holder {\n" +
+		"    string A = \"\";\n" +
+		"    string B = @\"\";\n" +
+		"    string C = $\"{{}}\";\n" +
+		"}\n" +
+		"class Target {}\n"
+	records := ExtractCSharp("test.cs", []byte(src))
+	found := map[string]bool{}
+	for _, r := range records {
+		found[r.Name] = true
+	}
+	if !found["Holder"] || !found["Target"] {
+		t.Fatalf("records %+v missing Holder/Target after empty strings and escaped braces", records)
+	}
+}
