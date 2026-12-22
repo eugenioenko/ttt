@@ -602,7 +602,7 @@ func stripCommentsAndStrings(r []rune) []rune {
 			end := min(j+2, len(r))
 			blank(i, end)
 			i = end
-		case stringQuoteAt(r, i) >= 0:
+		case (c == '"' || c == '@' || c == '$') && stringQuoteAt(r, i) >= 0:
 			j := scanStringLiteral(r, i)
 			blank(i, j)
 			i = j
@@ -684,7 +684,14 @@ func scanStringLiteral(r []rune, start int) int {
 		quotes++
 	}
 	raw := quotes >= 3
-	i += quotes
+	if raw {
+		i += quotes
+	} else {
+		// Consume only the opening quote: a run of two is an empty
+		// string, whose second quote must close it, not open a longer
+		// literal that swallows following declarations.
+		i++
+	}
 	holeDepth := 0
 	for i < len(r) {
 		if holeDepth > 0 {
@@ -699,7 +706,7 @@ func scanStringLiteral(r []rune, start int) int {
 					i++
 				}
 				i = min(i+2, len(r))
-			case stringQuoteAt(r, i) >= 0:
+			case (r[i] == '"' || r[i] == '@' || r[i] == '$') && stringQuoteAt(r, i) >= 0:
 				i = scanStringLiteral(r, i)
 			case r[i] == '\'':
 				if j := scanCharLiteral(r, i); j > i {
@@ -755,14 +762,24 @@ func scanStringLiteral(r []rune, start int) int {
 			for j < len(r) && r[j] == r[i] {
 				j++
 			}
-			if j-i >= dollars {
+			run := j - i
+			consumed := 0
+			for run-consumed >= dollars {
+				if dollars == 1 && run-consumed >= 2 {
+					// {{ and }} are escaped literal braces.
+					consumed += 2
+					continue
+				}
 				if r[i] == '{' {
 					holeDepth = 1
 				}
-				i += dollars
-				continue
+				consumed += dollars
+				break
 			}
-			i = j
+			if consumed == 0 {
+				consumed = run
+			}
+			i += consumed
 			continue
 		}
 		i++
