@@ -126,7 +126,7 @@ func (a *App) CloseTab() {
 				if a.EditorGroup != group || group.ActiveBuffer() != buf {
 					return
 				}
-				a.saveFile(func() {
+				a.saveInteractiveFile(func() {
 					if a.EditorGroup == group && group.ActiveBuffer() == buf && !group.IsDirty() {
 						group.CloseTab()
 					}
@@ -349,11 +349,15 @@ func samePath(a, b string) bool {
 }
 
 func (a *App) SaveFile() {
-	a.saveFile(nil)
+	a.saveInteractiveFile(nil)
+}
+
+func (a *App) saveInteractiveFile(onSaved func()) {
+	a.checkSaveFile(func() { a.doSaveFile(onSaved, true) })
 }
 
 func (a *App) saveFile(onSaved func()) {
-	a.checkSaveFile(func() { a.doSaveFile(onSaved) })
+	a.checkSaveFile(func() { a.doSaveFile(onSaved, false) })
 }
 
 func (a *App) checkSaveFile(save func()) {
@@ -405,7 +409,7 @@ func (a *App) confirmDiskOverwrite(path string, save func()) {
 	)
 }
 
-func (a *App) doSaveFile(onSaved func()) {
+func (a *App) doSaveFile(onSaved func(), offerSaveAs bool) {
 	// Content tabs (image/binary viewers, diffs) hold no buffer: the format/code-action pipeline below must never run against their paths with a stale language.
 	if a.EditorGroup.ActiveBuffer() == nil {
 		return
@@ -423,11 +427,11 @@ func (a *App) doSaveFile(onSaved func()) {
 			}
 		}
 		if !a.EditorGroup.IsActiveVirtual() && changedDuringSave(path, before) {
-			a.confirmDiskOverwrite(path, func() { a.writeActiveFile(onSaved) })
+			a.confirmDiskOverwrite(path, func() { a.writeActiveFile(onSaved, offerSaveAs) })
 			return
 		}
 	}
-	a.writeActiveFile(onSaved)
+	a.writeActiveFile(onSaved, offerSaveAs)
 }
 
 func changedDuringSave(path string, before os.FileInfo) bool {
@@ -438,9 +442,9 @@ func changedDuringSave(path string, before os.FileInfo) bool {
 	return before == nil || !os.SameFile(before, now) || before.Size() != now.Size() || !before.ModTime().Equal(now.ModTime())
 }
 
-func (a *App) writeActiveFile(onSaved func()) {
+func (a *App) writeActiveFile(onSaved func(), offerSaveAs bool) {
 	if !a.EditorGroup.Save() {
-		if onSaved == nil || a.EditorGroup.IsActiveVirtual() {
+		if offerSaveAs || a.EditorGroup.IsActiveVirtual() {
 			a.showSaveFileAs(onSaved)
 		}
 		return

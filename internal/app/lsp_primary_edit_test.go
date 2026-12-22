@@ -82,7 +82,7 @@ func TestMultiLSPFormatOnSaveSeesCodeActionEdits(t *testing.T) {
 	a.EditorGroup.Editor.OnChange = func() { a.NotifyLSPChange(path, "go", a.editorBuffer().Lines) }
 	a.Settings.LSP.CodeActionsOnSave = []string{"source.organizeImports"}
 	a.Settings.Editor.FormatOnSave = true
-	a.doSaveFile(nil)
+	a.SaveFile()
 	b, err := os.ReadFile(path)
 	requireNoError(t, err)
 	if got := string(b); got != "edit(imports(s))\n" {
@@ -120,7 +120,7 @@ func TestMultiLSPSaveSurvivesFormatterError(t *testing.T) {
 	a.Settings.Editor.FormatOnSave = true
 	a.EditorGroup.Editor.ExecCommand(&undo.InsertRuneCommand{Line: 0, Col: 1, Rune: 'x'})
 	a.NotifyLSPChange(path, "go", a.editorBuffer().Lines)
-	a.doSaveFile(nil)
+	a.SaveFile()
 	select {
 	case <-failed:
 	case <-time.After(5 * time.Second):
