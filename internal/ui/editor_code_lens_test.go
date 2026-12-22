@@ -25,14 +25,15 @@ func TestDecorationNoteAboveRendersAboveLine(t *testing.T) {
 	}
 
 	var clicked string
-	e.OnNoteAction = func(action string) { clicked = action }
+	calls := 0
+	e.OnNoteAction = func(action string) { clicked = action; calls++ }
 	clickAt(e, e.GutterWidth()+1, 0)
-	if clicked != "lens-0" {
-		t.Fatalf("clicked action = %q, want lens-0", clicked)
+	if clicked != "lens-0" || calls != 1 {
+		t.Fatalf("clicked action = %q after %d calls, want lens-0 after 1 call", clicked, calls)
 	}
 	clickAt(e, e.GutterWidth()+1, 1)
-	if clicked != "lens-0" {
-		t.Fatalf("click below the note changed action to %q", clicked)
+	if calls != 1 {
+		t.Fatalf("click below the note invoked the callback (%d calls), want 1", calls)
 	}
 }
 
