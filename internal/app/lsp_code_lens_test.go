@@ -215,23 +215,32 @@ func TestCodeLensCommandResultRejectsPriorSession(t *testing.T) {
 			requireNoError(t, a.EditorGroup.OpenFile(path))
 
 			locations := []lsp.Location{{URI: FileURI(path), Range: lsp.Range{Start: lsp.Position{Line: 0}}}}
-			a.codeLenses.generation = 7
-			a.codeLenses.byFile[path] = codeLensCache{generation: 7}
 			session := a.codeLenses.session
 			endSession.call(a.codeLenses)
 			if a.codeLenses.session == session {
 				t.Fatal("session did not advance")
 			}
+			a.codeLenses.byFile[path] = codeLensCache{generation: 7}
 
 			a.handleCodeLensCommandResult(&CodeLensCommandResult{
-				Path: path, Generation: a.codeLenses.generation, Session: session, Err: errors.New("prior session"),
+				Path: path, Generation: 7, Session: session,
 				References: locations, ShowReferences: true,
 			})
 			if len(a.References.Items) != 0 {
 				t.Fatalf("references = %+v, want none from a prior session", a.References.Items)
 			}
 			if a.Status.Notification != "" {
-				t.Fatalf("notification = %q, want none from a prior session", a.Status.Notification)
+				t.Fatalf("notification = %q, want none from a prior session references result", a.Status.Notification)
+			}
+
+			a.handleCodeLensCommandResult(&CodeLensCommandResult{
+				Path: path, Generation: 7, Session: session, Err: errors.New("prior session"),
+			})
+			if len(a.References.Items) != 0 {
+				t.Fatalf("references = %+v, want none from a prior session error", a.References.Items)
+			}
+			if a.Status.Notification != "" {
+				t.Fatalf("notification = %q, want none from a prior session error", a.Status.Notification)
 			}
 		})
 	}
