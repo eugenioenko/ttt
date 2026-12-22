@@ -61,6 +61,29 @@ func TestExtractCSharpCombiningMarkIdentifier(t *testing.T) {
 	t.Fatalf("records %+v missing complete combining-mark name %q", records, name)
 }
 
+func TestExtractCSharpVerbatimNotRawString(t *testing.T) {
+	src := "class Holder {\n" +
+		"    string A = @\"\"\"class Ghost {}\";\n" +
+		"    string B = @$\"\"\"class Phantom {} {1}\";\n" +
+		"    string C = $@\"\"\"class Specter {} {1}\";\n" +
+		"    string D = $\"\"\"class RawGhost {1} \"\"\";\n" +
+		"}\n" +
+		"class Target {}\n"
+	records := ExtractCSharp("test.cs", []byte(src))
+	for _, r := range records {
+		if r.Name == "Ghost" || r.Name == "Phantom" || r.Name == "Specter" || r.Name == "RawGhost" {
+			t.Fatalf("declaration inside string extracted: %+v", records)
+		}
+	}
+	found := map[string]bool{}
+	for _, r := range records {
+		found[r.Name] = true
+	}
+	if !found["Holder"] || !found["Target"] {
+		t.Fatalf("records %+v missing Holder/Target after verbatim strings starting with a quote", records)
+	}
+}
+
 func TestExtractCSharpEmptyStringsAndEscapedBraces(t *testing.T) {
 	src := "class Holder {\n" +
 		"    string A = \"\";\n" +
