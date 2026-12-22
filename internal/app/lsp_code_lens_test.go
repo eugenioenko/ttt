@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eugenioenko/ttt/v2/internal/config"
 	"github.com/eugenioenko/ttt/v2/internal/lsp"
 	"github.com/eugenioenko/ttt/v2/internal/term"
 	"github.com/gdamore/tcell/v3"
@@ -161,37 +162,31 @@ func TestCodeLensShowReferencesCommand(t *testing.T) {
 	}
 }
 
-func TestCodeLensCommandResultIgnoresStaleGeneration(t *testing.T) {
-	logPath := filepath.Join(t.TempDir(), "code-lens.log")
-	t.Setenv(fakeCodeLensLogEnv, logPath)
-	t.Setenv(fakeCodeLensShowRefsEnv, "1")
-	t.Setenv(fakePullCapabilitiesEnv, `{"codeLensProvider":true}`)
-	a, paths := fakePullServersApp(t, false, "a.php")
-	sim := term.NewSimScreen()
-	if err := sim.Init(); err != nil {
+func TestCodeLensCommandResultGeneration(t *testing.T) {
+	a := buildTestApp(t, config.DefaultSettings())
+	a.LspManager = lsp.NewManager(&config.LSPSettings{})
+	t.Cleanup(a.LspManager.Shutdown)
+	path := filepath.Join(t.TempDir(), "a.go")
+	if err := os.WriteFile(path, []byte("package a\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(sim.Fini)
-	a.Screen = term.NewTcellScreenFrom(sim)
+	requireNoError(t, a.EditorGroup.OpenFile(path))
 
-	a.codeLenses.Schedule(true)
-	a.runCodeLensAction(paths[0], "2")
-	var result *CodeLensCommandResult
-	deadline := time.After(5 * time.Second)
-	for result == nil {
-		select {
-		case ev := <-sim.EventQ():
-			if interrupt, ok := ev.(*tcell.EventInterrupt); ok {
-				result, _ = interrupt.Data().(*CodeLensCommandResult)
-			}
-		case <-deadline:
-			t.Fatal("show references lens did not post a result")
-		}
-	}
-	a.codeLenses.generation++
-	a.handleCodeLensCommandResult(result)
+	locations := []lsp.Location{{URI: FileURI(path), Range: lsp.Range{Start: lsp.Position{Line: 0}}}}
+	a.codeLenses.generation = 7
+
+	a.handleCodeLensCommandResult(&CodeLensCommandResult{
+		Generation: a.codeLenses.generation - 1, References: locations, ShowReferences: true,
+	})
 	if len(a.References.Items) != 0 {
-		t.Fatalf("references = %+v, want none after a newer lens generation", a.References.Items)
+		t.Fatalf("references = %+v, want none after a stale lens generation", a.References.Items)
+	}
+
+	a.handleCodeLensCommandResult(&CodeLensCommandResult{
+		Generation: a.codeLenses.generation, References: locations, ShowReferences: true,
+	})
+	if len(a.References.Items) != 1 {
+		t.Fatalf("references = %+v, want 1 after the current lens generation", a.References.Items)
 	}
 }
 
