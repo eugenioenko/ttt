@@ -451,6 +451,7 @@ type AppearanceSettings struct {
 	Chevrons                   *LegacyChevrons   `json:"chevrons,omitempty"`
 	ScrollbarGlyphs            string            `json:"scrollbarGlyphs"`
 	ColorDepth                 string            `json:"colorDepth"`
+	ThemeAutoReload            bool              `json:"themeAutoReload"`
 	PointerShapes              *bool             `json:"pointerShapes,omitempty"`
 	HighlightActiveGroupBorder bool              `json:"highlightActiveGroupBorder"`
 	HighlightDividers          bool              `json:"highlightDividers"`

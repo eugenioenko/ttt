@@ -271,13 +271,14 @@ func RunEventLoop(
 			if tev.Start() {
 				app.completion.flushAccepted()
 				var pasteKeys []*tcell.EventKey
+				var themeChange string
 				for {
 					pev := screen.PollEvent()
 					if pev == nil || !*running {
 						break
 					}
 					if interrupt, ok := pev.(*tcell.EventInterrupt); ok {
-						switch interrupt.Data().(type) {
+						switch v := interrupt.Data().(type) {
 						case eventLoopShutdown:
 							*running = false
 							return
@@ -285,6 +286,10 @@ func RunEventLoop(
 							// Else the frame timer counts as pending forever and no
 							// animation gets another frame.
 							app.handleAnimFrame()
+						case *FileChangedResult:
+							if app.isWatchedTheme(v.Path) {
+								themeChange = v.Path
+							}
 						}
 						if tick, ok := interrupt.Data().(*borderTracerTick); ok && tick.tracer == app.borderTracer {
 							tick.tracer.schedule(screen)
@@ -302,6 +307,9 @@ func RunEventLoop(
 					app.PasteText(text)
 					app.FlushEditorOnChange()
 					syncStatus()
+				}
+				if themeChange != "" {
+					app.HandleFileChanged(themeChange)
 				}
 				// Even an empty paste redraws: a frame it swallowed must be replaced.
 				redraw()

@@ -76,8 +76,8 @@ func New(onChange func(path string), onDirChange func(dir string)) (*Watcher, er
 }
 
 // Sync reconciles the tracked set with paths, adding watches for newly opened
-// files and dropping them for closed ones. It is a no-op for paths already
-// tracked, so it is cheap to call frequently.
+// files and dropping them for closed ones. If paths refer to the same file,
+// the last spelling is used for notifications.
 func (w *Watcher) Sync(paths []string) {
 	want := make(map[string]string, len(paths))
 	for _, p := range paths {
@@ -105,8 +105,10 @@ func (w *Watcher) Sync(paths []string) {
 			}
 			delete(w.missing, key)
 		}
-		if _, ok := w.files[key]; !ok {
+		if current, ok := w.files[key]; !ok {
 			w.trackLocked(key, orig)
+		} else if current != orig {
+			w.files[key] = orig
 		}
 	}
 	for key := range w.missing {
@@ -243,14 +245,14 @@ func (w *Watcher) handle(key string) {
 		return
 	}
 	w.mu.Lock()
-	orig, tracked := w.files[key]
+	_, tracked := w.files[key]
 	if !tracked || w.closed {
 		w.mu.Unlock()
 		return
 	}
 	w.debounceLocked(w.timers, w.firstEvent, key, func() {
 		w.mu.Lock()
-		_, still := w.files[key]
+		orig, still := w.files[key]
 		closed := w.closed
 		w.mu.Unlock()
 		if still && !closed {

@@ -99,48 +99,45 @@ func (a *App) ShowThemePicker() {
 	originalTokenTheme := highlight.CurrentTokenTheme()
 	originalPalette := *a.Palette
 	originalBorders := *a.Borders
-	applyTheme := func(theme config.ThemeConfig) {
-		ApplyThemeStyles(a.Screen, theme, WithTransparentBackground(a.Settings.Editor.TransparentBackground), WithEditorSelectionStyle(a.Settings.Editor.SelectionStyle), WithPluginSelectionStyle(a.Settings.Plugins.SelectionStyle))
-		*a.Palette = BuildTerminalPalette(theme, WithTransparentBackground(a.Settings.Editor.TransparentBackground), WithTerminalSelectionStyle(a.Settings.Terminal.SelectionStyle))
-		borders := BuildBorderSet(theme.Borders)
-		a.applyBorderStyle(&borders)
-		a.Renderer.Clear()
-		a.invalidateImageLayer()
-		// Semantic token colors are resolved against the theme when they are
-		// applied, so the tokens on every open document are stale.
+	a.themeReload.pickerOpen = true
+	restore := func() {
+		a.Screen.SetStyleMap(originalStyleMap)
+		highlight.SetTokenTheme(originalTokenTheme)
 		a.semanticTokens.ClearAll()
 		a.semanticTokens.RefreshAll()
+		*a.Palette = originalPalette
+		*a.Borders = originalBorders
+		a.Renderer.Clear()
+		a.invalidateImageLayer()
 	}
 	sel := widgets.NewSelectWidget(widgets.SelectConfig{
 		Items:       items,
 		ShowDivider: true,
 		OnChange: func(name string) {
-			theme, err := config.LoadTheme(name)
-			if err != nil {
-				return
+			if theme, err := a.loadTheme(name); err == nil {
+				a.applyThemeToUI(theme, true)
 			}
-			applyTheme(theme)
 		},
 		OnSelect: func(name string) {
 			a.DismissDialog()
-			theme, err := config.LoadTheme(name)
+			theme, err := a.loadTheme(name)
 			if err != nil {
+				restore()
+				a.StatusWarn(i18n.Format("theme.loadFailed", i18n.Args{"error": err.Error()}))
+				a.finishThemePicker(name)
 				return
 			}
-			applyTheme(theme)
+			a.applyThemeToUI(theme, true)
+			a.appliedTheme = theme
 			a.Settings.Theme = name
+			a.syncThemeWatch()
 			a.persistSettings()
+			a.finishThemePicker(name)
 		},
 		OnDismiss: func() {
 			a.DismissDialog()
-			a.Screen.SetStyleMap(originalStyleMap)
-			highlight.SetTokenTheme(originalTokenTheme)
-			a.semanticTokens.ClearAll()
-			a.semanticTokens.RefreshAll()
-			*a.Palette = originalPalette
-			*a.Borders = originalBorders
-			a.Renderer.Clear()
-			a.invalidateImageLayer()
+			restore()
+			a.finishThemePicker("")
 		},
 	})
 

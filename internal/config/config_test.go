@@ -7,6 +7,26 @@ import (
 	"testing"
 )
 
+func TestExternalThemePath(t *testing.T) {
+	dir := filepath.Join(withTempConfigDir(t), "themes")
+	requireNoError(t, os.MkdirAll(filepath.Join(dir, "folder.json"), 0755))
+	for _, name := range []string{"", "folder", "default-dark"} {
+		if path, ok := ExternalThemePath(name); ok || path != "" {
+			t.Fatalf("%q resolved as external theme %q", name, path)
+		}
+	}
+	path := filepath.Join(dir, "default-dark.json")
+	for _, data := range []string{"invalid json", "null\n"} {
+		requireNoError(t, os.WriteFile(path, []byte(data), 0600))
+		if got, ok := ExternalThemePath("default-dark"); !ok || got != path {
+			t.Fatalf("external theme path = %q, %v; want %q", got, ok, path)
+		}
+		if _, err := LoadExternalTheme(path); err == nil {
+			t.Fatalf("expected invalid theme error for %q", data)
+		}
+	}
+}
+
 func TestLoadNoFiles(t *testing.T) {
 	withTempConfigDir(t)
 	cfg := Load("")
