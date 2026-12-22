@@ -65,7 +65,12 @@ func (a *App) lspStatusIcon(filePath, lang string) (string, term.Style) {
 
 func (a *App) lspSegmentDisplay(path, server string) (string, term.Style, string) {
 	state, binaryOK := a.lspServerState(server)
-	client := a.LspManager.ReadyClient(server, a.lspWorkDirForServer(path, server))
+	// Resolve the client (and its work directory walk) only for a ready
+	// server: every predicate below requires that state anyway.
+	var client *lsp.Client
+	if state == lsp.ServerReady {
+		client = a.LspManager.ReadyClient(server, a.lspWorkDirForServer(path, server))
+	}
 	var loading string
 	switch {
 	case state == lsp.ServerStarting:
