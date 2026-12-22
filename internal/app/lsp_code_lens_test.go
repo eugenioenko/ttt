@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -176,17 +177,59 @@ func TestCodeLensCommandResultGeneration(t *testing.T) {
 	a.codeLenses.generation = 7
 
 	a.handleCodeLensCommandResult(&CodeLensCommandResult{
-		Generation: a.codeLenses.generation - 1, References: locations, ShowReferences: true,
+		Generation: a.codeLenses.generation - 1, Session: a.codeLenses.session,
+		References: locations, ShowReferences: true,
 	})
 	if len(a.References.Items) != 0 {
 		t.Fatalf("references = %+v, want none after a stale lens generation", a.References.Items)
 	}
 
 	a.handleCodeLensCommandResult(&CodeLensCommandResult{
-		Generation: a.codeLenses.generation, References: locations, ShowReferences: true,
+		Generation: a.codeLenses.generation, Session: a.codeLenses.session,
+		References: locations, ShowReferences: true,
 	})
 	if len(a.References.Items) != 1 {
 		t.Fatalf("references = %+v, want 1 after the current lens generation", a.References.Items)
+	}
+}
+
+func TestCodeLensCommandResultRejectsPriorSession(t *testing.T) {
+	for _, endSession := range []struct {
+		name string
+		call func(*codeLensOwner)
+	}{
+		{name: "shutdown", call: (*codeLensOwner).Shutdown},
+		{name: "clear all", call: (*codeLensOwner).ClearAll},
+	} {
+		t.Run(endSession.name, func(t *testing.T) {
+			a := buildTestApp(t, config.DefaultSettings())
+			a.LspManager = lsp.NewManager(&config.LSPSettings{})
+			t.Cleanup(a.LspManager.Shutdown)
+			path := filepath.Join(t.TempDir(), "a.go")
+			if err := os.WriteFile(path, []byte("package a\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			requireNoError(t, a.EditorGroup.OpenFile(path))
+
+			locations := []lsp.Location{{URI: FileURI(path), Range: lsp.Range{Start: lsp.Position{Line: 0}}}}
+			a.codeLenses.generation = 7
+			session := a.codeLenses.session
+			endSession.call(a.codeLenses)
+			if a.codeLenses.session == session {
+				t.Fatal("session did not advance")
+			}
+
+			a.handleCodeLensCommandResult(&CodeLensCommandResult{
+				Generation: a.codeLenses.generation, Session: session, Err: errors.New("prior session"),
+				References: locations, ShowReferences: true,
+			})
+			if len(a.References.Items) != 0 {
+				t.Fatalf("references = %+v, want none from a prior session", a.References.Items)
+			}
+			if a.Status.Notification != "" {
+				t.Fatalf("notification = %q, want none from a prior session", a.Status.Notification)
+			}
+		})
 	}
 }
 

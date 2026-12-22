@@ -74,6 +74,7 @@ type CodeActionCommandResult struct {
 
 type CodeLensCommandResult struct {
 	Generation     uint64
+	Session        uint64
 	Err            error
 	References     []lsp.Location
 	ShowReferences bool

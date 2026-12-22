@@ -62,14 +62,18 @@ type codeLensOwner struct {
 	tasks      map[string]*asynctask.Task[codeLensReply]
 	byFile     map[string]codeLensCache
 	generation uint64
-	actions    sync.WaitGroup
+	// session identifies the LSP-enabled lifetime of the cache, so a command
+	// sent before Shutdown or ClearAll cannot act after re-enable.
+	session uint64
+	actions sync.WaitGroup
 }
 
 func newCodeLensOwner(a *App) *codeLensOwner {
 	return &codeLensOwner{
-		app:    a,
-		tasks:  map[string]*asynctask.Task[codeLensReply]{},
-		byFile: map[string]codeLensCache{},
+		app:     a,
+		tasks:   map[string]*asynctask.Task[codeLensReply]{},
+		byFile:  map[string]codeLensCache{},
+		session: 1,
 	}
 }
 
@@ -225,6 +229,7 @@ func (o *codeLensOwner) ClearAll() {
 	if o == nil {
 		return
 	}
+	o.session++
 	clear(o.byFile)
 	for _, group := range o.app.editorGroups() {
 		group.ClearDecorationsSource(codeLensSource)
@@ -235,6 +240,7 @@ func (o *codeLensOwner) Shutdown() {
 	if o == nil {
 		return
 	}
+	o.session++
 	for path, task := range o.tasks {
 		delete(o.tasks, path)
 		o.app.releaseTask(task)
@@ -373,6 +379,7 @@ func (a *App) runCodeLensAction(path, action string) {
 	}
 	lens := cached.lenses[index]
 	generation := cached.generation
+	session := a.codeLenses.session
 	target, manager := a.lspDocs.target(path, cached.server), a.LspManager
 	a.codeLenses.actions.Go(func() {
 		ctx, cancel := lsp.WithRequestTimeout(context.Background())
@@ -380,7 +387,7 @@ func (a *App) runCodeLensAction(path, action string) {
 		client, err := a.lspDocumentClient(ctx, manager, target)
 		if err != nil || client == nil {
 			if err != nil && a.Screen != nil {
-				_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeLensCommandResult{Generation: generation, Err: err}))
+				_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeLensCommandResult{Generation: generation, Session: session, Err: err}))
 			}
 			return
 		}
@@ -392,7 +399,7 @@ func (a *App) runCodeLensAction(path, action string) {
 			resolved, err := client.ResolveCodeLens(ctx, lens)
 			if err != nil {
 				if a.Screen != nil {
-					_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeLensCommandResult{Generation: generation, Err: err}))
+					_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeLensCommandResult{Generation: generation, Session: session, Err: err}))
 				}
 				return
 			}
@@ -408,7 +415,7 @@ func (a *App) runCodeLensAction(path, action string) {
 			}
 			if a.Screen != nil {
 				_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeLensCommandResult{
-					Generation: generation, References: locations, ShowReferences: len(locations) != 1, Jump: len(locations) == 1,
+					Generation: generation, Session: session, References: locations, ShowReferences: len(locations) != 1, Jump: len(locations) == 1,
 				}))
 			}
 			return
@@ -421,20 +428,23 @@ func (a *App) runCodeLensAction(path, action string) {
 			locations, err := client.References(ctx, uri, pos.Line, pos.Character, true)
 			if a.Screen != nil {
 				_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeLensCommandResult{
-					Generation: generation, Err: err, References: locations, ShowReferences: err == nil,
+					Generation: generation, Session: session, Err: err, References: locations, ShowReferences: err == nil,
 				}))
 			}
 			return
 		}
 		err = client.ExecuteCommand(command.Command, command.Arguments)
 		if a.Screen != nil {
-			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeLensCommandResult{Generation: generation, Err: err}))
+			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeLensCommandResult{Generation: generation, Session: session, Err: err}))
 		}
 	})
 }
 
 func (a *App) handleCodeLensCommandResult(v *CodeLensCommandResult) {
 	if !a.codeLenses.enabled() {
+		return
+	}
+	if v.Session == 0 || v.Session != a.codeLenses.session {
 		return
 	}
 	if v.Generation == 0 || v.Generation != a.codeLenses.generation {
