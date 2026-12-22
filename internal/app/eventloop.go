@@ -424,6 +424,7 @@ func RunEventLoop(
 				app.handleCodeActionCommandResult(v)
 			case *CodeLensCommandResult:
 				app.handleCodeLensCommandResult(v)
+				syncStatus()
 			case *LSPApplyEditRequest:
 				if !v.Lifecycle.claim() {
 					break
