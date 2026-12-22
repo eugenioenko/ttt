@@ -190,6 +190,7 @@ func TestEditorContextMenuUsesLSPFormattingCapabilities(t *testing.T) {
 			a.Settings.LSP.Servers["go"] = config.LSPServerConfig{
 				Command: []string{exe}, Languages: map[string]string{".go": "go"},
 			}
+			a.LspManager.UpdateConfig(&a.Settings.LSP)
 			a.Settings.Formatters = map[string]string{"go": "gofmt"}
 			t.Cleanup(a.LspManager.Shutdown)
 			openMenuForFile(t, a, "main.go")
