@@ -18,6 +18,10 @@ func TestTokenThemeResolvesLikeVSCode(t *testing.T) {
 		{Selector: "comment", Foreground: "#555555", FontStyle: ptr("italic")},
 		{Selector: "comment.line.todo", FontStyle: ptr("")},
 		{Selector: "string", Foreground: "#666666"},
+		{Selector: "source.css.scss support", Foreground: "#777777"},
+		{Selector: "source support", Foreground: "#888888"},
+		{Selector: "meta.embedded.block constant", Foreground: "#999999"},
+		{Selector: "source meta constant", Foreground: "#aaaaaa"},
 	})
 	style := func(names ...string) TokenStyle {
 		s := theme.resolve(names)
@@ -32,6 +36,8 @@ func TestTokenThemeResolvesLikeVSCode(t *testing.T) {
 		"more specific scope wins":     {style("source.ts", "keyword.control.flow.ts"), TokenStyle{Fg: "#222222"}},
 		"later rule wins a tie":        {style("source.ts", "string.quoted.ts"), TokenStyle{Fg: "#666666"}},
 		"parent selector wins":         {style("source.css", "string.quoted.css"), TokenStyle{Fg: "#444444"}},
+		"longer parent selector wins":  {style("source.css.scss", "support.function.scss"), TokenStyle{Fg: "#777777"}},
+		"parent length beats count":    {style("source.ts", "meta.embedded.block.ts", "constant.numeric.ts"), TokenStyle{Fg: "#999999"}},
 		"font style alone keeps color": {style("text.md", "markup.italic.md"), TokenStyle{Italic: true}},
 		"inner level inherits outer":   {style("source.ts", "comment.block.ts", "punctuation.x"), TokenStyle{Fg: "#555555", Italic: true}},
 		"empty font style resets":      {style("source.ts", "comment.line.todo.ts"), TokenStyle{Fg: "#555555"}},

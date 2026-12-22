@@ -129,6 +129,13 @@ func (t *TokenTheme) matching(names []string, level int) []*tokenRule {
 		if a.specifity != b.specifity {
 			return a.specifity - b.specifity
 		}
+		// As in vscode-textmate, parents compare by length from the innermost
+		// one out, and their number decides only when those are equal.
+		for i, j := len(a.parents)-1, len(b.parents)-1; i >= 0 && j >= 0; i, j = i-1, j-1 {
+			if d := len(a.parents[i]) - len(b.parents[j]); d != 0 {
+				return d
+			}
+		}
 		if len(a.parents) != len(b.parents) {
 			return len(a.parents) - len(b.parents)
 		}
