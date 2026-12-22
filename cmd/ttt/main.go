@@ -25,7 +25,6 @@ import (
 	"github.com/eugenioenko/ttt/v2/internal/netdns"
 	"github.com/eugenioenko/ttt/v2/internal/plugin"
 	"github.com/eugenioenko/ttt/v2/internal/render"
-	"github.com/eugenioenko/ttt/v2/internal/symbolserver"
 	"github.com/eugenioenko/ttt/v2/internal/term"
 	"github.com/eugenioenko/ttt/v2/internal/ui"
 	"github.com/eugenioenko/ttt/v2/internal/update"
@@ -191,14 +190,6 @@ func initSimulationScreen(w, h int) *term.TcellScreen {
 }
 
 func main() {
-	if len(os.Args) == 3 && os.Args[1] == fastNavServerMode {
-		if err := symbolserver.Serve(os.Stdin, os.Stdout, os.Args[2]); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		return
-	}
-
 	buildInfo, _ := debug.ReadBuildInfo()
 	version = update.ResolveVersion(version, buildInfo)
 	exitCode := 0
@@ -284,11 +275,6 @@ Docs: https://tttedit.dev
 		defer startProfiler()()
 	}
 
-	executable, err := os.Executable()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
 	if dir := os.Getenv("TTT_CONFIG_DIR"); dir != "" {
 		config.OverrideConfigDir = dir
 	}
@@ -372,12 +358,7 @@ Docs: https://tttedit.dev
 		clipboard.SetOSCWriter(tty)
 	}
 
-	// Bundled C# symbol servers live only in the manager's effective
-	// configuration: injecting them into cfg.Settings would persist
-	// synthetic servers (with this executable's absolute path) into
-	// settings.json on the next save.
 	lspManager := lsp.NewManager(&cfg.Settings.LSP)
-	lspManager.SetSyntheticServers(syntheticCSharpServers(executable))
 	defer lspManager.Shutdown()
 
 	renderer := &render.Renderer{}
