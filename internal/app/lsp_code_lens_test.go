@@ -161,6 +161,40 @@ func TestCodeLensShowReferencesCommand(t *testing.T) {
 	}
 }
 
+func TestCodeLensCommandResultIgnoresStaleGeneration(t *testing.T) {
+	logPath := filepath.Join(t.TempDir(), "code-lens.log")
+	t.Setenv(fakeCodeLensLogEnv, logPath)
+	t.Setenv(fakeCodeLensShowRefsEnv, "1")
+	t.Setenv(fakePullCapabilitiesEnv, `{"codeLensProvider":true}`)
+	a, paths := fakePullServersApp(t, false, "a.php")
+	sim := term.NewSimScreen()
+	if err := sim.Init(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(sim.Fini)
+	a.Screen = term.NewTcellScreenFrom(sim)
+
+	a.codeLenses.Schedule(true)
+	a.runCodeLensAction(paths[0], "2")
+	var result *CodeLensCommandResult
+	deadline := time.After(5 * time.Second)
+	for result == nil {
+		select {
+		case ev := <-sim.EventQ():
+			if interrupt, ok := ev.(*tcell.EventInterrupt); ok {
+				result, _ = interrupt.Data().(*CodeLensCommandResult)
+			}
+		case <-deadline:
+			t.Fatal("show references lens did not post a result")
+		}
+	}
+	a.codeLenses.generation++
+	a.handleCodeLensCommandResult(result)
+	if len(a.References.Items) != 0 {
+		t.Fatalf("references = %+v, want none after a newer lens generation", a.References.Items)
+	}
+}
+
 func TestCodeLensDropsEmptyCommand(t *testing.T) {
 	decos, drawn := codeLensDecorations([]lsp.CodeLens{
 		{Range: lsp.Range{Start: lsp.Position{Line: 0}}, Command: &lsp.Command{Title: "- references"}},
