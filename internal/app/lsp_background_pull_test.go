@@ -193,7 +193,10 @@ func fakePullServersAppWithSettings(t *testing.T, settings config.Settings, inte
 		server.Command, server.Languages = []string{exe}, map[string]string{ext: ext[1:]}
 		servers[ext[1:]] = server
 	}
-	a.LspManager = lsp.NewManager(&config.LSPSettings{Servers: servers, ShareServers: settings.LSP.ShareServers})
+	// Like production wiring, the manager serves from the app's persisted
+	// settings, so ApplySettings stays the single sync point.
+	a.Settings.LSP.Servers = servers
+	a.LspManager = lsp.NewManager(&a.Settings.LSP)
 	t.Cleanup(a.LspManager.Shutdown)
 	dir := t.TempDir()
 	var paths []string
