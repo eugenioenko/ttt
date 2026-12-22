@@ -53,6 +53,8 @@ type Terminal struct {
 	// that prompt is still being edited; promptCol is the column it starts at.
 	promptMarker *xterm.Marker
 	promptCol    int
+	clipboard    string
+	hasClipboard bool
 	OnUpdate     func()
 	OnExit       func()
 
@@ -98,6 +100,7 @@ func New(shell string, cols, rows, scrollbackMax int, env []string, dir string, 
 		xterm.WithScrollback(scrollbackMax),
 	)
 	t.watchPromptMarks()
+	t.watchClipboard()
 	t.term.OnData(func(s string) {
 		if _, err := io.WriteString(pt, s); err != nil {
 			slog.Debug("terminal response write", "error", err)
