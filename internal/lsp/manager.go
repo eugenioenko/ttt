@@ -453,7 +453,7 @@ func (m *Manager) ConfiguredServers() []string {
 			servers = append(servers, key)
 		}
 	}
-	sort.Slice(servers, func(i, j int) bool { return m.serverBefore(servers[i], servers[j]) })
+	sort.Slice(servers, func(i, j int) bool { return serverBefore(configs, servers[i], servers[j]) })
 	return servers
 }
 
@@ -476,7 +476,8 @@ func (m *Manager) providers(filePath, languageName string) []Provider {
 	ext := strings.ToLower(filepath.Ext(filePath))
 	key := strings.ToLower(languageName)
 	var providers []Provider
-	for name, cfg := range m.serverConfigs() {
+	configs := m.serverConfigs()
+	for name, cfg := range configs {
 		if m.excludes(name, filePath) {
 			continue
 		}
@@ -486,12 +487,13 @@ func (m *Manager) providers(filePath, languageName string) []Provider {
 			providers = append(providers, Provider{name, key})
 		}
 	}
-	sort.Slice(providers, func(i, j int) bool { return m.serverBefore(providers[i].Server, providers[j].Server) })
+	sort.Slice(providers, func(i, j int) bool { return serverBefore(configs, providers[i].Server, providers[j].Server) })
 	return providers
 }
 
-func (m *Manager) serverBefore(a, b string) bool {
-	configs := m.serverConfigs()
+// serverBefore orders by the given configuration snapshot, so a sort
+// never mixes Order values from two configurations.
+func serverBefore(configs map[string]config.LSPServerConfig, a, b string) bool {
 	first, second := configs[a].Order, configs[b].Order
 	if first != second {
 		return first < second
