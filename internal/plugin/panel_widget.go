@@ -335,7 +335,9 @@ func (pw *PluginPanelWidget) dispatch(ev tcell.Event) widgets.EventResult {
 		}
 	}
 
-	if pw.state != nil && pw.state.root != nil {
+	// Keys reach only the focused widget above: delivering them to the
+	// whole tree lets unfocused widgets act without showing focus.
+	if _, isKey := ev.(*tcell.EventKey); !isKey && pw.state != nil && pw.state.root != nil {
 		if result := pw.state.root.HandleEvent(ev); result != widgets.EventIgnored {
 			return result
 		}
