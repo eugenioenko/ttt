@@ -216,11 +216,17 @@ func TestSecondaryCommandCannotReportSuccessAfterRejectedEdit(t *testing.T) {
 	edit, err := json.Marshal(lsp.WorkspaceEdit{Changes: map[string][]lsp.TextEdit{FileURI(path): {utf16Edit(0, 0, 1, "changed")}}})
 	requireNoError(t, err)
 	a.executeCodeActionCommand(source, lsp.Command{Command: "extra", Arguments: []json.RawMessage{edit}}, true)
+	syncFailureEvent(t, sim).(*taskDelivery).run()
 	result := syncFailureEvent(t, sim).(*CodeActionCommandResult)
+	requireNoError(t, result.Err)
+	a.handleCodeActionCommandResult(result)
 	want := i18n.Format("lsp.actionEditRejected", i18n.Args{"server": "extra"})
-	if result.Err == nil || result.Err.Error() != want || a.editorBuffer().Lines[0] != "s" {
-		t.Fatalf("rejected edit returned %+v, want %q", result, want)
+	if a.Status.Notification != want || a.editorBuffer().Lines[0] != "s" {
+		t.Fatalf("rejected edit reported %q, want %q", a.Status.Notification, want)
 	}
 	a.executeCodeActionCommand(source, lsp.Command{Command: "extra"}, true)
-	requireNoError(t, syncFailureEvent(t, sim).(*CodeActionCommandResult).Err)
+	a.handleCodeActionCommandResult(syncFailureEvent(t, sim).(*CodeActionCommandResult))
+	if a.Status.Notification != i18n.Text("status.codeActionCompleted") {
+		t.Fatalf("subsequent command reported %q", a.Status.Notification)
+	}
 }

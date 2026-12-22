@@ -229,6 +229,7 @@ func multiCompletionApp(t *testing.T, primary string) (*App, string, <-chan stru
 		"extra": {Command: []string{exe, "fake-completion:extra"}, Languages: langs, Order: 1},
 	}})
 	pending := make(chan struct{})
+	a.LspManager.OnEditRejected = a.postRejectedLSPEdit
 	a.LspManager.OnLog = func(server, _, message string) {
 		if server == "go" && (message == "completion pending" || message == "signature pending" || message == "format failed") {
 			close(pending)
