@@ -78,7 +78,9 @@ func (a *App) lspSegmentDisplay(path, server string) (string, term.Style, string
 		loading = i18n.Format("lsp.semanticNotWarmed", i18n.Args{"server": server})
 	}
 	if loading != "" {
-		return "◌ " + loading, 0, loading
+		// The segment icon stays single-width; the detailed text is for
+		// the server log label (third return value).
+		return "◌", 0, loading
 	}
 	icon, style := lspIcon(state, binaryOK)
 	return icon, style, fmt.Sprintf("%s: %s", server, lspStateLabel(state, binaryOK))
