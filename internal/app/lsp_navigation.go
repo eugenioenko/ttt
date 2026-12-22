@@ -44,7 +44,11 @@ func (a *App) RequestRename(path, lang string, line, col int, newName string) {
 }
 
 func (a *App) ShowReferences(locs []lsp.Location) {
-	a.setReferenceItems(locs)
+	a.showReferences(locs, false)
+}
+
+func (a *App) showReferences(locs []lsp.Location, preserveSelection bool) {
+	a.setReferenceItems(locs, preserveSelection)
 	a.BottomPanel.SetActivePanel("references")
 	if !a.ContentSplit.ShowBottom {
 		a.ShowBottomPanel()
@@ -54,7 +58,7 @@ func (a *App) ShowReferences(locs []lsp.Location) {
 // setReferenceItems replaces the References panel contents without
 // activating the panel, so a late reply can retain its final results
 // after the user has hidden the panel.
-func (a *App) setReferenceItems(locs []lsp.Location) {
+func (a *App) setReferenceItems(locs []lsp.Location, preserveSelection bool) {
 	items := make([]ui.ReferenceItem, 0, len(locs))
 	documents := make(map[string][]string)
 	for _, loc := range locs {
@@ -75,7 +79,11 @@ func (a *App) setReferenceItems(locs []lsp.Location) {
 			Text: strings.TrimSpace(text),
 		})
 	}
-	a.References.SetItems(items)
+	if preserveSelection {
+		a.References.UpdateItems(items)
+	} else {
+		a.References.SetItems(items)
+	}
 }
 
 // The caller passes the path validated by FilePathFromURI. Re-parsing loc.URI
