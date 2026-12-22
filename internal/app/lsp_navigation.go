@@ -98,7 +98,7 @@ func (a *App) applyLocationResultAt(path string, loc lsp.Location) bool {
 			return false
 		}
 	}
-	navigated, _ := a.openLocationAt(path, loc, func(p string) error {
+	navigated, openErr := a.openLocationAt(path, loc, func(p string) error {
 		if a.editorBufferForPath(p) != nil {
 			// An unchanged open buffer switches without reloading it
 			// from disk; openLocationAt already rejected a clean
@@ -110,6 +110,11 @@ func (a *App) applyLocationResultAt(path string, loc lsp.Location) bool {
 		})
 	})
 	// Every createNew=false error return already went through the handler.
+	// A bare false with no error means the destination went stale after
+	// the picker closed; say so instead of failing silently.
+	if !navigated && openErr == nil {
+		a.StatusWarn(i18n.Format("status.destinationChangedSinceSearch", i18n.Args{"filename": filepath.Base(path)}))
+	}
 	return navigated
 }
 

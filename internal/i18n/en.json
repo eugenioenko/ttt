@@ -1274,6 +1274,7 @@
   "status.cannotWriteFile": "Cannot write file: {error}",
   "status.changedOnDiskYouHaveUnsavedChanges": "{name} changed on disk; you have unsaved changes",
   "status.changedSinceTheSearchNothingReplaced": "{filename} changed since the search; nothing replaced",
+  "status.destinationChangedSinceSearch": "{filename} changed since the search; destination not opened",
   "status.configureLanguageServer": "{lang} language server is not configured. Add it to settings.json under lsp.servers",
   "status.couldNotGeneratePermalinkNoRemoteFound": "Could not generate permalink — no remote found",
   "status.couldNotOpen": "{hTitle} could not open {path}: {error}",
