@@ -90,6 +90,32 @@ func TestMultiLSPFormatOnSaveSeesCodeActionEdits(t *testing.T) {
 	}
 }
 
+func TestSaveRequestsEachCodeActionAgainstUpdatedText(t *testing.T) {
+	a, path, _ := multiCompletionApp(t, "edit")
+	<-a.lspDocs.target(path, "go").sent
+	a.EditorGroup.Editor.OnChange = func() { a.NotifyLSPChange(path, "go", a.editorBuffer().Lines) }
+	a.Settings.LSP.CodeActionsOnSave = []string{"source.organizeImports", "source.fixAll"}
+	a.doSaveFile(nil)
+	b, err := os.ReadFile(path)
+	requireNoError(t, err)
+	if got := string(b); got != "fix(imports(s))\n" {
+		t.Fatalf("saved %q, want Fix All applied to organized imports", got)
+	}
+}
+
+func TestOrganizeImportsIgnoresUnrequestedActions(t *testing.T) {
+	a, path, _ := multiCompletionApp(t, "edit")
+	sim := term.NewSimScreen()
+	requireNoError(t, sim.Init())
+	t.Cleanup(sim.Fini)
+	a.Screen = term.NewTcellScreenFrom(sim)
+	a.RequestCodeAction(path, "go", "source.organizeImports")
+	a.applyCodeActionResult(syncFailureEvent(t, sim).(*CodeActionResult))
+	if got := a.editorBuffer().Lines[0]; got != "imports(s)" {
+		t.Fatalf("organized imports produced %q", got)
+	}
+}
+
 func TestMultiLSPRenameChecksAllOpenTargets(t *testing.T) {
 	a, path, _ := multiCompletionApp(t, "edit")
 	<-a.lspDocs.target(path, "go").sent
