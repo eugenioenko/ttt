@@ -433,6 +433,9 @@ func (a *App) runCodeLensAction(path, action string) {
 }
 
 func (a *App) handleCodeLensCommandResult(v *CodeLensCommandResult) {
+	if !a.codeLenses.enabled() {
+		return
+	}
 	if v.Err != nil {
 		a.StatusWarn(v.Err.Error())
 		return
