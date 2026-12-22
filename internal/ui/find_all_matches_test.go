@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/search"
+	"github.com/eugenioenko/ttt/v2/internal/search"
 )
 
 func requireRipgrep(t *testing.T) {

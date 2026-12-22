@@ -3,8 +3,8 @@ package app
 import (
 	"context"
 	"encoding/json"
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/config/debugadapter"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/config/debugadapter"
 	"net"
 	"os"
 	"path/filepath"
@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/dap"
-	"github.com/eugenioenko/ttt/internal/jsonrpc"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/dap"
+	"github.com/eugenioenko/ttt/v2/internal/jsonrpc"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 )
 
 func inspectionTestPeer(t *testing.T) (*App, *debugRun, *jsonrpc.Codec, chan func()) {

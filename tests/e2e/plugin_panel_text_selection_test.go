@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/app"
-	"github.com/eugenioenko/ttt/internal/core/clipboard"
-	"github.com/eugenioenko/ttt/internal/plugin"
-	"github.com/eugenioenko/ttt/internal/textwidth"
+	"github.com/eugenioenko/ttt/v2/internal/app"
+	"github.com/eugenioenko/ttt/v2/internal/core/clipboard"
+	"github.com/eugenioenko/ttt/v2/internal/plugin"
+	"github.com/eugenioenko/ttt/v2/internal/textwidth"
 	"github.com/gdamore/tcell/v3"
 )
 

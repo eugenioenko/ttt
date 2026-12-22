@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/term"
 )
 
 func openBookmarkFiles(t *testing.T) (g *EditorGroupWidget, a, b string) {

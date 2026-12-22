@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eugenioenko/ttt/internal/config/themes"
+	"github.com/eugenioenko/ttt/v2/internal/config/themes"
 )
 
 type AppConfig struct {

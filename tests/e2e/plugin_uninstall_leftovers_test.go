@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/plugin"
-	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/plugin"
+	"github.com/eugenioenko/ttt/v2/internal/term"
 )
 
 // The probe plugin from #972: a command sets a status item, and on_uninstall

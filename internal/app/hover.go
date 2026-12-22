@@ -7,11 +7,11 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/eugenioenko/ttt/internal/asynctask"
-	"github.com/eugenioenko/ttt/internal/lsp"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/ui"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/asynctask"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 	"github.com/gdamore/tcell/v3"
 )
 
@@ -159,6 +159,9 @@ func (a *App) mergeHintAt(x, y int) (string, ui.HitRegion) {
 // TrackMouseHover shows, keeps or dismisses hover popups for a mouse event
 // before it is routed to the widget tree.
 func (a *App) TrackMouseHover(ev *tcell.EventMouse) {
+	if a.blame.popup != nil {
+		return
+	}
 	mx, my := ev.Position()
 	btn := ev.Buttons()
 	if a.hover.blame.W != 0 && a.isMouseInsideHover(mx, my) {
@@ -173,7 +176,7 @@ func (a *App) TrackMouseHover(ev *tcell.EventMouse) {
 				info := a.blame.info
 				a.hover.task.ScheduleKey(hit, func(context.Context) (string, error) { return text, nil }, func(hoverText string, err error) {
 					if err == nil && !a.Root.HasOverlay() && a.hover.blame == hit && a.blame.info == info {
-						a.showBlameHover(hoverText, info, hit.X, hit.Y)
+						a.EditorGroup.Hover = a.newBlameHover(hoverText, info, hit.X, hit.Y)
 					}
 				})
 			}

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/lsp"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
 )
 
 // A refresh notification applies to every document the server has open, not
@@ -213,7 +213,7 @@ func TestInlayHintDisableDropsQueuedRepliesAndClearsAllFiles(t *testing.T) {
 		key := inlayKey{path: path, version: d.version, epoch: d.epoch, root: d.root, languageID: "go"}
 		a.applyInlayHints(key, "go", reply, nil)
 	}
-	if a.EditorGroup.Editor.DiffOverlay == nil {
+	if overlay := a.EditorGroup.Editor.DiffOverlay; overlay == nil || len(overlay.GhostText) == 0 {
 		t.Fatal("expected displayed hints before disabling")
 	}
 	queued := make(chan func(), 1)
@@ -234,8 +234,10 @@ func TestInlayHintDisableDropsQueuedRepliesAndClearsAllFiles(t *testing.T) {
 		d := a.lspDocs.target(path, "go")
 		key := inlayKey{path: path, version: d.version, epoch: d.epoch, root: d.root, languageID: "go"}
 		a.applyInlayHints(key, "go", reply, nil)
-		requireNoError(t, a.EditorGroup.OpenFile(path))
-		if a.EditorGroup.Editor.DiffOverlay != nil {
+		if !a.EditorGroup.SwitchToTabByPath(path) {
+			t.Fatalf("no tab for %s", path)
+		}
+		if overlay := a.EditorGroup.Editor.DiffOverlay; overlay != nil && len(overlay.GhostText) != 0 {
 			t.Errorf("%s regained hints after disabling", path)
 		}
 	}

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/term"
 )
 
 // TestThemeParityWithVSCode compares the color ttt draws for every token of

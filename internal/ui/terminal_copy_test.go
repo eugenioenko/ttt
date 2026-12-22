@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/core/clipboard"
-	"github.com/eugenioenko/ttt/internal/terminal"
+	"github.com/eugenioenko/ttt/v2/internal/core/clipboard"
+	"github.com/eugenioenko/ttt/v2/internal/terminal"
 	"github.com/eugenioenko/xterm-go"
 	"github.com/gdamore/tcell/v3"
 )

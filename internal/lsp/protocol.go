@@ -3,6 +3,7 @@ package lsp
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -50,11 +51,12 @@ type ClientCapabilities struct {
 }
 
 type WorkspaceClientCapabilities struct {
-	ApplyEdit      bool                                   `json:"applyEdit,omitempty"`
-	Configuration  bool                                   `json:"configuration,omitempty"`
-	ExecuteCommand *ExecuteCommandClientCapabilities      `json:"executeCommand,omitempty"`
-	Diagnostics    *DiagnosticWorkspaceClientCapabilities `json:"diagnostics,omitempty"`
-	InlayHint      *InlayHintWorkspaceClientCapabilities  `json:"inlayHint,omitempty"`
+	ApplyEdit      bool                                       `json:"applyEdit,omitempty"`
+	Configuration  bool                                       `json:"configuration,omitempty"`
+	ExecuteCommand *ExecuteCommandClientCapabilities          `json:"executeCommand,omitempty"`
+	Diagnostics    *DiagnosticWorkspaceClientCapabilities     `json:"diagnostics,omitempty"`
+	InlayHint      *InlayHintWorkspaceClientCapabilities      `json:"inlayHint,omitempty"`
+	SemanticTokens *SemanticTokensWorkspaceClientCapabilities `json:"semanticTokens,omitempty"`
 }
 
 type ExecuteCommandClientCapabilities struct {
@@ -66,6 +68,10 @@ type DiagnosticWorkspaceClientCapabilities struct {
 }
 
 type InlayHintWorkspaceClientCapabilities struct {
+	RefreshSupport bool `json:"refreshSupport"`
+}
+
+type SemanticTokensWorkspaceClientCapabilities struct {
 	RefreshSupport bool `json:"refreshSupport"`
 }
 
@@ -83,6 +89,24 @@ type TextDocumentClientCapabilities struct {
 	CodeAction         *CodeActionClientCapabilities         `json:"codeAction,omitempty"`
 	Diagnostic         *DiagnosticClientCapabilities         `json:"diagnostic,omitempty"`
 	InlayHint          *InlayHintClientCapabilities          `json:"inlayHint,omitempty"`
+	SemanticTokens     *SemanticTokensClientCapabilities     `json:"semanticTokens,omitempty"`
+}
+
+// SemanticTokensClientCapabilities advertises full-document semantic tokens in
+// the relative format. ttt draws each token as one run of characters on one
+// line, so it does not ask for multiline or overlapping tokens.
+type SemanticTokensClientCapabilities struct {
+	DynamicRegistration     bool                   `json:"dynamicRegistration,omitempty"`
+	Requests                SemanticTokensRequests `json:"requests"`
+	TokenTypes              []string               `json:"tokenTypes"`
+	TokenModifiers          []string               `json:"tokenModifiers"`
+	Formats                 []string               `json:"formats"`
+	MultilineTokenSupport   bool                   `json:"multilineTokenSupport,omitempty"`
+	OverlappingTokenSupport bool                   `json:"overlappingTokenSupport,omitempty"`
+}
+
+type SemanticTokensRequests struct {
+	Full bool `json:"full"`
 }
 
 type InlayHintClientCapabilities struct {
@@ -151,6 +175,93 @@ type ServerCapabilities struct {
 	DocumentRangeFormattingProvider BoolOrObject             `json:"documentRangeFormattingProvider,omitempty"`
 	DiagnosticProvider              *DiagnosticOptions       `json:"diagnosticProvider,omitempty"`
 	InlayHintProvider               InlayHintOptions         `json:"inlayHintProvider,omitempty"`
+	SemanticTokensProvider          *SemanticTokensOptions   `json:"semanticTokensProvider,omitempty"`
+}
+
+// An invalid optional provider must not disable the entire language server.
+// Decode into a temporary value because json.Unmarshal can fill part of a
+// struct or allocate its pointer before reporting a type error.
+func decodeCapability[T any](raw json.RawMessage, dst *T) {
+	var value T
+	if len(raw) != 0 && json.Unmarshal(raw, &value) == nil {
+		*dst = value
+	}
+}
+
+func (c *ServerCapabilities) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	*c = ServerCapabilities{}
+	decodeCapability(raw["hoverProvider"], &c.HoverProvider)
+	decodeCapability(raw["codeActionProvider"], &c.CodeActionProvider)
+	decodeCapability(raw["referencesProvider"], &c.ReferencesProvider)
+	decodeCapability(raw["documentSymbolProvider"], &c.DocumentSymbolProvider)
+	decodeCapability(raw["definitionProvider"], &c.DefinitionProvider)
+	decodeCapability(raw["implementationProvider"], &c.ImplementationProvider)
+	decodeCapability(raw["typeDefinitionProvider"], &c.TypeDefinitionProvider)
+	decodeCapability(raw["completionProvider"], &c.CompletionProvider)
+	decodeCapability(raw["signatureHelpProvider"], &c.SignatureHelpProvider)
+	decodeCapability(raw["textDocumentSync"], &c.TextDocumentSync)
+	decodeCapability(raw["documentFormattingProvider"], &c.DocumentFormattingProvider)
+	decodeCapability(raw["documentRangeFormattingProvider"], &c.DocumentRangeFormattingProvider)
+	decodeCapability(raw["diagnosticProvider"], &c.DiagnosticProvider)
+	decodeCapability(raw["inlayHintProvider"], &c.InlayHintProvider)
+	decodeCapability(raw["semanticTokensProvider"], &c.SemanticTokensProvider)
+	return nil
+}
+
+// SemanticTokenTypes is the semantic token vocabulary ttt styles, advertised to
+// servers in this order. Lexical tokens are left to the grammar.
+func SemanticTokenTypes() []string {
+	return []string{
+		"namespace", "type", "class", "enum", "interface", "struct",
+		"typeParameter", "parameter", "variable", "property", "enumMember",
+		"event", "function", "method", "macro", "decorator",
+	}
+}
+
+type SemanticTokensOptions struct {
+	Legend SemanticTokensLegend `json:"legend"`
+	// Full is the boolean or the {delta} object form; ttt always requests the
+	// full list rather than a delta.
+	Full             BoolOrObject `json:"full,omitempty"`
+	Range            BoolOrObject `json:"range,omitempty"`
+	WorkDoneProgress bool         `json:"workDoneProgress,omitempty"`
+}
+
+type SemanticTokensLegend struct {
+	TokenTypes     []string `json:"tokenTypes"`
+	TokenModifiers []string `json:"tokenModifiers,omitempty"`
+}
+
+func (l *SemanticTokensLegend) UnmarshalJSON(data []byte) error {
+	type legend SemanticTokensLegend
+	// Some servers omit tokenModifiers. An explicit null is not a list.
+	v := legend{TokenModifiers: []string{}}
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	// JSON null inside []string decodes to an empty string. Removing just
+	// that entry would shift every following token index or modifier bit.
+	if len(v.TokenTypes) == 0 || v.TokenModifiers == nil ||
+		slices.Contains(v.TokenTypes, "") || slices.Contains(v.TokenModifiers, "") {
+		return errors.New("invalid semantic token legend")
+	}
+	*l = SemanticTokensLegend(v)
+	return nil
+}
+
+type SemanticTokensParams struct {
+	TextDocument TextDocumentIdentifier `json:"textDocument"`
+}
+
+// SemanticTokens holds the relative, delta-encoded token data of
+// textDocument/semanticTokens/full: five integers per token.
+type SemanticTokens struct {
+	ResultID string `json:"resultId,omitempty"`
+	Data     []int  `json:"data"`
 }
 
 // InlayHintOptions accepts the boolean or object form of inlayHintProvider;
@@ -210,12 +321,15 @@ func (o *CodeActionOptions) UnmarshalJSON(data []byte) error {
 type BoolOrObject bool
 
 func (b *BoolOrObject) UnmarshalJSON(data []byte) error {
-	var v bool
-	if err := json.Unmarshal(data, &v); err == nil {
-		*b = BoolOrObject(v)
+	if len(data) > 0 && data[0] == '{' {
+		*b = true
 		return nil
 	}
-	*b = true
+	var v bool
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	*b = BoolOrObject(v)
 	return nil
 }
 

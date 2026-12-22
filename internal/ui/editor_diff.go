@@ -1,16 +1,16 @@
 package ui
 
 import (
-	"github.com/eugenioenko/ttt/internal/icons"
+	"github.com/eugenioenko/ttt/v2/internal/icons"
 	"sort"
 	"strconv"
 	"unsafe"
 
-	"github.com/eugenioenko/ttt/internal/core/buffer"
-	"github.com/eugenioenko/ttt/internal/core/diff"
-	"github.com/eugenioenko/ttt/internal/highlight"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/textwidth"
+	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/core/diff"
+	"github.com/eugenioenko/ttt/v2/internal/highlight"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/textwidth"
 )
 
 // DiffOverlay decorates an editor buffer with a diff. Kinds is indexed by
@@ -81,6 +81,9 @@ type DiffOverlay struct {
 	// move with its edits so they can be merged again later.
 	LineBg map[int]term.Style
 	Spans  map[int][]ColSpan
+	// FgSpans overrides the text color of parts of lines, on top of the
+	// syntax highlighting.
+	FgSpans map[int][]ColSpan
 	// GhostText is keyed by buffer line and sorted by column: a line can
 	// carry several inline previews, such as inlay hints.
 	GhostText  map[int][]ghostText
@@ -121,7 +124,7 @@ type ColSpan struct {
 // diff overlay it keeps the editor's own gutter, git change bars and
 // scrollbar marks.
 func NewAnnotationOverlay() *DiffOverlay {
-	return &DiffOverlay{LineBg: map[int]term.Style{}, Spans: map[int][]ColSpan{}, GhostText: map[int][]ghostText{}, NoteTexts: map[int][]NoteText{}, annotate: true}
+	return &DiffOverlay{LineBg: map[int]term.Style{}, Spans: map[int][]ColSpan{}, FgSpans: map[int][]ColSpan{}, GhostText: map[int][]ghostText{}, NoteTexts: map[int][]NoteText{}, annotate: true}
 }
 
 // spanStyle returns the style of the last span covering col, or 0.

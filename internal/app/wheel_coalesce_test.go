@@ -27,7 +27,7 @@ func TestDrainWheelEventsHandlesQueuedWheelAndStopsAtOtherEvent(t *testing.T) {
 		tcell.NewEventMouse(5, 5, tcell.WheelDown, tcell.ModNone),
 	)
 	var handled []tcell.ButtonMask
-	got := drainWheelEvents(next, func(ev *tcell.EventMouse) { handled = append(handled, ev.Buttons()) })
+	got := drainMouseEvents(next, isWheelOnly, func(ev *tcell.EventMouse) { handled = append(handled, ev.Buttons()) })
 
 	want := []tcell.ButtonMask{tcell.WheelDown, tcell.WheelDown, tcell.WheelUp}
 	if len(handled) != len(want) {
@@ -47,7 +47,7 @@ func TestDrainWheelEventsLeavesButtonEventsForTheCaller(t *testing.T) {
 	click := tcell.NewEventMouse(5, 5, tcell.Button1, tcell.ModNone)
 	dragWheel := tcell.NewEventMouse(5, 5, tcell.Button1|tcell.WheelDown, tcell.ModNone)
 	for _, ev := range []*tcell.EventMouse{click, dragWheel} {
-		got := drainWheelEvents(queuedEvents(ev), func(*tcell.EventMouse) {
+		got := drainMouseEvents(queuedEvents(ev), isWheelOnly, func(*tcell.EventMouse) {
 			t.Fatalf("handled %v, want it returned", ev.Buttons())
 		})
 		if got != ev {
@@ -58,24 +58,25 @@ func TestDrainWheelEventsLeavesButtonEventsForTheCaller(t *testing.T) {
 
 func TestDrainWheelEventsReturnsNilWhenQueueEmpties(t *testing.T) {
 	count := 0
-	got := drainWheelEvents(queuedEvents(tcell.NewEventMouse(1, 1, tcell.WheelUp, tcell.ModNone)), func(*tcell.EventMouse) { count++ })
+	next := queuedEvents(tcell.NewEventMouse(1, 1, tcell.WheelUp, tcell.ModNone))
+	got := drainMouseEvents(next, isWheelOnly, func(*tcell.EventMouse) { count++ })
 	if got != nil || count != 1 {
 		t.Fatalf("got %v after %d handled, want nil after 1", got, count)
 	}
 }
 
 func TestDrainWheelEventsStopsAtBatchLimit(t *testing.T) {
-	evs := make([]tcell.Event, maxWheelBatch+10)
+	evs := make([]tcell.Event, maxMouseBatch+10)
 	for i := range evs {
 		evs[i] = tcell.NewEventMouse(1, 1, tcell.WheelDown, tcell.ModNone)
 	}
 	next := queuedEvents(evs...)
 	count := 0
-	got := drainWheelEvents(next, func(*tcell.EventMouse) { count++ })
-	if got != nil || count != maxWheelBatch {
-		t.Fatalf("got %v after %d handled, want nil after %d", got, count, maxWheelBatch)
+	got := drainMouseEvents(next, isWheelOnly, func(*tcell.EventMouse) { count++ })
+	if got != nil || count != maxMouseBatch {
+		t.Fatalf("got %v after %d handled, want nil after %d", got, count, maxMouseBatch)
 	}
-	if next() != evs[maxWheelBatch] {
+	if next() != evs[maxMouseBatch] {
 		t.Fatal("events past the limit were consumed, want them left queued")
 	}
 }

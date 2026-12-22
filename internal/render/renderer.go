@@ -3,8 +3,8 @@ package render
 import (
 	"unicode/utf8"
 
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/textwidth"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/textwidth"
 )
 
 // Renderer handles diff-based rendering to the terminal screen.

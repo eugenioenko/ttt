@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/anim"
+	"github.com/eugenioenko/ttt/v2/internal/anim"
 	"github.com/gdamore/tcell/v3"
 )
 
@@ -91,20 +91,46 @@ func TestSidebarReversalStartsWhereItIs(t *testing.T) {
 }
 
 func TestSidebarDragStopsSlide(t *testing.T) {
-	c := newRevealClock()
-	split := newRevealSidebar(c)
-	split.OnResize = func(w int) { split.DividerPos = w }
-	split.AnimateLeft(true, revealTestDuration)
-	c.advance(revealTestDuration / 2)
+	for _, tc := range []struct {
+		name           string
+		right, closing bool
+	}{
+		{"opening left", false, false},
+		{"closing left", false, true},
+		{"opening right", true, false},
+		{"closing right", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newRevealClock()
+			split := newRevealSidebar(c)
+			split.SidebarRight = tc.right
+			split.ShowLeft = tc.closing
+			split.OnResize = func(w int) {
+				split.ShowLeft = w > 0
+				split.DividerPos = w
+			}
+			split.AnimateLeft(!tc.closing, revealTestDuration)
+			c.advance(revealTestDuration / 2)
 
-	x := split.DividerScreenX()
-	split.HandleEvent(tcell.NewEventMouse(x, 3, tcell.Button1, 0))
-	split.HandleEvent(tcell.NewEventMouse(x+5, 3, tcell.Button1, 0))
-	if split.Animating() {
-		t.Fatal("dragging the divider left the slide running")
-	}
-	if got, want := split.DividerScreenX(), x+5; got != want {
-		t.Fatalf("divider = %d, want pointer column %d", got, want)
+			x := split.DividerScreenX()
+			split.HandleEvent(tcell.NewEventMouse(x, 3, tcell.Button1, 0))
+			if split.Animating() {
+				t.Fatal("slide kept running after grabbing the divider")
+			}
+			c.advance(revealTestDuration)
+			if !split.leftShown() || split.DividerScreenX() != x {
+				t.Fatalf("divider did not stay at the grabbed column %d", x)
+			}
+			if tc.right {
+				x -= 5
+			} else {
+				x += 5
+			}
+			split.HandleEvent(tcell.NewEventMouse(x, 3, tcell.Button1, 0))
+			if got := split.DividerScreenX(); got != x {
+				t.Fatalf("divider = %d, want pointer column %d", got, x)
+			}
+		})
 	}
 }
 

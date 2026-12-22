@@ -10,8 +10,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/config/debugadapter"
-	"github.com/eugenioenko/ttt/internal/filewrite"
+	"github.com/eugenioenko/ttt/v2/internal/config/debugadapter"
+	"github.com/eugenioenko/ttt/v2/internal/filewrite"
 )
 
 // Validated by normalizeSettings and used to populate the settings UI pickers.
@@ -138,6 +138,7 @@ type LSPSettings struct {
 	Enabled             *bool                      `json:"enabled,omitempty"`
 	Hover               *bool                      `json:"hover,omitempty"`
 	InlayHints          *bool                      `json:"inlayHints,omitempty"`
+	SemanticTokens      *bool                      `json:"semanticTokens,omitempty"`
 	Servers             map[string]LSPServerConfig `json:"servers,omitempty"`
 	Ignore              []string                   `json:"ignore,omitempty"`
 	SaveOnRename        bool                       `json:"saveOnRename"`
@@ -164,6 +165,10 @@ func (l LSPSettings) IsHoverEnabled() bool {
 	return l.Hover == nil || *l.Hover
 }
 
+func (l LSPSettings) IsSemanticTokensEnabled() bool {
+	return l.SemanticTokens != nil && *l.SemanticTokens
+}
+
 func (l LSPSettings) IsInlayHintsEnabled(server, languageID string) bool {
 	if l.InlayHints != nil {
 		return *l.InlayHints
@@ -183,6 +188,12 @@ func DefaultLSPSettings() LSPSettings {
 	}
 }
 
+const (
+	MinMouseScrollLines     = 1
+	DefaultMouseScrollLines = 3
+	MaxMouseScrollLines     = 20
+)
+
 type EditorSettings struct {
 	AutoClosing  AutoClosingSettings  `json:"autoClosing"`
 	AutoSurround AutoSurroundSettings `json:"autoSurround"`
@@ -196,6 +207,7 @@ type EditorSettings struct {
 	IndentGuides              bool                              `json:"indentGuides"`
 	HighlightFirstIndentGuide *bool                             `json:"highlightFirstIndentGuide,omitempty"`
 	ScrollLines               int                               `json:"scrollLines"`
+	MouseScrollLines          int                               `json:"mouseScrollLines"`
 	LanguageOverrides         map[string]EditorLanguageOverride `json:"languageOverrides,omitempty"`
 	// HighlightTimeLimit caps tokenizing one line, in milliseconds; 0 keeps the
 	// built-in limit. Unlisted: raise it only where every line must finish, such
@@ -379,6 +391,7 @@ func DefaultEditorSettings() EditorSettings {
 		TabSize:                 4,
 		InsertSpaces:            true,
 		WordWrapBreak:           WordWrapBreakWord,
+		MouseScrollLines:        DefaultMouseScrollLines,
 		MergeConflictView:       MergeTwo,
 		MergeToolbarPosition:    "top-right",
 		DiffMode:                DiffModeSplit,
@@ -421,6 +434,7 @@ type ExplorerSettings struct {
 	DimStagedGitColors bool `json:"dimStagedGitColors"`
 	AutoReveal         bool `json:"autoReveal"`
 	CompactFolders     bool `json:"compactFolders"`
+	FolderIcons        bool `json:"folderIcons"`
 	UseTrash           bool `json:"useTrash"`
 }
 
@@ -776,6 +790,7 @@ func normalizeSettings(s *Settings) {
 		s.Keyboard.ModifierKey = ModifierControl
 	}
 	s.Editor.WordWrapColumn = max(s.Editor.WordWrapColumn, 0)
+	s.Editor.MouseScrollLines = min(max(s.Editor.MouseScrollLines, MinMouseScrollLines), MaxMouseScrollLines)
 	if !slices.Contains(WordWrapBreaks, s.Editor.WordWrapBreak) {
 		s.Editor.WordWrapBreak = WordWrapBreakWord
 	}
@@ -881,13 +896,24 @@ func ReadSettings() (Settings, error) {
 }
 
 func ReadSettingsFile(path string) (Settings, error) {
-	s := DefaultSettings()
 	data, err := readSettingsFileBytes(path)
-	if err == nil {
-		if err = json.Unmarshal(data, &s); err != nil {
-			err = fmt.Errorf("%s: %w", path, err)
-			s = DefaultSettings()
-		}
+	if err != nil {
+		s := DefaultSettings()
+		normalizeSettings(&s)
+		return s, err
+	}
+	s, err := DecodeSettings(data)
+	if err != nil {
+		return s, fmt.Errorf("%s: %w", path, err)
+	}
+	return s, nil
+}
+
+func DecodeSettings(data []byte) (Settings, error) {
+	s := DefaultSettings()
+	err := json.Unmarshal(data, &s)
+	if err != nil {
+		s = DefaultSettings()
 	}
 	normalizeSettings(&s)
 	return s, err
@@ -918,15 +944,14 @@ func ReadSettingsObject(path string) (map[string]any, error) {
 }
 
 func SaveSettingsObject(path string, obj map[string]any) (Settings, error) {
-	var updated = DefaultSettings()
 	data, err := json.MarshalIndent(obj, "", "  ")
-	if err == nil {
-		err = json.Unmarshal(data, &updated)
-	}
 	if err != nil {
 		return Settings{}, err
 	}
-	normalizeSettings(&updated)
+	updated, err := DecodeSettings(data)
+	if err != nil {
+		return Settings{}, err
+	}
 	if err := writeFileAtomically(path, append(data, '\n'), 0644); err != nil {
 		return Settings{}, err
 	}

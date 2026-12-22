@@ -3,9 +3,9 @@ package ui
 import (
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/anim"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/anim"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 	"log/slog"
 
 	"github.com/gdamore/tcell/v3"
@@ -328,6 +328,19 @@ func (s *SplitPanelWidget) renderRightBorderJunction(surface Surface, r Rect, w,
 	}
 }
 
+func (s *SplitPanelWidget) resizeAt(mx int) {
+	s.reveal.stop()
+	if s.OnResize == nil {
+		return
+	}
+	r := s.GetRect()
+	width := mx - r.X - 1
+	if s.SidebarRight {
+		width = r.X + r.W - 2 - mx
+	}
+	s.OnResize(width)
+}
+
 func (s *SplitPanelWidget) HandleEvent(ev tcell.Event) EventResult {
 	mev, ok := ev.(*tcell.EventMouse)
 	if !ok {
@@ -343,15 +356,8 @@ func (s *SplitPanelWidget) HandleEvent(ev tcell.Event) EventResult {
 	inBounds := my >= r.Y && my < r.Y+r.H && mx >= r.X && mx < r.X+r.W
 
 	if s.dragging {
-		s.reveal.stop()
 		if pressed {
-			if s.OnResize != nil {
-				newWidth := mx - r.X - 1
-				if s.SidebarRight {
-					newWidth = r.X + r.W - 2 - mx
-				}
-				s.OnResize(newWidth)
-			}
+			s.resizeAt(mx)
 			return EventCaptured
 		}
 		s.endDrag()
@@ -382,6 +388,10 @@ func (s *SplitPanelWidget) HandleEvent(ev tcell.Event) EventResult {
 		slog.Debug("splitPanel", "action", "route", "mx", mx, "divX", divX, "showLeft", true)
 		if freshClick && mx == divX && s.OnResize != nil {
 			s.dragging = true
+			if s.Animating() {
+				// Commit the visible width before another frame moves the divider.
+				s.resizeAt(mx)
+			}
 			return EventCaptured
 		}
 		onSidebar := mx < divX

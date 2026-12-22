@@ -4,7 +4,7 @@ import (
 	"github.com/gdamore/tcell/v3"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/term"
 )
 
 func TestToastLayoutAndClipping(t *testing.T) {

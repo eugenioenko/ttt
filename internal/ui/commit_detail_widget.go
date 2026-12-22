@@ -2,19 +2,20 @@ package ui
 
 import (
 	"fmt"
-	"github.com/eugenioenko/ttt/internal/i18n"
-	"github.com/eugenioenko/ttt/internal/icons"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/icons"
 	"maps"
 	"path/filepath"
 	"strconv"
 	"time"
 	"unicode"
 
-	"github.com/eugenioenko/ttt/internal/core/diff"
-	"github.com/eugenioenko/ttt/internal/markdown"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/textwidth"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/core/diff"
+	"github.com/eugenioenko/ttt/v2/internal/markdown"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/textwidth"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 	"github.com/gdamore/tcell/v3"
 )
 
@@ -157,6 +158,7 @@ type CommitDetailWidget struct {
 	messageSource    string
 	messageRows      []commitDetailRow
 	markdownMaxWidth int
+	mouseScrollLines int
 	messageMaxLineW  int
 	maxLeftCol       int
 
@@ -251,6 +253,7 @@ func NewCommitDetailWidget(dir, ref, short string, syntaxHighlight bool) *Commit
 		capturedFile:     -1,
 		navFile:          -1,
 		markdownMaxWidth: 80,
+		mouseScrollLines: config.DefaultMouseScrollLines,
 	}
 }
 
@@ -259,6 +262,7 @@ func NewCurrentChangesWidget(dir string, syntaxHighlight bool) *CommitDetailWidg
 		Dir:              dir,
 		Ref:              "working-tree",
 		markdownMaxWidth: 80,
+		mouseScrollLines: config.DefaultMouseScrollLines,
 		Loading:          true,
 		Header:           i18n.Text("changes.currentChangesHeading"),
 		LoadingText:      i18n.Text("changes.loadingCurrentChanges"),
@@ -1596,9 +1600,9 @@ func (d *CommitDetailWidget) HandleEvent(ev tcell.Event) EventResult {
 		case buttons&tcell.WheelDown != 0 && sideways:
 			d.LeftCol += 4
 		case buttons&tcell.WheelUp != 0:
-			d.TopLine -= 3
+			d.TopLine -= d.mouseScrollLines
 		case buttons&tcell.WheelDown != 0:
-			d.TopLine += 3
+			d.TopLine += d.mouseScrollLines
 		case buttons&tcell.WheelLeft != 0:
 			d.LeftCol -= 4
 		case buttons&tcell.WheelRight != 0:

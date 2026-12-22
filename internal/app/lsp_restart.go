@@ -1,7 +1,7 @@
 package app
 
 import (
-	"github.com/eugenioenko/ttt/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
 
 	"github.com/gdamore/tcell/v3"
 )
@@ -96,6 +96,7 @@ func (a *App) handleLSPServerStopped(ev *LSPServerStopped) {
 			}
 			if i == 0 {
 				a.inlayHints.Clear(d.Path)
+				a.semanticTokens.Clear(d.Path)
 			}
 			key := lspDocumentKey{d.Path, p.Server}
 			docs = append(docs, a.lspDocs.open(a, key, p.LanguageID, d.Text))
@@ -132,4 +133,5 @@ func (a *App) handleLSPServerRestarted(ev *LSPServerRestarted) {
 	a.RefreshSymbols()
 	a.ScheduleDiagnosticPull(true)
 	a.inlayHints.Schedule(true)
+	a.semanticTokens.Schedule(true)
 }

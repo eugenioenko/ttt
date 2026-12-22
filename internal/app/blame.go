@@ -7,14 +7,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/asynctask"
-	"github.com/eugenioenko/ttt/internal/core/buffer"
-	"github.com/eugenioenko/ttt/internal/core/clipboard"
-	"github.com/eugenioenko/ttt/internal/git"
-	"github.com/eugenioenko/ttt/internal/i18n"
-	"github.com/eugenioenko/ttt/internal/icons"
-	"github.com/eugenioenko/ttt/internal/ui"
-	"github.com/eugenioenko/ttt/internal/view"
+	"github.com/eugenioenko/ttt/v2/internal/asynctask"
+	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/core/clipboard"
+	"github.com/eugenioenko/ttt/v2/internal/git"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/icons"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/view"
+	"github.com/gdamore/tcell/v3"
 )
 
 const blameDelay = 150 * time.Millisecond
@@ -36,6 +37,7 @@ type statusBlameState struct {
 	debounce     *asynctask.Task[blameKey]
 	read         *asynctask.Task[*git.BlameInfo]
 	info         *git.BlameInfo
+	popup        *statusBlamePopup
 	hoverTooltip string
 }
 
@@ -118,7 +120,9 @@ func (a *App) requestBlame(key blameKey) {
 		return git.BlameLine(ctx, key.Repo, file, key.Line), ctx.Err()
 	}, func(info *git.BlameInfo, err error) {
 		if err == nil && info != nil && a.EditorGroup == key.Group {
-			a.Status.SetSegment(view.StatusSegment{ID: "blame", Side: "left", Priority: 200, Text: blameLabel(info)})
+			a.Status.SetSegment(view.StatusSegment{
+				ID: "blame", Side: "left", Priority: 200, Text: blameLabel(info), OnClick: a.showStatusBlame,
+			})
 			a.blame.info = info
 			if a.Settings.Editor.InlineBlame {
 				a.showInlineBlame(key, info)
@@ -160,6 +164,7 @@ func (a *App) showInlineBlame(key blameKey, info *git.BlameInfo) {
 }
 
 func (a *App) clearBlame() {
+	a.dismissStatusBlame()
 	a.Status.RemoveSegment("blame")
 	a.blame.info = nil
 	a.clearBlameDecoration()
@@ -194,7 +199,7 @@ func (a *App) blameHintAt(x, y int) (string, ui.HitRegion, bool) {
 	return "", ui.HitRegion{}, false
 }
 
-func (a *App) showBlameHover(text string, info *git.BlameInfo, x, y int) {
+func (a *App) newBlameHover(text string, info *git.BlameInfo, x, y int) *ui.HoverWidget {
 	h := ui.NewHoverWidget(text, x, y, &a.Root.ControlModifiers)
 	mode := a.Settings.Appearance.Icons
 	h.Footer = info.Time.Format("Jan 2, 2006 15:04")
@@ -204,5 +209,49 @@ func (a *App) showBlameHover(text string, info *git.BlameInfo, x, y int) {
 		clipboard.Set(info.Hash)
 		a.StatusNotify(i18n.Text("status.shaCopiedToClipboard"))
 	}
-	a.EditorGroup.Hover = h
+	h.Borders = a.Borders
+	return h
+}
+
+type statusBlamePopup struct {
+	*ui.HoverWidget
+	app *App
+}
+
+func (a *App) showStatusBlame() {
+	info := a.blame.info
+	hit := a.StatusBar.SegmentHit("blame")
+	if info == nil || hit.W == 0 || a.Root.HasModalOverlay() {
+		return
+	}
+	a.DismissHover()
+	h := a.newBlameHover(blameTooltip(info, a.Settings.Appearance.Icons), info, hit.X, hit.Y)
+	a.blame.popup = &statusBlamePopup{HoverWidget: h, app: a}
+	a.Root.PushOverlay(ui.Overlay{Widget: a.blame.popup})
+}
+
+func (a *App) dismissStatusBlame() {
+	if a.blame.popup != nil {
+		a.Root.RemoveOverlay(a.blame.popup)
+		a.blame.popup = nil
+	}
+}
+
+func (p *statusBlamePopup) Render(surface ui.Surface) {
+	hit := p.app.StatusBar.SegmentHit("blame")
+	if hit.W > 0 {
+		p.AnchorX = hit.X
+	}
+	p.AnchorY = p.app.StatusBar.GetRect().Y
+	p.HoverWidget.Render(surface)
+}
+
+func (p *statusBlamePopup) HandleEvent(ev tcell.Event) ui.EventResult {
+	if p.HoverWidget.HandleEvent(ev) == ui.EventDismissed {
+		p.app.dismissStatusBlame()
+		if key, ok := ev.(*tcell.EventKey); ok && key.Key() != tcell.KeyEscape {
+			return ui.EventIgnored
+		}
+	}
+	return ui.EventConsumed
 }

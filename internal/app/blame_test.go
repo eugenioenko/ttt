@@ -9,13 +9,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/asynctask"
-	"github.com/eugenioenko/ttt/internal/core/clipboard"
-	"github.com/eugenioenko/ttt/internal/core/undo"
-	"github.com/eugenioenko/ttt/internal/git"
-	"github.com/eugenioenko/ttt/internal/icons"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/asynctask"
+	"github.com/eugenioenko/ttt/v2/internal/core/clipboard"
+	"github.com/eugenioenko/ttt/v2/internal/core/undo"
+	"github.com/eugenioenko/ttt/v2/internal/git"
+	"github.com/eugenioenko/ttt/v2/internal/icons"
+	"github.com/eugenioenko/ttt/v2/internal/render"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 	"github.com/gdamore/tcell/v3"
 )
 
@@ -202,6 +203,92 @@ func TestBlameFollowsGroupOnSameLine(t *testing.T) {
 	}
 }
 
+func TestStatusBlamePopup(t *testing.T) {
+	clipboard.DisableSystem()
+	h := newDefaultBlameHarness(t)
+	a := h.a
+	a.Root.SetFocus(a.EditorGroup)
+	a.SyncBlame()
+	settleBlame(t, h)
+	var renderer render.Renderer
+	draw := func(w, height int) {
+		a.Root.SetSize(w, height)
+		a.Root.Render(renderer.NextFrame(w, height))
+	}
+	draw(100, 24)
+	hit := a.StatusBar.SegmentHit("blame")
+	if hit.W == 0 || a.Root.PointerShapeAt(hit.X, hit.Y) != term.PointerHand {
+		t.Fatal("expected clickable status blame with inline blame disabled")
+	}
+	mouse := func(x, y int, button tcell.ButtonMask) {
+		ev := tcell.NewEventMouse(x, y, button, 0)
+		a.TrackMouseHover(ev)
+		a.Root.HandleEvent(ev)
+	}
+	click := func(x, y int) {
+		mouse(x, y, tcell.Button1)
+		mouse(x, y, tcell.ButtonNone)
+	}
+	open := func() {
+		t.Helper()
+		draw(100, 24)
+		click(hit.X, hit.Y)
+		draw(100, 24)
+		if a.blame.popup == nil || a.Root.TopOverlayWidget() != a.blame.popup || a.Root.Focused != a.EditorGroup {
+			t.Fatal("click should show commit details without taking focus")
+		}
+	}
+	closed := func() {
+		t.Helper()
+		if a.blame.popup != nil || a.Root.HasOverlay() {
+			t.Fatal("status blame popup did not close")
+		}
+	}
+	mouse(hit.X, hit.Y, tcell.ButtonNone)
+	closed()
+	open()
+	mouse(90, 3, tcell.ButtonNone)
+	if a.blame.popup == nil {
+		t.Fatal("moving the mouse dismissed the popup")
+	}
+	r := a.blame.popup.GetRect()
+	if r.X != hit.X || r.Y+r.H != hit.Y || a.blame.popup.FooterRight != a.blame.info.ShortHash {
+		t.Fatal("expected commit details above the blame label after moving away")
+	}
+	click(hit.X+hit.W-1, hit.Y)
+	closed()
+	open()
+	click(90, 3)
+	closed()
+	open()
+	draw(32, 6)
+	r = a.blame.popup.GetRect()
+	if r.Y < 0 || r.H < 4 || r.Y+r.H != 5 {
+		t.Fatalf("popup did not fit above resized status bar: %+v", r)
+	}
+	clipboard.Set("")
+	click(r.X+r.W-3, r.Y+r.H-2)
+	if clipboard.Get() != a.blame.info.Hash {
+		t.Fatal("copy button did not copy the full SHA")
+	}
+	a.Root.HandleEvent(tcell.NewEventKey(tcell.KeyEscape, "", 0))
+	closed()
+	a.Status.DismissNotification()
+	a.Settings.Editor.InlineBlame = true
+	a.SyncBlame()
+	open()
+	a.EditorGroup.Editor.Cursor.Line++
+	a.SyncBlame()
+	closed()
+	settleBlame(t, h)
+	open()
+	a.Root.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "X", 0))
+	closed()
+	if got := a.EditorGroup.ActiveBuffer().Lines[1]; got != "Xtwo" {
+		t.Fatalf("first key after opening popup should reach editor, got %q", got)
+	}
+}
+
 func TestBlameHoverLayoutAndCopy(t *testing.T) {
 	clipboard.DisableSystem()
 	a := newBlameTestHarness(t).a
@@ -214,7 +301,7 @@ func TestBlameHoverLayoutAndCopy(t *testing.T) {
 	for _, summary := range []string{"Fix `a_b` (#42)", "Fix `a_b` (#42) and wrap a much longer commit message without clipping"} {
 		info.Summary = summary
 		a.hover.blame = ui.HitRegion{X: 4, Y: 1, W: 10}
-		a.showBlameHover(blameTooltip(info, mode), info, 4, 1)
+		a.EditorGroup.Hover = a.newBlameHover(blameTooltip(info, mode), info, 4, 1)
 		h := a.EditorGroup.Hover
 		grid := make([][]term.Cell, 16)
 		for y := range grid {

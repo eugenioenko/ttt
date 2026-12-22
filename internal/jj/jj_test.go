@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/jjtest"
-	"github.com/eugenioenko/ttt/internal/scm"
+	"github.com/eugenioenko/ttt/v2/internal/jjtest"
+	"github.com/eugenioenko/ttt/v2/internal/scm"
 )
 
 func discover(t *testing.T, dir string) repository {

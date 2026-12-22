@@ -1,15 +1,15 @@
 package ui
 
 import (
-	"github.com/eugenioenko/ttt/internal/icons"
+	"github.com/eugenioenko/ttt/v2/internal/icons"
 	"strconv"
 	"unicode/utf8"
 
-	"github.com/eugenioenko/ttt/internal/core/diff"
-	"github.com/eugenioenko/ttt/internal/core/multicursor"
-	"github.com/eugenioenko/ttt/internal/highlight"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/textwidth"
+	"github.com/eugenioenko/ttt/v2/internal/core/diff"
+	"github.com/eugenioenko/ttt/v2/internal/core/multicursor"
+	"github.com/eugenioenko/ttt/v2/internal/highlight"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/textwidth"
 )
 
 type indentGuideBlankSpan struct {
@@ -425,9 +425,10 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 					lineBg = conflictBg
 				}
 			}
-			var lineSpans []ColSpan
+			var lineSpans, lineFgSpans []ColSpan
 			if e.DiffOverlay != nil {
 				lineSpans = e.DiffOverlay.Spans[lineIdx]
+				lineFgSpans = e.DiffOverlay.FgSpans[lineIdx]
 			}
 			segment := rowText(e.Buf.Lines[lineIdx], segmentByte, row)
 			ghosts := e.ghostTextsAt(row, editorW)
@@ -468,6 +469,12 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 					if bc.col == colIdx {
 						style = bc.style
 						break
+					}
+				}
+
+				if len(lineFgSpans) > 0 && inText {
+					if fg := spanStyle(lineFgSpans, colIdx); fg != 0 {
+						style = fg
 					}
 				}
 

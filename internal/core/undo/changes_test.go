@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
 )
 
 // assertChangesCover replays the buffer's recorded changes over a copy of the

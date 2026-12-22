@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 )
 
 func TestCommitDetailClosedRequestCannotOverwriteReopenedCommit(t *testing.T) {

@@ -3,7 +3,7 @@ package ui
 import (
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 	"github.com/gdamore/tcell/v3"
 )
 
@@ -77,7 +77,7 @@ func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 			e.Viewport.LeftCol -= 4
 			e.clampLeftCol()
 		} else {
-			e.scrollUp(3)
+			e.scrollUp(e.MouseScrollLines)
 		}
 		return EventConsumed
 	}
@@ -86,7 +86,7 @@ func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 			e.Viewport.LeftCol += 4
 			e.clampLeftCol()
 		} else {
-			e.scrollDown(3)
+			e.scrollDown(e.MouseScrollLines)
 		}
 		return EventConsumed
 	}

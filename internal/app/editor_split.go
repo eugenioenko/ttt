@@ -3,10 +3,10 @@ package app
 import (
 	"strings"
 
-	"github.com/eugenioenko/ttt/internal/asynctask"
-	"github.com/eugenioenko/ttt/internal/core/buffer"
-	"github.com/eugenioenko/ttt/internal/core/fold"
-	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/asynctask"
+	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/core/fold"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 	"github.com/gdamore/tcell/v3"
 )
 
@@ -202,6 +202,7 @@ func (a *App) newEditorGroupLike(left *ui.EditorGroupWidget) *ui.EditorGroupWidg
 	right.OnError = left.OnError
 	right.OnNotify = left.OnNotify
 	right.OnFileOpen = left.OnFileOpen
+	right.OnFileReload = left.OnFileReload
 	right.OnFileClose = left.OnFileClose
 	right.OnContentTabClose = left.OnContentTabClose
 	right.OnDiagnosticsChanged = left.OnDiagnosticsChanged

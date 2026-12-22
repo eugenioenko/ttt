@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/config"
 )
 
 func TestSettingsFormPreservesConcurrentChanges(t *testing.T) {
@@ -58,6 +58,8 @@ func TestSettingsFormFailedSaveRetainsDraftForRetry(t *testing.T) {
 	a.settingsView.working.Editor.LineNumbers = want
 	a.ApplySettingsView()
 	live := *a.Settings
+	live.Editor.WordWrap = !live.Editor.WordWrap
+	a.ApplySettings(live)
 	live.Editor.LineNumbers = !want
 	live.Theme = "dracula"
 	a.ApplySettings(live)

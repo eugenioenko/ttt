@@ -440,6 +440,26 @@ These settings control TTT's requests and display. The server's own hint prefere
 
 TTT requests hints for the whole document after the active file settles, so hints appear without scrolling. When the server advertises `resolveProvider`, hovering a hint shows its tooltip (or the tooltip of the label part under the pointer), resolving it on first hover when the tooltip was left out. TTT advertises `tooltip` and `label.tooltip` as resolvable, so a hint keeps its label parts and their tooltips when it is sent back to the server; a part's `location` and `command` are preserved but not used, as hints have no click target. Hints that carry `textEdits` are not drawn, and a server asking for a refresh with `workspace/inlayHint/refresh` re-requests hints for every open file it serves.
 
+### Semantic tokens
+
+Semantic highlighting is **off by default**. Turn it on in **Settings → Appearance → Code → Semantic Highlighting** and select **Apply**, or use **Options → Code Assist → Semantic Highlighting**. The command palette also offers **Toggle Semantic Highlighting**. Changes take effect across open files without restarting.
+
+With semantic highlighting enabled, TTT requests the active document's full token list from servers that advertise `semanticTokensProvider`. It refreshes the list after edits settle and when you switch tabs. The server can identify variables, parameters and properties that the grammar treats as plain text, so TTT can color them by role.
+
+TTT maps identifiers to the active theme's TextMate scopes. It treats `readonly` variables as constants and uses built-in scopes for `defaultLibrary` functions and types. The grammar keeps control of lexical details such as operators, control keywords, quotes and format verbs. A token type the theme leaves at the plain foreground, or one TTT does not map, keeps the grammar's color. TTT advertises full-document requests in the `relative` format and asks for standard token types only; it does not request multiline or overlapping tokens.
+
+To enable semantic highlighting for all supported languages in `settings.json`, set `lsp.semanticTokens` to `true`.
+
+```json
+{
+  "lsp": {
+    "semanticTokens": true
+  }
+}
+```
+
+Turning semantic highlighting off clears the colors it added and stops semantic token requests. Tokens are also dropped when a file closes or its server stops, and requested again on the next edit or tab switch. TTT combines repeated `workspace/semanticTokens/refresh` requests from the same server and refreshes all of its open documents after 400 ms of quiet or at most two seconds of continuous requests. If a token request is still running, TTT queues one follow-up for that file. Existing colors stay visible until the replacements arrive. Plain Text mode hides semantic colors while keeping other decorations visible.
+
 ### Project roots: the `rootMarkers` field
 
 By default a server starts in the workspace folder that contains the file. In a multi-folder workspace, each folder gets its own server.
@@ -674,6 +694,7 @@ All LSP settings are nested under `lsp.*` in `settings.json`. Autocomplete setti
 | `lsp.providerGracePeriod` | int | `100` | Milliseconds to wait for the primary after another server finds a navigation target. Set to `0` to use the first useful reply immediately. |
 | `lsp.hoverDelay` | number | `500` | Delay in milliseconds before showing hover info |
 | `lsp.inlayHints` | boolean or null | `null` | Global override for inlay hints. `true` or `false` overrides per-server and per-language settings; omitted or `null` uses those settings, with hints off when none enable them. See [Inlay hints](#inlay-hints). |
+| `lsp.semanticTokens` | boolean | `false` | Color identifiers from the language server's semantic tokens. A `false` value sends no requests and clears tokens already shown. See [Semantic tokens](#semantic-tokens). |
 | `lsp.saveOnRename` | boolean | `false` | Auto-save files affected by a rename |
 | `lsp.codeActionsOnSave` | string[] | `[]` | Code actions to run before each save |
 | `lsp.notifyAvailability` | boolean | `true` | Suggest setting up a language server when one is available |

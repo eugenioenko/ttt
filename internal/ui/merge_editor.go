@@ -3,14 +3,14 @@ package ui
 import (
 	"slices"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/highlight"
-	"github.com/eugenioenko/ttt/internal/i18n"
-	"github.com/eugenioenko/ttt/internal/icons"
-	"github.com/eugenioenko/ttt/internal/scm"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/textwidth"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/highlight"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/icons"
+	"github.com/eugenioenko/ttt/v2/internal/scm"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/textwidth"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 	"github.com/gdamore/tcell/v3"
 )
 
@@ -388,6 +388,7 @@ func (m *MergeEditorWidget) Render(s Surface) {
 	for k, box := range rects {
 		p := m.pane(k)
 		p.GutterStyle = m.result.GutterStyle
+		p.MouseScrollLines = m.result.MouseScrollLines
 		p.SetRect(Rect{X: r.X + box.X, Y: r.Y + box.Y + 1, W: box.W, H: max(0, box.H-1)})
 		if box.W <= 0 || box.H <= 0 {
 			continue
