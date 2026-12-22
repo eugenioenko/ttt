@@ -104,12 +104,16 @@ func Scan(ctx context.Context, roots []string, store *Store, excludeDirs []strin
 		}
 	}
 	seen := make(map[string]bool)
+	// Paths the walk or a read failed on: their cached entries are kept
+	// rather than pruned as if the files had been deleted.
+	var failed []string
 	for _, root := range roots {
 		if root == "" {
 			continue
 		}
 		err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
 			if err != nil {
+				failed = append(failed, path)
 				return nil
 			}
 			if ctxErr := ctx.Err(); ctxErr != nil {
@@ -125,7 +129,11 @@ func Scan(ctx context.Context, roots []string, store *Store, excludeDirs []strin
 				return nil
 			}
 			info, err := entry.Info()
-			if err != nil || !info.Mode().IsRegular() || info.Size() > MaxSourceBytes {
+			if err != nil {
+				seen[path] = true
+				return nil
+			}
+			if !info.Mode().IsRegular() || info.Size() > MaxSourceBytes {
 				return nil
 			}
 			seen[path] = true
@@ -135,7 +143,13 @@ func Scan(ctx context.Context, roots []string, store *Store, excludeDirs []strin
 				return nil
 			}
 			content, err := readSource(path)
-			if err != nil || len(content) > MaxSourceBytes {
+			if err != nil {
+				// Keep the cached entry: the next scan retries the read
+				// (the mtime/size check above still misses), and pruning
+				// must not treat a transient read failure as a deletion.
+				return nil
+			}
+			if len(content) > MaxSourceBytes {
 				stats.Changed = stats.Changed || store.files[path] != nil
 				delete(store.files, path)
 				return nil
@@ -154,12 +168,22 @@ func Scan(ctx context.Context, roots []string, store *Store, excludeDirs []strin
 		}
 	}
 	for p := range store.files {
-		if !seen[p] {
-			delete(store.files, p)
-			stats.Changed = true
+		if seen[p] || underFailedPath(p, failed) {
+			continue
 		}
+		delete(store.files, p)
+		stats.Changed = true
 	}
 	return stats, nil
+}
+
+func underFailedPath(path string, failed []string) bool {
+	for _, f := range failed {
+		if path == f || strings.HasPrefix(path, f+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
 }
 
 func readSource(path string) ([]byte, error) {

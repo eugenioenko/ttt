@@ -318,7 +318,7 @@ func ExtractCSharp(path string, content []byte) []Record {
 			}
 			continue
 		}
-		if tok.ident && isTypeKeyword(tok.text) && atTypeLevel() {
+		if tok.ident && isTypeKeyword(tok.text) && atTypeLevel() && !hasPending && !recorded {
 			kind := typeKeywordKind(tok.text)
 			j := i + 1
 			if tok.text == "record" {
