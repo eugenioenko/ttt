@@ -175,6 +175,7 @@ type App struct {
 	LspManager             *lsp.Manager
 	LspNotified            map[string]bool
 	interactiveCodeActions *asynctask.Task[[]*CodeActionsResult]
+	lspEditRejections      uint64
 	roslynResolve          *asynctask.Task[*lsp.CodeAction]
 	References             *ui.ReferencesWidget
 	Problems               *ui.ProblemsWidget
@@ -308,6 +309,7 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 		a.publishLSPExclusions()
 	}
 	lspManager.Excludes = a.lspExcluded
+	lspManager.OnEditRejected = a.postRejectedLSPEdit
 	a.ImageLayer = imageLayer
 	if a.Root != nil {
 		a.Root.ImageLayer = imageLayer

@@ -67,8 +67,9 @@ type codeActionBufferSnapshot struct {
 }
 
 type CodeActionCommandResult struct {
-	Err    error
-	Notify bool
+	rejections uint64
+	Err        error
+	Notify     bool
 }
 
 type LSPApplyEditRequest struct {

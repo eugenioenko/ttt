@@ -49,8 +49,9 @@ type Manager struct {
 
 	// OnDiagnostics receives the root of the client that published, so a
 	// result can be rejected once the document has moved to another root.
-	OnDiagnostics func(server, root string, client *Client, params PublishDiagnosticsParams)
-	OnApplyEdit   func(server string, edit WorkspaceEdit) ApplyWorkspaceEditResult
+	OnDiagnostics  func(server, root string, client *Client, params PublishDiagnosticsParams)
+	OnApplyEdit    func(server string, edit WorkspaceEdit) ApplyWorkspaceEditResult
+	OnEditRejected func(server string)
 	// OnDiagnosticRefresh is called off the UI goroutine.
 	OnDiagnosticRefresh func(server string)
 	OnInlayHintRefresh  func(server string)
@@ -270,7 +271,13 @@ func (m *Manager) startClient(ctx context.Context, server, key, lang, workDir st
 		}
 	}
 	client.OnApplyEdit = func(edit WorkspaceEdit) ApplyWorkspaceEditResult {
-		if m.OnApplyEdit != nil && m.OwnsEdit(server, edit) {
+		if !m.OwnsEdit(server, edit) {
+			if m.OnEditRejected != nil {
+				m.OnEditRejected(server)
+			}
+			return ApplyWorkspaceEditResult{FailureReason: "server does not own every edited file"}
+		}
+		if m.OnApplyEdit != nil {
 			return m.OnApplyEdit(server, edit)
 		}
 		return ApplyWorkspaceEditResult{FailureReason: "workspace edits are not supported"}

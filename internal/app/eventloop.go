@@ -420,11 +420,7 @@ func RunEventLoop(
 			case *CodeActionResult:
 				app.applyCodeActionResult(v)
 			case *CodeActionCommandResult:
-				if v.Err != nil {
-					app.StatusWarn(v.Err.Error())
-				} else if v.Notify {
-					app.StatusNotify(i18n.Text("status.codeActionCompleted"))
-				}
+				app.handleCodeActionCommandResult(v)
 			case *LSPApplyEditRequest:
 				if !v.Lifecycle.claim() {
 					break

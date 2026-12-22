@@ -1,6 +1,12 @@
 package ui
 
-import "github.com/eugenioenko/ttt/v2/internal/term"
+import (
+	"cmp"
+	"maps"
+	"slices"
+
+	"github.com/eugenioenko/ttt/v2/internal/term"
+)
 
 type DiagnosticSeverity int
 
@@ -70,10 +76,13 @@ func (g *EditorGroupWidget) setDiagnosticsSource(source, path string, diags []Di
 // file path — used to populate the Diagnostics panel.
 func (g *EditorGroupWidget) DiagnosticsByPath() map[string][]Diagnostic {
 	merged := make(map[string][]Diagnostic)
-	for _, byPath := range g.diagSources {
-		for path, diags := range byPath {
+	for _, source := range slices.Sorted(maps.Keys(g.diagSources)) {
+		for path, diags := range g.diagSources[source] {
 			merged[path] = append(merged[path], diags...)
 		}
+	}
+	for _, diags := range merged {
+		sortDiagnostics(diags)
 	}
 	return merged
 }
@@ -104,12 +113,25 @@ func (g *EditorGroupWidget) ClearDiagnosticsSource(source string) {
 
 func (g *EditorGroupWidget) mergedDiagnostics(path string) []Diagnostic {
 	var merged []Diagnostic
-	for _, byPath := range g.diagSources {
-		if diags := byPath[path]; len(diags) > 0 {
-			merged = append(merged, diags...)
-		}
+	for _, source := range slices.Sorted(maps.Keys(g.diagSources)) {
+		merged = append(merged, g.diagSources[source][path]...)
 	}
+	sortDiagnostics(merged)
 	return merged
+}
+
+// Hover and underlines take the first match. Preserve source and publication
+// order for ties, including diagnostics with identical ranges.
+func sortDiagnostics(diags []Diagnostic) {
+	rank := func(severity DiagnosticSeverity) DiagnosticSeverity {
+		if severity < DiagError || severity > DiagHint {
+			return DiagHint + 1
+		}
+		return severity
+	}
+	slices.SortStableFunc(diags, func(a, b Diagnostic) int {
+		return cmp.Compare(rank(a.Severity), rank(b.Severity))
+	})
 }
 
 func (g *EditorGroupWidget) recomputeDiagnostics(path string) {
