@@ -602,10 +602,16 @@ func stripCommentsAndStrings(r []rune) []rune {
 			end := min(j+2, len(r))
 			blank(i, end)
 			i = end
-		case (c == '"' || c == '@' || c == '$') && stringQuoteAt(r, i) >= 0:
-			j := scanStringLiteral(r, i)
-			blank(i, j)
-			i = j
+		case c == '"' || c == '@' || c == '$':
+			if stringQuoteAt(r, i) >= 0 {
+				j := scanStringLiteral(r, i)
+				blank(i, j)
+				i = j
+			} else {
+				// Consume a rejected prefix run once: rescanning it from
+				// every position is quadratic in the run length.
+				i = prefixRunEnd(r, i)
+			}
 		case c == '\'':
 			if j := scanCharLiteral(r, i); j > i {
 				blank(i, j)
@@ -637,6 +643,14 @@ func stringQuoteAt(r []rune, i int) int {
 		return j
 	}
 	return -1
+}
+
+// prefixRunEnd returns the end of the consecutive @/$ prefix run at i.
+func prefixRunEnd(r []rune, i int) int {
+	for i < len(r) && (r[i] == '@' || r[i] == '$') {
+		i++
+	}
+	return i
 }
 
 // scanCharLiteral returns the exclusive end of the char literal at i, or -1
@@ -708,6 +722,8 @@ func scanStringLiteral(r []rune, start int) int {
 				i = min(i+2, len(r))
 			case (r[i] == '"' || r[i] == '@' || r[i] == '$') && stringQuoteAt(r, i) >= 0:
 				i = scanStringLiteral(r, i)
+			case (r[i] == '@' || r[i] == '$') && stringQuoteAt(r, i) < 0:
+				i = prefixRunEnd(r, i)
 			case r[i] == '\'':
 				if j := scanCharLiteral(r, i); j > i {
 					i = j

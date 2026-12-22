@@ -1,6 +1,9 @@
 package symbolindex
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestExtractCSharpGenericConstraints(t *testing.T) {
 	src := "class Container<T, U> where T : class where U : class {}\n" +
@@ -81,6 +84,18 @@ func TestExtractCSharpVerbatimNotRawString(t *testing.T) {
 	}
 	if !found["Holder"] || !found["Target"] {
 		t.Fatalf("records %+v missing Holder/Target after verbatim strings starting with a quote", records)
+	}
+}
+
+func TestExtractCSharpLongRejectedDollarPrefixRun(t *testing.T) {
+	src := "class Holder {\n" + strings.Repeat("$", 65536) + "\n}\nclass Target {}\n"
+	records := ExtractCSharp("test.cs", []byte(src))
+	found := map[string]bool{}
+	for _, r := range records {
+		found[r.Name] = true
+	}
+	if !found["Holder"] || !found["Target"] {
+		t.Fatalf("records %+v missing Holder/Target after long rejected dollar run", records)
 	}
 }
 
