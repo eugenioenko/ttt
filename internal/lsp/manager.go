@@ -270,7 +270,11 @@ func (m *Manager) startClient(ctx context.Context, server, key, lang, workDir st
 		}
 	}
 	client.OnApplyEdit = func(edit WorkspaceEdit) ApplyWorkspaceEditResult {
-		if m.OnApplyEdit != nil && m.OwnsEdit(server, edit) {
+		if !m.OwnsEdit(server, edit) {
+			client.editRejected.Store(true)
+			return ApplyWorkspaceEditResult{FailureReason: ErrEditNotOwned.Error()}
+		}
+		if m.OnApplyEdit != nil {
 			return m.OnApplyEdit(server, edit)
 		}
 		return ApplyWorkspaceEditResult{FailureReason: "workspace edits are not supported"}

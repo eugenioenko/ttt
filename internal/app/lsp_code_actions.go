@@ -355,6 +355,9 @@ func (a *App) executeCodeActionCommand(source *CodeActionsResult, command lsp.Co
 	default:
 		go func() {
 			err := source.client.ExecuteCommand(command.Command, command.Arguments)
+			if errors.Is(err, lsp.ErrEditNotOwned) {
+				err = errors.New(i18n.Format("lsp.actionEditRejected", i18n.Args{"server": source.target.Server}))
+			}
 			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeActionCommandResult{Err: err, Notify: notify}))
 		}()
 	}

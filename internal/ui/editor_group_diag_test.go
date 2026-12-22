@@ -211,3 +211,23 @@ func TestEditableSplitSharesSingleLineHighlighting(t *testing.T) {
 		t.Fatal("the HEAD side was never highlighted")
 	}
 }
+
+func TestOverlappingDiagnosticsPreferErrorsThenStableSourceOrder(t *testing.T) {
+	g, path := openTabWithFile(t, "word")
+	g.SetDiagnosticsSource("lsp:z", path, []Diagnostic{
+		{EndCol: 4, Severity: DiagHint, Message: "hint"},
+		{EndCol: 4, Severity: DiagError, Message: "second"},
+	})
+	g.SetDiagnosticsSource("lsp:a", path, []Diagnostic{{EndCol: 4, Severity: DiagError, Message: "first"}})
+	for _, merged := range [][]Diagnostic{g.Editor.Diagnostics, g.DiagnosticsByPath()[path]} {
+		if len(merged) != 3 || merged[0].Message != "first" || merged[1].Message != "second" || merged[2].Message != "hint" {
+			t.Fatalf("merged diagnostics: %+v", merged)
+		}
+	}
+	if d := g.Editor.DiagnosticAt(0, 1); d == nil || d.Message != "first" {
+		t.Fatalf("hover: %+v", d)
+	}
+	if got := g.DiagnosticsForSource("lsp:z", path); got[0].Message != "hint" {
+		t.Fatal("merge reordered source diagnostics")
+	}
+}

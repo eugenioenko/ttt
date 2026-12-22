@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"testing"
@@ -201,4 +202,25 @@ func TestMultiLSPCodeActionsKeepPrimaryAfterSecondaryRestart(t *testing.T) {
 	if a.editorBuffer().Lines[0] != "go" {
 		t.Fatal("primary action lost during secondary restart")
 	}
+}
+
+func TestSecondaryCommandCannotReportSuccessAfterRejectedEdit(t *testing.T) {
+	a, path, _ := multiCompletionApp(t, "go")
+	sim := term.NewSimScreen()
+	requireNoError(t, sim.Init())
+	t.Cleanup(sim.Fini)
+	a.Screen = term.NewTcellScreenFrom(sim)
+	target := a.lspDocs.target(path, "extra")
+	<-target.sent
+	source := &CodeActionsResult{target: target, client: target.doc.client, manager: a.LspManager, Path: path}
+	edit, err := json.Marshal(lsp.WorkspaceEdit{Changes: map[string][]lsp.TextEdit{FileURI(path): {utf16Edit(0, 0, 1, "changed")}}})
+	requireNoError(t, err)
+	a.executeCodeActionCommand(source, lsp.Command{Command: "extra", Arguments: []json.RawMessage{edit}}, true)
+	result := syncFailureEvent(t, sim).(*CodeActionCommandResult)
+	want := i18n.Format("lsp.actionEditRejected", i18n.Args{"server": "extra"})
+	if result.Err == nil || result.Err.Error() != want || a.editorBuffer().Lines[0] != "s" {
+		t.Fatalf("rejected edit returned %+v, want %q", result, want)
+	}
+	a.executeCodeActionCommand(source, lsp.Command{Command: "extra"}, true)
+	requireNoError(t, syncFailureEvent(t, sim).(*CodeActionCommandResult).Err)
 }

@@ -49,6 +49,9 @@ type Client struct {
 	formatting         bool
 	rangeFormatting    bool
 
+	commandMu    sync.Mutex
+	editRejected atomic.Bool
+
 	hooks ClientHooks
 
 	OnDiagnostics       func(params PublishDiagnosticsParams)
@@ -793,10 +796,20 @@ func (c *Client) CodeActionWithDiagnostics(ctx context.Context, uri string, r Ra
 	return actions, nil
 }
 
+var ErrEditNotOwned = errors.New("workspace edit rejected by document ownership")
+
 func (c *Client) ExecuteCommand(command string, arguments []json.RawMessage) error {
+	// workspace/applyEdit carries no command ID. Keep one command in flight
+	// per client so a rejected edit cannot fail two concurrent commands.
+	c.commandMu.Lock()
+	defer c.commandMu.Unlock()
+	c.editRejected.Store(false)
 	_, err := c.call("workspace/executeCommand", ExecuteCommandParams{
 		Command: command, Arguments: arguments,
 	})
+	if err == nil && c.editRejected.Load() {
+		return ErrEditNotOwned
+	}
 	return err
 }
 
