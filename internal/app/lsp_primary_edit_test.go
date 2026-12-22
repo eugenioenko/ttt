@@ -96,7 +96,7 @@ func TestSaveRequestsEachCodeActionAgainstUpdatedText(t *testing.T) {
 	<-a.lspDocs.target(path, "go").sent
 	a.EditorGroup.Editor.OnChange = func() { a.NotifyLSPChange(path, "go", a.editorBuffer().Lines) }
 	a.Settings.LSP.CodeActionsOnSave = []string{"source.organizeImports", "source.fixAll"}
-	a.doSaveFile(nil)
+	a.SaveFile()
 	b, err := os.ReadFile(path)
 	requireNoError(t, err)
 	if got := string(b); got != "fix(imports(s))\n" {
@@ -194,4 +194,20 @@ func TestSaveCodeActionsShareCancellation(t *testing.T) {
 	if got := a.editorBuffer().Lines[0]; got != "imports(s)" {
 		t.Fatalf("actions after cancellation: %q", got)
 	}
+}
+
+func TestSaveActionDeadlineWhileWriteBlocked(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		release := make(chan struct{})
+		defer close(release)
+		edit := waitForSaveAction(ctx, func() *lsp.WorkspaceEdit {
+			<-release
+			return &lsp.WorkspaceEdit{}
+		})
+		if edit != nil || ctx.Err() != context.DeadlineExceeded {
+			t.Fatalf("blocked write returned edit=%v, err=%v", edit, ctx.Err())
+		}
+	})
 }

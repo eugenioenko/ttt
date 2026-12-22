@@ -43,13 +43,29 @@ func (a *App) runCodeActionsOnSave(ctx context.Context, path, lang string) {
 		if client == nil {
 			return
 		}
-		edit := requestCodeActionEdit(ctx, client, path, kind, len(source.buf.Lines))
+		lineCount := len(source.buf.Lines)
+		edit := waitForSaveAction(ctx, func() *lsp.WorkspaceEdit {
+			return requestCodeActionEdit(ctx, client, path, kind, lineCount)
+		})
 		if ctx.Err() != nil || !source.editCurrent(a) {
 			return
 		}
 		if edit != nil {
 			a.applyCodeActionEdit(path, edit)
 		}
+	}
+}
+
+// A blocked transport write can outlive ctx until the LSP write timer fires.
+// Keep the UI wait bounded and let the worker discard any late result.
+func waitForSaveAction(ctx context.Context, request func() *lsp.WorkspaceEdit) *lsp.WorkspaceEdit {
+	result := make(chan *lsp.WorkspaceEdit, 1)
+	go func() { result <- request() }()
+	select {
+	case edit := <-result:
+		return edit
+	case <-ctx.Done():
+		return nil
 	}
 }
 
