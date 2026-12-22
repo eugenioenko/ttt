@@ -112,3 +112,23 @@ func TestSaveConflictCancelKeepsDiskVersion(t *testing.T) {
 		t.Errorf("expected the disk version to be kept after Cancel, got %q", string(data))
 	}
 }
+
+func TestCloseTabOffersSaveAsAfterFailedOverwrite(t *testing.T) {
+	h := newTestHarness(t, 110, 28)
+	defer h.stop()
+	path := filepath.Join(h.dir, "alpha.txt")
+	h.openFile(path)
+	h.typeText("unsaved")
+	buf := h.app.EditorGroup.ActiveBuffer()
+	requireNoError(t, os.Remove(path))
+	requireNoError(t, os.Mkdir(path, 0755))
+	h.exec("tab.close")
+	h.pressRune('s')
+	h.assertContains("modified on disk")
+	h.pressRune('o')
+	h.assertContains("Save As")
+	h.pressKey(tcell.KeyEscape, tcell.ModNone)
+	if h.app.EditorGroup.ActiveBuffer() != buf || !buf.Dirty || h.app.Root.HasModalOverlay() {
+		t.Fatal("cancelling recovery should keep the unsaved tab open")
+	}
+}
