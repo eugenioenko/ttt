@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -176,5 +177,21 @@ func TestMultiLSPRangeFormattingUsesUTF16(t *testing.T) {
 	a.applyFormattingResult(result)
 	if got := a.editorBuffer().Lines[0]; got != "😀edit(s)" {
 		t.Fatalf("formatted the wrong selection: %q", got)
+	}
+}
+
+func TestSaveCodeActionsShareCancellation(t *testing.T) {
+	a, path, _ := multiCompletionApp(t, "edit")
+	<-a.lspDocs.target(path, "go").sent
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	a.EditorGroup.Editor.OnChange = func() {
+		a.NotifyLSPChange(path, "go", a.editorBuffer().Lines)
+		cancel()
+	}
+	a.Settings.LSP.CodeActionsOnSave = []string{"source.organizeImports", "source.fixAll"}
+	a.runCodeActionsOnSave(ctx, path, "go")
+	if got := a.editorBuffer().Lines[0]; got != "imports(s)" {
+		t.Fatalf("actions after cancellation: %q", got)
 	}
 }

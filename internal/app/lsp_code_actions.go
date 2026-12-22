@@ -17,9 +17,21 @@ import (
 )
 
 func (a *App) RunCodeActionsOnSave(path, lang string) {
+	if len(a.Settings.LSP.CodeActionsOnSave) == 0 {
+		return
+	}
+	ctx, cancel := lsp.WithRequestTimeout(context.Background())
+	defer cancel()
+	a.runCodeActionsOnSave(ctx, path, lang)
+}
+
+func (a *App) runCodeActionsOnSave(ctx context.Context, path, lang string) {
 	// All alternatives in a reply address the same document version.
 	// Request the next kind only after syncing the previous edit.
 	for _, kind := range a.Settings.LSP.CodeActionsOnSave {
+		if ctx.Err() != nil {
+			return
+		}
 		if kind == "" {
 			continue
 		}
@@ -27,12 +39,12 @@ func (a *App) RunCodeActionsOnSave(path, lang string) {
 		if !ok {
 			return
 		}
-		client := source.editClient(a)
+		client := source.editClientContext(ctx, a)
 		if client == nil {
 			return
 		}
-		edit := requestCodeActionEdit(client, path, kind, len(source.buf.Lines))
-		if !source.editCurrent(a) {
+		edit := requestCodeActionEdit(ctx, client, path, kind, len(source.buf.Lines))
+		if ctx.Err() != nil || !source.editCurrent(a) {
 			return
 		}
 		if edit != nil {
@@ -71,26 +83,26 @@ func (a *App) RequestCodeAction(path, lang, kind string) {
 		if client == nil {
 			return
 		}
-		if edit := requestCodeActionEdit(client, path, kind, lineCount); edit != nil {
+		if edit := requestCodeActionEdit(context.Background(), client, path, kind, lineCount); edit != nil {
 			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeActionResult{source: source, Edit: edit}))
 		}
 	}()
 }
 
-func requestCodeActionEdit(client *lsp.Client, path, kind string, lineCount int) *lsp.WorkspaceEdit {
+func requestCodeActionEdit(ctx context.Context, client *lsp.Client, path, kind string, lineCount int) *lsp.WorkspaceEdit {
 	fullRange := lsp.Range{End: lsp.Position{Line: lineCount}}
-	actions, err := client.CodeAction(FileURI(path), fullRange, []string{kind})
+	actions, err := client.CodeActionWithDiagnostics(ctx, FileURI(path), fullRange, []string{kind}, nil)
 	if err != nil {
 		slog.Error("lsp codeAction", "kind", kind, "err", err)
 		return nil
 	}
-	return pickCodeActionEdit(actions, kind)
+	return pickCodeActionEdit(actions, kind, path)
 }
 
 // pickCodeActionEdit returns the first action's edit that ttt can apply. If
 // none can, it returns the first one with file operations, so applying it
 // reports why nothing changed.
-func pickCodeActionEdit(actions []lsp.CodeAction, kind string) *lsp.WorkspaceEdit {
+func pickCodeActionEdit(actions []lsp.CodeAction, kind, path string) *lsp.WorkspaceEdit {
 	var unsupported *lsp.WorkspaceEdit
 	for _, action := range actions {
 		if action.Disabled != nil || (action.Kind != kind && !strings.HasPrefix(action.Kind, kind+".")) {
@@ -103,8 +115,10 @@ func pickCodeActionEdit(actions []lsp.CodeAction, kind string) *lsp.WorkspaceEdi
 			}
 			continue
 		}
-		if len(batches) > 0 {
-			return action.Edit
+		for _, batch := range batches {
+			if URIToPath(batch.URI) == path {
+				return action.Edit
+			}
 		}
 	}
 	return unsupported

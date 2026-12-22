@@ -593,6 +593,8 @@ func TestPickCodeActionEditSkipsFileOperations(t *testing.T) {
 	applicable := decodeWorkspaceEdit(t, `{"documentChanges":[`+renameEdit("file:///a.go", 0, 0, 1, "x")+`]}`)
 	empty := decodeWorkspaceEdit(t, `{}`)
 
+	path := URIToPath("file:///a.go")
+	other := decodeWorkspaceEdit(t, `{"documentChanges":[`+renameEdit("file:///b.go", 0, 0, 1, "x")+`]}`)
 	const kind = "source.organizeImports"
 	action := func(edit *lsp.WorkspaceEdit) lsp.CodeAction {
 		return lsp.CodeAction{Kind: kind, Edit: edit}
@@ -601,16 +603,16 @@ func TestPickCodeActionEditSkipsFileOperations(t *testing.T) {
 	disabled.Disabled = &struct {
 		Reason string `json:"reason"`
 	}{Reason: "disabled"}
-	if got := pickCodeActionEdit([]lsp.CodeAction{disabled, {Edit: applicable}, {Kind: kind + "Other", Edit: applicable}}, kind); got != nil {
+	if got := pickCodeActionEdit([]lsp.CodeAction{disabled, {Edit: applicable}, {Kind: kind + "Other", Edit: applicable}}, kind, path); got != nil {
 		t.Errorf("picked disabled or unrelated action: %+v", got)
 	}
-	if got := pickCodeActionEdit([]lsp.CodeAction{action(empty), action(fileOp), action(applicable)}, kind); got != applicable {
+	if got := pickCodeActionEdit([]lsp.CodeAction{action(empty), action(fileOp), action(other), action(applicable)}, kind, path); got != applicable {
 		t.Errorf("picked %+v, want the action ttt can apply", got)
 	}
-	if got := pickCodeActionEdit([]lsp.CodeAction{action(nil), action(fileOp)}, kind); got != fileOp {
+	if got := pickCodeActionEdit([]lsp.CodeAction{action(nil), action(fileOp)}, kind, path); got != fileOp {
 		t.Errorf("picked %+v, want the file operation so it is reported", got)
 	}
-	if got := pickCodeActionEdit([]lsp.CodeAction{action(empty)}, kind); got != nil {
+	if got := pickCodeActionEdit([]lsp.CodeAction{action(empty)}, kind, path); got != nil {
 		t.Errorf("picked %+v, want nothing", got)
 	}
 }
