@@ -126,6 +126,7 @@ function expectedInitialize(root) {
         documentSymbol: { hierarchicalDocumentSymbolSupport: true },
         diagnostic: { dynamicRegistration: false, relatedDocumentSupport: false },
         inlayHint: { resolveSupport: { properties: ["tooltip", "label.tooltip"] } },
+        codeLens: { resolveSupport: { properties: ["command"] } },
         semanticTokens: {
           requests: { full: true },
           tokenTypes: [
@@ -157,6 +158,7 @@ function expectedInitialize(root) {
         diagnostics: { refreshSupport: true },
         inlayHint: { refreshSupport: true },
         semanticTokens: { refreshSupport: true },
+        codeLens: { refreshSupport: true },
       },
     },
   };

@@ -442,7 +442,7 @@ TTT requests hints for the whole document after the active file settles, so hint
 
 ### Code lens
 
-For servers that advertise `codeLensProvider`, TTT requests code lenses for the active document after edits settle and when you switch tabs. A lens draws as a clickable row above its line. Click it to run its command through `workspace/executeCommand`. When the server advertises `resolveProvider`, TTT resolves lenses that arrive without a command with `codeLens/resolve` before drawing them. Commandless lenses, lenses whose title cannot be drawn on one line, or whose line is outside the document, are skipped. A server asking for a refresh with `workspace/codeLens/refresh` re-requests lenses for every open file it serves.
+For servers that advertise `codeLensProvider`, TTT requests code lenses for the active document after edits settle and when you switch tabs. A lens draws as a clickable row above its line. Click it to run its command through `workspace/executeCommand`. When the server advertises `resolveProvider`, TTT resolves lenses that arrive without a command with `codeLens/resolve` before drawing them. Commandless lenses and lenses whose title cannot be drawn on one line or whose line is outside the document are skipped. A server asking for a refresh with `workspace/codeLens/refresh` re-requests lenses for every open file it serves.
 
 ### Semantic tokens
 
