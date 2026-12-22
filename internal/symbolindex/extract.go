@@ -510,6 +510,13 @@ func utf16Width(r rune) int {
 	return 1
 }
 
+// identPartRune reports whether r can continue a C# identifier: letter,
+// decimal digit, combining mark, or connector punctuation.
+func identPartRune(r rune) bool {
+	return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) ||
+		unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Mc, r) || unicode.Is(unicode.Pc, r)
+}
+
 func tokenize(r []rune) []token {
 	var toks []token
 	line, col := 0, 0
@@ -529,7 +536,7 @@ func tokenize(r []rune) []token {
 		startLine, startCol := line, col
 		if c == '@' && i+1 < len(r) && (unicode.IsLetter(r[i+1]) || r[i+1] == '_') {
 			j := i + 1
-			for j < len(r) && (unicode.IsLetter(r[j]) || unicode.IsDigit(r[j]) || r[j] == '_') {
+			for j < len(r) && (identPartRune(r[j])) {
 				j++
 			}
 			toks = append(toks, token{text: string(r[i+1 : j]), ident: true, line: startLine, col: startCol + 1})
@@ -539,7 +546,7 @@ func tokenize(r []rune) []token {
 		}
 		if unicode.IsLetter(c) || c == '_' {
 			j := i
-			for j < len(r) && (unicode.IsLetter(r[j]) || unicode.IsDigit(r[j]) || r[j] == '_') {
+			for j < len(r) && (identPartRune(r[j])) {
 				j++
 			}
 			toks = append(toks, token{text: string(r[i:j]), ident: true, line: startLine, col: startCol})
@@ -549,7 +556,7 @@ func tokenize(r []rune) []token {
 		}
 		if unicode.IsDigit(c) {
 			j := i
-			for j < len(r) && (unicode.IsLetter(r[j]) || unicode.IsDigit(r[j]) || r[j] == '_') {
+			for j < len(r) && (identPartRune(r[j])) {
 				j++
 			}
 			toks = append(toks, token{text: string(r[i:j]), line: startLine, col: startCol})
@@ -595,90 +602,12 @@ func stripCommentsAndStrings(r []rune) []rune {
 			end := min(j+2, len(r))
 			blank(i, end)
 			i = end
-		case (c == '@' && i+1 < len(r) && r[i+1] == '"') ||
-			(c == '@' && i+2 < len(r) && r[i+1] == '$' && r[i+2] == '"'):
-			// Verbatim string: "" is an escaped quote.
-			j := i + 1
-			if r[j] == '$' {
-				j++
-			}
-			j++
-			for j < len(r) {
-				if r[j] == '"' {
-					if j+1 < len(r) && r[j+1] == '"' {
-						j += 2
-						continue
-					}
-					j++
-					break
-				}
-				j++
-			}
-			blank(i, j)
-			i = j
-		case c == '"':
-			j := i
-			for j < len(r) && r[j] == '"' {
-				j++
-			}
-			quotes := j - i
-			if quotes >= 3 {
-				// Raw string: ends at a run of at least `quotes` quotes.
-				for j < len(r) {
-					if r[j] == '"' {
-						k := j
-						for k < len(r) && r[k] == '"' {
-							k++
-						}
-						run := k - j
-						j = k
-						if run >= quotes {
-							break
-						}
-						continue
-					}
-					j++
-				}
-				blank(i, j)
-				i = j
-				continue
-			}
-			j = i + 1
-			for j < len(r) {
-				if r[j] == '\\' {
-					j += 2
-					continue
-				}
-				if r[j] == '"' {
-					j++
-					break
-				}
-				if r[j] == '\n' {
-					break
-				}
-				j++
-			}
+		case stringQuoteAt(r, i) >= 0:
+			j := scanStringLiteral(r, i)
 			blank(i, j)
 			i = j
 		case c == '\'':
-			j := i + 1
-			ok := false
-			for j < len(r) && j <= i+8 {
-				if r[j] == '\\' {
-					j += 2
-					continue
-				}
-				if r[j] == '\'' {
-					ok = true
-					j++
-					break
-				}
-				if r[j] == '\n' {
-					break
-				}
-				j++
-			}
-			if ok {
+			if j := scanCharLiteral(r, i); j > i {
 				blank(i, j)
 				i = j
 			} else {
@@ -689,4 +618,154 @@ func stripCommentsAndStrings(r []rune) []rune {
 		}
 	}
 	return out
+}
+
+// stringQuoteAt returns the opening-quote index if a string literal starts
+// at i (after optional @/$ prefixes), or -1.
+func stringQuoteAt(r []rune, i int) int {
+	j := i
+	if j < len(r) && r[j] == '@' {
+		j++
+	}
+	for j < len(r) && r[j] == '$' {
+		j++
+	}
+	if j < len(r) && r[j] == '@' {
+		j++
+	}
+	if j < len(r) && r[j] == '"' {
+		return j
+	}
+	return -1
+}
+
+// scanCharLiteral returns the exclusive end of the char literal at i, or -1
+// when no valid literal starts there.
+func scanCharLiteral(r []rune, i int) int {
+	j := i + 1
+	for j < len(r) && j <= i+8 {
+		if r[j] == '\\' {
+			j += 2
+			continue
+		}
+		if r[j] == '\'' {
+			return j + 1
+		}
+		if r[j] == '\n' {
+			break
+		}
+		j++
+	}
+	return -1
+}
+
+// scanStringLiteral returns the exclusive end of the string literal starting
+// at i. Interpolation holes are scanned as code (with recursively scanned
+// nested strings and comments) so braces and quotes inside them never leak
+// into the surrounding text; the caller blanks the whole span.
+func scanStringLiteral(r []rune, start int) int {
+	i := start
+	verbatim := false
+	dollars := 0
+	if i < len(r) && r[i] == '@' {
+		verbatim = true
+		i++
+	}
+	for i < len(r) && r[i] == '$' {
+		dollars++
+		i++
+	}
+	if i < len(r) && r[i] == '@' {
+		verbatim = true
+		i++
+	}
+	quotes := 0
+	for i+quotes < len(r) && r[i+quotes] == '"' {
+		quotes++
+	}
+	raw := quotes >= 3
+	i += quotes
+	holeDepth := 0
+	for i < len(r) {
+		if holeDepth > 0 {
+			switch {
+			case r[i] == '/' && i+1 < len(r) && r[i+1] == '/':
+				for i < len(r) && r[i] != '\n' {
+					i++
+				}
+			case r[i] == '/' && i+1 < len(r) && r[i+1] == '*':
+				i += 2
+				for i+1 < len(r) && !(r[i] == '*' && r[i+1] == '/') {
+					i++
+				}
+				i = min(i+2, len(r))
+			case stringQuoteAt(r, i) >= 0:
+				i = scanStringLiteral(r, i)
+			case r[i] == '\'':
+				if j := scanCharLiteral(r, i); j > i {
+					i = j
+				} else {
+					i++
+				}
+			case r[i] == '{':
+				holeDepth++
+				i++
+			case r[i] == '}':
+				holeDepth--
+				i++
+			default:
+				i++
+			}
+			continue
+		}
+		if raw {
+			if r[i] == '"' {
+				j := i
+				for j < len(r) && r[j] == '"' {
+					j++
+				}
+				if j-i >= quotes {
+					return j
+				}
+				i = j
+				continue
+			}
+		} else if verbatim {
+			if r[i] == '"' {
+				if i+1 < len(r) && r[i+1] == '"' {
+					i += 2
+					continue
+				}
+				return i + 1
+			}
+		} else {
+			if r[i] == '\\' {
+				i += 2
+				continue
+			}
+			if r[i] == '"' {
+				return i + 1
+			}
+			if r[i] == '\n' {
+				return i
+			}
+		}
+		if dollars > 0 && (r[i] == '{' || r[i] == '}') {
+			j := i
+			for j < len(r) && r[j] == r[i] {
+				j++
+			}
+			if j-i >= dollars {
+				if r[i] == '{' {
+					holeDepth = 1
+				}
+				i += dollars
+				continue
+			}
+			i = j
+			continue
+		}
+		i++
+	}
+	return i
 }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -113,7 +114,11 @@ func Scan(ctx context.Context, roots []string, store *Store, excludeDirs []strin
 		}
 		err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
 			if err != nil {
-				failed = append(failed, path)
+				// A root that no longer exists is a deletion, not a
+				// transient failure: its cached entries prune below.
+				if path != root || !errors.Is(err, fs.ErrNotExist) {
+					failed = append(failed, path)
+				}
 				return nil
 			}
 			if ctxErr := ctx.Err(); ctxErr != nil {

@@ -25,3 +25,38 @@ func TestExtractCSharpGenericConstraints(t *testing.T) {
 		}
 	}
 }
+
+func TestExtractCSharpNestedInterpolationString(t *testing.T) {
+	src := "class Holder {\n" +
+		"    string S = $\"value {\"class Ghost {}\"} end\";\n" +
+		"    string V = $@\"text {\"class Phantom {}\"} done\";\n" +
+		"}\n" +
+		"class Target {}\n"
+	records := ExtractCSharp("test.cs", []byte(src))
+	for _, r := range records {
+		if r.Name == "Ghost" || r.Name == "Phantom" {
+			t.Fatalf("declaration inside nested interpolation string extracted: %+v", records)
+		}
+	}
+	found := map[string]bool{}
+	for _, r := range records {
+		found[r.Name] = true
+	}
+	if !found["Holder"] || !found["Target"] {
+		t.Fatalf("records %v missing Holder/Target after nested interpolation", records)
+	}
+}
+
+func TestExtractCSharpCombiningMarkIdentifier(t *testing.T) {
+	name := "Cafe\u0301"
+	records := ExtractCSharp("test.cs", []byte("class "+name+" {}\n"))
+	for _, r := range records {
+		if r.Name == name {
+			if r.EndCol-r.Col != 5 {
+				t.Fatalf("span for %q = %d..%d UTF-16 units, want width 5", name, r.Col, r.EndCol)
+			}
+			return
+		}
+	}
+	t.Fatalf("records %+v missing complete combining-mark name %q", records, name)
+}
