@@ -8,14 +8,14 @@ import (
 )
 
 func (e *EditorPaneWidget) OwnsPointerCapture() bool {
-	return e.mouseDown || e.conflictPress || e.scrollbar.IsDragging() || e.hscrollbar.IsDragging()
+	return e.mouseDown || e.conflictPress || e.notePress || e.scrollbar.IsDragging() || e.hscrollbar.IsDragging()
 }
 
 func (e *EditorPaneWidget) CancelPointerCapture() bool {
 	if !e.OwnsPointerCapture() {
 		return false
 	}
-	e.mouseDown, e.conflictPress = false, false
+	e.mouseDown, e.conflictPress, e.notePress = false, false, false
 	e.scrollbar.dragging, e.hscrollbar.dragging = false, false
 	e.cancelDragAutoScroll()
 	return true
@@ -67,8 +67,9 @@ func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 	if e.notePress {
 		if btn == tcell.ButtonNone {
 			e.notePress = false
+			return EventConsumed
 		}
-		return EventConsumed
+		return EventCaptured
 	}
 
 	if !e.mouseDown {
@@ -149,7 +150,7 @@ func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 				if e.OnNoteAction != nil {
 					e.OnNoteAction(action)
 				}
-				return EventConsumed
+				return EventCaptured
 			}
 			if row := e.rowAt(my - r.Y); row.conflict {
 				if action := e.conflictActionAt(row, mx-r.X-gutterW); action >= 0 {
