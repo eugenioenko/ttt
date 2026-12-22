@@ -676,5 +676,5 @@ func (g *EditorGroupWidget) ActiveFileName() string {
 func (g *EditorGroupWidget) IsActiveEditableFile(path string) bool {
 	t := g.activeTab()
 	return t != nil && t.FilePath == path && t.PluginKey == "" && t.Content == nil &&
-		t.Buf != nil && !t.Virtual && !t.Placeholder && t.Diff == nil && !t.ReadOnly
+		t.Buf != nil && !t.Virtual && !t.Placeholder && !t.ReadOnly
 }

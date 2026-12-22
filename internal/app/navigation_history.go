@@ -88,7 +88,7 @@ func (v navigationView) location() editorLocation {
 
 func (a *App) navigationView() navigationView {
 	g := a.EditorGroup
-	if g == nil || !g.IsActiveEditableFile(g.ActiveFilePath()) || g.MergeEditor() != nil {
+	if g == nil || !g.IsActiveEditableFile(g.ActiveFilePath()) || g.IsInlineDiffActive() || g.MergeEditor() != nil {
 		return navigationView{}
 	}
 	return navigationView{g.ActiveFilePath(), g.GroupID, g.Editor.Cursor}
