@@ -66,3 +66,17 @@ func TestEditableDiffLSPRequests(t *testing.T) {
 		t.Fatal("read-only diff accepted primary edits")
 	}
 }
+
+func TestPrimaryEditRejectsReadOnlySnapshotOfWorkingFile(t *testing.T) {
+	a, path, _ := multiCompletionApp(t, "edit")
+	if _, ok := a.primaryEdit(path, "go", false); !ok {
+		t.Fatal("working file rejected primary edits")
+	}
+	a.EditorGroup.OpenBufferReadOnly("snapshot", path, []string{"historical"})
+	if a.EditorGroup.ActiveFilePath() != path || a.EditorGroup.ActiveBuffer() == nil {
+		t.Fatal("expected a snapshot sharing the working path")
+	}
+	if _, ok := a.primaryEdit(path, "go", false); ok {
+		t.Fatal("read-only snapshot accepted primary edits")
+	}
+}
