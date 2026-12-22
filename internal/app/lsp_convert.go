@@ -73,6 +73,7 @@ type CodeActionCommandResult struct {
 }
 
 type CodeLensCommandResult struct {
+	Path           string
 	Generation     uint64
 	Session        uint64
 	Err            error

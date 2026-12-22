@@ -387,7 +387,7 @@ func (a *App) runCodeLensAction(path, action string) {
 		client, err := a.lspDocumentClient(ctx, manager, target)
 		if err != nil || client == nil {
 			if err != nil && a.Screen != nil {
-				_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeLensCommandResult{Generation: generation, Session: session, Err: err}))
+				_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeLensCommandResult{Path: path, Generation: generation, Session: session, Err: err}))
 			}
 			return
 		}
@@ -399,7 +399,7 @@ func (a *App) runCodeLensAction(path, action string) {
 			resolved, err := client.ResolveCodeLens(ctx, lens)
 			if err != nil {
 				if a.Screen != nil {
-					_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeLensCommandResult{Generation: generation, Session: session, Err: err}))
+					_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeLensCommandResult{Path: path, Generation: generation, Session: session, Err: err}))
 				}
 				return
 			}
@@ -415,7 +415,7 @@ func (a *App) runCodeLensAction(path, action string) {
 			}
 			if a.Screen != nil {
 				_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeLensCommandResult{
-					Generation: generation, Session: session, References: locations, ShowReferences: len(locations) != 1, Jump: len(locations) == 1,
+					Path: path, Generation: generation, Session: session, References: locations, ShowReferences: len(locations) != 1, Jump: len(locations) == 1,
 				}))
 			}
 			return
@@ -428,14 +428,14 @@ func (a *App) runCodeLensAction(path, action string) {
 			locations, err := client.References(ctx, uri, pos.Line, pos.Character, true)
 			if a.Screen != nil {
 				_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeLensCommandResult{
-					Generation: generation, Session: session, Err: err, References: locations, ShowReferences: err == nil,
+					Path: path, Generation: generation, Session: session, Err: err, References: locations, ShowReferences: err == nil,
 				}))
 			}
 			return
 		}
 		err = client.ExecuteCommand(command.Command, command.Arguments)
 		if a.Screen != nil {
-			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeLensCommandResult{Generation: generation, Session: session, Err: err}))
+			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeLensCommandResult{Path: path, Generation: generation, Session: session, Err: err}))
 		}
 	})
 }
@@ -447,7 +447,8 @@ func (a *App) handleCodeLensCommandResult(v *CodeLensCommandResult) {
 	if v.Session == 0 || v.Session != a.codeLenses.session {
 		return
 	}
-	if v.Generation == 0 || v.Generation != a.codeLenses.generation {
+	cached, ok := a.codeLenses.byFile[v.Path]
+	if !ok || v.Generation == 0 || v.Generation != cached.generation {
 		return
 	}
 	if v.Err != nil {

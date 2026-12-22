@@ -174,10 +174,13 @@ func TestCodeLensCommandResultGeneration(t *testing.T) {
 	requireNoError(t, a.EditorGroup.OpenFile(path))
 
 	locations := []lsp.Location{{URI: FileURI(path), Range: lsp.Range{Start: lsp.Position{Line: 0}}}}
-	a.codeLenses.generation = 7
+	other := filepath.Join(t.TempDir(), "b.go")
+	a.codeLenses.generation = 2
+	a.codeLenses.byFile[path] = codeLensCache{generation: 1}
+	a.codeLenses.byFile[other] = codeLensCache{generation: 2}
 
 	a.handleCodeLensCommandResult(&CodeLensCommandResult{
-		Generation: a.codeLenses.generation - 1, Session: a.codeLenses.session,
+		Path: path, Generation: 2, Session: a.codeLenses.session,
 		References: locations, ShowReferences: true,
 	})
 	if len(a.References.Items) != 0 {
@@ -185,7 +188,7 @@ func TestCodeLensCommandResultGeneration(t *testing.T) {
 	}
 
 	a.handleCodeLensCommandResult(&CodeLensCommandResult{
-		Generation: a.codeLenses.generation, Session: a.codeLenses.session,
+		Path: path, Generation: 1, Session: a.codeLenses.session,
 		References: locations, ShowReferences: true,
 	})
 	if len(a.References.Items) != 1 {
@@ -213,6 +216,7 @@ func TestCodeLensCommandResultRejectsPriorSession(t *testing.T) {
 
 			locations := []lsp.Location{{URI: FileURI(path), Range: lsp.Range{Start: lsp.Position{Line: 0}}}}
 			a.codeLenses.generation = 7
+			a.codeLenses.byFile[path] = codeLensCache{generation: 7}
 			session := a.codeLenses.session
 			endSession.call(a.codeLenses)
 			if a.codeLenses.session == session {
@@ -220,7 +224,7 @@ func TestCodeLensCommandResultRejectsPriorSession(t *testing.T) {
 			}
 
 			a.handleCodeLensCommandResult(&CodeLensCommandResult{
-				Generation: a.codeLenses.generation, Session: session, Err: errors.New("prior session"),
+				Path: path, Generation: a.codeLenses.generation, Session: session, Err: errors.New("prior session"),
 				References: locations, ShowReferences: true,
 			})
 			if len(a.References.Items) != 0 {
