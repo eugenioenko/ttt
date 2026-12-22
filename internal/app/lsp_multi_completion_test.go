@@ -32,7 +32,7 @@ func runFakeCompletionServer(server string) {
 		var result any
 		switch msg.Method {
 		case "initialize":
-			caps := map[string]any{"definitionProvider": true, "completionProvider": map[string]bool{"resolveProvider": true}}
+			caps := map[string]any{"definitionProvider": true, "implementationProvider": true, "completionProvider": map[string]bool{"resolveProvider": true}}
 			if strings.HasPrefix(server, "symbols-") {
 				caps["workspaceSymbolProvider"] = true
 			}
@@ -183,6 +183,15 @@ func runFakeCompletionServer(server string) {
 				pos = 1
 			}
 			result = []lsp.Location{{URI: params.TextDocument.URI, Range: lsp.Range{Start: lsp.Position{Character: pos}}}}
+		case "textDocument/implementation":
+			var pos lsp.TextDocumentPositionParams
+			if !changed || json.Unmarshal(msg.Params, &pos) != nil || pos.Position.Character != 1 {
+				return
+			}
+			result = []lsp.Location{
+				{URI: pos.TextDocument.URI, Range: lsp.Range{Start: lsp.Position{Character: 0}, End: lsp.Position{Character: 1}}},
+				{URI: pos.TextDocument.URI, Range: lsp.Range{Start: lsp.Position{Character: 1}, End: lsp.Position{Character: 2}}},
+			}
 		case "textDocument/documentSymbol":
 			if !changed {
 				return

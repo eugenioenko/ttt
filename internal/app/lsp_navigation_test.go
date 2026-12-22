@@ -11,6 +11,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/eugenioenko/ttt/v2/internal/config"
 	"github.com/eugenioenko/ttt/v2/internal/lsp"
 	"github.com/eugenioenko/ttt/v2/internal/render"
 	"github.com/eugenioenko/ttt/v2/internal/term"
@@ -292,6 +293,47 @@ func TestPrepareImplementationListReadsClosedFileLabelsInBackground(t *testing.T
 	a.showImplementationList(result)
 	if !a.Root.HasModalOverlay() {
 		t.Fatal("implementation dialog was not shown for the current request")
+	}
+}
+
+// The request goroutine must not cancel the navigation context when it
+// posts the location result: the implementation label worker runs after
+// that post and shares the context, so cancelling there loses the picker.
+func TestImplementationPickerShownAfterRequestCompletes(t *testing.T) {
+	a := prepareListenTestApp(t)
+	path := filepath.Join(t.TempDir(), "a.go")
+	requireNoError(t, os.WriteFile(path, []byte("s"), 0o644))
+	requireNoError(t, a.EditorGroup.OpenFile(path))
+	exe, err := os.Executable()
+	requireNoError(t, err)
+	langs := map[string]string{".go": "go"}
+	a.LspManager = lsp.NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{
+		"go": {Command: []string{exe, "fake-completion:go"}, Languages: langs},
+	}})
+	t.Cleanup(a.LspManager.Shutdown)
+	t.Cleanup(a.CloseTasks)
+	moveCursor(a, 0, 1)
+	a.NotifyLSPOpen(path, "go", []string{""})
+	a.NotifyLSPChange(path, "go", []string{"s"})
+	startListenTestEventLoop(t, a)
+	requireNoError(t, runExecMain(a, func() error {
+		a.requestLocation("textDocument/implementation", path, "go", 0, 1)
+		return nil
+	}))
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		var shown bool
+		requireNoError(t, runExecMainTimeout(a, func() error {
+			shown = a.Root.HasModalOverlay()
+			return nil
+		}, 5*time.Second))
+		if shown {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("implementation picker was not shown after the request completed")
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }
 
