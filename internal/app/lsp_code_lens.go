@@ -14,6 +14,7 @@ import (
 	"github.com/eugenioenko/ttt/v2/internal/lsp"
 	"github.com/eugenioenko/ttt/v2/internal/term"
 	"github.com/eugenioenko/ttt/v2/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 	"github.com/gdamore/tcell/v3"
 )
 
@@ -279,6 +280,49 @@ func codeLensDecorations(lenses []lsp.CodeLens, lines []string) ([]ui.Decoration
 		})
 	}
 	return decos, drawn
+}
+
+// ShowCodeLensPicker lists the active file's code lenses and runs the chosen
+// lens through the same path as a click on its note.
+func (a *App) ShowCodeLensPicker() {
+	if !a.EditorGroup.IsEditorActive() {
+		a.StatusWarn(i18n.Text("status.noActiveEditor"))
+		return
+	}
+	if a.Root.HasModalOverlay() {
+		return
+	}
+	path := a.EditorGroup.ActiveFilePath()
+	var cached codeLensCache
+	ok := false
+	if a.codeLenses != nil {
+		cached, ok = a.codeLenses.byFile[path]
+	}
+	if !ok || !a.codeLensKeyCurrent(cached.key, cached.server) {
+		a.StatusNotify(i18n.Text("status.noCodeLensesAvailable"))
+		return
+	}
+	var items []widgets.SelectItem
+	for i, lens := range cached.lenses {
+		if lens.Command == nil {
+			continue
+		}
+		title := strings.TrimSpace(lens.Command.Title)
+		if title == "" {
+			continue
+		}
+		items = append(items, widgets.SelectItem{
+			ID:    strconv.Itoa(i),
+			Label: i18n.Format("codeLens.item", i18n.Args{"title": title, "line": lens.Range.Start.Line + 1}),
+		})
+	}
+	if len(items) == 0 {
+		a.StatusNotify(i18n.Text("status.noCodeLensesAvailable"))
+		return
+	}
+	a.ShowSelectDialog(i18n.Text("command.runCodeLens"), items, func(id string) {
+		a.runCodeLensAction(path, id)
+	}, nil)
 }
 
 // runCodeLensAction executes the code lens a clicked note points at. If the

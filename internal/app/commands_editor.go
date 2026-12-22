@@ -788,6 +788,12 @@ func registerEditorCommands(app *App) {
 	})
 
 	reg.Register(command.Command{
+		ID: "editor.runCodeLens", Title: i18n.Text("command.runCodeLens"),
+		Keywords: []string{"editor", "lsp", "code lens", "lens", "action"},
+		Handler:  app.ShowCodeLensPicker,
+	})
+
+	reg.Register(command.Command{
 		ID: "editor.organizeImports", Title: i18n.Text("command.sourceActionOrganizeImports"),
 		Keywords: []string{"editor", "source", "cleanup"},
 		Handler: func() {
