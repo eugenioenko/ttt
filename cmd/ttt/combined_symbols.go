@@ -15,15 +15,13 @@ const fastNavServerMode = "--fastnav"
 // independently of persisted settings; a user-configured server under the
 // same key always wins in the merge and is never replaced, while the
 // candidate stays available if the persisted entry is later removed.
-func syntheticCSharpServers(persisted map[string]config.LSPServerConfig, executable string) map[string]config.LSPServerConfig {
+func syntheticCSharpServers(executable string) map[string]config.LSPServerConfig {
 	synthetic := make(map[string]config.LSPServerConfig, 2)
-	if _, configured := persisted["fastnav"]; !configured {
-		synthetic["fastnav"] = config.LSPServerConfig{
-			Command:             []string{executable, fastNavServerMode, config.UserConfigDir()},
-			Languages:           map[string]string{".cs": "csharp"},
-			Order:               1,
-			HideStatusIndicator: true,
-		}
+	synthetic["fastnav"] = config.LSPServerConfig{
+		Command:             []string{executable, fastNavServerMode, config.UserConfigDir()},
+		Languages:           map[string]string{".cs": "csharp"},
+		Order:               1,
+		HideStatusIndicator: true,
 	}
 	roslyn, err := exec.LookPath("roslyn-language-server")
 	if err != nil {
