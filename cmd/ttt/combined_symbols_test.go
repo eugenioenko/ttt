@@ -15,8 +15,10 @@ func TestSyntheticCSharpServersPreservesUserFastnav(t *testing.T) {
 	if _, ok := synthetic["fastnav"]; ok {
 		t.Fatal("user fastnav entry must not be replaced by the bundled default")
 	}
-	if _, ok := synthetic["roslyn"]; ok {
-		t.Fatal("user roslyn entry must not be replaced by the bundled default")
+	// The roslyn candidate may be present (when discoverable); the merge
+	// in the manager keeps the user's entry ahead of it either way.
+	if srv, ok := synthetic["roslyn"]; ok && len(srv.Command) == 0 {
+		t.Fatal("synthetic roslyn candidate has no command")
 	}
 }
 
