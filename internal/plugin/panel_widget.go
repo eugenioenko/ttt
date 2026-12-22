@@ -333,6 +333,18 @@ func (pw *PluginPanelWidget) dispatch(ev tcell.Event) widgets.EventResult {
 		if result := pw.state.focus.HandleEvent(ev); result != widgets.EventIgnored {
 			return result
 		}
+		// A key the focused widget ignored may still belong to a
+		// scroll-view ancestor (key scrolling around a focused child).
+		if _, isKey := ev.(*tcell.EventKey); isKey {
+			path := pw.state.focus.FocusedPath()
+			for i := len(path) - 2; i >= 0; i-- {
+				if sv, ok := path[i].(*widgets.ScrollViewWidget); ok {
+					if result := sv.HandleEvent(ev); result != widgets.EventIgnored {
+						return result
+					}
+				}
+			}
+		}
 	}
 
 	// Keys reach only the focused widget above: delivering them to the

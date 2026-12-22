@@ -223,8 +223,15 @@ func (sv *ScrollViewWidget) HandleEvent(ev tcell.Event) EventResult {
 	}
 
 	if sv.Child != nil {
-		if result := sv.Child.HandleEvent(ev); result != EventIgnored {
-			return result
+		// Keys must not reach a focusable descendant that lacks focus:
+		// it would act without showing focus. Subtrees without any
+		// focusable widget still receive keys (e.g. markdown copy).
+		_, isKey := ev.(*tcell.EventKey)
+		hasFocusable, hasFocused := subtreeFocusState(sv.Child)
+		if !isKey || !hasFocusable || hasFocused {
+			if result := sv.Child.HandleEvent(ev); result != EventIgnored {
+				return result
+			}
 		}
 	}
 	if sv.KeyScroll {
@@ -250,6 +257,31 @@ func (sv *ScrollViewWidget) HandleEvent(ev tcell.Event) EventResult {
 		}
 	}
 	return EventIgnored
+}
+
+func subtreeFocusState(w Widget) (hasFocusable, hasFocused bool) {
+	if fw, ok := w.(FocusableWidget); ok {
+		if fw.Focusable() {
+			hasFocusable = true
+		}
+		if fw.IsFocused() {
+			hasFocused = true
+		}
+	}
+	if hasFocusable && hasFocused {
+		return hasFocusable, hasFocused
+	}
+	if c, ok := w.(ContainerWidget); ok {
+		for _, child := range c.WidgetChildren() {
+			childFocusable, childFocused := subtreeFocusState(child)
+			hasFocusable = hasFocusable || childFocusable
+			hasFocused = hasFocused || childFocused
+			if hasFocusable && hasFocused {
+				break
+			}
+		}
+	}
+	return hasFocusable, hasFocused
 }
 
 func (sv *ScrollViewWidget) CancelPointerCapture() bool {
