@@ -234,29 +234,38 @@ func (sv *ScrollViewWidget) HandleEvent(ev tcell.Event) EventResult {
 			}
 		}
 	}
-	if sv.KeyScroll {
-		if e, ok := ev.(*tcell.EventKey); ok {
-			_, vertical := sv.currentScrollRanges()
-			switch e.Key() {
-			case tcell.KeyUp:
-				sv.scrollY = vertical.clampOffset(sv.scrollY - 1)
-			case tcell.KeyDown:
-				sv.scrollY = vertical.clampOffset(sv.scrollY + 1)
-			case tcell.KeyPgUp:
-				sv.scrollY = vertical.clampOffset(sv.scrollY - max(vertical.trackLength, 1))
-			case tcell.KeyPgDn:
-				sv.scrollY = vertical.clampOffset(sv.scrollY + max(vertical.trackLength, 1))
-			case tcell.KeyHome:
-				sv.scrollY = 0
-			case tcell.KeyEnd:
-				sv.scrollY = vertical.maxOffset()
-			default:
-				return EventIgnored
-			}
-			return EventConsumed
-		}
+	return sv.HandleKeyScroll(ev)
+}
+
+// HandleKeyScroll applies keyboard scrolling for a key without delivering
+// it to the child, for dispatchers offering ignored keys to scroll-view
+// ancestors of the focused widget.
+func (sv *ScrollViewWidget) HandleKeyScroll(ev tcell.Event) EventResult {
+	if !sv.KeyScroll {
+		return EventIgnored
 	}
-	return EventIgnored
+	e, ok := ev.(*tcell.EventKey)
+	if !ok {
+		return EventIgnored
+	}
+	_, vertical := sv.currentScrollRanges()
+	switch e.Key() {
+	case tcell.KeyUp:
+		sv.scrollY = vertical.clampOffset(sv.scrollY - 1)
+	case tcell.KeyDown:
+		sv.scrollY = vertical.clampOffset(sv.scrollY + 1)
+	case tcell.KeyPgUp:
+		sv.scrollY = vertical.clampOffset(sv.scrollY - max(vertical.trackLength, 1))
+	case tcell.KeyPgDn:
+		sv.scrollY = vertical.clampOffset(sv.scrollY + max(vertical.trackLength, 1))
+	case tcell.KeyHome:
+		sv.scrollY = 0
+	case tcell.KeyEnd:
+		sv.scrollY = vertical.maxOffset()
+	default:
+		return EventIgnored
+	}
+	return EventConsumed
 }
 
 func subtreeFocusState(w Widget) (hasFocusable, hasFocused bool) {

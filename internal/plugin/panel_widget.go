@@ -339,7 +339,7 @@ func (pw *PluginPanelWidget) dispatch(ev tcell.Event) widgets.EventResult {
 			path := pw.state.focus.FocusedPath()
 			for i := len(path) - 2; i >= 0; i-- {
 				if sv, ok := path[i].(*widgets.ScrollViewWidget); ok {
-					if result := sv.HandleEvent(ev); result != widgets.EventIgnored {
+					if result := sv.HandleKeyScroll(ev); result != widgets.EventIgnored {
 						return result
 					}
 				}
