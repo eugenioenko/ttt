@@ -21,6 +21,9 @@ func (a *App) syncLSPReload(path, lang string, previous, lines []string) {
 	}
 	if !slices.Equal(previous, lines) {
 		a.NotifyLSPChange(path, lang, lines)
+		if a.codeLenses.enabled() {
+			a.codeLenses.schedule(path, lang, "", true)
+		}
 	}
 	// Even an identical reload invalidates text spans, including when
 	// opening an inline diff without switching tabs.
