@@ -74,3 +74,20 @@ func TestScanDropsDeletedFiles(t *testing.T) {
 		t.Fatal("deleted file still indexed after rescan")
 	}
 }
+
+func TestScanPrunesCachedEntriesWhenRootDeleted(t *testing.T) {
+	root := t.TempDir()
+	writeSource(t, filepath.Join(root, "sub", "Gone.cs"), "class Gone {}")
+	store := NewStore()
+	scanStore(t, root, store)
+	if !hasRecord(store, "Gone") {
+		t.Fatal("initial scan did not index Gone")
+	}
+	if err := os.RemoveAll(root); err != nil {
+		t.Fatal(err)
+	}
+	scanStore(t, root, store)
+	if hasRecord(store, "Gone") {
+		t.Fatal("entries under a deleted root were preserved instead of pruned")
+	}
+}
