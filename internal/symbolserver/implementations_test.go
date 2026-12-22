@@ -35,7 +35,7 @@ func TestImplementationPreviewFollowsBaseTypesAcrossFiles(t *testing.T) {
 		},
 	}}
 	files := func() []string {
-		result, err := s.implementations(source, lsp.Position{Character: 11})
+		result, err := implementations(context.Background(), s.implementationsSnapshot(source), source, lsp.Position{Character: 11})
 		if err != nil {
 			t.Fatal(err)
 		}

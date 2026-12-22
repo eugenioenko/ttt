@@ -7,7 +7,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/eugenioenko/ttt/v2/internal/jsonrpc"
 	"github.com/eugenioenko/ttt/v2/internal/lsp"
@@ -15,30 +14,23 @@ import (
 	"github.com/eugenioenko/ttt/v2/internal/symbolindex"
 )
 
-func (s *server) implementations(path string, pos lsp.Position) (any, *jsonrpc.Error) {
-	name := identifierAt(strings.Split(s.open[path].text, "\n"), pos)
+func implementations(ctx context.Context, snap implementationsSnapshot, path string, pos lsp.Position) (any, *jsonrpc.Error) {
+	name := identifierAt(strings.Split(snap.docText, "\n"), pos)
 	locations := make([]lsp.Location, 0)
 	if name == "" {
 		return locations, nil
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-	defer cancel()
-	s.implementationIndex.applyUpdates()
-	var records []symbolindex.Record
-	parsed := make(map[string]bool)
-	for file, doc := range s.open {
-		records = append(records, doc.records...)
-		parsed[file] = true
-	}
-	for _, record := range s.implementationIndex.records {
+	records := append([]symbolindex.Record{}, snap.records...)
+	parsed := snap.parsed
+	for _, record := range snap.cacheRecords {
 		if !parsed[record.Path] {
 			records = append(records, record)
 		}
 	}
 	implementations, _ := symbolindex.Implementations(records, name)
 	if len(implementations) == 0 {
-		implementations = s.grepImplementations(ctx, name, records, parsed)
+		implementations = grepImplementations(ctx, name, records, parsed, snap.roots)
 	}
 	sort.SliceStable(implementations, func(i, j int) bool {
 		a, b := implementations[i], implementations[j]
@@ -62,8 +54,7 @@ func (s *server) implementations(path string, pos lsp.Position) (any, *jsonrpc.E
 	return locations, nil
 }
 
-func (s *server) grepImplementations(ctx context.Context, name string, records []symbolindex.Record, parsed map[string]bool) []symbolindex.Record {
-	roots := s.searchRoots()
+func grepImplementations(ctx context.Context, name string, records []symbolindex.Record, parsed map[string]bool, roots []string) []symbolindex.Record {
 	searched := make(map[string]bool)
 	for ctx.Err() == nil {
 		matches, types := symbolindex.Implementations(records, name)
