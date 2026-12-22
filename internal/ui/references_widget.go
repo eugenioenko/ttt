@@ -36,6 +36,41 @@ func (r *ReferencesWidget) SetItems(items []ReferenceItem) {
 	r.scrollTop = 0
 }
 
+// UpdateItems replaces the items for the same search, preserving the
+// selected destination (by file/line/col) and viewport where possible.
+func (r *ReferencesWidget) UpdateItems(items []ReferenceItem) {
+	selected := -1
+	if r.selected >= 0 && r.selected < len(r.Items) {
+		dest := r.Items[r.selected]
+		for i, item := range items {
+			if item.File == dest.File && item.Line == dest.Line && item.Col == dest.Col {
+				selected = i
+				break
+			}
+		}
+	}
+	r.Items = items
+	if len(items) == 0 {
+		r.selected = 0
+		r.scrollTop = 0
+		return
+	}
+	if selected >= 0 {
+		r.selected = selected
+	} else if r.selected >= len(items) {
+		r.selected = len(items) - 1
+	}
+	if r.selected < 0 {
+		r.selected = 0
+	}
+	if r.scrollTop >= len(items) {
+		r.scrollTop = len(items) - 1
+	}
+	if r.scrollTop < 0 {
+		r.scrollTop = 0
+	}
+}
+
 func (r *ReferencesWidget) Render(surface Surface) {
 	w, h := surface.Size()
 

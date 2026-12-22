@@ -47,21 +47,24 @@ func (a *App) RequestReferences(path, lang string, line, col int) {
 	s.current = current
 	post := a.tasks.post
 	var shown []lsp.Location
+	started := false
 	show := func(locations []lsp.Location) {
 		if len(locations) == 0 || !current() {
 			return
 		}
+		preserveSelection := started
+		started = true
 		if len(shown) > 0 && (!a.ContentSplit.ShowBottom || a.BottomPanel.ActivePanel != "references") {
 			// The user hid the panel after a partial reply: retain the
 			// final items without reopening the panel they dismissed.
 			if !slices.Equal(shown, locations) {
-				a.setReferenceItems(locations)
+				a.setReferenceItems(locations, preserveSelection)
 			}
 			shown = locations
 			return
 		}
 		if !slices.Equal(shown, locations) {
-			a.ShowReferences(locations)
+			a.showReferences(locations, preserveSelection)
 		}
 		shown = locations
 	}
