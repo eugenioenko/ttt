@@ -176,8 +176,11 @@ func TestCodeLensCommandResultGeneration(t *testing.T) {
 
 	locations := []lsp.Location{{URI: FileURI(path), Range: lsp.Range{Start: lsp.Position{Line: 0}}}}
 	other := filepath.Join(t.TempDir(), "b.go")
+	root := filepath.Dir(path)
+	setTestLSPDocument(a, path, "go", &lspDocument{root: root, version: 1})
+	key := codeLensKey{path: path, version: 1, root: root}
 	a.codeLenses.generation = 2
-	a.codeLenses.byFile[path] = codeLensCache{generation: 1}
+	a.codeLenses.byFile[path] = codeLensCache{key: key, server: "go", generation: 1}
 	a.codeLenses.byFile[other] = codeLensCache{generation: 2}
 
 	a.handleCodeLensCommandResult(&CodeLensCommandResult{
@@ -192,6 +195,20 @@ func TestCodeLensCommandResultGeneration(t *testing.T) {
 	}
 
 	a.Status.Notification = ""
+	setTestLSPDocument(a, path, "go", &lspDocument{root: root, version: 2})
+	a.handleCodeLensCommandResult(&CodeLensCommandResult{
+		Path: path, Generation: 1, Session: a.codeLenses.session,
+		References: locations, ShowReferences: true,
+	})
+	if len(a.References.Items) != 0 {
+		t.Fatalf("references = %+v, want none after the document changed", a.References.Items)
+	}
+	if a.Status.Notification != i18n.Text("status.codeLensStale") {
+		t.Fatalf("notification = %q, want the stale code lens message after the document changed", a.Status.Notification)
+	}
+
+	a.Status.Notification = ""
+	setTestLSPDocument(a, path, "go", &lspDocument{root: root, version: 1})
 	a.handleCodeLensCommandResult(&CodeLensCommandResult{
 		Path: path, Generation: 1, Session: a.codeLenses.session,
 		References: locations, ShowReferences: true,

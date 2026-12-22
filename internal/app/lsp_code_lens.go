@@ -455,6 +455,10 @@ func (a *App) handleCodeLensCommandResult(v *CodeLensCommandResult) {
 		a.StatusNotify(i18n.Text("status.codeLensStale"))
 		return
 	}
+	if !a.codeLensKeyCurrent(cached.key, cached.server) {
+		a.StatusNotify(i18n.Text("status.codeLensStale"))
+		return
+	}
 	if v.Err != nil {
 		a.StatusWarn(v.Err.Error())
 		return
