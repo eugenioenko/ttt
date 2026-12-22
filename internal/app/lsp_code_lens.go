@@ -247,6 +247,12 @@ func (a *App) codeLensKeyCurrent(key codeLensKey, server string) bool {
 func (a *App) applyCodeLenses(key codeLensKey, serverKey string, reply codeLensReply, err error) {
 	if err != nil {
 		slog.Debug("lsp code lens failed", "path", key.path, "err", err)
+		if a.codeLenses != nil {
+			delete(a.codeLenses.byFile, key.path)
+		}
+		for _, group := range a.editorGroups() {
+			group.SetDecorations(codeLensSource, key.path, nil)
+		}
 		return
 	}
 	if !a.codeLensKeyCurrent(key, serverKey) {
