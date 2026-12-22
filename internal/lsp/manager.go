@@ -40,13 +40,11 @@ type serverStart struct {
 
 type Manager struct {
 	servers map[string]*serverStart
-	config  *config.LSPSettings
-	// base is the persisted configuration last supplied by the caller;
-	// config is the effective view (base plus synthetic entries).
-	base      *config.LSPSettings
-	synthetic map[string]config.LSPServerConfig
-	configMu  sync.RWMutex
-	mu        sync.Mutex
+	// config is a detached copy of the caller's settings; configMu guards
+	// its replacement in UpdateConfig against concurrent readers.
+	config   *config.LSPSettings
+	configMu sync.RWMutex
+	mu       sync.Mutex
 
 	// One entry per running client, keyed like servers. State() aggregates
 	// them, since the editor shows a single indicator per server.
@@ -88,13 +86,11 @@ type Manager struct {
 func NewManager(cfg *config.LSPSettings) *Manager {
 	// The manager owns a detached copy: callers keep mutating the
 	// persisted settings struct in place (ApplySettings), and goroutines
-	// reading the effective config must not race those writes.
-	base := cloneLSPConfig(cfg)
+	// reading the config must not race those writes.
 	return &Manager{
 		servers: make(map[string]*serverStart),
 		states:  make(map[string]ServerState),
-		config:  effectiveLSPConfig(base, nil),
-		base:    base,
+		config:  cloneLSPConfig(cfg),
 	}
 }
 
@@ -107,50 +103,16 @@ func cloneLSPConfig(cfg *config.LSPSettings) *config.LSPSettings {
 	return &clone
 }
 
-// SetSyntheticServers records bundled fallback entries (such as fastnav)
-// that belong to the effective configuration only, never to the persisted
-// settings. An entry is used only when the persisted settings have no
-// server under the same key.
-func (m *Manager) SetSyntheticServers(synthetic map[string]config.LSPServerConfig) {
-	m.configMu.Lock()
-	defer m.configMu.Unlock()
-	m.synthetic = maps.Clone(synthetic)
-	m.config = effectiveLSPConfig(m.base, m.synthetic)
-}
-
-// UpdateConfig replaces the persisted configuration the manager serves
-// from. Synthetic entries are re-merged, so a server the user removed
-// leaves provider selection while bundled fallbacks stay available.
+// UpdateConfig replaces the configuration the manager serves from with a
+// detached copy of cfg.
 func (m *Manager) UpdateConfig(cfg *config.LSPSettings) {
 	m.configMu.Lock()
 	defer m.configMu.Unlock()
-	m.base = cloneLSPConfig(cfg)
-	m.config = effectiveLSPConfig(m.base, m.synthetic)
+	m.config = cloneLSPConfig(cfg)
 }
 
-// effectiveLSPConfig returns a fresh detached copy of base with synthetic
-// entries merged under keys the persisted settings do not configure.
-func effectiveLSPConfig(base *config.LSPSettings, synthetic map[string]config.LSPServerConfig) *config.LSPSettings {
-	if base == nil {
-		return nil
-	}
-	effective := cloneLSPConfig(base)
-	if len(synthetic) == 0 {
-		return effective
-	}
-	if effective.Servers == nil {
-		effective.Servers = make(map[string]config.LSPServerConfig, len(synthetic))
-	}
-	for name, srv := range synthetic {
-		if _, configured := effective.Servers[name]; !configured {
-			effective.Servers[name] = srv
-		}
-	}
-	return effective
-}
-
-// serverConfigs returns the effective server map. Installed maps are
-// never mutated, so callers may read the snapshot without holding the lock.
+// serverConfigs returns the server map. Installed maps are never
+// mutated, so callers may read the snapshot without holding the lock.
 func (m *Manager) serverConfigs() map[string]config.LSPServerConfig {
 	m.configMu.RLock()
 	defer m.configMu.RUnlock()

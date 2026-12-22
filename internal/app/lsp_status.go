@@ -54,9 +54,6 @@ func (a *App) lspStatusIcon(filePath, lang string) (string, term.Style) {
 	var indicators string
 	var style term.Style
 	for _, p := range a.lspProviders(filePath, lang) {
-		if a.LspManager.ServerConfig(p.Server).HideStatusIndicator {
-			continue
-		}
 		icon, s, _ := a.lspSegmentDisplay(filePath, p.Server)
 		indicators += icon
 		if s == term.StyleDanger {
@@ -110,9 +107,6 @@ func (a *App) ShowLSPServerLog() {
 	}
 	var states []string
 	for _, p := range providers {
-		if a.LspManager.ServerConfig(p.Server).HideStatusIndicator {
-			continue
-		}
 		_, _, label := a.lspSegmentDisplay(path, p.Server)
 		states = append(states, label)
 	}
