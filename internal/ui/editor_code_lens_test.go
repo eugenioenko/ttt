@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/gdamore/tcell/v3"
 )
 
 func TestDecorationNoteAboveRendersAboveLine(t *testing.T) {
@@ -34,6 +35,60 @@ func TestDecorationNoteAboveRendersAboveLine(t *testing.T) {
 	clickAt(e, e.GutterWidth()+1, 1)
 	if calls != 1 {
 		t.Fatalf("click below the note invoked the callback (%d calls), want 1", calls)
+	}
+}
+
+func TestDecorationNoteDragOverLinkKeepsCapture(t *testing.T) {
+	e := newRowsEditor([]string{"a", "https://example.com"}, 40, 8)
+	o := NewAnnotationOverlay()
+	o.NoteTexts[0] = append(o.NoteTexts[0], NoteText{Text: "Run test", Style: term.StyleNote, Above: true, NoFill: true, NoPad: true, Action: "lens-0"})
+	e.SetDiffOverlay(o)
+	r := NewRoot(e)
+	r.SetSize(40, 8)
+	e.OnLinkHover = r.TrackEditorLinkHover
+	opened := 0
+	e.OnOpenURL = func(string) { opened++ }
+	clicks := 0
+	e.OnNoteAction = func(action string) {
+		if action != "lens-0" {
+			t.Fatalf("action = %q, want lens-0", action)
+		}
+		clicks++
+	}
+	r.Render(makeGrid(40, 8))
+	r.HandleEvent(tcell.NewEventMouse(e.GutterWidth(), 1, 0, tcell.ModCtrl))
+	r.Render(makeGrid(40, 8))
+	if len(e.links.hits) == 0 {
+		t.Fatal("no visible links")
+	}
+	var lx, ly int
+	for p := range e.links.hits {
+		lx, ly = p.x, p.y
+		break
+	}
+	nx, ny := e.GutterWidth()+1, 0
+	if _, ok := e.NoteActionAt(nx, ny); !ok {
+		t.Fatalf("no note action at %d,%d", nx, ny)
+	}
+	r.HandleEvent(tcell.NewEventMouse(nx, ny, tcell.Button1, tcell.ModCtrl))
+	if !e.notePress || clicks != 1 {
+		t.Fatalf("note press set notePress=%v clicks=%d, want true and 1", e.notePress, clicks)
+	}
+	r.HandleEvent(tcell.NewEventMouse(lx, ly, tcell.Button1, tcell.ModCtrl))
+	if e.links.pressed || opened != 0 {
+		t.Fatalf("drag over link set pressed=%v opened=%d, want false and 0", e.links.pressed, opened)
+	}
+	r.HandleEvent(tcell.NewEventMouse(lx, ly, tcell.ButtonNone, tcell.ModCtrl))
+	if e.notePress || e.links.pressed {
+		t.Fatalf("release left notePress=%v links.pressed=%v", e.notePress, e.links.pressed)
+	}
+	if clicks != 1 {
+		t.Fatalf("note clicks after release = %d, want 1", clicks)
+	}
+	r.HandleEvent(tcell.NewEventMouse(nx, ny, tcell.Button1, 0))
+	r.HandleEvent(tcell.NewEventMouse(nx, ny, tcell.ButtonNone, 0))
+	if clicks != 2 {
+		t.Fatalf("note clicks after next press = %d, want 2", clicks)
 	}
 }
 

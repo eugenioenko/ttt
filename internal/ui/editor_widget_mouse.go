@@ -52,10 +52,18 @@ func (e *EditorPaneWidget) PlaceContextMenuCursor(line, col int) {
 
 func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 	e.observeLinkInput(mev)
+	btn := mev.Buttons()
+
+	if e.notePress {
+		if btn == tcell.ButtonNone {
+			e.notePress = false
+			return EventConsumed
+		}
+		return EventCaptured
+	}
 	if e.handleLinkMouse(mev) {
 		return EventConsumed
 	}
-	btn := mev.Buttons()
 
 	if e.conflictPress {
 		if btn == tcell.ButtonNone {
@@ -63,13 +71,6 @@ func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 		} else {
 			return EventConsumed
 		}
-	}
-	if e.notePress {
-		if btn == tcell.ButtonNone {
-			e.notePress = false
-			return EventConsumed
-		}
-		return EventCaptured
 	}
 
 	if !e.mouseDown {
