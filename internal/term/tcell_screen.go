@@ -30,6 +30,20 @@ type TcellScreen struct {
 	// Called on every mouse event; only a change is written to the tty.
 	pointerShape         string
 	pointerShapesEnabled bool
+	// Set when the screen was created with ModifierHoldOptions.
+	hold    *modifierHold
+	pending []tcell.Event
+}
+
+// ReportModifierHold makes the screen deliver EventModifierHold. The screen
+// must have been created with ModifierHoldOptions.
+func (t *TcellScreen) ReportModifierHold() {
+	t.hold = &modifierHold{}
+}
+
+// ReportsModifierHold reports whether ReportModifierHold was called.
+func (t *TcellScreen) ReportsModifierHold() bool {
+	return t.hold != nil
 }
 
 func NewTcellScreen() (*TcellScreen, error) {
@@ -196,17 +210,43 @@ func (t *TcellScreen) Clear() {
 // PollEvent with a plain event channel; receiving from it after Fini
 // (closed channel) yields nil, matching v2 PollEvent semantics.
 func (t *TcellScreen) PollEvent() tcell.Event {
-	return <-t.scr.EventQ()
+	for {
+		if ev := t.nextPending(); ev != nil {
+			return ev
+		}
+		ev := <-t.scr.EventQ()
+		if t.hold == nil || ev == nil {
+			return ev
+		}
+		t.pending = t.hold.translate(ev)
+	}
 }
 
 // TryPollEvent returns the next queued event, or nil when none is waiting.
 func (t *TcellScreen) TryPollEvent() tcell.Event {
-	select {
-	case ev := <-t.scr.EventQ():
-		return ev
-	default:
+	for {
+		if ev := t.nextPending(); ev != nil {
+			return ev
+		}
+		select {
+		case ev := <-t.scr.EventQ():
+			if t.hold == nil || ev == nil {
+				return ev
+			}
+			t.pending = t.hold.translate(ev)
+		default:
+			return nil
+		}
+	}
+}
+
+func (t *TcellScreen) nextPending() tcell.Event {
+	if len(t.pending) == 0 {
 		return nil
 	}
+	ev := t.pending[0]
+	t.pending = t.pending[1:]
+	return ev
 }
 
 func (t *TcellScreen) Fini() {

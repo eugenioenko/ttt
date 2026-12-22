@@ -45,6 +45,8 @@ func RunEventLoop(
 	defer app.stopBorderTracer()
 	defer app.persistEditorSession()
 
+	app.inlayHints.holdReported = screen.ReportsModifierHold()
+
 	lastGutterFile := ""
 	lastGutterRepo := ""
 	lastTabKey := ui.TabEventKey{}
@@ -321,6 +323,10 @@ func RunEventLoop(
 			redraw()
 		case *tcell.EventFocus:
 			app.Root.HandleEvent(tev)
+			redraw()
+
+		case *term.EventModifierHold:
+			app.inlayHints.SetHeld(tev.Held)
 			redraw()
 
 		case *tcell.EventResize:

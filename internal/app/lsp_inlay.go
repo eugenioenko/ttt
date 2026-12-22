@@ -63,6 +63,46 @@ type inlayHintOwner struct {
 	// generation stamps each applied hint set, so a tooltip resolve started
 	// before a replacement cannot update the hint now drawn at its anchor.
 	generation uint64
+	// holdReported is set when the screen reports the Ctrl+Alt hold; held is
+	// its current state. See lsp.inlayHintsOnHold.
+	holdReported bool
+	held         bool
+}
+
+// visible reports whether fetched hints are drawn: always, unless
+// lsp.inlayHintsOnHold hides them until Ctrl+Alt is held. A screen that cannot
+// report the hold keeps them drawn.
+func (h *inlayHintOwner) visible() bool {
+	return !h.app.Settings.LSP.InlayHintsOnHold || !h.holdReported || h.held
+}
+
+// SetHeld shows or hides the cached hints of every open document when the
+// Ctrl+Alt hold starts or ends.
+func (h *inlayHintOwner) SetHeld(held bool) {
+	if h == nil || h.held == held {
+		return
+	}
+	h.held = held
+	h.redraw()
+}
+
+func (h *inlayHintOwner) redraw() {
+	visible := h.visible()
+	if !visible {
+		h.dismissPopup()
+	}
+	for path, cached := range h.byFile {
+		var decos []ui.Decoration
+		if visible && h.app.inlayKeyCurrent(cached.key, cached.server) {
+			decos = cached.decos
+		}
+		for _, group := range h.app.editorGroups() {
+			group.SetDecorations(inlayHintsSource, path, decos)
+		}
+	}
+	if h.app.EditorGroup != nil {
+		h.app.EditorGroup.RevealCursorIfNeeded()
+	}
 }
 
 // inlayHintCache is the last applied hint set for one document.
@@ -71,6 +111,7 @@ type inlayHintCache struct {
 	server     string
 	generation uint64
 	spans      map[[2]int][]inlayHintSpan
+	decos      []ui.Decoration
 }
 
 // inlayHintSpan is one hint's slice of the preview text drawn at an anchor, so
@@ -187,7 +228,7 @@ func (h *inlayHintOwner) HintAt(path string, line, col, offset int) (lsp.InlayHi
 		return lsp.InlayHint{}, 0, false
 	}
 	cached, ok := h.byFile[path]
-	if !ok || !h.app.inlayKeyCurrent(cached.key, cached.server) {
+	if !ok || !h.visible() || !h.app.inlayKeyCurrent(cached.key, cached.server) {
 		return lsp.InlayHint{}, 0, false
 	}
 	for _, span := range cached.spans[[2]int{line, col}] {
@@ -447,12 +488,15 @@ func (a *App) applyInlayHints(key inlayKey, serverKey string, reply inlayHintsRe
 		h := a.inlayHints
 		previous := h.byFile[key.path]
 		h.generation++
-		h.byFile[key.path] = inlayHintCache{key: key, server: serverKey, generation: h.generation, spans: spans}
+		h.byFile[key.path] = inlayHintCache{key: key, server: serverKey, generation: h.generation, spans: spans, decos: decos}
 		// keepInlayHover compares only a part's identity, so an unchanged
 		// anchor and offset would otherwise keep a popup for a replaced hint.
 		if shown := h.shown; shown != nil && shown.path == key.path &&
 			!sameInlaySpanAt(previous.spans, spans, *shown) {
 			a.DismissHover()
+		}
+		if !h.visible() {
+			decos = nil
 		}
 	}
 	for _, group := range a.editorGroups() {

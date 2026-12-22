@@ -231,6 +231,7 @@ func (a *App) ApplySettings(s config.Settings) {
 	}
 	changedServers := changedLSPServers(prev.LSP, s.LSP)
 	inlayChanged := !reflect.DeepEqual(s.LSP.InlayHints, prev.LSP.InlayHints) ||
+		s.LSP.InlayHintsOnHold != prev.LSP.InlayHintsOnHold ||
 		s.LSP.IsEnabled() != prev.LSP.IsEnabled() || len(changedServers) > 0
 	if inlayChanged {
 		a.inlayHints.Shutdown()

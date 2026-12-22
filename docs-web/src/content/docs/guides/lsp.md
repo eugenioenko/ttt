@@ -438,6 +438,21 @@ To return to per-language behavior, remove the top-level `inlayHints` field insi
 
 These settings control TTT's requests and display. The server's own hint preferences still determine which annotations it returns.
 
+#### Show hints only while Ctrl+Alt is held
+
+Set `lsp.inlayHintsOnHold` to `true` to keep hints hidden until you hold **Ctrl+Alt** with no other key, and hide them again on release:
+
+```json
+{
+    "lsp": {
+        "inlayHints": true,
+        "inlayHintsOnHold": true
+    }
+}
+```
+
+Hints are still requested as usual, so they appear at once. This needs a terminal that reports key releases and lone modifier keys through the Kitty keyboard protocol (Kitty, Ghostty, WezTerm, foot and others); elsewhere hints stay visible. TTT asks the terminal for that reporting at startup, so restart TTT after changing the setting.
+
 TTT requests hints for the whole document after the active file settles, so hints appear without scrolling. When the server advertises `resolveProvider`, hovering a hint shows its tooltip (or the tooltip of the label part under the pointer), resolving it on first hover when the tooltip was left out. TTT advertises `tooltip` and `label.tooltip` as resolvable, so a hint keeps its label parts and their tooltips when it is sent back to the server; a part's `location` and `command` are preserved but not used, as hints have no click target. Hints that carry `textEdits` are not drawn, and a server asking for a refresh with `workspace/inlayHint/refresh` re-requests hints for every open file it serves.
 
 ### Semantic tokens
@@ -694,6 +709,7 @@ All LSP settings are nested under `lsp.*` in `settings.json`. Autocomplete setti
 | `lsp.providerGracePeriod` | int | `100` | Milliseconds to wait for the primary after another server finds a navigation target. Set to `0` to use the first useful reply immediately. |
 | `lsp.hoverDelay` | number | `500` | Delay in milliseconds before showing hover info |
 | `lsp.inlayHints` | boolean or null | `null` | Global override for inlay hints. `true` or `false` overrides per-server and per-language settings; omitted or `null` uses those settings, with hints off when none enable them. See [Inlay hints](#inlay-hints). |
+| `lsp.inlayHintsOnHold` | boolean | `false` | Draw inlay hints only while Ctrl+Alt is held. Needs a terminal with the Kitty keyboard protocol and a restart. See [Inlay hints](#inlay-hints). |
 | `lsp.semanticTokens` | boolean | `false` | Color identifiers from the language server's semantic tokens. A `false` value sends no requests and clears tokens already shown. See [Semantic tokens](#semantic-tokens). |
 | `lsp.saveOnRename` | boolean | `false` | Auto-save files affected by a rename |
 | `lsp.codeActionsOnSave` | string[] | `[]` | Code actions to run before each save |
