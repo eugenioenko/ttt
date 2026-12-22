@@ -25,7 +25,7 @@ func TestCodeLensDecorations(t *testing.T) {
 	if len(decos) != 2 || len(drawn) != 2 {
 		t.Fatalf("decos = %d, drawn = %d, want 2", len(decos), len(drawn))
 	}
-	if d := decos[0]; d.StartLine != 0 || !d.NoteAbove || !d.NoteNoFill || d.Note != "1 reference" || d.NoteAction != "0" || d.Style != term.StyleCodeLens {
+	if d := decos[0]; d.StartLine != 0 || !d.NoteAbove || !d.NoteNoFill || d.Note != "1 reference" || d.NoteAction != "0" || d.Style != term.StyleNote {
 		t.Errorf("first decoration = %+v", d)
 	}
 	if d := decos[1]; d.StartLine != 1 || !d.NoteAbove || d.Note != "Run test" || d.NoteAction != "1" {
