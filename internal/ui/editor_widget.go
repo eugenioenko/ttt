@@ -75,6 +75,7 @@ type EditorPaneWidget struct {
 	lastClickCol                     int
 	clickCount                       int
 	mouseDown                        bool
+	notePress                        bool
 	scrollbar                        Scrollbar
 	hscrollbar                       HScrollbar
 	Diagnostics                      []Diagnostic

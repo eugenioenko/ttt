@@ -64,6 +64,12 @@ func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 			return EventConsumed
 		}
 	}
+	if e.notePress {
+		if btn == tcell.ButtonNone {
+			e.notePress = false
+		}
+		return EventConsumed
+	}
 
 	if !e.mouseDown {
 		if result, handled := e.handleScrollbarMouse(mev); handled {
@@ -139,6 +145,7 @@ func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 	if btn&tcell.Button1 != 0 {
 		if !e.mouseDown {
 			if action, ok := e.NoteActionAt(mx, my); ok {
+				e.notePress = true
 				if e.OnNoteAction != nil {
 					e.OnNoteAction(action)
 				}
