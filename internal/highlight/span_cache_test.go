@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/term"
 )
 
 func freshSpans(lines []string, idx int) []Span {

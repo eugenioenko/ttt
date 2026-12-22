@@ -1,8 +1,8 @@
 package ui
 
 import (
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/highlight"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/highlight"
 )
 
 func (g *EditorGroupWidget) ActiveLanguageSelection() string {
@@ -24,7 +24,9 @@ func (g *EditorGroupWidget) SetActiveLanguage(selection string) {
 		return
 	}
 	t := g.activeTab()
+	g.catchUpDecorations(t.FilePath)
 	t.LanguageSelection = selection
+	t.Annotations = g.mergedDecorations(t)
 	t.Highlighter.Close()
 	t.Highlighter = g.tabHighlighter(t)
 	if t.autoClosing != nil {

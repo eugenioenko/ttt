@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/jsonrpc"
-	"github.com/eugenioenko/ttt/internal/lsp"
-	"github.com/eugenioenko/ttt/internal/workspace"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/jsonrpc"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
+	"github.com/eugenioenko/ttt/v2/internal/workspace"
 )
 
 const (
@@ -28,6 +28,9 @@ const (
 	// fakeInlayLogEnv names a file the fake server appends each inlay hint
 	// request's file name to.
 	fakeInlayLogEnv = "TTT_APP_FAKE_INLAY_LOG"
+	// fakeSemanticLogEnv names a file the fake server appends each semantic
+	// tokens request's file name to.
+	fakeSemanticLogEnv = "TTT_APP_FAKE_SEMANTIC_LOG"
 )
 
 // runFakePullServer answers each pull with one diagnostic naming the file and
@@ -35,6 +38,7 @@ const (
 func runFakePullServer(interFile bool) error {
 	codec := jsonrpc.NewCodec(os.Stdin, os.Stdout)
 	pulls := map[string]int{}
+	semanticPulls := map[string]int{}
 	retrigger := os.Getenv(fakePullRetriggerEnv)
 	reply := func(id json.RawMessage, result any) error {
 		return codec.Send(map[string]any{"jsonrpc": "2.0", "id": id, "result": result})
@@ -67,6 +71,10 @@ func runFakePullServer(interFile bool) error {
 			caps := map[string]any{
 				"diagnosticProvider": map[string]any{"interFileDependencies": interFile},
 				"inlayHintProvider":  true,
+				"semanticTokensProvider": map[string]any{
+					"legend": map[string]any{"tokenTypes": []string{"keyword", "namespace", "variable"}},
+					"full":   true,
+				},
 			}
 			if extra := os.Getenv(fakePullCapabilitiesEnv); extra != "" {
 				if err := json.Unmarshal([]byte(extra), &caps); err != nil {
@@ -123,6 +131,32 @@ func runFakePullServer(interFile bool) error {
 			}}); err != nil {
 				return err
 			}
+		case "textDocument/semanticTokens/full":
+			var params lsp.SemanticTokensParams
+			if err := json.Unmarshal(msg.Params, &params); err != nil {
+				return err
+			}
+			if path := os.Getenv(fakeSemanticLogEnv); path != "" {
+				f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+				if err != nil {
+					return err
+				}
+				_, err = fmt.Fprintln(f, filepath.Base(params.TextDocument.URI))
+				if closeErr := f.Close(); err == nil {
+					err = closeErr
+				}
+				if err != nil {
+					return err
+				}
+			}
+			// Alternate namespace and variable so a retained overlay cannot
+			// satisfy an assertion about a replacement reply.
+			uri := params.TextDocument.URI
+			kind := 1 + semanticPulls[uri]%2
+			semanticPulls[uri]++
+			if err := reply(msg.ID, map[string]any{"data": []int{0, 0, 7, 0, 0, 0, 8, 1, kind, 0}}); err != nil {
+				return err
+			}
 		case "shutdown":
 			if err := reply(msg.ID, nil); err != nil {
 				return err
@@ -137,6 +171,11 @@ func runFakePullServer(interFile bool) error {
 // extensions, in order, so the last file is active.
 func fakePullServersApp(t *testing.T, interFile bool, names ...string) (*App, []string) {
 	t.Helper()
+	return fakePullServersAppWithSettings(t, config.DefaultSettings(), interFile, names...)
+}
+
+func fakePullServersAppWithSettings(t *testing.T, settings config.Settings, interFile bool, names ...string) (*App, []string) {
+	t.Helper()
 	mode := "intrafile"
 	if interFile {
 		mode = "interfile"
@@ -146,7 +185,7 @@ func fakePullServersApp(t *testing.T, interFile bool, names ...string) (*App, []
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := buildTestApp(t, config.DefaultSettings())
+	a := buildTestApp(t, settings)
 	servers := map[string]config.LSPServerConfig{}
 	for _, n := range names {
 		ext := filepath.Ext(n)

@@ -3,7 +3,7 @@ package app
 import (
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/core/diff"
+	"github.com/eugenioenko/ttt/v2/internal/core/diff"
 )
 
 func TestDiffSearchPaneTarget(t *testing.T) {

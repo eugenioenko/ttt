@@ -4,19 +4,19 @@ import (
 	"context"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/asynctask"
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/core/buffer"
-	"github.com/eugenioenko/ttt/internal/core/cursor"
-	"github.com/eugenioenko/ttt/internal/core/diff"
-	"github.com/eugenioenko/ttt/internal/core/fold"
-	"github.com/eugenioenko/ttt/internal/core/multicursor"
-	"github.com/eugenioenko/ttt/internal/core/selection"
-	"github.com/eugenioenko/ttt/internal/core/undo"
-	"github.com/eugenioenko/ttt/internal/highlight"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/view"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/asynctask"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/core/cursor"
+	"github.com/eugenioenko/ttt/v2/internal/core/diff"
+	"github.com/eugenioenko/ttt/v2/internal/core/fold"
+	"github.com/eugenioenko/ttt/v2/internal/core/multicursor"
+	"github.com/eugenioenko/ttt/v2/internal/core/selection"
+	"github.com/eugenioenko/ttt/v2/internal/core/undo"
+	"github.com/eugenioenko/ttt/v2/internal/highlight"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/view"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 	"log/slog"
 	"slices"
 
@@ -139,6 +139,7 @@ type EditorGroupWidget struct {
 	HighlightActiveBorder   bool
 	Borders                 *term.BorderSet
 	OnFileOpen              func(path, lang string, lines []string)
+	OnFileReload            func(path, lang string, previous, lines []string)
 	OnFileChange            func(path, lang, text string)
 	OnFileClose             func(path, lang string)
 	OnFileTabClose          func(path string)

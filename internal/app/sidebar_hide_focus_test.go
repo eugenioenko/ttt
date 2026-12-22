@@ -4,9 +4,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/plugin"
-	"github.com/eugenioenko/ttt/internal/workspace"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/plugin"
+	"github.com/eugenioenko/ttt/v2/internal/workspace"
 )
 
 func sidebarFocusTestApp(t *testing.T) *App {

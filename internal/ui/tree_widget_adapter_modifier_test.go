@@ -3,7 +3,7 @@ package ui
 import (
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 	"github.com/gdamore/tcell/v3"
 )
 

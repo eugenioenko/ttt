@@ -6,7 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 
-	"github.com/eugenioenko/ttt/internal/update"
+	"github.com/eugenioenko/ttt/v2/internal/update"
 )
 
 type restartTarget struct{ launch, stable string }

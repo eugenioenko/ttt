@@ -47,14 +47,12 @@ func TestBoolOrObjectWithFields(t *testing.T) {
 	}
 }
 
-func TestBoolOrObjectNumber(t *testing.T) {
-	// A number is not a bool, so it falls through to the "treat as object" path
-	var b BoolOrObject
-	if err := json.Unmarshal([]byte(`1`), &b); err != nil {
-		t.Fatal(err)
-	}
-	if b != true {
-		t.Fatal("expected true for non-bool value")
+func TestBoolOrObjectRejectsOtherValues(t *testing.T) {
+	for _, raw := range []string{`1`, `"yes"`, `[]`} {
+		var b BoolOrObject
+		if err := json.Unmarshal([]byte(raw), &b); err == nil {
+			t.Errorf("accepted %s as a boolean or object", raw)
+		}
 	}
 }
 
@@ -531,5 +529,43 @@ func TestInitializeResultMinimalResponse(t *testing.T) {
 	}
 	if result.Capabilities.TextDocumentSync.Change != 1 {
 		t.Fatalf("expected change 1, got %d", result.Capabilities.TextDocumentSync.Change)
+	}
+}
+
+func TestServerCapabilitiesDropOnlyMalformedProviders(t *testing.T) {
+	var result InitializeResult
+	err := json.Unmarshal([]byte(`{"capabilities":{
+		"hoverProvider":"yes",
+		"codeActionProvider":{"resolveProvider":1},
+		"completionProvider":{"triggerCharacters":["."],"resolveProvider":[]},
+		"textDocumentSync":"incremental",
+		"signatureHelpProvider":{"triggerCharacters":1},
+		"diagnosticProvider":{"identifier":42},
+		"inlayHintProvider":{"resolveProvider":"yes"},
+		"semanticTokensProvider":{"full":{"delta":true},"legend":{"tokenTypes":["variable"],"tokenModifiers":["readonly"]}},
+		"definitionProvider":{},
+		"referencesProvider":true,
+		"futureProvider":[42]
+	}}`), &result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := result.Capabilities
+	if bool(c.HoverProvider) || c.CodeActionProvider.Enabled || c.CompletionProvider != nil ||
+		c.TextDocumentSync != nil || c.SignatureHelpProvider != nil || c.DiagnosticProvider != nil || c.InlayHintProvider.Supported {
+		t.Fatalf("retained malformed capability: %+v", c)
+	}
+	if !c.DefinitionProvider || !c.ReferencesProvider || c.SemanticTokensProvider == nil ||
+		!c.SemanticTokensProvider.Full || len(c.SemanticTokensProvider.Legend.TokenModifiers) != 1 {
+		t.Fatalf("lost valid capability: %+v", c)
+	}
+}
+
+func TestInitializeRejectsMalformedCapabilitiesContainer(t *testing.T) {
+	for _, raw := range []string{`{"capabilities":"yes"}`, `{"capabilities":[]}`, `{"capabilities":42}`, `{"capabilities":{]`} {
+		var result InitializeResult
+		if err := json.Unmarshal([]byte(raw), &result); err == nil {
+			t.Errorf("accepted malformed initialize result %s", raw)
+		}
 	}
 }

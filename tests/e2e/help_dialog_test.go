@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/update"
+	"github.com/eugenioenko/ttt/v2/internal/update"
 	"github.com/gdamore/tcell/v3"
 )
 

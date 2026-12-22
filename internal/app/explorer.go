@@ -6,12 +6,12 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/i18n"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/textwidth"
-	"github.com/eugenioenko/ttt/internal/ui"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/textwidth"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 
 	"github.com/gdamore/tcell/v3"
 )
@@ -494,6 +494,7 @@ func isSymlink(path string) bool {
 
 func (n *NavigationPanel) loadEntries(node *widgets.TreeNode) {
 	entries := ui.LoadDirEntries(node.ID, n.Settings)
+	n.Tree.Config.AlignLeaves = n.Icons == config.IconsNerdFont && n.Settings.FolderIcons
 	node.Children = nil
 	for _, de := range entries {
 		child := &widgets.TreeNode{
@@ -503,8 +504,12 @@ func (n *NavigationPanel) loadEntries(node *widgets.TreeNode) {
 			Muted:      de.GitIgnored || de.Name == ".git" || de.Name == ".jj",
 		}
 		child.LabelStyle = n.gitStyleFor(child.ID)
-		if n.Icons == config.IconsNerdFont && !de.IsDir {
+		switch {
+		case n.Icons != config.IconsNerdFont:
+		case !de.IsDir:
 			setFileIcon(child)
+		case n.Settings.FolderIcons:
+			setDirIcon(child)
 		}
 		node.Children = append(node.Children, child)
 	}

@@ -1,7 +1,7 @@
 package plugin
 
 import (
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 	lua "github.com/yuin/gopher-lua"
 )
 

@@ -1,8 +1,8 @@
 package app
 
 import (
-	"github.com/eugenioenko/ttt/internal/core/buffer"
-	"github.com/eugenioenko/ttt/internal/lsp"
+	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
 )
 
 // editorBufferVersion is the change counter of the buffer being edited, so a

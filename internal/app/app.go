@@ -1,7 +1,7 @@
 package app
 
 import (
-	"github.com/eugenioenko/ttt/internal/highlight"
+	"github.com/eugenioenko/ttt/v2/internal/highlight"
 	"log/slog"
 	"net/url"
 	"os/exec"
@@ -10,20 +10,20 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/asynctask"
-	"github.com/eugenioenko/ttt/internal/command"
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/image"
-	"github.com/eugenioenko/ttt/internal/lsp"
-	"github.com/eugenioenko/ttt/internal/plugin"
-	"github.com/eugenioenko/ttt/internal/render"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/ui"
-	"github.com/eugenioenko/ttt/internal/update"
-	"github.com/eugenioenko/ttt/internal/view"
-	"github.com/eugenioenko/ttt/internal/watcher"
-	"github.com/eugenioenko/ttt/internal/widgets"
-	"github.com/eugenioenko/ttt/internal/workspace"
+	"github.com/eugenioenko/ttt/v2/internal/asynctask"
+	"github.com/eugenioenko/ttt/v2/internal/command"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/image"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
+	"github.com/eugenioenko/ttt/v2/internal/plugin"
+	"github.com/eugenioenko/ttt/v2/internal/render"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/update"
+	"github.com/eugenioenko/ttt/v2/internal/view"
+	"github.com/eugenioenko/ttt/v2/internal/watcher"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/workspace"
 
 	"github.com/gdamore/tcell/v3"
 )
@@ -55,6 +55,9 @@ type App struct {
 	loadedGrammars []config.GrammarSetting
 	// Last applied snapshot. Callers may mutate Settings before ApplySettings.
 	appliedSettings config.Settings
+	// Theme whose colors are on screen. Compared by contents, so editing a
+	// theme file under the same name still rebuilds the semantic token colors.
+	appliedTheme config.ThemeConfig
 
 	Sidebar               *ui.SidebarWidget
 	SplitPanel            *ui.SplitPanelWidget
@@ -178,6 +181,7 @@ type App struct {
 	pulls                  diagnosticPulls
 	workspaceDiags         workspaceDiagnostics
 	inlayHints             *inlayHintOwner
+	semanticTokens         *semanticTokenOwner
 	// Publishing clients for diagnostic cleanup. UI goroutine only.
 	lspDiagPublishers map[lspDiagKey]lspDiagPublisher
 
@@ -352,6 +356,7 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 	}
 	a.EditorGroup.OnFileClose = func(path, lang string) {
 		a.inlayHints.Clear(path)
+		a.semanticTokens.Clear(path)
 		a.NotifyLSPClose(path, lang)
 		if a.PluginManager != nil {
 			a.PluginManager.DispatchEvent("file.close", path)
@@ -382,6 +387,7 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 		a.ScheduleAutocomplete()
 		a.CheckSignatureHelpTrigger()
 		a.inlayHints.Schedule(false)
+		a.semanticTokens.Schedule(false)
 		a.ScheduleGitGutter()
 		a.scheduleFindRefresh()
 		if a.PluginManager != nil {
@@ -432,6 +438,9 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 	}
 	lspManager.OnInlayHintRefresh = func(server string) {
 		_ = screen.PostEvent(tcell.NewEventInterrupt(&LSPInlayHintRefresh{Server: server}))
+	}
+	lspManager.OnSemanticTokensRefresh = func(server string) {
+		_ = screen.PostEvent(tcell.NewEventInterrupt(&LSPSemanticTokensRefresh{Server: server}))
 	}
 
 	lspManager.OnDiagnostics = func(server, root string, client *lsp.Client, params lsp.PublishDiagnosticsParams) {

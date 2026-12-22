@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/dap"
+	"github.com/eugenioenko/ttt/v2/internal/dap"
 )
 
 func TestAdapterSpecificFieldsReachLaunchAndAttach(t *testing.T) {

@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/eugenioenko/ttt/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
 )
 
 // SupportedAPIVersion is the plugin API version this editor implements.

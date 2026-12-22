@@ -2,8 +2,8 @@ package app
 
 import (
 	"errors"
-	"github.com/eugenioenko/ttt/internal/highlight"
-	"github.com/eugenioenko/ttt/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/highlight"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
 	"maps"
 	"os"
 	"path/filepath"
@@ -12,15 +12,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/asynctask"
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/core/fold"
-	"github.com/eugenioenko/ttt/internal/github"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/ui"
-	"github.com/eugenioenko/ttt/internal/view"
-	"github.com/eugenioenko/ttt/internal/widgets"
-	"github.com/eugenioenko/ttt/internal/workspace"
+	"github.com/eugenioenko/ttt/v2/internal/asynctask"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/core/fold"
+	"github.com/eugenioenko/ttt/v2/internal/github"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/view"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/workspace"
 )
 
 func isPRURL(arg string) bool {
@@ -400,6 +400,8 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	app.setExplorerSearchDebounce(cfg.Settings.Search.Debounce)
 	app.pulls = newDiagnosticPulls(app)
 	app.inlayHints = newInlayHintOwner(app)
+	app.semanticTokens = newSemanticTokenOwner(app)
+	editorGroup.OnFileReload = app.syncLSPReload
 	app.Repository = NewRepositoryState(changes, ws.Paths())
 	app.Repository.SetPollInterval(cfg.Settings.Git.PollDuration())
 	app.Repository.onStatusWarning = app.reportSCMStatusWarning
@@ -432,8 +434,10 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	editorGroup.FoldDelay = NewTask[struct{}](app, asynctask.TaskOptions{Delay: ui.FoldRecomputeDelay})
 	root.DividerHoverTask = NewTask[struct{}](app, asynctask.TaskOptions{Delay: ui.DividerHighlightDelay})
 	app.appliedSettings.Editor.InlineBlame = cfg.Settings.Editor.InlineBlame
+	app.appliedTheme = cfg.Theme
 	app.appliedSettings.Terminal.ForwardShortcuts = cfg.Settings.Terminal.ForwardShortcuts
 	app.appliedSettings.LSP.Enabled = cfg.Settings.LSP.Enabled
+	app.appliedSettings.LSP.SemanticTokens = cfg.Settings.LSP.SemanticTokens
 	app.appliedSettings.LSP.Servers = maps.Clone(cfg.Settings.LSP.Servers)
 	app.appliedSettings.LSP.Ignore = cfg.Settings.LSP.Ignore
 	if stateErr != nil {

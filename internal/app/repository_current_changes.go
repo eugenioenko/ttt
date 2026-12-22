@@ -7,7 +7,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/scm"
+	"github.com/eugenioenko/ttt/v2/internal/scm"
 	"github.com/gdamore/tcell/v3"
 )
 

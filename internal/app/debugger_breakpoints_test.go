@@ -5,9 +5,9 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/core/buffer"
-	"github.com/eugenioenko/ttt/internal/icons"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/icons"
 )
 
 func breakpointSourceFixture() (*App, *buffer.Buffer, *debugBreakpoint) {

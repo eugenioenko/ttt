@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/config/debugadapter"
-	"github.com/eugenioenko/ttt/internal/dap"
-	"github.com/eugenioenko/ttt/internal/dap/providers/delve"
-	"github.com/eugenioenko/ttt/internal/jsonrpc"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/config/debugadapter"
+	"github.com/eugenioenko/ttt/v2/internal/dap"
+	"github.com/eugenioenko/ttt/v2/internal/dap/providers/delve"
+	"github.com/eugenioenko/ttt/v2/internal/jsonrpc"
 )
 
 func TestRestartCurrentDebugTarget(t *testing.T) {

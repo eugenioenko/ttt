@@ -1,14 +1,14 @@
 package app
 
 import (
-	"github.com/eugenioenko/ttt/internal/command"
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/highlight"
-	"github.com/eugenioenko/ttt/internal/i18n"
-	"github.com/eugenioenko/ttt/internal/icons"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/ui"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/command"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/highlight"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/icons"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 	"github.com/gdamore/tcell/v3"
 	"maps"
 	"reflect"
@@ -78,6 +78,7 @@ func (a *App) applySidebarTabStyle(style string) {
 	a.Sidebar.SetPanelIcon("outline", string(icons.Rune(icons.PanelOutline)))
 	a.Sidebar.SetPanelIcon("plugins", string(icons.Rune(icons.PanelPlugins)))
 	a.Sidebar.SetPanelIcon(appsPanelID, string(icons.Rune(icons.PanelApps)))
+	a.Sidebar.SetPanelIcon("debug", string(icons.Rune(icons.PanelDebug)))
 	a.ApplyPluginPanelIcons()
 }
 
@@ -144,6 +145,11 @@ func (a *App) ApplySettings(s config.Settings) {
 		a.language.updates.Stop()
 	}
 	*a.Settings = s
+	if v := a.settingsView; v != nil {
+		for _, syncBool := range v.syncBools {
+			syncBool()
+		}
+	}
 	a.publishLSPExclusions()
 	if prev.Language.Locale != s.Language.Locale || !slices.Equal(prev.Language.Packs, s.Language.Packs) {
 		a.refreshLanguagePacksPane()
@@ -230,6 +236,12 @@ func (a *App) ApplySettings(s config.Settings) {
 		a.inlayHints.Shutdown()
 		a.inlayHints.ClearAll()
 	}
+	semanticTokensChanged := s.LSP.IsSemanticTokensEnabled() != prev.LSP.IsSemanticTokensEnabled() ||
+		s.LSP.IsEnabled() != prev.LSP.IsEnabled() || len(changedServers) > 0
+	if semanticTokensChanged {
+		a.semanticTokens.Shutdown()
+		a.semanticTokens.ClearAll()
+	}
 	for _, key := range changedServers {
 		a.reloadLSPServer(key)
 	}
@@ -245,6 +257,9 @@ func (a *App) ApplySettings(s config.Settings) {
 	}
 	if inlayChanged {
 		a.inlayHints.Schedule(true)
+	}
+	if semanticTokensChanged {
+		a.semanticTokens.RefreshAll()
 	}
 
 	if s.Editor.InlineBlame != prev.Editor.InlineBlame {
@@ -303,6 +318,15 @@ func (a *App) ApplySettings(s config.Settings) {
 				a.Renderer.Clear()
 			}
 			a.invalidateImageLayer()
+			// Semantic token colors are resolved against the theme when they
+			// are applied, so the tokens on screen must be recomputed. The name
+			// alone is not enough: a theme file can change under the same name.
+			themeChanged := s.Theme != prev.Theme || !reflect.DeepEqual(theme, a.appliedTheme)
+			a.appliedTheme = theme
+			if themeChanged {
+				a.semanticTokens.ClearAll()
+				a.semanticTokens.RefreshAll()
+			}
 		}
 	} else if a.Palette != nil {
 		theme, ok := config.DefaultTheme(), s.Theme == ""

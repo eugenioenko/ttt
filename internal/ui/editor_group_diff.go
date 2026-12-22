@@ -1,13 +1,16 @@
 package ui
 
 import (
-	"github.com/eugenioenko/ttt/internal/core/diff"
-	"github.com/eugenioenko/ttt/internal/core/fold"
+	"github.com/eugenioenko/ttt/v2/internal/core/diff"
+	"github.com/eugenioenko/ttt/v2/internal/core/fold"
 )
 
 func (g *EditorGroupWidget) tabIndexByPath(path string) int {
+	if i := g.workingFileTabIndex(path); i >= 0 {
+		return i
+	}
 	for i := range g.tabs {
-		if g.tabs[i].FilePath == path && g.tabs[i].Content == nil && g.tabs[i].Buf != nil {
+		if g.tabs[i].FilePath == path && !g.tabs[i].readOnlyBuffer && g.tabs[i].Content == nil && g.tabs[i].Buf != nil {
 			return i
 		}
 	}

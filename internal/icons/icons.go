@@ -5,8 +5,8 @@ package icons
 import (
 	"fmt"
 
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/textwidth"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/textwidth"
 )
 
 type Name string
@@ -74,6 +74,7 @@ const (
 	PanelOutline  Name = "panel-outline"
 	PanelPlugins  Name = "panel-plugins"
 	PanelApps     Name = "panel-apps"
+	PanelDebug    Name = "panel-debug"
 )
 
 const (
@@ -153,6 +154,7 @@ var table = map[Name]glyphs{
 	PanelOutline:   {Plain: "ƒ", Nerd: "\ueb86"},
 	PanelPlugins:   {Plain: "⧉", Nerd: "\ueae6"},
 	PanelApps:      {Plain: "⏵", Nerd: "\U000f003b"},
+	PanelDebug:     {Plain: "⌖", Nerd: "\ueb91"},
 }
 
 var (

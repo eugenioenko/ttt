@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/eugenioenko/ttt/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/config"
 )
 
 func replacePluginContributionFiles(kind, name string, files map[string][]byte) error {

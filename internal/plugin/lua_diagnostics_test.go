@@ -3,7 +3,7 @@ package plugin
 import (
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/term"
 )
 
 func TestDiagnosticsPublish(t *testing.T) {

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/app"
+	"github.com/eugenioenko/ttt/v2/internal/app"
 )
 
 func TestOpenCurrentChangesReusesOneLiveSharedDiffDocument(t *testing.T) {

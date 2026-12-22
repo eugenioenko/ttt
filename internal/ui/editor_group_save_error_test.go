@@ -5,8 +5,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/eugenioenko/ttt/internal/core/buffer"
-	"github.com/eugenioenko/ttt/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
 )
 
 func TestSaveErrorTextTranslatesRecoveryAndReplacement(t *testing.T) {

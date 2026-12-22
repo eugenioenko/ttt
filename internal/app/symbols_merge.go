@@ -4,7 +4,7 @@ import (
 	"cmp"
 	"slices"
 
-	"github.com/eugenioenko/ttt/internal/lsp"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
 )
 
 func mergeSymbols(replies [][]lsp.DocumentSymbol) []lsp.DocumentSymbol {

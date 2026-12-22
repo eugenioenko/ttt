@@ -3,10 +3,10 @@ package ui
 import (
 	"path/filepath"
 
-	"github.com/eugenioenko/ttt/internal/fileicons"
-	"github.com/eugenioenko/ttt/internal/icons"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/textwidth"
+	"github.com/eugenioenko/ttt/v2/internal/fileicons"
+	"github.com/eugenioenko/ttt/v2/internal/icons"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/textwidth"
 )
 
 func FileIconForPath(mode, path string) (string, term.Style) {
@@ -14,6 +14,14 @@ func FileIconForPath(mode, path string) (string, term.Style) {
 		return "", term.StyleDefault
 	}
 	icon := fileicons.ForFile(filepath.Base(path))
+	return icon.Glyph, FileIconStyle(icon.Color)
+}
+
+func DirIconForPath(mode, path string, open bool) (string, term.Style) {
+	if path == "" || !icons.IsNerd(mode) {
+		return "", term.StyleDefault
+	}
+	icon := fileicons.ForDir(filepath.Base(path), open)
 	return icon.Glyph, FileIconStyle(icon.Color)
 }
 

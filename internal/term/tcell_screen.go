@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"unicode/utf8"
 
-	"github.com/eugenioenko/ttt/internal/textwidth"
+	"github.com/eugenioenko/ttt/v2/internal/textwidth"
 	"github.com/gdamore/tcell/v3"
 )
 
@@ -73,6 +73,10 @@ func (t *TcellScreen) SetStyleMap(m StyleMap) {
 
 func (t *TcellScreen) GetStyleMap() StyleMap {
 	return t.styleMap
+}
+
+func (t *TcellScreen) HasDefaultForeground(style Style) bool {
+	return t.styleMap[style].GetForeground() == t.styleMap[StyleDefault].GetForeground()
 }
 
 func (t *TcellScreen) Size() (w, h int) {

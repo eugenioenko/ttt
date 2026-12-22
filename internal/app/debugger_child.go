@@ -4,12 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/eugenioenko/ttt/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
 	"slices"
 	"strconv"
 	"sync"
 
-	"github.com/eugenioenko/ttt/internal/dap"
+	"github.com/eugenioenko/ttt/v2/internal/dap"
 )
 
 func (a *App) activeDebugPeer() *debugRun {

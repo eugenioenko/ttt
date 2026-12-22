@@ -3,8 +3,8 @@ package widgets
 import (
 	"unicode/utf8"
 
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/textwidth"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/textwidth"
 )
 
 func drawLabelClipped(surface Surface, x, y, maxX int, label string, style term.Style, muted [2]int) int {
@@ -83,17 +83,22 @@ func drawTextWidthAware(surface Surface, x, y int, text string, maxW, surfaceW i
 // by display width. When the runes do not fit, the last column that would be
 // drawn becomes an ellipsis. Returns the column after the last one written.
 func drawRunesClipped(surface Surface, x, y, maxX int, runes []rune, style term.Style) int {
+	return drawRunesClippedOn(surface, x, y, maxX, runes, style, 0)
+}
+
+// drawRunesClippedOn draws like drawRunesClipped, taking the background from bg when it is non-zero.
+func drawRunesClippedOn(surface Surface, x, y, maxX int, runes []rune, style, bg term.Style) int {
 	fits := x+textwidth.Runes(runes) <= maxX
 	for i, ch := range runes {
 		w := textwidth.Rune(ch)
 		if !fits && x < maxX && x+w >= maxX && (i < len(runes)-1 || x+w > maxX) {
-			surface.SetCell(x, y, term.Cell{Ch: '…', Style: style})
+			surface.SetCell(x, y, term.Cell{Ch: '…', Style: style, BgStyle: bg})
 			return x + 1
 		}
 		if x+w > maxX {
 			break
 		}
-		surface.SetCell(x, y, term.Cell{Ch: ch, Style: style})
+		surface.SetCell(x, y, term.Cell{Ch: ch, Style: style, BgStyle: bg})
 		x += w
 	}
 	return x

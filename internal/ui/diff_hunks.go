@@ -1,6 +1,6 @@
 package ui
 
-import "github.com/eugenioenko/ttt/internal/core/diff"
+import "github.com/eugenioenko/ttt/v2/internal/core/diff"
 
 // DiffHunkKind classifies a contiguous change block by what it does to the
 // file. A block that both removes and adds lines is a modification.

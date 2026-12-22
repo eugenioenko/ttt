@@ -1,7 +1,7 @@
 package app
 
 import (
-	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 )
 
 // ShowCommandLine opens the framed command line above the status bar as a modal

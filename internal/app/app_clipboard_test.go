@@ -5,11 +5,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/command"
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/core/clipboard"
-	"github.com/eugenioenko/ttt/internal/terminal"
-	"github.com/eugenioenko/ttt/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/command"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/core/clipboard"
+	"github.com/eugenioenko/ttt/v2/internal/terminal"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 )
 
 func waitForTerminalOutput(t *testing.T, term *terminal.Terminal, expected string) {

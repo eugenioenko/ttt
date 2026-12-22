@@ -1,6 +1,6 @@
 package widgets
 
-import "github.com/eugenioenko/ttt/internal/term"
+import "github.com/eugenioenko/ttt/v2/internal/term"
 
 type windowSurface struct {
 	target           Surface

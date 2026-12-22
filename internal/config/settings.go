@@ -10,8 +10,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/config/debugadapter"
-	"github.com/eugenioenko/ttt/internal/filewrite"
+	"github.com/eugenioenko/ttt/v2/internal/config/debugadapter"
+	"github.com/eugenioenko/ttt/v2/internal/filewrite"
 )
 
 // Validated by normalizeSettings and used to populate the settings UI pickers.
@@ -138,6 +138,7 @@ type LSPSettings struct {
 	Enabled             *bool                      `json:"enabled,omitempty"`
 	Hover               *bool                      `json:"hover,omitempty"`
 	InlayHints          *bool                      `json:"inlayHints,omitempty"`
+	SemanticTokens      *bool                      `json:"semanticTokens,omitempty"`
 	Servers             map[string]LSPServerConfig `json:"servers,omitempty"`
 	Ignore              []string                   `json:"ignore,omitempty"`
 	SaveOnRename        bool                       `json:"saveOnRename"`
@@ -162,6 +163,10 @@ func (l LSPSettings) IsEnabled() bool {
 
 func (l LSPSettings) IsHoverEnabled() bool {
 	return l.Hover == nil || *l.Hover
+}
+
+func (l LSPSettings) IsSemanticTokensEnabled() bool {
+	return l.SemanticTokens != nil && *l.SemanticTokens
 }
 
 func (l LSPSettings) IsInlayHintsEnabled(server, languageID string) bool {
@@ -429,6 +434,7 @@ type ExplorerSettings struct {
 	DimStagedGitColors bool `json:"dimStagedGitColors"`
 	AutoReveal         bool `json:"autoReveal"`
 	CompactFolders     bool `json:"compactFolders"`
+	FolderIcons        bool `json:"folderIcons"`
 	UseTrash           bool `json:"useTrash"`
 }
 

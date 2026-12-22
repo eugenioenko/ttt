@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/eugenioenko/ttt/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/config"
 )
 
 // ServerState is what the editor can honestly say about a language server.
@@ -54,6 +54,8 @@ type Manager struct {
 	// OnDiagnosticRefresh is called off the UI goroutine.
 	OnDiagnosticRefresh func(server string)
 	OnInlayHintRefresh  func(server string)
+	// OnSemanticTokensRefresh is called off the UI goroutine.
+	OnSemanticTokensRefresh func(server string)
 
 	// OnLog receives server-reported messages. Called from the client's stderr
 	// and read-loop goroutines, so the handler must be goroutine-safe.
@@ -281,6 +283,11 @@ func (m *Manager) startClient(ctx context.Context, server, key, lang, workDir st
 	client.OnInlayHintRefresh = func() {
 		if m.OnInlayHintRefresh != nil {
 			m.OnInlayHintRefresh(server)
+		}
+	}
+	client.OnSemanticTokensRefresh = func() {
+		if m.OnSemanticTokensRefresh != nil {
+			m.OnSemanticTokensRefresh(server)
 		}
 	}
 

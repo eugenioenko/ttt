@@ -1,16 +1,23 @@
 package app
 
 import (
-	"github.com/eugenioenko/ttt/internal/config"
-	"github.com/eugenioenko/ttt/internal/fileicons"
-	"github.com/eugenioenko/ttt/internal/term"
-	"github.com/eugenioenko/ttt/internal/ui"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/fileicons"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 )
 
 func setFileIcon(node *widgets.TreeNode) {
 	glyph, style := ui.FileIconForPath(config.IconsNerdFont, node.Label)
 	node.Icon = glyph
+	node.IconStyle = mutedIconStyle(node, style)
+}
+
+func setDirIcon(node *widgets.TreeNode) {
+	glyph, style := ui.DirIconForPath(config.IconsNerdFont, node.ID, false)
+	node.Icon = glyph
+	node.IconExpanded, _ = ui.DirIconForPath(config.IconsNerdFont, node.ID, true)
 	node.IconStyle = mutedIconStyle(node, style)
 }
 

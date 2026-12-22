@@ -5,7 +5,7 @@ import (
 	"io"
 	"net/url"
 
-	"github.com/eugenioenko/ttt/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/term"
 )
 
 // DiagnosticItem is a single editor diagnostic/decoration published by a

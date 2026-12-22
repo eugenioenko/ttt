@@ -1,8 +1,8 @@
 package plugin
 
 import (
-	"github.com/eugenioenko/ttt/internal/image"
-	"github.com/eugenioenko/ttt/internal/widgets"
+	"github.com/eugenioenko/ttt/v2/internal/image"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 )
 
 type GraphicsInfo struct {
