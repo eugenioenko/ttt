@@ -161,7 +161,7 @@ func TestCopyDirPreservesModesAndSymlinks(t *testing.T) {
 	}
 
 	dst := filepath.Join(t.TempDir(), "copy")
-	if err := copyDir(src, dst); err != nil {
+	if err := copyDir(parent, src, dst); err != nil {
 		t.Fatal(err)
 	}
 	if data, err := os.ReadFile(filepath.Join(dst, "bin", "data.txt")); err != nil || string(data) != "data" {
@@ -202,6 +202,69 @@ func TestCopyDirPreservesModesAndSymlinks(t *testing.T) {
 	}
 }
 
+// p/plugin.ttt.json -> ../shared/manifest.json -> ../p/manifest.json ends
+// inside the subtree, but preserving the text would dangle at the
+// destination because shared/ is not installed. It must be materialized.
+func TestCopyDirIndirectLinkThroughUninstalledDir(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlink fixtures are exercised on unix")
+	}
+	clone := t.TempDir()
+	subtree := filepath.Join(clone, "p")
+	shared := filepath.Join(clone, "shared")
+	for _, dir := range []string{subtree, shared} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(subtree, "manifest.json"), []byte("real manifest"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join("..", "p", "manifest.json"), filepath.Join(shared, "manifest.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join("..", "shared", "manifest.json"), filepath.Join(subtree, "plugin.ttt.json")); err != nil {
+		t.Fatal(err)
+	}
+
+	dst := filepath.Join(t.TempDir(), "copy")
+	if err := copyDir(clone, subtree, dst); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Lstat(filepath.Join(dst, "plugin.ttt.json"))
+	if err != nil || info.Mode()&os.ModeSymlink != 0 {
+		t.Fatalf("plugin.ttt.json should be a regular file after copy: %v, %v", info, err)
+	}
+	if data, err := os.ReadFile(filepath.Join(dst, "plugin.ttt.json")); err != nil || string(data) != "real manifest" {
+		t.Errorf("plugin.ttt.json = %q, %v; want real manifest", data, err)
+	}
+}
+
+// A tracked link pointing at a host path outside the clone must fail the
+// copy instead of importing host files into the plugin directory.
+func TestCopyDirRejectsLinkOutsideClone(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlink fixtures are exercised on unix")
+	}
+	clone := t.TempDir()
+	subtree := filepath.Join(clone, "p")
+	if err := os.Mkdir(subtree, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	host := t.TempDir()
+	if err := os.WriteFile(filepath.Join(host, "secret.txt"), []byte("secret"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(host, filepath.Join(subtree, "private")); err != nil {
+		t.Fatal(err)
+	}
+
+	err := copyDir(clone, subtree, filepath.Join(t.TempDir(), "copy"))
+	if err == nil || !strings.Contains(err.Error(), "outside the clone") {
+		t.Fatalf("copyDir error = %v, want outside-the-clone rejection", err)
+	}
+}
+
 func TestReplacePluginDirectory(t *testing.T) {
 	for _, mode := range []string{"success", "copy-failure", "backup-failure", "replace-failure", "rollback-failure"} {
 		t.Run(mode, func(t *testing.T) {
@@ -235,7 +298,7 @@ func TestReplacePluginDirectory(t *testing.T) {
 				return os.Rename(from, to)
 			}
 			err := replacePluginDirectoryWithRename(dst, func(next string) error {
-				return copyDir(src, next)
+				return copyDir(src, src, next)
 			}, rename)
 			if mode == "success" {
 				if err != nil {

@@ -553,7 +553,7 @@ func (m *Manager) installFromSubdir(repoURL, repoPath string) (*Plugin, error) {
 		return nil, fmt.Errorf("plugin %q already exists", manifest.Name)
 	}
 
-	if err := copyDir(srcDir, targetDir); err != nil {
+	if err := copyDir(tmpDir, srcDir, targetDir); err != nil {
 		_ = os.RemoveAll(targetDir)
 		return nil, fmt.Errorf("copy plugin: %w", err)
 	}
@@ -572,17 +572,33 @@ func (m *Manager) installFromSubdir(repoURL, repoPath string) (*Plugin, error) {
 	}, nil
 }
 
-func copyDir(src, dst string) error {
-	root, err := filepath.EvalSymlinks(src)
+// copyDir copies the subtree at src out of the clone at cloneRoot. Symlink
+// targets outside the clone are rejected: materializing them would import
+// host files into the plugin directory, past its fs.read grant.
+func copyDir(cloneRoot, src, dst string) error {
+	realClone, err := filepath.EvalSymlinks(cloneRoot)
 	if err != nil {
-		root = src
+		realClone = cloneRoot
 	}
-	return copyDirWithin(root, src, dst)
+	return copyDirWithin(realClone, src, src, dst)
 }
 
-func copyDirWithin(root, src, dst string) error {
+func pathWithin(root, target string) bool {
+	rel, err := filepath.Rel(root, target)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+func copyDirWithin(cloneRoot, subtreeRoot, src, dst string) error {
 	if err := os.MkdirAll(dst, 0755); err != nil {
 		return err
+	}
+	subtreeReal, err := filepath.EvalSymlinks(subtreeRoot)
+	if err != nil {
+		subtreeReal = subtreeRoot
+	}
+	subtreeAbs, err := filepath.Abs(subtreeRoot)
+	if err != nil {
+		subtreeAbs = subtreeRoot
 	}
 	entries, err := os.ReadDir(src)
 	if err != nil {
@@ -599,16 +615,24 @@ func copyDirWithin(root, src, dst string) error {
 		case info.Mode()&os.ModeSymlink != 0:
 			// Preserve the link itself: reading a directory symlink as a
 			// file fails, and dereferencing changes the plugin's layout.
-			// A link whose target lies outside the copied subtree would
-			// dangle at the destination, so materialize its contents.
+			// A link is only preserved verbatim when its text stays inside
+			// the subtree and so does its final target; anything else in
+			// the clone is materialized, since the preserved text would
+			// traverse directories that are not installed.
 			target, err := os.Readlink(srcPath)
 			if err != nil {
 				return err
 			}
 			resolved, resolveErr := filepath.EvalSymlinks(srcPath)
-			rel, relErr := filepath.Rel(root, resolved)
-			inside := resolveErr == nil && relErr == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
-			if resolveErr != nil || inside {
+			if resolveErr == nil && !pathWithin(cloneRoot, resolved) {
+				return fmt.Errorf("symlink %s targets outside the clone", srcPath)
+			}
+			lexical := target
+			if !filepath.IsAbs(lexical) {
+				lexical = filepath.Join(filepath.Dir(srcPath), lexical)
+			}
+			preserve := resolveErr != nil || (pathWithin(subtreeReal, resolved) && pathWithin(subtreeAbs, lexical))
+			if preserve {
 				if err := os.Symlink(target, dstPath); err != nil {
 					return err
 				}
@@ -630,14 +654,14 @@ func copyDirWithin(root, src, dst string) error {
 			case targetInfo.IsDir():
 				// The materialized directory becomes its own subtree root,
 				// so links back into it stay links instead of recursing.
-				if err := copyDirWithin(resolved, srcPath, dstPath); err != nil {
+				if err := copyDirWithin(cloneRoot, resolved, resolved, dstPath); err != nil {
 					return err
 				}
 			default:
 				return fmt.Errorf("copy %s: unsupported file type %s", srcPath, targetInfo.Mode().Type())
 			}
 		case info.IsDir():
-			if err := copyDirWithin(root, srcPath, dstPath); err != nil {
+			if err := copyDirWithin(cloneRoot, subtreeRoot, srcPath, dstPath); err != nil {
 				return err
 			}
 		case info.Mode().IsRegular():
@@ -866,7 +890,7 @@ func (u *PluginUpdate) stageClone(next string) (Manifest, error) {
 	}
 
 	if u.repoPath != "" {
-		if err := copyDir(srcDir, next); err != nil {
+		if err := copyDir(cloneDir, srcDir, next); err != nil {
 			return Manifest{}, fmt.Errorf("stage plugin files: %w", err)
 		}
 	}
