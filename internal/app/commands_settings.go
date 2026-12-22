@@ -245,6 +245,21 @@ func (a *App) ApplySettings(s config.Settings) {
 	if a.LspManager != nil {
 		a.LspManager.UpdateConfig(&s.LSP)
 	}
+	if !slices.Equal(prev.LSP.Ignore, s.LSP.Ignore) && a.LspManager != nil {
+		// changedLSPServers only sees persisted keys; bundled-only servers
+		// in the manager's effective config must reload too, or their
+		// exclusion handling goes stale.
+		seen := make(map[string]bool, len(changedServers))
+		for _, key := range changedServers {
+			seen[key] = true
+		}
+		for _, key := range a.LspManager.ConfiguredServers() {
+			if !seen[key] {
+				changedServers = append(changedServers, key)
+			}
+		}
+		slices.Sort(changedServers)
+	}
 	for _, key := range changedServers {
 		a.reloadLSPServer(key)
 	}

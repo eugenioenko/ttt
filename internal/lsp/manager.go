@@ -86,12 +86,25 @@ type Manager struct {
 }
 
 func NewManager(cfg *config.LSPSettings) *Manager {
+	// The manager owns a detached copy: callers keep mutating the
+	// persisted settings struct in place (ApplySettings), and goroutines
+	// reading the effective config must not race those writes.
+	base := cloneLSPConfig(cfg)
 	return &Manager{
 		servers: make(map[string]*serverStart),
 		states:  make(map[string]ServerState),
-		config:  cfg,
-		base:    cfg,
+		config:  effectiveLSPConfig(base, nil),
+		base:    base,
 	}
+}
+
+func cloneLSPConfig(cfg *config.LSPSettings) *config.LSPSettings {
+	if cfg == nil {
+		return nil
+	}
+	clone := *cfg
+	clone.Servers = maps.Clone(cfg.Servers)
+	return &clone
 }
 
 // SetSyntheticServers records bundled fallback entries (such as fastnav)
@@ -111,16 +124,20 @@ func (m *Manager) SetSyntheticServers(synthetic map[string]config.LSPServerConfi
 func (m *Manager) UpdateConfig(cfg *config.LSPSettings) {
 	m.configMu.Lock()
 	defer m.configMu.Unlock()
-	m.base = cfg
-	m.config = effectiveLSPConfig(cfg, m.synthetic)
+	m.base = cloneLSPConfig(cfg)
+	m.config = effectiveLSPConfig(m.base, m.synthetic)
 }
 
+// effectiveLSPConfig returns a fresh detached copy of base with synthetic
+// entries merged under keys the persisted settings do not configure.
 func effectiveLSPConfig(base *config.LSPSettings, synthetic map[string]config.LSPServerConfig) *config.LSPSettings {
-	if base == nil || len(synthetic) == 0 {
-		return base
+	if base == nil {
+		return nil
 	}
-	effective := *base
-	effective.Servers = maps.Clone(base.Servers)
+	effective := cloneLSPConfig(base)
+	if len(synthetic) == 0 {
+		return effective
+	}
 	if effective.Servers == nil {
 		effective.Servers = make(map[string]config.LSPServerConfig, len(synthetic))
 	}
@@ -129,7 +146,7 @@ func effectiveLSPConfig(base *config.LSPSettings, synthetic map[string]config.LS
 			effective.Servers[name] = srv
 		}
 	}
-	return &effective
+	return effective
 }
 
 // serverConfigs returns the effective server map. Installed maps are

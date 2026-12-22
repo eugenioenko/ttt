@@ -11,8 +11,10 @@ import (
 const fastNavServerMode = "--fastnav"
 
 // syntheticCSharpServers returns the bundled C# symbol servers to merge
-// into the manager's effective configuration. A user-configured server
-// under the same key always wins and is never replaced.
+// into the manager's effective configuration. Candidates are computed
+// independently of persisted settings; a user-configured server under the
+// same key always wins in the merge and is never replaced, while the
+// candidate stays available if the persisted entry is later removed.
 func syntheticCSharpServers(persisted map[string]config.LSPServerConfig, executable string) map[string]config.LSPServerConfig {
 	synthetic := make(map[string]config.LSPServerConfig, 2)
 	if _, configured := persisted["fastnav"]; !configured {
@@ -22,9 +24,6 @@ func syntheticCSharpServers(persisted map[string]config.LSPServerConfig, executa
 			Order:               1,
 			HideStatusIndicator: true,
 		}
-	}
-	if _, configured := persisted["roslyn"]; configured {
-		return synthetic
 	}
 	roslyn, err := exec.LookPath("roslyn-language-server")
 	if err != nil {
