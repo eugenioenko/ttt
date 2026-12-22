@@ -48,6 +48,7 @@ type inflightRequest struct {
 type workerDone struct {
 	id      string
 	refresh bool
+	err     error
 }
 
 const requestCancelledCode = -32800
@@ -91,6 +92,11 @@ func Serve(in io.Reader, out io.Writer, cacheDir string) error {
 		select {
 		case done := <-completions:
 			delete(s.inflight, done.id)
+			if done.err != nil {
+				cancel()
+				drainWorkers()
+				return done.err
+			}
 			if done.refresh {
 				s.refreshImplementations(ctx)
 			}
@@ -118,46 +124,52 @@ func Serve(in io.Reader, out io.Writer, cacheDir string) error {
 				}
 				continue
 			}
-			s.handleRequest(rpc, ctx, msg, completions)
+			if err := s.handleRequest(rpc, ctx, msg, completions); err != nil {
+				cancel()
+				drainWorkers()
+				return err
+			}
 		}
 	}
 }
 
 // handleRequest runs on the receive loop. initialize/shutdown and error
-// replies are synchronous; searches are dispatched to workers.
-func (s *server) handleRequest(rpc *jsonrpc.Codec, ctx context.Context, msg jsonrpc.Message, completions chan<- workerDone) {
-	sendReply := func(result any, rpcErr *jsonrpc.Error) {
+// replies are synchronous; searches are dispatched to workers. A reply
+// write failure is returned so Serve can stop instead of losing replies.
+func (s *server) handleRequest(rpc *jsonrpc.Codec, ctx context.Context, msg jsonrpc.Message, completions chan<- workerDone) error {
+	sendReply := func(result any, rpcErr *jsonrpc.Error) error {
 		reply := jsonrpc.Reply{JSONRPC: "2.0", ID: msg.ID, Error: rpcErr}
 		if rpcErr == nil {
 			data, err := json.Marshal(result)
 			if err != nil {
-				return
+				return err
 			}
 			reply.Result = data
 		}
-		_ = rpc.Send(reply)
+		return rpc.Send(reply)
 	}
 	switch {
 	case s.shutdown:
-		sendReply(nil, &jsonrpc.Error{Code: -32600, Message: "server already shut down"})
-		return
+		return sendReply(nil, &jsonrpc.Error{Code: -32600, Message: "server already shut down"})
 	case !s.initialized && msg.Method != "initialize":
-		sendReply(nil, &jsonrpc.Error{Code: -32002, Message: "server not initialized"})
-		return
+		return sendReply(nil, &jsonrpc.Error{Code: -32002, Message: "server not initialized"})
 	}
 	switch msg.Method {
 	case "workspace/symbol", "textDocument/references", "textDocument/implementation":
-		s.startWorker(rpc, ctx, msg, completions, sendReply)
+		return s.startWorker(rpc, ctx, msg, completions, sendReply)
 	default:
 		result, rpcErr := s.request(msg)
-		sendReply(result, rpcErr)
+		if err := sendReply(result, rpcErr); err != nil {
+			return err
+		}
 		if msg.Method == "initialize" && rpcErr == nil && s.hasImplementationCache() {
 			s.refreshImplementations(ctx)
 		}
+		return nil
 	}
 }
 
-func (s *server) startWorker(rpc *jsonrpc.Codec, serverCtx context.Context, msg jsonrpc.Message, completions chan<- workerDone, sendReply func(any, *jsonrpc.Error)) {
+func (s *server) startWorker(rpc *jsonrpc.Codec, serverCtx context.Context, msg jsonrpc.Message, completions chan<- workerDone, sendReply func(any, *jsonrpc.Error) error) error {
 	invalidParams := &jsonrpc.Error{Code: -32602, Message: "invalid parameters"}
 	var work func(ctx context.Context) (any, *jsonrpc.Error)
 	switch msg.Method {
@@ -166,8 +178,7 @@ func (s *server) startWorker(rpc *jsonrpc.Codec, serverCtx context.Context, msg 
 			Query *string `json:"query"`
 		}
 		if json.Unmarshal(msg.Params, &params) != nil || params.Query == nil {
-			sendReply(nil, invalidParams)
-			return
+			return sendReply(nil, invalidParams)
 		}
 		snap := s.searchSnapshot()
 		query := *params.Query
@@ -177,13 +188,11 @@ func (s *server) startWorker(rpc *jsonrpc.Codec, serverCtx context.Context, msg 
 	case "textDocument/references":
 		var params lsp.ReferenceParams
 		if json.Unmarshal(msg.Params, &params) != nil || !lsp.ValidPosition(params.Position) {
-			sendReply(nil, invalidParams)
-			return
+			return sendReply(nil, invalidParams)
 		}
 		path := localPath(params.TextDocument.URI)
 		if path == "" {
-			sendReply(nil, invalidParams)
-			return
+			return sendReply(nil, invalidParams)
 		}
 		snap := s.referencesSnapshot(path)
 		pos, includeDeclaration := params.Position, params.Context.IncludeDeclaration
@@ -193,13 +202,11 @@ func (s *server) startWorker(rpc *jsonrpc.Codec, serverCtx context.Context, msg 
 	case "textDocument/implementation":
 		var params lsp.TextDocumentPositionParams
 		if json.Unmarshal(msg.Params, &params) != nil || !lsp.ValidPosition(params.Position) {
-			sendReply(nil, invalidParams)
-			return
+			return sendReply(nil, invalidParams)
 		}
 		path := localPath(params.TextDocument.URI)
 		if path == "" {
-			sendReply(nil, invalidParams)
-			return
+			return sendReply(nil, invalidParams)
 		}
 		snap := s.implementationsSnapshot(path)
 		pos := params.Position
@@ -216,12 +223,14 @@ func (s *server) startWorker(rpc *jsonrpc.Codec, serverCtx context.Context, msg 
 		if rpcErr == nil && errors.Is(reqCtx.Err(), context.Canceled) {
 			rpcErr = &jsonrpc.Error{Code: requestCancelledCode, Message: "request cancelled"}
 		}
-		sendReply(result, rpcErr)
+		sendErr := sendReply(result, rpcErr)
 		completions <- workerDone{
 			id:      id,
 			refresh: msg.Method == "workspace/symbol" || msg.Method == "textDocument/implementation",
+			err:     sendErr,
 		}
 	}()
+	return nil
 }
 
 func (s *server) cancelInflight(msg jsonrpc.Message) {
