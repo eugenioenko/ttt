@@ -200,6 +200,9 @@ func TestApplyLocationResultRejectsPendingDiskChange(t *testing.T) {
 	if a.EditorGroup.ActiveFilePath() != source {
 		t.Fatal("rejected navigation switched tabs")
 	}
+	if a.Status.Notification == "" || !strings.Contains(a.Status.Notification, "dest.go") {
+		t.Fatalf("stale destination rejection reported no warning, notification = %q", a.Status.Notification)
+	}
 
 	if !a.EditorGroup.ReloadFile(dest) {
 		t.Fatal("reload failed")
