@@ -45,6 +45,8 @@ type Client struct {
 	diagnosticProvider *DiagnosticOptions
 	inlayHints         bool
 	inlayHintResolve   bool
+	codeLens           bool
+	codeLensResolve    bool
 	semanticTokens     *SemanticTokensOptions
 	formatting         bool
 	rangeFormatting    bool
@@ -54,6 +56,7 @@ type Client struct {
 	OnDiagnostics       func(params PublishDiagnosticsParams)
 	OnDiagnosticRefresh func()
 	OnInlayHintRefresh  func()
+	OnCodeLensRefresh   func()
 	// OnSemanticTokensRefresh fires when a server asks for its semantic tokens
 	// to be requested again, usually after its configuration changed.
 	OnSemanticTokensRefresh func()
@@ -258,6 +261,11 @@ func (c *Client) answer(method string, params json.RawMessage) (any, error) {
 			c.OnInlayHintRefresh()
 		}
 		return nil, nil
+	case "workspace/codeLens/refresh":
+		if c.OnCodeLensRefresh != nil {
+			c.OnCodeLensRefresh()
+		}
+		return nil, nil
 	case "workspace/semanticTokens/refresh":
 		if c.OnSemanticTokensRefresh != nil {
 			c.OnSemanticTokensRefresh()
@@ -414,6 +422,9 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 					TokenModifiers: []string{"readonly", "defaultLibrary"},
 					Formats:        []string{"relative"},
 				},
+				CodeLens: &CodeLensClientCapabilities{
+					ResolveSupport: &CodeLensResolveSupport{Properties: []string{"command"}},
+				},
 			},
 			Workspace: &WorkspaceClientCapabilities{
 				ApplyEdit:     true,
@@ -424,6 +435,7 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 				Diagnostics:    &DiagnosticWorkspaceClientCapabilities{RefreshSupport: true},
 				InlayHint:      &InlayHintWorkspaceClientCapabilities{RefreshSupport: true},
 				SemanticTokens: &SemanticTokensWorkspaceClientCapabilities{RefreshSupport: true},
+				CodeLens:       &CodeLensWorkspaceClientCapabilities{RefreshSupport: true},
 			},
 		},
 	})
@@ -451,6 +463,8 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 	c.diagnosticProvider = caps.DiagnosticProvider
 	c.inlayHints = caps.InlayHintProvider.Supported
 	c.inlayHintResolve = caps.InlayHintProvider.ResolveProvider
+	c.codeLens = caps.CodeLensProvider.Enabled
+	c.codeLensResolve = c.codeLens && caps.CodeLensProvider.ResolveProvider
 	c.semanticTokens = nil
 	if p := caps.SemanticTokensProvider; p != nil && bool(p.Full) && len(p.Legend.TokenTypes) > 0 {
 		c.semanticTokens = p
@@ -573,6 +587,14 @@ func (c *Client) SupportsInlayHintResolve() bool {
 	return c.inlayHints && c.inlayHintResolve
 }
 
+func (c *Client) SupportsCodeLens() bool {
+	return c.codeLens
+}
+
+func (c *Client) SupportsCodeLensResolve() bool {
+	return c.codeLensResolve
+}
+
 func (c *Client) SupportsHover() bool             { return c.hover }
 func (c *Client) SupportsCodeActions() bool       { return c.codeActions.Enabled }
 func (c *Client) SupportsCodeActionResolve() bool { return c.codeActions.ResolveProvider }
@@ -625,6 +647,46 @@ func (c *Client) ResolveInlayHint(ctx context.Context, hint InlayHint) (*InlayHi
 	var resolved InlayHint
 	if err := json.Unmarshal(result, &resolved); err != nil {
 		return nil, fmt.Errorf("parse inlayHint resolve result: %w", err)
+	}
+	return &resolved, nil
+}
+
+// CodeLenses asks for the actions the server shows on the document's lines. A
+// server that did not advertise support is never asked, as the protocol
+// requires.
+func (c *Client) CodeLenses(ctx context.Context, uri string) ([]CodeLens, error) {
+	if !c.codeLens {
+		return nil, nil
+	}
+	result, err := c.callContext(ctx, "textDocument/codeLens", CodeLensParams{
+		TextDocument: TextDocumentIdentifier{URI: uri},
+	})
+	if err != nil {
+		return nil, err
+	}
+	if isNullResult(result) {
+		return nil, nil
+	}
+	var lenses []CodeLens
+	if err := json.Unmarshal(result, &lenses); err != nil {
+		return nil, fmt.Errorf("parse codeLens result: %w", err)
+	}
+	return lenses, nil
+}
+
+// ResolveCodeLens asks the server to fill in the command of a lens it returned
+// unresolved. It is only sent to a server that advertised resolveProvider.
+func (c *Client) ResolveCodeLens(ctx context.Context, lens CodeLens) (*CodeLens, error) {
+	result, err := c.callContext(ctx, "codeLens/resolve", lens)
+	if err != nil {
+		return nil, err
+	}
+	if isNullResult(result) {
+		return nil, nil
+	}
+	var resolved CodeLens
+	if err := json.Unmarshal(result, &resolved); err != nil {
+		return nil, fmt.Errorf("parse codeLens resolve result: %w", err)
 	}
 	return &resolved, nil
 }

@@ -96,6 +96,7 @@ func (a *App) handleLSPServerStopped(ev *LSPServerStopped) {
 			}
 			if i == 0 {
 				a.inlayHints.Clear(d.Path)
+				a.codeLenses.Clear(d.Path)
 				a.semanticTokens.Clear(d.Path)
 			}
 			key := lspDocumentKey{d.Path, p.Server}
@@ -133,5 +134,6 @@ func (a *App) handleLSPServerRestarted(ev *LSPServerRestarted) {
 	a.RefreshSymbols()
 	a.ScheduleDiagnosticPull(true)
 	a.inlayHints.Schedule(true)
+	a.codeLenses.Schedule(true)
 	a.semanticTokens.Schedule(true)
 }

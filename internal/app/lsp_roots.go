@@ -126,6 +126,7 @@ func (a *App) handleLSPRootStopped(ev *LSPRootStopped) {
 		}
 	}
 	a.semanticTokens.ClearRoot(ev.Server, ev.Root)
+	a.codeLenses.ClearRoot(ev.Server, ev.Root)
 }
 
 func (a *App) clearDocumentDiagnostics(path string) {

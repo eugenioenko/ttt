@@ -57,6 +57,7 @@ type WorkspaceClientCapabilities struct {
 	Diagnostics    *DiagnosticWorkspaceClientCapabilities     `json:"diagnostics,omitempty"`
 	InlayHint      *InlayHintWorkspaceClientCapabilities      `json:"inlayHint,omitempty"`
 	SemanticTokens *SemanticTokensWorkspaceClientCapabilities `json:"semanticTokens,omitempty"`
+	CodeLens       *CodeLensWorkspaceClientCapabilities       `json:"codeLens,omitempty"`
 }
 
 type ExecuteCommandClientCapabilities struct {
@@ -68,6 +69,10 @@ type DiagnosticWorkspaceClientCapabilities struct {
 }
 
 type InlayHintWorkspaceClientCapabilities struct {
+	RefreshSupport bool `json:"refreshSupport"`
+}
+
+type CodeLensWorkspaceClientCapabilities struct {
 	RefreshSupport bool `json:"refreshSupport"`
 }
 
@@ -90,6 +95,7 @@ type TextDocumentClientCapabilities struct {
 	Diagnostic         *DiagnosticClientCapabilities         `json:"diagnostic,omitempty"`
 	InlayHint          *InlayHintClientCapabilities          `json:"inlayHint,omitempty"`
 	SemanticTokens     *SemanticTokensClientCapabilities     `json:"semanticTokens,omitempty"`
+	CodeLens           *CodeLensClientCapabilities           `json:"codeLens,omitempty"`
 }
 
 // SemanticTokensClientCapabilities advertises full-document semantic tokens in
@@ -115,6 +121,15 @@ type InlayHintClientCapabilities struct {
 }
 
 type InlayHintResolveSupport struct {
+	Properties []string `json:"properties"`
+}
+
+type CodeLensClientCapabilities struct {
+	DynamicRegistration bool                    `json:"dynamicRegistration,omitempty"`
+	ResolveSupport      *CodeLensResolveSupport `json:"resolveSupport,omitempty"`
+}
+
+type CodeLensResolveSupport struct {
 	Properties []string `json:"properties"`
 }
 
@@ -176,6 +191,7 @@ type ServerCapabilities struct {
 	DiagnosticProvider              *DiagnosticOptions       `json:"diagnosticProvider,omitempty"`
 	InlayHintProvider               InlayHintOptions         `json:"inlayHintProvider,omitempty"`
 	SemanticTokensProvider          *SemanticTokensOptions   `json:"semanticTokensProvider,omitempty"`
+	CodeLensProvider                CodeLensOptions          `json:"codeLensProvider,omitempty"`
 }
 
 // An invalid optional provider must not disable the entire language server.
@@ -209,6 +225,7 @@ func (c *ServerCapabilities) UnmarshalJSON(data []byte) error {
 	decodeCapability(raw["diagnosticProvider"], &c.DiagnosticProvider)
 	decodeCapability(raw["inlayHintProvider"], &c.InlayHintProvider)
 	decodeCapability(raw["semanticTokensProvider"], &c.SemanticTokensProvider)
+	decodeCapability(raw["codeLensProvider"], &c.CodeLensProvider)
 	return nil
 }
 
@@ -285,6 +302,23 @@ func (o *InlayHintOptions) UnmarshalJSON(data []byte) error {
 	}
 	*o = InlayHintOptions{Supported: true, ResolveProvider: opts.ResolveProvider}
 	return nil
+}
+
+// CodeLensOptions accepts the boolean or object form of codeLensProvider; the
+// zero value means the server does not offer code lenses.
+type CodeLensOptions struct {
+	Enabled         bool `json:"-"`
+	ResolveProvider bool `json:"resolveProvider,omitempty"`
+}
+
+func (o *CodeLensOptions) UnmarshalJSON(data []byte) error {
+	*o = CodeLensOptions{}
+	if json.Unmarshal(data, &o.Enabled) == nil {
+		return nil
+	}
+	type options CodeLensOptions
+	o.Enabled = true
+	return json.Unmarshal(data, (*options)(o))
 }
 
 type DiagnosticOptions struct {
@@ -519,6 +553,18 @@ type Command struct {
 	Title     string            `json:"title"`
 	Command   string            `json:"command"`
 	Arguments []json.RawMessage `json:"arguments,omitempty"`
+}
+
+type CodeLensParams struct {
+	TextDocument TextDocumentIdentifier `json:"textDocument"`
+}
+
+// CodeLens is an action shown on a single line. A code lens is unresolved when
+// it carries no command; data is then sent back with codeLens/resolve.
+type CodeLens struct {
+	Range   Range           `json:"range"`
+	Command *Command        `json:"command,omitempty"`
+	Data    json.RawMessage `json:"data,omitempty"`
 }
 
 type ExecuteCommandParams struct {

@@ -8,7 +8,8 @@ import (
 
 // wrapNotes rewraps NoteTexts into Notes, each under the line it belongs
 // to, so that no row is wider than width, when width changed or force is
-// set. It reports whether it did.
+// set. A note with Above is placed above its own line instead. It reports
+// whether it did.
 func (o *DiffOverlay) wrapNotes(width int, force bool) bool {
 	if o == nil || (len(o.NoteTexts) == 0 && len(o.Notes) == 0) || (o.noteWidth == width && !force) {
 		return false
@@ -17,7 +18,11 @@ func (o *DiffOverlay) wrapNotes(width int, force bool) bool {
 	o.Notes = make(map[int][]NoteRow, len(o.NoteTexts))
 	for line, notes := range o.NoteTexts {
 		for _, n := range notes {
-			o.Notes[line+1] = append(o.Notes[line+1], wrapNoteText(n, width)...)
+			anchor := line + 1
+			if n.Above {
+				anchor = line
+			}
+			o.Notes[anchor] = append(o.Notes[anchor], wrapNoteText(n, width)...)
 		}
 	}
 	return true
@@ -28,13 +33,17 @@ func wrapNoteText(n NoteText, width int) []NoteRow {
 	if indent > width/2 {
 		indent = 0
 	}
-	avail := max(width-indent-1, 1)
+	lead := " "
+	if n.NoPad {
+		lead = ""
+	}
+	avail := max(width-indent-len(lead), 1)
 	if n.MaxWidth > 0 {
 		avail = min(avail, n.MaxWidth)
 	}
 	var rows []NoteRow
 	add := func(text string) {
-		rows = append(rows, NoteRow{Text: " " + text, Indent: indent, Style: n.Style})
+		rows = append(rows, NoteRow{Text: lead + text, Indent: indent, Style: n.Style, Above: n.Above, NoFill: n.NoFill, Action: n.Action})
 	}
 	for i, para := range strings.Split(strings.TrimSpace(n.Text), "\n") {
 		words := strings.Fields(para)

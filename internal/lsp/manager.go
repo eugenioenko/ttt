@@ -55,6 +55,7 @@ type Manager struct {
 	// OnDiagnosticRefresh is called off the UI goroutine.
 	OnDiagnosticRefresh func(server string)
 	OnInlayHintRefresh  func(server string)
+	OnCodeLensRefresh   func(server string)
 	// OnSemanticTokensRefresh is called off the UI goroutine.
 	OnSemanticTokensRefresh func(server string)
 
@@ -290,6 +291,11 @@ func (m *Manager) startClient(ctx context.Context, server, key, lang, workDir st
 	client.OnInlayHintRefresh = func() {
 		if m.OnInlayHintRefresh != nil {
 			m.OnInlayHintRefresh(server)
+		}
+	}
+	client.OnCodeLensRefresh = func() {
+		if m.OnCodeLensRefresh != nil {
+			m.OnCodeLensRefresh(server)
 		}
 	}
 	client.OnSemanticTokensRefresh = func() {

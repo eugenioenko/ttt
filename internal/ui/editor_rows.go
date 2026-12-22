@@ -672,22 +672,34 @@ func (e *EditorPaneWidget) rowAt(y int) editorRow {
 
 // foldedNotes moves each note to the next visible line after the line it
 // belongs to, so a folded line keeps its note below the fold, and drops the
-// notes of hidden lines. It returns the phantom counts and note rows by
-// anchor.
+// notes of hidden lines. A note above its line stays above it while that line
+// is visible, and is dropped when the line is folded away. It returns the
+// phantom counts and note rows by anchor.
 func foldedNotes(notes map[int][]NoteRow, visible []int, n int) (map[int]int, map[int][]NoteRow) {
 	phantoms := map[int]int{}
 	placed := map[int][]NoteRow{}
+	add := func(anchor int, row NoteRow) {
+		phantoms[anchor]++
+		placed[anchor] = append(placed[anchor], row)
+	}
 	for anchor, rows := range notes {
-		i, ok := slices.BinarySearch(visible, anchor-1)
-		if !ok {
-			continue
+		for _, row := range rows {
+			if row.Above {
+				if _, ok := slices.BinarySearch(visible, anchor); ok {
+					add(anchor, row)
+				}
+				continue
+			}
+			i, ok := slices.BinarySearch(visible, anchor-1)
+			if !ok {
+				continue
+			}
+			next := n
+			if i+1 < len(visible) {
+				next = visible[i+1]
+			}
+			add(next, row)
 		}
-		next := n
-		if i+1 < len(visible) {
-			next = visible[i+1]
-		}
-		phantoms[next] = len(rows)
-		placed[next] = rows
 	}
 	if len(phantoms) == 0 {
 		return nil, placed

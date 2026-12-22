@@ -133,6 +133,7 @@ func RunEventLoop(
 			app.EnsureLSPOpen(filePath)
 			app.ScheduleDiagnosticPull(true)
 			app.inlayHints.Schedule(true)
+			app.codeLenses.Schedule(true)
 			app.semanticTokens.Schedule(true)
 			app.RefreshSymbols()
 		} else if line != lastOutlineLine {
@@ -421,6 +422,8 @@ func RunEventLoop(
 				app.applyCodeActionResult(v)
 			case *CodeActionCommandResult:
 				app.handleCodeActionCommandResult(v)
+			case *CodeLensCommandResult:
+				app.handleCodeLensCommandResult(v)
 			case *LSPApplyEditRequest:
 				if !v.Lifecycle.claim() {
 					break
@@ -445,6 +448,8 @@ func RunEventLoop(
 				app.pulls.refresh(v.Server)
 			case *LSPInlayHintRefresh:
 				app.inlayHints.Refresh(v.Server)
+			case *LSPCodeLensRefresh:
+				app.codeLenses.Refresh(v.Server)
 			case *LSPSemanticTokensRefresh:
 				app.semanticTokens.Refresh(v.Server)
 			case *LSPServerStopped:

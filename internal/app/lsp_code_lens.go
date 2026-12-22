@@ -1,0 +1,377 @@
+package app
+
+import (
+	"context"
+	"log/slog"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/eugenioenko/ttt/v2/internal/asynctask"
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
+	"github.com/gdamore/tcell/v3"
+)
+
+const (
+	codeLensDelay  = 350 * time.Millisecond
+	codeLensSource = "lsp:codeLens"
+)
+
+// codeLensKey identifies the document state a code lens request answers for;
+// see pullKey for why the version alone is not enough.
+type codeLensKey struct {
+	path    string
+	version int
+	epoch   int
+	root    string
+}
+
+type codeLensReply struct {
+	lenses []lsp.CodeLens
+}
+
+// LSPCodeLensRefresh reports that a server asked for its code lenses to be
+// requested again, usually after its configuration changed.
+type LSPCodeLensRefresh struct {
+	Server string
+}
+
+type codeLensCache struct {
+	key    codeLensKey
+	server string
+	// lenses holds the displayed lenses, indexed by the action ID on the
+	// decoration that draws each one.
+	lenses []lsp.CodeLens
+}
+
+type codeLensOwner struct {
+	app    *App
+	tasks  map[string]*asynctask.Task[codeLensReply]
+	byFile map[string]codeLensCache
+}
+
+func newCodeLensOwner(a *App) *codeLensOwner {
+	return &codeLensOwner{
+		app:    a,
+		tasks:  map[string]*asynctask.Task[codeLensReply]{},
+		byFile: map[string]codeLensCache{},
+	}
+}
+
+func (o *codeLensOwner) enabled() bool {
+	return o != nil && o.app.EditorGroup != nil && o.app.LspManager != nil &&
+		o.app.Settings.LSP.IsEnabled()
+}
+
+// Schedule asks the active document's server for its code lenses after a
+// keystroke settles, or at once for a tab switch or startup.
+func (o *codeLensOwner) Schedule(immediate bool) {
+	if !o.enabled() || o.app.EditorGroup.IsActiveVirtual() {
+		return
+	}
+	path, lang := o.app.editorPathLang()
+	o.schedule(path, lang, "", immediate)
+}
+
+// Refresh re-requests code lenses for every open document served by server,
+// not only the active one.
+func (o *codeLensOwner) Refresh(server string) {
+	if !o.enabled() {
+		return
+	}
+	for _, d := range o.app.openEditorFiles() {
+		if key, _, ok := o.app.lspResolve(d.Path, d.Language); !ok || key != server {
+			continue
+		}
+		o.schedule(d.Path, d.Language, server, true)
+	}
+}
+
+func (o *codeLensOwner) RefreshAll() {
+	if !o.enabled() {
+		return
+	}
+	for _, d := range o.app.openEditorFiles() {
+		o.schedule(d.Path, d.Language, "", true)
+	}
+}
+
+func (o *codeLensOwner) schedule(path, lang, server string, immediate bool) {
+	if path == "" {
+		return
+	}
+	serverKey, _, ok := o.app.lspResolve(path, lang)
+	if !ok || (server != "" && serverKey != server) {
+		return
+	}
+	target := o.app.lspDocs.target(path, serverKey)
+	if target.doc == nil {
+		return
+	}
+	key := codeLensKey{path: path, version: target.version, epoch: target.epoch, root: target.root}
+	task := o.tasks[path]
+	if task == nil {
+		task = NewTask[codeLensReply](o.app, asynctask.TaskOptions{Delay: codeLensDelay})
+		o.tasks[path] = task
+	}
+	task.Schedule(func(ctx context.Context) (codeLensReply, error) {
+		client, err := o.app.lspDocumentClient(ctx, o.app.LspManager, target)
+		if err != nil || client == nil {
+			return codeLensReply{}, err
+		}
+		lenses, err := client.CodeLenses(ctx, FileURI(path))
+		if err != nil {
+			return codeLensReply{}, err
+		}
+		if client.SupportsCodeLensResolve() {
+			lenses = resolveCodeLenses(ctx, client, lenses)
+		}
+		return codeLensReply{lenses: lenses}, nil
+	}, func(reply codeLensReply, err error) {
+		o.app.applyCodeLenses(key, serverKey, reply, err)
+	})
+	if immediate {
+		task.Flush()
+	}
+}
+
+// resolveCodeLenses asks the server to fill in each lens it returned without a
+// command. Resolves run concurrently so a file with many lenses does not wait
+// for them one after another; a lens whose resolve fails keeps its original
+// form and is not drawn.
+func resolveCodeLenses(ctx context.Context, client *lsp.Client, lenses []lsp.CodeLens) []lsp.CodeLens {
+	out := slices.Clone(lenses)
+	resolved := make([]*lsp.CodeLens, len(lenses))
+	sem := make(chan struct{}, 8)
+	var wg sync.WaitGroup
+	for i, lens := range lenses {
+		if lens.Command != nil && lens.Command.Command != "" {
+			continue
+		}
+		wg.Add(1)
+		go func(i int, lens lsp.CodeLens) {
+			defer wg.Done()
+			select {
+			case sem <- struct{}{}:
+			case <-ctx.Done():
+				return
+			}
+			defer func() { <-sem }()
+			if ctx.Err() != nil {
+				return
+			}
+			if result, err := client.ResolveCodeLens(ctx, lens); err == nil && result != nil {
+				resolved[i] = result
+			}
+		}(i, lens)
+	}
+	wg.Wait()
+	for i, lens := range resolved {
+		if lens != nil {
+			out[i] = *lens
+		}
+	}
+	return out
+}
+
+func (o *codeLensOwner) Clear(path string) {
+	if o == nil {
+		return
+	}
+	if task, ok := o.tasks[path]; ok {
+		delete(o.tasks, path)
+		o.app.releaseTask(task)
+	}
+	delete(o.byFile, path)
+	for _, group := range o.app.editorGroups() {
+		group.SetDecorations(codeLensSource, path, nil)
+	}
+}
+
+func (o *codeLensOwner) ClearRoot(server, root string) {
+	if o == nil {
+		return
+	}
+	for path, cached := range o.byFile {
+		if cached.server == server && cached.key.root == root {
+			o.Clear(path)
+		}
+	}
+}
+
+func (o *codeLensOwner) ClearAll() {
+	if o == nil {
+		return
+	}
+	clear(o.byFile)
+	for _, group := range o.app.editorGroups() {
+		group.ClearDecorationsSource(codeLensSource)
+	}
+}
+
+func (o *codeLensOwner) Shutdown() {
+	if o == nil {
+		return
+	}
+	for path, task := range o.tasks {
+		delete(o.tasks, path)
+		o.app.releaseTask(task)
+	}
+	clear(o.byFile)
+}
+
+func (a *App) codeLensKeyCurrent(key codeLensKey, server string) bool {
+	d := a.lspDocs.target(key.path, server)
+	return a.Settings.LSP.IsEnabled() && d.doc != nil &&
+		d.version == key.version && d.epoch == key.epoch && d.root == key.root
+}
+
+func (a *App) applyCodeLenses(key codeLensKey, serverKey string, reply codeLensReply, err error) {
+	if err != nil {
+		slog.Debug("lsp code lens failed", "path", key.path, "err", err)
+		return
+	}
+	if !a.codeLensKeyCurrent(key, serverKey) {
+		return
+	}
+	decos, lenses := codeLensDecorations(reply.lenses, a.lspLines(key.path))
+	if a.codeLenses != nil {
+		a.codeLenses.byFile[key.path] = codeLensCache{key: key, server: serverKey, lenses: lenses}
+	}
+	for _, group := range a.editorGroups() {
+		group.SetDecorations(codeLensSource, key.path, decos)
+	}
+}
+
+// codeLensDecorations turns a server's code lenses into clickable notes above
+// the line each lens ranges over. Lenses with no command, a title that cannot
+// be drawn on one line, or a line outside the document are dropped. The
+// returned slice holds the drawn lenses in decoration order, indexed by the
+// action IDs placed on the decorations.
+func codeLensDecorations(lenses []lsp.CodeLens, lines []string) ([]ui.Decoration, []lsp.CodeLens) {
+	var decos []ui.Decoration
+	var drawn []lsp.CodeLens
+	for _, lens := range lenses {
+		if lens.Command == nil || lens.Command.Command == "" {
+			continue
+		}
+		title := strings.TrimSpace(lens.Command.Title)
+		line := lens.Range.Start.Line
+		if title == "" || line < 0 || line >= len(lines) || strings.ContainsFunc(title, isControlRune) {
+			continue
+		}
+		action := strconv.Itoa(len(drawn))
+		drawn = append(drawn, lens)
+		decos = append(decos, ui.Decoration{
+			StartLine:  line,
+			EndLine:    line,
+			Note:       title,
+			NoteAbove:  true,
+			NoteAction: action,
+			NoteNoFill: true,
+			NoteNoPad:  true,
+			Style:      term.StyleNote,
+		})
+	}
+	return decos, drawn
+}
+
+// runCodeLensAction executes the code lens a clicked note points at. If the
+// lens still has no command, it resolves the lens first when the server
+// supports codeLens/resolve.
+func (a *App) runCodeLensAction(path, action string) {
+	if a.codeLenses == nil {
+		return
+	}
+	cached, ok := a.codeLenses.byFile[path]
+	if !ok || !a.codeLensKeyCurrent(cached.key, cached.server) {
+		return
+	}
+	index, err := strconv.Atoi(action)
+	if err != nil || index < 0 || index >= len(cached.lenses) {
+		return
+	}
+	lens := cached.lenses[index]
+	target, manager := a.lspDocs.target(path, cached.server), a.LspManager
+	go func() {
+		ctx, cancel := lsp.WithRequestTimeout(context.Background())
+		defer cancel()
+		client, err := a.lspDocumentClient(ctx, manager, target)
+		if err != nil || client == nil {
+			if err != nil && a.Screen != nil {
+				_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeLensCommandResult{Err: err}))
+			}
+			return
+		}
+		command := lens.Command
+		if command == nil || command.Command == "" {
+			if !client.SupportsCodeLensResolve() {
+				return
+			}
+			resolved, err := client.ResolveCodeLens(ctx, lens)
+			if err != nil {
+				if a.Screen != nil {
+					_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeLensCommandResult{Err: err}))
+				}
+				return
+			}
+			if resolved == nil || resolved.Command == nil || resolved.Command.Command == "" {
+				return
+			}
+			command = resolved.Command
+		}
+		if command.Command == lsp.ShowReferencesCommand {
+			locations, ok := lsp.ParseShowReferences(*command)
+			if !ok {
+				return
+			}
+			if a.Screen != nil {
+				_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeLensCommandResult{
+					References: locations, ShowReferences: len(locations) != 1, Jump: len(locations) == 1,
+				}))
+			}
+			return
+		}
+		if command.Command == lsp.RoslynCommandPeekReferences {
+			uri, pos, ok := lsp.ParseRoslynPeekReferences(*command)
+			if !ok {
+				return
+			}
+			locations, err := client.References(ctx, uri, pos.Line, pos.Character, true)
+			if a.Screen != nil {
+				_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeLensCommandResult{
+					Err: err, References: locations, ShowReferences: err == nil,
+				}))
+			}
+			return
+		}
+		err = client.ExecuteCommand(command.Command, command.Arguments)
+		if a.Screen != nil {
+			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&CodeLensCommandResult{Err: err}))
+		}
+	}()
+}
+
+func (a *App) handleCodeLensCommandResult(v *CodeLensCommandResult) {
+	if v.Err != nil {
+		a.StatusWarn(v.Err.Error())
+		return
+	}
+	if v.Jump && len(v.References) > 0 {
+		a.jumpToLocation(v.References[0])
+		return
+	}
+	if !v.ShowReferences {
+		return
+	}
+	if len(v.References) == 0 {
+		a.StatusNotify(i18n.Text("status.noReferencesFound"))
+		return
+	}
+	a.ShowReferences(v.References)
+}

@@ -440,6 +440,10 @@ These settings control TTT's requests and display. The server's own hint prefere
 
 TTT requests hints for the whole document after the active file settles, so hints appear without scrolling. When the server advertises `resolveProvider`, hovering a hint shows its tooltip (or the tooltip of the label part under the pointer), resolving it on first hover when the tooltip was left out. TTT advertises `tooltip` and `label.tooltip` as resolvable, so a hint keeps its label parts and their tooltips when it is sent back to the server; a part's `location` and `command` are preserved but not used, as hints have no click target. Hints that carry `textEdits` are not drawn, and a server asking for a refresh with `workspace/inlayHint/refresh` re-requests hints for every open file it serves.
 
+### Code lens
+
+For servers that advertise `codeLensProvider`, TTT requests code lenses for the active document after edits settle and when you switch tabs. A lens draws as a clickable row above its line. Click it to run its command through `workspace/executeCommand`. When the server advertises `resolveProvider`, TTT resolves lenses that arrive without a command with `codeLens/resolve` before drawing them, and resolves a still-unresolved lens again on click. Lenses whose title cannot be drawn on one line, or whose line is outside the document, are skipped. A server asking for a refresh with `workspace/codeLens/refresh` re-requests lenses for every open file it serves.
+
 ### Semantic tokens
 
 Semantic highlighting is **off by default**. Turn it on in **Settings → Appearance → Code → Semantic Highlighting** and select **Apply**, or use **Options → Code Assist → Semantic Highlighting**. The command palette also offers **Toggle Semantic Highlighting**. Changes take effect across open files without restarting.
@@ -586,6 +590,7 @@ You can also run **LSP: Show Server Log** from the command palette. It opens the
 | Server Restart | *(palette only)* | Restart the language server for the current file |
 | Show Server Log | *(palette only)* | Open the OUTPUT panel and show the server state for the current file |
 | Diagnostics | *(automatic)* | Error/warning squiggles, status bar summary, hover popup |
+| Code Lens | *(click)* | Click an action row above a line to run the server's command |
 
 ## Auto-Completion
 

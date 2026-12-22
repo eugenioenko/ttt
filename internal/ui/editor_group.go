@@ -182,6 +182,7 @@ type EditorGroupWidget struct {
 	bookmarkSyncPath  string
 	OnBookmarkChanged func(path string, line int, action string, icon rune, style term.Style)
 	OnGutterClick     func(path string, line int) bool
+	OnNoteAction      func(path, action string)
 	LinkWorkDir       func() string
 	ControlModifiers  *tcell.ModMask
 	NativeLinks       bool
@@ -251,6 +252,11 @@ func NewEditorGroupWidget(borders *term.BorderSet, tabSize int, lineNumbers bool
 	editor.mergeTextEdit = g.mergeTextEdit
 	editor.OnGutterClick = func(line int) bool {
 		return g.OnGutterClick != nil && g.OnGutterClick(g.ActiveFilePath(), line)
+	}
+	editor.OnNoteAction = func(action string) {
+		if g.OnNoteAction != nil {
+			g.OnNoteAction(g.ActiveFilePath(), action)
+		}
 	}
 	undoStack := g.newUndoStack()
 	sel := &selection.Selection{}
