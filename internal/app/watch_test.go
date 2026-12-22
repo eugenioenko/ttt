@@ -10,23 +10,8 @@ import (
 	"github.com/eugenioenko/ttt/v2/internal/config"
 	"github.com/eugenioenko/ttt/v2/internal/term"
 	"github.com/eugenioenko/ttt/v2/internal/view"
-	"github.com/eugenioenko/ttt/v2/internal/watcher"
 	"github.com/gdamore/tcell/v3"
 )
-
-func TestWatcherStartupFailure(t *testing.T) {
-	a := buildTestApp(t, config.DefaultSettings())
-	t.Cleanup(a.CloseTasks)
-	a.startWatcher(func(func(string), func(string)) (*watcher.Watcher, error) {
-		return nil, errors.New("watcher unavailable")
-	})
-	for _, line := range a.Output.Lines {
-		if line.PluginName == "watcher" && line.Level == "warn" && line.Message == "watcher unavailable" {
-			return
-		}
-	}
-	t.Fatal("missing watcher startup warning")
-}
 
 func TestFileChangedStatErrorWarnsAndPreservesBuffer(t *testing.T) {
 	for _, test := range []struct {

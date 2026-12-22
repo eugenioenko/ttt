@@ -135,15 +135,26 @@ func ListThemes() []string {
 }
 
 func LoadTheme(name string) (ThemeConfig, error) {
+	theme := DefaultTheme()
 	themeFile := name + ".json"
-	data, err := readFirstTheme(configPaths(), themeFile)
-	if err != nil {
-		data, err = themes.FS.ReadFile(themeFile)
-		if err != nil {
-			return DefaultTheme(), err
+
+	if data, err := readFirstTheme(configPaths(), themeFile); err == nil {
+		if err := json.Unmarshal(data, &theme); err != nil {
+			return theme, err
 		}
+		theme.ResolveColors()
+		return theme, nil
 	}
-	return decodeTheme(data)
+
+	data, err := themes.FS.ReadFile(themeFile)
+	if err != nil {
+		return theme, err
+	}
+	if err := json.Unmarshal(data, &theme); err != nil {
+		return theme, err
+	}
+	theme.ResolveColors()
+	return theme, nil
 }
 
 func ExternalThemePath(name string) (string, bool) {
@@ -170,10 +181,6 @@ func LoadExternalTheme(path string) (ThemeConfig, error) {
 	if err != nil {
 		return DefaultTheme(), err
 	}
-	return decodeTheme(data)
-}
-
-func decodeTheme(data []byte) (ThemeConfig, error) {
 	theme := DefaultTheme()
 	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
 		return theme, errors.New("theme must be a JSON object")

@@ -29,11 +29,7 @@ type ExplorerDirChangedResult struct {
 // loop. a.Screen is read at call time so it is safe even if the screen is
 // wired up after Init.
 func (a *App) StartWatcher() {
-	a.startWatcher(watcher.New)
-}
-
-func (a *App) startWatcher(newWatcher func(func(string), func(string)) (*watcher.Watcher, error)) {
-	w, err := newWatcher(
+	w, err := watcher.New(
 		func(path string) {
 			if a.Screen != nil {
 				_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&FileChangedResult{Path: path}))
@@ -46,7 +42,6 @@ func (a *App) startWatcher(newWatcher func(func(string), func(string)) (*watcher
 		},
 	)
 	if err != nil {
-		a.LogOutput("warn", "watcher", err.Error())
 		return
 	}
 	a.Watcher = w
@@ -59,9 +54,8 @@ func (a *App) SyncWatched() {
 		return
 	}
 	var paths []string
-	if a.themeReload.path != "" {
-		// Let an open tab's spelling of the same path take precedence.
-		paths = append(paths, a.themeReload.path)
+	if a.themeWatchPath != "" {
+		paths = append(paths, a.themeWatchPath)
 	}
 	for _, group := range a.editorGroups() {
 		paths = append(paths, group.OpenFilePaths()...)
@@ -75,13 +69,6 @@ func (a *App) SyncWatched() {
 	}
 }
 
-type themeReloadState struct {
-	name, path   string
-	pickerOpen   bool
-	deferredPath string
-	warning      string
-}
-
 func (a *App) syncThemeWatch() {
 	if a.Watcher == nil || a.Settings == nil {
 		return
@@ -90,27 +77,20 @@ func (a *App) syncThemeWatch() {
 	if a.Settings.Appearance.ThemeAutoReload {
 		name = a.Settings.Theme
 	}
-	if name == a.themeReload.name && (name == "" || a.themeReload.path != "") {
+	path, _ := config.ExternalThemePath(name)
+	// Keep watching the same selection across a temporary deletion.
+	if name == a.themeWatchName && path == "" {
 		return
 	}
-	a.themeReload.name = name
-	if path, _ := config.ExternalThemePath(name); path != a.themeReload.path {
-		a.themeReload.path = path
+	a.themeWatchName = name
+	if path != a.themeWatchPath {
+		a.themeWatchPath = path
 		a.SyncWatched()
 	}
 }
 
 func (a *App) isWatchedTheme(path string) bool {
-	return a.themeReload.path != "" && samePath(path, a.themeReload.path)
-}
-
-func (a *App) finishThemePicker(selected string) {
-	a.themeReload.pickerOpen = false
-	path := a.themeReload.deferredPath
-	a.themeReload.deferredPath = ""
-	if path != "" && selected != a.themeReload.name && a.isWatchedTheme(path) {
-		a.reloadActiveTheme(false)
-	}
+	return a.themeWatchPath != "" && samePath(path, a.themeWatchPath)
 }
 
 // HandleFileChanged reconciles an open buffer with a change detected on disk.
@@ -120,11 +100,17 @@ func (a *App) finishThemePicker(selected string) {
 // updated, so the save-time conflict check keeps working.
 func (a *App) HandleFileChanged(path string) {
 	if a.isWatchedTheme(path) {
-		if a.themeReload.pickerOpen {
-			a.themeReload.deferredPath = path
-		} else {
-			a.reloadActiveTheme(false)
+		a.reloadActiveTheme(false)
+		// The watcher deduplicates absolute paths, but tabs use the exact path they opened.
+		for _, group := range a.editorGroups() {
+			for _, openPath := range group.OpenFilePaths() {
+				if samePath(path, openPath) {
+					a.handleFileChanged(openPath, os.Stat)
+					return
+				}
+			}
 		}
+		return
 	}
 	a.handleFileChanged(path, os.Stat)
 }

@@ -70,7 +70,8 @@ type App struct {
 	Workspace           *workspace.Workspace
 	lspExclusions       atomic.Pointer[lspExclusions]
 	Watcher             *watcher.Watcher
-	themeReload         themeReloadState
+	themeWatchName      string
+	themeWatchPath      string
 	Explorer            *NavigationPanel
 	ExplorerContextNode *widgets.TreeNode
 

@@ -300,56 +300,45 @@ func (a *App) ApplySettings(s config.Settings) {
 		a.Symbols.SetIcons(s.Appearance.Icons)
 	}
 
-	if err := a.ApplyTheme(prev.Theme); err != nil {
-		a.LogOutput("warn", "settings", err.Error())
-	}
-}
-
-func (a *App) loadTheme(name string) (config.ThemeConfig, error) {
-	if name == "" {
-		return config.DefaultTheme(), nil
-	}
-	// A missing external override must not silently switch to an embedded theme.
-	if name == a.themeReload.name && a.themeReload.path != "" {
-		return config.LoadExternalTheme(a.themeReload.path)
-	}
-	return config.LoadTheme(name)
+	_ = a.ApplyTheme(prev.Theme)
 }
 
 func (a *App) ApplyTheme(previousTheme string) error {
-	theme, err := a.loadTheme(a.Settings.Theme)
-	if err == nil {
-		// Semantic tokens depend on colors even when the file name hasn't changed.
-		changed := a.Settings.Theme != previousTheme || !reflect.DeepEqual(theme, a.appliedTheme)
-		a.appliedTheme = theme
-		a.applyThemeToUI(theme, changed)
-	} else {
-		// A settings change can still override the last good theme's borders.
-		borders := BuildBorderSet(a.appliedTheme.Borders)
-		a.applyBorderStyle(&borders)
-	}
-	return err
-}
-
-func (a *App) applyThemeToUI(theme config.ThemeConfig, refreshTokens bool) {
 	s := a.Settings
-	if a.Palette != nil {
-		*a.Palette = BuildTerminalPalette(theme, WithTransparentBackground(s.Editor.TransparentBackground), WithTerminalSelectionStyle(s.Terminal.SelectionStyle))
+	var theme config.ThemeConfig
+	var err error
+	switch {
+	case s.Theme == "":
+		theme = config.DefaultTheme()
+	case s.Theme == a.themeWatchName && a.themeWatchPath != "":
+		// A missing external override must not silently switch to an embedded theme.
+		theme, err = config.LoadExternalTheme(a.themeWatchPath)
+	default:
+		theme, err = config.LoadTheme(s.Theme)
 	}
-	borders := BuildBorderSet(theme.Borders)
+
+	if err == nil {
+		if a.Palette != nil {
+			*a.Palette = BuildTerminalPalette(theme, WithTransparentBackground(s.Editor.TransparentBackground), WithTerminalSelectionStyle(s.Terminal.SelectionStyle))
+		}
+		if a.Screen != nil {
+			ApplyThemeStyles(a.Screen, theme, WithTransparentBackground(s.Editor.TransparentBackground), WithEditorSelectionStyle(s.Editor.SelectionStyle), WithPluginSelectionStyle(s.Plugins.SelectionStyle))
+			if a.Renderer != nil {
+				a.Renderer.Clear()
+			}
+			a.invalidateImageLayer()
+			// A file can change colors without changing the theme name.
+			if s.Theme != previousTheme || !reflect.DeepEqual(theme, a.appliedTheme) {
+				a.semanticTokens.ClearAll()
+				a.semanticTokens.RefreshAll()
+			}
+		}
+		a.appliedTheme = theme
+	}
+	// Settings can override the last good theme's borders even if loading failed.
+	borders := BuildBorderSet(a.appliedTheme.Borders)
 	a.applyBorderStyle(&borders)
-	if a.Screen == nil {
-		return
-	}
-	ApplyThemeStyles(a.Screen, theme, WithTransparentBackground(s.Editor.TransparentBackground), WithEditorSelectionStyle(s.Editor.SelectionStyle), WithPluginSelectionStyle(s.Plugins.SelectionStyle))
-	if a.Renderer != nil {
-		a.Renderer.Clear()
-	}
-	a.invalidateImageLayer()
-	if refreshTokens {
-		a.semanticTokens.ClearAll()
-		a.semanticTokens.RefreshAll()
-	}
+	return err
 }
 
 func (a *App) ReloadActiveTheme() {
@@ -359,18 +348,10 @@ func (a *App) ReloadActiveTheme() {
 
 func (a *App) reloadActiveTheme(notify bool) {
 	if err := a.ApplyTheme(a.Settings.Theme); err != nil {
-		a.themeReload.warning = i18n.Format("theme.loadFailed", i18n.Args{"error": err.Error()})
-		if notify || a.Status.Notification != a.themeReload.warning {
-			a.StatusWarn(a.themeReload.warning)
-		}
-		return
-	}
-	if notify {
+		a.StatusWarn(i18n.Format("theme.loadFailed", i18n.Args{"error": err.Error()}))
+	} else if notify {
 		a.StatusNotify(i18n.Text("status.themeReloaded"))
-	} else if a.themeReload.warning != "" && a.Status.Notification == a.themeReload.warning {
-		a.Status.DismissNotification()
 	}
-	a.themeReload.warning = ""
 }
 
 func registerSettingsCommands(app *App) {
