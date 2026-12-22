@@ -195,6 +195,17 @@ func TestCodeLensCommandResultGeneration(t *testing.T) {
 	}
 
 	a.Status.Notification = ""
+	a.handleCodeLensCommandResult(&CodeLensCommandResult{
+		Path: path, Generation: 2, Session: a.codeLenses.session, Err: errors.New("stale command failed"),
+	})
+	if len(a.References.Items) != 0 {
+		t.Fatalf("references = %+v, want none after a stale command error", a.References.Items)
+	}
+	if a.Status.Notification != "stale command failed" {
+		t.Fatalf("notification = %q, want the stale command error", a.Status.Notification)
+	}
+
+	a.Status.Notification = ""
 	setTestLSPDocument(a, path, "go", &lspDocument{root: root, version: 2})
 	a.handleCodeLensCommandResult(&CodeLensCommandResult{
 		Path: path, Generation: 1, Session: a.codeLenses.session,

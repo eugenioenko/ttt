@@ -451,16 +451,16 @@ func (a *App) handleCodeLensCommandResult(v *CodeLensCommandResult) {
 	if !ok {
 		return
 	}
+	if v.Err != nil {
+		a.StatusWarn(v.Err.Error())
+		return
+	}
 	if v.Generation == 0 || v.Generation != cached.generation {
 		a.StatusNotify(i18n.Text("status.codeLensStale"))
 		return
 	}
 	if !a.codeLensKeyCurrent(cached.key, cached.server) {
 		a.StatusNotify(i18n.Text("status.codeLensStale"))
-		return
-	}
-	if v.Err != nil {
-		a.StatusWarn(v.Err.Error())
 		return
 	}
 	if v.Jump && len(v.References) > 0 {
