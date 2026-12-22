@@ -108,7 +108,9 @@ func (a *App) CloseTab() {
 		a.EditorGroup.CloseTab()
 		return
 	}
-	name := a.EditorGroup.ActiveFileName()
+	group := a.EditorGroup
+	buf := group.ActiveBuffer()
+	name := group.ActiveFileName()
 	a.ShowConfirmDialog(i18n.Format("dialog.saveChangesTo", i18n.Args{"name": name}),
 		[]string{i18n.Text("general.discard"), i18n.Text("general.cancel"), i18n.Text("general.save")},
 		[]func(){
@@ -121,10 +123,14 @@ func (a *App) CloseTab() {
 			},
 			func() {
 				a.DismissDialog()
-				a.Reg.Execute("file.save")
-				if !a.EditorGroup.IsDirty() {
-					a.EditorGroup.CloseTab()
+				if a.EditorGroup != group || group.ActiveBuffer() != buf {
+					return
 				}
+				a.saveFile(func() {
+					if a.EditorGroup == group && group.ActiveBuffer() == buf && !group.IsDirty() {
+						group.CloseTab()
+					}
+				})
 			},
 		},
 	)

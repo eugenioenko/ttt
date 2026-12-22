@@ -87,3 +87,34 @@ func TestSaveOnRenameDoesNotReloadChangedCleanTab(t *testing.T) {
 		t.Fatalf("disk=%q buffer=%v", data, a.editorBuffer().Lines)
 	}
 }
+
+func TestCloseTabWaitsForSaveConflictDecision(t *testing.T) {
+	for _, choice := range []string{"cancel", "overwrite"} {
+		t.Run(choice, func(t *testing.T) {
+			a, path, _ := multiCompletionApp(t, "edit")
+			<-a.lspDocs.target(path, "go").sent
+			a.Settings.Editor.FormatOnSave = true
+			a.ApplyTextEdits([]lsp.TextEdit{utf16Edit(0, 0, 1, "local")})
+			a.NotifyLSPChange(path, "go", a.editorBuffer().Lines)
+			a.EditorGroup.Editor.OnChange = func() {
+				requireNoError(t, os.WriteFile(path, []byte("external change\n"), 0600))
+			}
+			a.CloseTab()
+			a.Root.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "s", 0))
+			if !a.Root.HasModalOverlay() || a.EditorGroup.ActiveFilePath() != path {
+				t.Fatal("expected overwrite prompt with tab still open")
+			}
+			a.Root.HandleEvent(tcell.NewEventKey(tcell.KeyRune, choice[:1], 0))
+			data, err := os.ReadFile(path)
+			requireNoError(t, err)
+			open := a.EditorGroup.BufferForPath(path) != nil
+			if choice == "cancel" {
+				if !open || !a.EditorGroup.IsDirty() || string(data) != "external change\n" {
+					t.Fatalf("cancel left tab open=%v disk=%q", open, data)
+				}
+			} else if open || string(data) != "edit(local)\n" {
+				t.Fatalf("overwrite left tab open=%v disk=%q", open, data)
+			}
+		})
+	}
+}
