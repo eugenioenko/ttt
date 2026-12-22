@@ -123,6 +123,9 @@ func readNeededLines(ctx context.Context, path string, wanted map[int]bool) map[
 	if len(wanted) == 0 {
 		return out
 	}
+	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
+		return out
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return out
