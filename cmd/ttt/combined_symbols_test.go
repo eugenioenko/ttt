@@ -1,19 +1,16 @@
 package main
 
-import (
-	"testing"
-
-	"github.com/eugenioenko/ttt/v2/internal/config"
-)
+import "testing"
 
 func TestSyntheticCSharpServersPreservesUserFastnav(t *testing.T) {
-	persisted := map[string]config.LSPServerConfig{
-		"fastnav": {Command: []string{"user-fastnav"}, Languages: map[string]string{".go": "go"}},
-		"roslyn":  {Command: []string{"user-roslyn"}},
-	}
-	synthetic := syntheticCSharpServers(persisted, "/abs/ttt")
-	if _, ok := synthetic["fastnav"]; ok {
-		t.Fatal("user fastnav entry must not be replaced by the bundled default")
+	// Candidates are registered independently of persisted settings; the
+	// manager's effective-config merge keeps a user's entry ahead of the
+	// bundled candidate, and the candidate takes over if that entry is
+	// later removed. (The merge precedence itself is covered by
+	// internal/lsp manager tests.)
+	synthetic := syntheticCSharpServers("/abs/ttt")
+	if _, ok := synthetic["fastnav"]; !ok {
+		t.Fatal("bundled fastnav candidate missing")
 	}
 	// The roslyn candidate may be present (when discoverable); the merge
 	// in the manager keeps the user's entry ahead of it either way.
@@ -23,7 +20,7 @@ func TestSyntheticCSharpServersPreservesUserFastnav(t *testing.T) {
 }
 
 func TestSyntheticCSharpServersAddsBundledFastnavWhenAbsent(t *testing.T) {
-	synthetic := syntheticCSharpServers(nil, "/abs/ttt")
+	synthetic := syntheticCSharpServers("/abs/ttt")
 	fastnav, ok := synthetic["fastnav"]
 	if !ok {
 		t.Fatal("bundled fastnav missing when user has none configured")

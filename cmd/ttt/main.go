@@ -377,7 +377,7 @@ Docs: https://tttedit.dev
 	// synthetic servers (with this executable's absolute path) into
 	// settings.json on the next save.
 	lspManager := lsp.NewManager(&cfg.Settings.LSP)
-	lspManager.SetSyntheticServers(syntheticCSharpServers(cfg.Settings.LSP.Servers, executable))
+	lspManager.SetSyntheticServers(syntheticCSharpServers(executable))
 	defer lspManager.Shutdown()
 
 	renderer := &render.Renderer{}
