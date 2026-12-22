@@ -242,6 +242,9 @@ func (a *App) ApplySettings(s config.Settings) {
 		a.semanticTokens.Shutdown()
 		a.semanticTokens.ClearAll()
 	}
+	if a.LspManager != nil {
+		a.LspManager.UpdateConfig(&s.LSP)
+	}
 	for _, key := range changedServers {
 		a.reloadLSPServer(key)
 	}

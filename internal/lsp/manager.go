@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -40,7 +41,12 @@ type serverStart struct {
 type Manager struct {
 	servers map[string]*serverStart
 	config  *config.LSPSettings
-	mu      sync.Mutex
+	// base is the persisted configuration last supplied by the caller;
+	// config is the effective view (base plus synthetic entries).
+	base      *config.LSPSettings
+	synthetic map[string]config.LSPServerConfig
+	configMu  sync.RWMutex
+	mu        sync.Mutex
 
 	// One entry per running client, keyed like servers. State() aggregates
 	// them, since the editor shows a single indicator per server.
@@ -84,7 +90,57 @@ func NewManager(cfg *config.LSPSettings) *Manager {
 		servers: make(map[string]*serverStart),
 		states:  make(map[string]ServerState),
 		config:  cfg,
+		base:    cfg,
 	}
+}
+
+// SetSyntheticServers records bundled fallback entries (such as fastnav)
+// that belong to the effective configuration only, never to the persisted
+// settings. An entry is used only when the persisted settings have no
+// server under the same key.
+func (m *Manager) SetSyntheticServers(synthetic map[string]config.LSPServerConfig) {
+	m.configMu.Lock()
+	defer m.configMu.Unlock()
+	m.synthetic = maps.Clone(synthetic)
+	m.config = effectiveLSPConfig(m.base, m.synthetic)
+}
+
+// UpdateConfig replaces the persisted configuration the manager serves
+// from. Synthetic entries are re-merged, so a server the user removed
+// leaves provider selection while bundled fallbacks stay available.
+func (m *Manager) UpdateConfig(cfg *config.LSPSettings) {
+	m.configMu.Lock()
+	defer m.configMu.Unlock()
+	m.base = cfg
+	m.config = effectiveLSPConfig(cfg, m.synthetic)
+}
+
+func effectiveLSPConfig(base *config.LSPSettings, synthetic map[string]config.LSPServerConfig) *config.LSPSettings {
+	if base == nil || len(synthetic) == 0 {
+		return base
+	}
+	effective := *base
+	effective.Servers = maps.Clone(base.Servers)
+	if effective.Servers == nil {
+		effective.Servers = make(map[string]config.LSPServerConfig, len(synthetic))
+	}
+	for name, srv := range synthetic {
+		if _, configured := effective.Servers[name]; !configured {
+			effective.Servers[name] = srv
+		}
+	}
+	return &effective
+}
+
+// serverConfigs returns the effective server map. Installed maps are
+// never mutated, so callers may read the snapshot without holding the lock.
+func (m *Manager) serverConfigs() map[string]config.LSPServerConfig {
+	m.configMu.RLock()
+	defer m.configMu.RUnlock()
+	if m.config == nil {
+		return nil
+	}
+	return m.config.Servers
 }
 
 // clientKey identifies one server process by the root it was initialized in.
@@ -155,7 +211,7 @@ func (m *Manager) log(server, level, message string) {
 }
 
 func (m *Manager) ServerConfig(key string) config.LSPServerConfig {
-	if cfg, ok := m.config.Servers[strings.ToLower(key)]; ok {
+	if cfg, ok := m.serverConfigs()[strings.ToLower(key)]; ok {
 		return cfg
 	}
 	return config.LSPServerConfig{}
@@ -196,7 +252,7 @@ func (m *Manager) clientForLanguage(lang, workDir string, current func() bool) (
 		m.mu.Unlock()
 		return client, err
 	}
-	serverCfg, ok := m.config.Servers[server]
+	serverCfg, ok := m.serverConfigs()[server]
 	if !ok || len(serverCfg.Command) == 0 {
 		m.mu.Unlock()
 		return nil, fmt.Errorf("no LSP server command configured for %q", lang)
@@ -411,8 +467,9 @@ func (m *Manager) Providers(filePath, languageName string) []Provider {
 }
 
 func (m *Manager) ConfiguredServers() []string {
-	servers := make([]string, 0, len(m.config.Servers))
-	for key, cfg := range m.config.Servers {
+	configs := m.serverConfigs()
+	servers := make([]string, 0, len(configs))
+	for key, cfg := range configs {
 		if len(cfg.Command) != 0 {
 			servers = append(servers, key)
 		}
@@ -440,7 +497,7 @@ func (m *Manager) providers(filePath, languageName string) []Provider {
 	ext := strings.ToLower(filepath.Ext(filePath))
 	key := strings.ToLower(languageName)
 	var providers []Provider
-	for name, cfg := range m.config.Servers {
+	for name, cfg := range m.serverConfigs() {
 		if m.excludes(name, filePath) {
 			continue
 		}
@@ -455,7 +512,8 @@ func (m *Manager) providers(filePath, languageName string) []Provider {
 }
 
 func (m *Manager) serverBefore(a, b string) bool {
-	first, second := m.config.Servers[a].Order, m.config.Servers[b].Order
+	configs := m.serverConfigs()
+	first, second := configs[a].Order, configs[b].Order
 	if first != second {
 		return first < second
 	}

@@ -10,32 +10,36 @@ import (
 
 const fastNavServerMode = "--fastnav"
 
-func configureCSharpSymbolServers(settings *config.LSPSettings, executable string) {
-	if settings.Servers == nil {
-		settings.Servers = make(map[string]config.LSPServerConfig)
+// syntheticCSharpServers returns the bundled C# symbol servers to merge
+// into the manager's effective configuration. A user-configured server
+// under the same key always wins and is never replaced.
+func syntheticCSharpServers(persisted map[string]config.LSPServerConfig, executable string) map[string]config.LSPServerConfig {
+	synthetic := make(map[string]config.LSPServerConfig, 2)
+	if _, configured := persisted["fastnav"]; !configured {
+		synthetic["fastnav"] = config.LSPServerConfig{
+			Command:             []string{executable, fastNavServerMode, config.UserConfigDir()},
+			Languages:           map[string]string{".cs": "csharp"},
+			Order:               1,
+			HideStatusIndicator: true,
+		}
 	}
-	settings.Servers["fastnav"] = config.LSPServerConfig{
-		Command:             []string{executable, fastNavServerMode, config.UserConfigDir()},
-		Languages:           map[string]string{".cs": "csharp"},
-		Order:               1,
-		HideStatusIndicator: true,
-	}
-	if _, configured := settings.Servers["roslyn"]; configured {
-		return
+	if _, configured := persisted["roslyn"]; configured {
+		return synthetic
 	}
 	roslyn, err := exec.LookPath("roslyn-language-server")
 	if err != nil {
 		home, err := os.UserHomeDir()
 		if err != nil {
-			return
+			return synthetic
 		}
 		roslyn = filepath.Join(home, ".dotnet", "tools", "roslyn-language-server")
 		if _, err := exec.LookPath(roslyn); err != nil {
-			return
+			return synthetic
 		}
 	}
-	settings.Servers["roslyn"] = config.LSPServerConfig{
+	synthetic["roslyn"] = config.LSPServerConfig{
 		Command:   []string{roslyn, "--stdio"},
 		Languages: map[string]string{".cs": "csharp"},
 	}
+	return synthetic
 }
