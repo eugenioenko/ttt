@@ -213,6 +213,10 @@ func (a *App) requestLocation(method, path, lang string, line, col int) {
 	if buf == nil || path == "" || a.Root.HasModalOverlay() {
 		return
 	}
+	// The navigation context outlives this request goroutine: cancelNavigation
+	// cancels it on resolve/supersede/cursor-move. The implementation label
+	// worker shares it after the result is posted, so cancelling here would
+	// silently drop the picker.
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &navigationRequest{ctx: ctx, cancel: cancel, method: method, group: a.EditorGroup, buf: buf, version: buf.Version(), line: line, col: col, targets: targets}
 	a.navigation = r
@@ -222,7 +226,6 @@ func (a *App) requestLocation(method, path, lang string, line, col int) {
 	uri := FileURI(path)
 	col = a.lspColumn(path, line, col)
 	go func() {
-		defer cancel()
 		query, stop := context.WithCancel(ctx)
 		replies := make(chan locationReply, len(targets))
 		for i, target := range targets {
