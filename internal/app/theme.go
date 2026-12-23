@@ -255,7 +255,14 @@ func buildThemeStyles(theme config.ThemeConfig, opts ...StyleMapOption) (term.St
 			if fg == "" {
 				fg = theme.Default.Fg
 			}
-			applyStyleDef(&m, term.TokenStyle(i), config.StyleDef{Fg: fg, Bold: style.Bold, Italic: style.Italic})
+			slot := term.TokenStyle(i)
+			applyStyleDef(&m, slot, config.StyleDef{Fg: fg, Bold: style.Bold, Italic: style.Italic})
+			if style.Underline {
+				m[slot] = m[slot].Underline(true)
+			}
+			if style.Strikethrough {
+				m[slot] = m[slot].StrikeThrough(true)
+			}
 		}
 	}
 

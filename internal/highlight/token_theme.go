@@ -20,9 +20,11 @@ type TokenRule struct {
 // TokenStyle is the color of one token style slot. An empty Fg means the
 // theme's default foreground.
 type TokenStyle struct {
-	Fg     string
-	Bold   bool
-	Italic bool
+	Fg            string
+	Bold          bool
+	Italic        bool
+	Underline     bool
+	Strikethrough bool
 }
 
 // TokenTheme resolves scope stacks the way VS Code resolves tokenColors.
@@ -32,7 +34,34 @@ type TokenStyle struct {
 type TokenTheme struct {
 	rules  []tokenRule
 	fgs    map[string]int
+	fonts  map[fontStyle]int
 	Styles []TokenStyle
+}
+
+type fontStyle uint8
+
+const (
+	fontBold fontStyle = 1 << iota
+	fontItalic
+	fontUnderline
+	fontStrikethrough
+)
+
+func parseFontStyle(value string) fontStyle {
+	var font fontStyle
+	for _, word := range strings.Fields(value) {
+		switch word {
+		case "bold":
+			font |= fontBold
+		case "italic":
+			font |= fontItalic
+		case "underline":
+			font |= fontUnderline
+		case "strikethrough":
+			font |= fontStrikethrough
+		}
+	}
+	return font
 }
 
 type tokenRule struct {
@@ -40,19 +69,18 @@ type tokenRule struct {
 	parents   []string
 	fg        string
 	hasFont   bool
-	bold      bool
-	italic    bool
+	font      fontStyle
 	specifity int
 	order     int
 }
 
-const fontStyles = 4 // none, bold, italic, bold italic
-
 // NewTokenTheme returns nil when rules is empty or the rules would need more
-// style slots than term reserves; tokens then use the syntax styles.
+// style slots than term reserves; tokens then use the syntax styles. A theme
+// that fits only without underline and strikethrough is compiled without them.
 func NewTokenTheme(rules []TokenRule) *TokenTheme {
-	t := &TokenTheme{fgs: map[string]int{"": 0}}
+	t := &TokenTheme{fgs: map[string]int{"": 0}, fonts: map[fontStyle]int{0: 0}}
 	fgList := []string{""}
+	fontList := []fontStyle{0}
 	for order, rule := range rules {
 		parts := strings.Fields(rule.Selector)
 		if len(parts) == 0 || strings.HasPrefix(rule.Selector, "-") || strings.Contains(rule.Selector, " -") {
@@ -69,17 +97,35 @@ func NewTokenTheme(rules []TokenRule) *TokenTheme {
 		}
 		if rule.FontStyle != nil {
 			compiled.hasFont = true
-			compiled.bold = strings.Contains(*rule.FontStyle, "bold")
-			compiled.italic = strings.Contains(*rule.FontStyle, "italic")
+			compiled.font = parseFontStyle(*rule.FontStyle)
+			if _, ok := t.fonts[compiled.font]; !ok {
+				t.fonts[compiled.font] = len(fontList)
+				fontList = append(fontList, compiled.font)
+			}
 		}
 		t.rules = append(t.rules, compiled)
 	}
-	if len(t.rules) == 0 || len(fgList)*fontStyles > term.MaxTokenStyles {
+	if len(fgList)*len(fontList) > term.MaxTokenStyles {
+		// Bold and italic alone need at most four slots per foreground.
+		t.fonts, fontList = map[fontStyle]int{0: 0}, []fontStyle{0}
+		for i := range t.rules {
+			font := t.rules[i].font & (fontBold | fontItalic)
+			t.rules[i].font = font
+			if _, ok := t.fonts[font]; !ok {
+				t.fonts[font] = len(fontList)
+				fontList = append(fontList, font)
+			}
+		}
+	}
+	if len(t.rules) == 0 || len(fgList)*len(fontList) > term.MaxTokenStyles {
 		return nil
 	}
 	for _, fg := range fgList {
-		for font := 0; font < fontStyles; font++ {
-			t.Styles = append(t.Styles, TokenStyle{Fg: fg, Bold: font&1 != 0, Italic: font&2 != 0})
+		for _, font := range fontList {
+			t.Styles = append(t.Styles, TokenStyle{
+				Fg: fg, Bold: font&fontBold != 0, Italic: font&fontItalic != 0,
+				Underline: font&fontUnderline != 0, Strikethrough: font&fontStrikethrough != 0,
+			})
 		}
 	}
 	return t
@@ -91,7 +137,7 @@ func NewTokenTheme(rules []TokenRule) *TokenTheme {
 // just a font style keeps the color of a broader one, as in vscode-textmate.
 // A level without a match keeps the enclosing level's settings.
 func (t *TokenTheme) resolve(names []string) term.Style {
-	fg, bold, italic, matched := "", false, false, false
+	fg, font, matched := "", fontStyle(0), false
 	for i := range names {
 		for _, rule := range t.matching(names, i) {
 			matched = true
@@ -99,21 +145,14 @@ func (t *TokenTheme) resolve(names []string) term.Style {
 				fg = rule.fg
 			}
 			if rule.hasFont {
-				bold, italic = rule.bold, rule.italic
+				font = rule.font
 			}
 		}
 	}
 	if !matched {
 		return term.StyleDefault
 	}
-	font := 0
-	if bold {
-		font |= 1
-	}
-	if italic {
-		font |= 2
-	}
-	return term.TokenStyle(t.fgs[fg]*fontStyles + font)
+	return term.TokenStyle(t.fgs[fg]*len(t.fonts) + t.fonts[font])
 }
 
 // matching returns the rules that apply at level, least specific first.

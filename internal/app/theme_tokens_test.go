@@ -28,3 +28,19 @@ func TestBuildStyleMapFillsTokenSlots(t *testing.T) {
 	}
 	t.Fatal("no token slot for #123456 bold")
 }
+
+func TestBuildStyleMapUnderlinesAndStrikesTokenSlots(t *testing.T) {
+	font := "underline strikethrough"
+	theme := config.DefaultTheme()
+	theme.TokenColors = []config.TokenColor{
+		{Scope: config.TokenScopes{"markup.deleted"}, Settings: config.TokenSettings{FontStyle: &font}},
+	}
+	m := BuildStyleMap(theme)
+	for i, style := range NewTokenTheme(theme).Styles {
+		got := m[term.TokenStyle(i)]
+		underlined := got.GetUnderlineStyle() != tcell.UnderlineStyleNone
+		if underlined != style.Underline || got.HasStrikeThrough() != style.Strikethrough {
+			t.Fatalf("token slot %d = %v, want underline %v strikethrough %v", i, got, style.Underline, style.Strikethrough)
+		}
+	}
+}
