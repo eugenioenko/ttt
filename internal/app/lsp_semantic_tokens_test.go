@@ -323,6 +323,48 @@ func TestSemanticTokenDecorationsRespectGrammarAndModifiers(t *testing.T) {
 	}
 }
 
+func TestSemanticTokenDecorationsKeepFontStylesAtTheDefaultColor(t *testing.T) {
+	tokens := []lsp.SemanticToken{
+		{Length: 1, Type: "parameter"},
+		{Start: 1, Length: 1, Type: "variable"},
+	}
+	plain := "#abb2bf"
+	italic := "italic"
+	named := config.DefaultTheme()
+	named.TokenColors = nil
+	named.Default.Fg = plain
+	named.Syntax.Variable = config.StyleDef{Fg: plain}
+	named.Syntax.Parameter = config.StyleDef{Fg: plain, Italic: true}
+	withRule := func(settings config.TokenSettings) config.ThemeConfig {
+		theme := config.DefaultTheme()
+		theme.Default.Fg = plain
+		theme.TokenColors = []config.TokenColor{{Scope: config.TokenScopes{"variable.parameter"}, Settings: settings}}
+		return theme
+	}
+	for _, test := range []struct {
+		name  string
+		theme config.ThemeConfig
+		want  int
+	}{
+		{"named style", named, 1},
+		{"token color", withRule(config.TokenSettings{Foreground: plain, FontStyle: &italic}), 1},
+		{"font style only", withRule(config.TokenSettings{FontStyle: &italic}), 0},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			withoutTokenTheme(t)
+			screen := term.NewTcellScreenFrom(nil)
+			ApplyThemeStyles(screen, test.theme)
+			decos := semanticTokenDecorations(screen, tokens, nil)
+			if len(decos) != test.want {
+				t.Fatalf("decorations = %+v, want %d", decos, test.want)
+			}
+			if test.want == 1 && (decos[0].StartCol != 0 || !screen.GetStyleMap()[decos[0].Style].HasItalic()) {
+				t.Errorf("decoration = %+v, want an italic parameter", decos[0])
+			}
+		})
+	}
+}
+
 func TestSemanticTokenDecorationsUseServerMapping(t *testing.T) {
 	withoutTokenTheme(t)
 	kinds := map[string]highlight.SemanticTokenKind{
