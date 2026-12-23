@@ -50,7 +50,10 @@
       "label": "Go",
       "docs": "https://go.dev/gopls/",
       "language": "go",
-      "server": {"command": ["gopls"]}
+      "server": {
+        "command": ["gopls"],
+        "initializationOptions": {"semanticTokens": true}
+      }
     },
     "haskell-language-server": {
       "label": "Haskell",
