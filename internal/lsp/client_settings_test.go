@@ -219,3 +219,26 @@ func TestClientsKeepTheirOwnSettings(t *testing.T) {
 		t.Errorf("server B got %s", got)
 	}
 }
+
+func TestInitializeWorkspaceFolders(t *testing.T) {
+	_, server, params := initializeWith(t, `{}`)
+	var p InitializeParams
+	if err := json.Unmarshal(params, &p); err != nil {
+		t.Fatal(err)
+	}
+	if p.Capabilities.Workspace == nil || !p.Capabilities.Workspace.WorkspaceFolders {
+		t.Fatal("workspaceFolders capability missing")
+	}
+	want := WorkspaceFolder{URI: "file:///tmp", Name: "tmp"}
+	if p.RootURI != want.URI || len(p.WorkspaceFolders) != 1 || p.WorkspaceFolders[0] != want {
+		t.Fatalf("unexpected workspace in initialize: %s", params)
+	}
+	if err := server.Send(json.RawMessage(`{"jsonrpc":"2.0","id":2,"method":"workspace/workspaceFolders"}`)); err != nil {
+		t.Fatal(err)
+	}
+	reply := receiveWithin(t, server)
+	var folders []WorkspaceFolder
+	if err := json.Unmarshal(reply.Result, &folders); err != nil || len(folders) != 1 || folders[0] != want {
+		t.Fatalf("unexpected workspace/workspaceFolders reply: %s", reply.Result)
+	}
+}

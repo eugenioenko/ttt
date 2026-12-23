@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -32,6 +33,8 @@ type Client struct {
 	// Per server from lsp.servers, sent during initialize.
 	initializationOptions any
 	settings              any
+
+	workspaceFolders []WorkspaceFolder
 
 	initializationTimeout time.Duration
 
@@ -229,6 +232,8 @@ func (c *Client) handleNotification(method string, params json.RawMessage) {
 func (c *Client) answer(method string, params json.RawMessage) (any, error) {
 	slog.Debug("lsp server request", "method", method)
 	switch method {
+	case "workspace/workspaceFolders":
+		return c.workspaceFolders, nil
 	case "workspace/configuration":
 		var p ConfigurationParams
 		_ = json.Unmarshal(params, &p)
@@ -375,7 +380,12 @@ func configurationSection(settings any, section string) any {
 }
 
 func (c *Client) initialize(ctx context.Context, rootURI string) error {
+	// Pyright ignores rootUri and otherwise opens a default workspace without project settings.
+	if rootURI != "" {
+		c.workspaceFolders = []WorkspaceFolder{{URI: rootURI, Name: filepath.Base(URIToPath(rootURI))}}
+	}
 	result, err := c.callContext(ctx, "initialize", InitializeParams{
+		WorkspaceFolders:      c.workspaceFolders,
 		ProcessID:             os.Getpid(),
 		RootURI:               rootURI,
 		InitializationOptions: c.initializationOptions,
@@ -416,8 +426,9 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 				},
 			},
 			Workspace: &WorkspaceClientCapabilities{
-				ApplyEdit:     true,
-				Configuration: true,
+				WorkspaceFolders: true,
+				ApplyEdit:        true,
+				Configuration:    true,
 				ExecuteCommand: &ExecuteCommandClientCapabilities{
 					DynamicRegistration: false,
 				},
