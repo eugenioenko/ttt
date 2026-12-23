@@ -458,7 +458,7 @@ To enable semantic highlighting for all supported languages in `settings.json`, 
 }
 ```
 
-gopls sends semantic tokens only when its `semanticTokens` option is on. Enabling Go in Language Tools adds the option to `settings.json`. If you enabled Go before TTT added it, disable and enable Go again in Language Tools, or add it yourself:
+gopls sends semantic tokens only when its `semanticTokens` option is on. Enabling Go in Language Tools adds the option to `settings.json`. If you enabled Go before TTT added it, add it to your existing `go` entry and keep the other fields:
 
 ```json
 {
