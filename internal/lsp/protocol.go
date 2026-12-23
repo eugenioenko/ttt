@@ -34,7 +34,13 @@ type TextDocumentPositionParams struct {
 	Position     Position               `json:"position"`
 }
 
+type WorkspaceFolder struct {
+	URI  string `json:"uri"`
+	Name string `json:"name"`
+}
+
 type InitializeParams struct {
+	WorkspaceFolders      []WorkspaceFolder  `json:"workspaceFolders"`
 	ProcessID             int                `json:"processId"`
 	RootURI               string             `json:"rootUri"`
 	Capabilities          ClientCapabilities `json:"capabilities"`
@@ -51,12 +57,13 @@ type ClientCapabilities struct {
 }
 
 type WorkspaceClientCapabilities struct {
-	ApplyEdit      bool                                       `json:"applyEdit,omitempty"`
-	Configuration  bool                                       `json:"configuration,omitempty"`
-	ExecuteCommand *ExecuteCommandClientCapabilities          `json:"executeCommand,omitempty"`
-	Diagnostics    *DiagnosticWorkspaceClientCapabilities     `json:"diagnostics,omitempty"`
-	InlayHint      *InlayHintWorkspaceClientCapabilities      `json:"inlayHint,omitempty"`
-	SemanticTokens *SemanticTokensWorkspaceClientCapabilities `json:"semanticTokens,omitempty"`
+	WorkspaceFolders bool                                       `json:"workspaceFolders,omitempty"`
+	ApplyEdit        bool                                       `json:"applyEdit,omitempty"`
+	Configuration    bool                                       `json:"configuration,omitempty"`
+	ExecuteCommand   *ExecuteCommandClientCapabilities          `json:"executeCommand,omitempty"`
+	Diagnostics      *DiagnosticWorkspaceClientCapabilities     `json:"diagnostics,omitempty"`
+	InlayHint        *InlayHintWorkspaceClientCapabilities      `json:"inlayHint,omitempty"`
+	SemanticTokens   *SemanticTokensWorkspaceClientCapabilities `json:"semanticTokens,omitempty"`
 }
 
 type ExecuteCommandClientCapabilities struct {
