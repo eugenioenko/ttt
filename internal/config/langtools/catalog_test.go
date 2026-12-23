@@ -277,8 +277,8 @@ func TestEnableKeepsRootMarkersForSameServer(t *testing.T) {
 	pyright := catalogTool(t, "pyright")
 	Enable(&s, pyright)
 	cfg := s.LSP.Servers[pyright.Key]
-	if !slices.Equal(cfg.RootMarkers, []string{"pyrightconfig.json", "pyproject.toml"}) {
-		t.Fatalf("default markers = %v", cfg.RootMarkers)
+	if cfg.RootMarkers != nil {
+		t.Fatalf("enabling wrote built-in markers to settings: %v", cfg.RootMarkers)
 	}
 	cfg.RootMarkers = []string{"project.marker"}
 	s.LSP.Servers[pyright.Key] = cfg
@@ -287,7 +287,7 @@ func TestEnableKeepsRootMarkersForSameServer(t *testing.T) {
 		t.Errorf("re-enabling changed markers to %v", got)
 	}
 	Enable(&s, catalogTool(t, "ruff"))
-	if got := s.LSP.Servers[pyright.Key].RootMarkers; !slices.Equal(got, []string{".ruff.toml", "ruff.toml", "pyproject.toml"}) {
+	if got := s.LSP.Servers[pyright.Key].RootMarkers; got != nil {
 		t.Errorf("switching to Ruff gave markers %v", got)
 	}
 }

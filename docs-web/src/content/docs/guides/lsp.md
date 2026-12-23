@@ -504,7 +504,9 @@ With semantic highlighting on, the Output panel lists the types a server announc
 
 ### Project roots: the `rootMarkers` field
 
-TTT searches upward from the opened file for these project markers, even when you open a single file. Explicit `rootMarkers` override the built-in list. Set `"rootMarkers": []` to disable marker discovery for a server. Files that resolve to the same root share a server instance for that server configuration.
+By default a server starts in the workspace folder that contains the file. In a multi-folder workspace, each folder gets its own server.
+
+When you open a file without a folder, TTT searches upward from it for these project markers and starts the server in the directory it finds. Set `"rootMarkers": []` to turn this off for a server.
 
 | Executable | Markers in priority order |
 | --- | --- |
@@ -525,7 +527,7 @@ TTT searches upward from the opened file for these project markers, even when yo
 | `vue-language-server` | `tsconfig.json`, `jsconfig.json`, `package.json` |
 | `zls` | `build.zig`, `build.zig.zon` |
 
-Some servers need to start in the project's own directory, for example when one folder holds several projects. Add `rootMarkers` to list the files or directories that mark a project root. Glob patterns like `*.sln` work too. TTT walks up from the opened file and starts one server per root it finds:
+Some servers need to start in the project's own directory even when a folder is open, for example when that folder holds several projects. Add `rootMarkers` to replace the built-in list and apply it to open folders too. It lists the files or directories that mark a project root. Glob patterns like `*.sln` work too. TTT walks up from the opened file and starts one server per root it finds:
 
 ```json
 {

@@ -36,6 +36,9 @@ type lspEntry struct {
 	// SemanticTokenTypes stays out of Server, which is copied to settings when
 	// the tool is enabled, so existing setups get catalog updates.
 	SemanticTokenTypes map[string]string `json:"semanticTokenTypes,omitempty"`
+	// RootMarkers stays out of Server too: markers in settings also split an
+	// open folder into one server per root.
+	RootMarkers []string `json:"rootMarkers,omitempty"`
 }
 
 type debugEntry struct {
@@ -76,6 +79,7 @@ type Tool struct {
 	Extensions []string
 
 	SemanticTokenTypes map[string]string
+	RootMarkers        []string
 }
 
 func (t Tool) Command() []string {
@@ -163,7 +167,7 @@ func parse(data []byte) ([]Tool, error) {
 	}
 	tools := make([]Tool, 0, len(f.LSP)+len(f.Debug)+len(f.Formatters))
 	for id, e := range f.LSP {
-		tools = append(tools, Tool{ID: id, Label: e.Label, Kind: KindLSP, Key: e.Language, Priority: e.Priority, Docs: e.Docs, Detect: e.Detect, Server: e.Server, SemanticTokenTypes: e.SemanticTokenTypes})
+		tools = append(tools, Tool{ID: id, Label: e.Label, Kind: KindLSP, Key: e.Language, Priority: e.Priority, Docs: e.Docs, Detect: e.Detect, Server: e.Server, SemanticTokenTypes: e.SemanticTokenTypes, RootMarkers: e.RootMarkers})
 	}
 	for id, e := range f.Debug {
 		tools = append(tools, Tool{ID: id, Label: e.Label, Kind: KindDebug, Key: e.Adapter, Docs: e.Docs, Detect: e.Detect, Adapter: e.Config})
@@ -288,17 +292,13 @@ func Disable(s *config.Settings, t Tool) {
 	}
 }
 
-func RootMarkers(cfg config.LSPServerConfig) []string {
-	if cfg.RootMarkers != nil || len(cfg.Command) == 0 {
-		return cfg.RootMarkers
-	}
-	tools, err := Tools()
-	if err != nil {
-		return nil
-	}
-	for _, tool := range tools {
-		if tool.Kind == KindLSP && len(tool.Server.RootMarkers) > 0 && sameExecutable(cfg.Command, tool.Server.Command) {
-			return slices.Clone(tool.Server.RootMarkers)
+// BuiltInRootMarkers returns the catalog's project markers for the server's
+// executable.
+func BuiltInRootMarkers(server config.LSPServerConfig) []string {
+	tools, _ := Tools()
+	for _, t := range tools {
+		if t.Kind == KindLSP && len(t.RootMarkers) > 0 && sameExecutable(server.Command, t.Command()) {
+			return slices.Clone(t.RootMarkers)
 		}
 	}
 	return nil
