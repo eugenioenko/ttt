@@ -70,6 +70,31 @@ func fixedOptions(items func() []widgets.SelectItem) func(*config.Settings) []wi
 
 func section(title string) settingField { return settingField{Label: title, Kind: settingSection} }
 
+func inlayHintsItems() []widgets.SelectItem {
+	return []widgets.SelectItem{
+		{ID: "", Label: i18n.Text("settings.perServer")},
+		{ID: "on", Label: i18n.Text("settings.on")},
+		{ID: "off", Label: i18n.Text("settings.off")},
+	}
+}
+
+func inlayHintsMode(s *config.Settings) string {
+	switch {
+	case s.LSP.InlayHints == nil:
+		return ""
+	case *s.LSP.InlayHints:
+		return "on"
+	}
+	return "off"
+}
+
+func setInlayHintsMode(s *config.Settings, mode string) {
+	s.LSP.InlayHints = nil
+	if mode != "" {
+		s.LSP.InlayHints = boolPtr(mode == "on")
+	}
+}
+
 func settingsCategories() []settingsCategory {
 	return []settingsCategory{
 		{Title: i18n.Text("settings.general"), Fields: []settingField{
@@ -246,6 +271,36 @@ func settingsCategories() []settingsCategory {
 				SetBool: func(s *config.Settings, v bool) { s.Editor.FocusOnOpen = v }},
 		}},
 		{Title: i18n.Text("settings.languages"), Pane: (*settingsView).languageToolsPane},
+		{Title: i18n.Text("settings.lsp"), Fields: []settingField{
+			section(i18n.Text("menu.codeAssist")),
+			{Label: i18n.Text("menu.lSPCodeAssist"), Kind: settingBool,
+				GetBool: func(s *config.Settings) bool { return s.LSP.IsEnabled() },
+				SetBool: func(s *config.Settings, v bool) { s.LSP.Enabled = boolPtr(v) }},
+			{Label: i18n.Text("general.semanticHighlighting"), Kind: settingBool,
+				GetBool: func(s *config.Settings) bool { return s.LSP.IsSemanticTokensEnabled() },
+				SetBool: func(s *config.Settings, v bool) { s.LSP.SemanticTokens = boolPtr(v) }},
+			{Label: i18n.Text("menu.inlayHints"), Kind: settingEnum, Options: fixedOptions(inlayHintsItems),
+				GetString: inlayHintsMode, SetString: setInlayHintsMode},
+			{Label: i18n.Text("menu.lSPHover"), Kind: settingBool,
+				GetBool: func(s *config.Settings) bool { return s.LSP.IsHoverEnabled() },
+				SetBool: func(s *config.Settings, v bool) { s.LSP.Hover = boolPtr(v) }},
+			{Label: i18n.Text("settings.hoverDelayMs"), Kind: settingInt, Min: 1,
+				GetInt: func(s *config.Settings) int { return s.LSP.HoverDelay },
+				SetInt: func(s *config.Settings, v int) { s.LSP.HoverDelay = v }},
+			{Label: i18n.Text("settings.saveOnRename"), Kind: settingBool,
+				GetBool: func(s *config.Settings) bool { return s.LSP.SaveOnRename },
+				SetBool: func(s *config.Settings, v bool) { s.LSP.SaveOnRename = v }},
+			section(i18n.Text("settings.languageServers")),
+			{Label: i18n.Text("settings.shareServerAcrossFolders"), Kind: settingBool,
+				GetBool: func(s *config.Settings) bool { return s.LSP.IsServerSharedAcrossFolders() },
+				SetBool: func(s *config.Settings, v bool) { s.LSP.ShareServerAcrossFolders = boolPtr(v) }},
+			{Label: i18n.Text("settings.notifyAvailability"), Kind: settingBool,
+				GetBool: func(s *config.Settings) bool { return s.LSP.ShouldNotifyAvailability() },
+				SetBool: func(s *config.Settings, v bool) { s.LSP.NotifyAvailability = boolPtr(v) }},
+			{Label: i18n.Text("settings.notifyMissingServer"), Kind: settingBool,
+				GetBool: func(s *config.Settings) bool { return s.LSP.ShouldNotifyMissingServer() },
+				SetBool: func(s *config.Settings, v bool) { s.LSP.NotifyMissingServer = boolPtr(v) }},
+		}},
 		{Title: i18n.Text("settings.markdown"), Fields: []settingField{
 			{Label: i18n.Text("markdown.rememberViewState"), Kind: settingBool,
 				GetBool: func(s *config.Settings) bool { return s.Markdown.RememberViewState },
@@ -295,12 +350,6 @@ func settingsCategories() []settingsCategory {
 			{Label: i18n.Text("settings.syntaxHighlight"), Kind: settingBool, Restart: true,
 				GetBool: func(s *config.Settings) bool { return s.Editor.IsSyntaxHighlightEnabled() },
 				SetBool: func(s *config.Settings, v bool) { s.Editor.SyntaxHighlight = boolPtr(v) }},
-			{Label: i18n.Text("general.semanticHighlighting"), Kind: settingBool,
-				GetBool: func(s *config.Settings) bool { return s.LSP.IsSemanticTokensEnabled() },
-				SetBool: func(s *config.Settings, v bool) { s.LSP.SemanticTokens = boolPtr(v) }},
-			{Label: i18n.Text("settings.shareServerAcrossFolders"), Kind: settingBool,
-				GetBool: func(s *config.Settings) bool { return s.LSP.IsServerSharedAcrossFolders() },
-				SetBool: func(s *config.Settings, v bool) { s.LSP.ShareServerAcrossFolders = boolPtr(v) }},
 			{Label: i18n.Text("settings.bracketPairColors"), Kind: settingBool,
 				GetBool: func(s *config.Settings) bool { return s.Editor.BracketPairColorization },
 				SetBool: func(s *config.Settings, v bool) { s.Editor.BracketPairColorization = v }},
