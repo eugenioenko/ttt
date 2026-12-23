@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as tui from "./tui.js";
 import { cleanupDir, createTempDir, createTempFile } from "./helpers.js";
@@ -94,6 +94,7 @@ function expectedInitialize(root) {
   return {
     processId: expect.any(Number),
     rootUri: `file://${root}`,
+    workspaceFolders: [{ uri: `file://${root}`, name: basename(root) }],
     capabilities: {
       textDocument: {
         completion: {
@@ -151,6 +152,7 @@ function expectedInitialize(root) {
         },
       },
       workspace: {
+        workspaceFolders: true,
         applyEdit: true,
         configuration: true,
         executeCommand: {},
