@@ -2,10 +2,14 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/eugenioenko/ttt/v2/internal/asynctask"
+	"github.com/eugenioenko/ttt/v2/internal/config/langtools"
 	"github.com/eugenioenko/ttt/v2/internal/highlight"
 	"github.com/eugenioenko/ttt/v2/internal/lsp"
 	"github.com/eugenioenko/ttt/v2/internal/term"
@@ -51,6 +55,8 @@ type semanticTokenOwner struct {
 	// applied records the server, root, and client that colored each document,
 	// so a stopped root clears only its own tokens.
 	applied map[string]semanticTokensKey
+	// reported holds the last mapping notice logged for each server.
+	reported map[string]string
 }
 
 func newSemanticTokenOwner(a *App) *semanticTokenOwner {
@@ -59,6 +65,7 @@ func newSemanticTokenOwner(a *App) *semanticTokenOwner {
 		requests:  make(map[string]*asynctask.Task[semanticTokensReply]),
 		refreshes: make(map[string]*asynctask.Task[struct{}]),
 		applied:   make(map[string]semanticTokensKey),
+		reported:  make(map[string]string),
 	}
 }
 
@@ -244,7 +251,8 @@ func (a *App) applySemanticTokens(key semanticTokensKey, reply semanticTokensRep
 		!a.LspManager.IsCurrentClient(key.server, key.root, reply.client) {
 		return
 	}
-	decos := semanticTokenDecorations(a.Screen, reply.tokens)
+	kinds := a.semanticTokens.kinds(key.server, reply.client.SemanticTokenLegend().TokenTypes)
+	decos := semanticTokenDecorations(a.Screen, reply.tokens, kinds)
 	key.client = reply.client
 	a.semanticTokens.applied[key.path] = key
 	for _, group := range a.editorGroups() {
@@ -252,10 +260,48 @@ func (a *App) applySemanticTokens(key semanticTokensKey, reply semanticTokensRep
 	}
 }
 
+// lexicalTokenTypes are standard types ttt leaves to the grammar.
+var lexicalTokenTypes = []string{"keyword", "modifier", "comment", "string", "number", "regexp", "operator", "label"}
+
+// kinds resolves the server's token type mapping and logs, once, the types in
+// its legend that have none, so users can map them in settings.
+func (o *semanticTokenOwner) kinds(server string, legend []string) map[string]highlight.SemanticTokenKind {
+	kinds := make(map[string]highlight.SemanticTokenKind)
+	var invalid, unmapped []string
+	for name, target := range langtools.SemanticTokenTypes(o.app.LspManager.ServerConfig(server)) {
+		kind, ok := highlight.ParseSemanticTokenKind(target)
+		if !ok {
+			invalid = append(invalid, fmt.Sprintf("%s: %q", name, target))
+			continue
+		}
+		kinds[name] = kind
+	}
+	for _, name := range legend {
+		_, mapped := kinds[name]
+		if !mapped && !highlight.IsSemanticTokenType(name) && !slices.Contains(lexicalTokenTypes, name) {
+			unmapped = append(unmapped, name)
+		}
+	}
+	slices.Sort(invalid)
+	slices.Sort(unmapped)
+	level, notice := "info", ""
+	if len(unmapped) > 0 {
+		notice = "semantic token types without a mapping: " + strings.Join(slices.Compact(unmapped), ", ")
+	}
+	if len(invalid) > 0 {
+		level, notice = "warn", "invalid semanticTokenTypes: "+strings.Join(invalid, ", ")
+	}
+	if notice != "" && o.reported[server] != notice {
+		o.app.LogOutput(level, "lsp:"+server, notice)
+	}
+	o.reported[server] = notice
+	return kinds
+}
+
 // semanticTokenDecorations turns a server's tokens into foreground overrides.
 // A token the active theme leaves at the default color is dropped, so the
 // grammar keeps its own color there.
-func semanticTokenDecorations(screen *term.TcellScreen, tokens []lsp.SemanticToken) []ui.Decoration {
+func semanticTokenDecorations(screen *term.TcellScreen, tokens []lsp.SemanticToken, kinds map[string]highlight.SemanticTokenKind) []ui.Decoration {
 	if len(tokens) == 0 {
 		return nil
 	}
@@ -263,6 +309,11 @@ func semanticTokenDecorations(screen *term.TcellScreen, tokens []lsp.SemanticTok
 	styles := make(map[highlight.SemanticTokenKind]term.Style)
 	for _, tok := range tokens {
 		kind := highlight.SemanticTokenKind{Type: tok.Type, Readonly: tok.Readonly, DefaultLibrary: tok.DefaultLibrary}
+		if mapped, ok := kinds[tok.Type]; ok {
+			kind.Type = mapped.Type
+			kind.Readonly = kind.Readonly || mapped.Readonly
+			kind.DefaultLibrary = kind.DefaultLibrary || mapped.DefaultLibrary
+		}
 		style, ok := styles[kind]
 		if !ok {
 			style = kind.Style()

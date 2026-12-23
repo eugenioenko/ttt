@@ -234,3 +234,39 @@ func TestFormatterAutoDetectPreservesCustomAndDisabledExtensions(t *testing.T) {
 		t.Fatal("repeated auto-detect should leave settings alone")
 	}
 }
+
+func TestSemanticTokenTypesReachExistingSetups(t *testing.T) {
+	server := config.LSPServerConfig{
+		Command:            []string{"/opt/bin/rust-analyzer"},
+		SemanticTokenTypes: map[string]string{"const": "", "lifetime": "typeParameter"},
+	}
+	got := SemanticTokenTypes(server)
+	for name, want := range map[string]string{"typeAlias": "type", "const": "", "lifetime": "typeParameter"} {
+		if value, ok := got[name]; !ok || value != want {
+			t.Errorf("%s = %q, %v, want %q", name, value, ok, want)
+		}
+	}
+	if got := SemanticTokenTypes(config.LSPServerConfig{Command: []string{"custom-server"}}); len(got) != 0 {
+		t.Errorf("unknown server mapping = %v, want none", got)
+	}
+	if got := SemanticTokenTypes(config.LSPServerConfig{Command: []string{"rust-analyzer"}})["const"]; got != "variable.readonly" {
+		t.Errorf("user entries changed the catalog: const = %q", got)
+	}
+}
+
+func TestEnablingDoesNotCopySemanticTokenTypesAndKeepsTheUsers(t *testing.T) {
+	s := config.DefaultSettings()
+	rust := catalogTool(t, "rust-analyzer")
+
+	Enable(&s, rust)
+	cfg := s.LSP.Servers[rust.Key]
+	if cfg.SemanticTokenTypes != nil {
+		t.Fatalf("enabling copied the catalog mapping to settings: %v", cfg.SemanticTokenTypes)
+	}
+	cfg.SemanticTokenTypes = map[string]string{"lifetime": "typeParameter"}
+	s.LSP.Servers[rust.Key] = cfg
+	Enable(&s, rust)
+	if got := s.LSP.Servers[rust.Key].SemanticTokenTypes["lifetime"]; got != "typeParameter" {
+		t.Fatalf("re-enabling dropped the user's mapping: %q", got)
+	}
+}

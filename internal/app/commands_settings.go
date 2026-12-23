@@ -133,6 +133,7 @@ func (a *App) ApplySettings(s config.Settings) {
 	a.appliedSettings.LSP.Servers = maps.Clone(s.LSP.Servers)
 	for key, server := range a.appliedSettings.LSP.Servers {
 		server.InlayHintsByLanguage = maps.Clone(server.InlayHintsByLanguage)
+		server.SemanticTokenTypes = maps.Clone(server.SemanticTokenTypes)
 		a.appliedSettings.LSP.Servers[key] = server
 	}
 	if s.Language.Locale != a.language.requested {

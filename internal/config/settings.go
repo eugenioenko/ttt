@@ -126,6 +126,10 @@ type LSPServerConfig struct {
 	Order                 int               `json:"order,omitempty"`
 	RootMarkers           []string          `json:"rootMarkers,omitempty"`
 	Ignore                []string          `json:"ignore,omitempty"`
+	// SemanticTokenTypes maps the server's own semantic token types to standard
+	// ones, with optional modifiers: "const": "variable.readonly". An empty
+	// value leaves the type to the grammar. It overrides the catalog's mapping.
+	SemanticTokenTypes map[string]string `json:"semanticTokenTypes,omitempty"`
 	// InitializationOptions is sent verbatim as initializationOptions of the
 	// initialize request. Settings is sent as workspace/didChangeConfiguration
 	// after initialization and answers the server's workspace/configuration
