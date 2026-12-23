@@ -656,6 +656,11 @@ func TestBundledThemesDistinguishParametersAndReadonlyVariables(t *testing.T) {
 					t.Errorf("readonlyVariable has the same color as %s: %s", slot, style.Fg)
 				}
 			}
+			for surface, bg := range map[string]string{"background": th.Default.Bg, "active line": th.Editor.ActiveLine.Bg} {
+				if ratio := testColorContrast(s.ReadonlyVariable.Fg, bg); ratio < 4.5 {
+					t.Errorf("readonlyVariable contrast on the %s is %.2f:1, want >=4.5:1", surface, ratio)
+				}
+			}
 		})
 	}
 }
