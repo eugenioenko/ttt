@@ -308,7 +308,7 @@ func TestLSPBuiltInProjectRoots(t *testing.T) {
 	}
 }
 
-func TestBuiltInRootMarkersForExistingCommands(t *testing.T) {
+func TestRootMarkerHintsForExistingCommands(t *testing.T) {
 	for _, tt := range []struct {
 		command, marker string
 	}{
@@ -348,7 +348,7 @@ func TestBuiltInRootMarkersForExistingCommands(t *testing.T) {
 	}
 }
 
-func TestLSPOpenFolderIgnoresBuiltInRootMarkers(t *testing.T) {
+func TestLSPOpenFolderIgnoresRootMarkerHints(t *testing.T) {
 	outer := t.TempDir()
 	folder := filepath.Join(outer, "repo")
 	inside := filepath.Join(folder, "packages", "a", "index.ts")
