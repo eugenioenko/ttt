@@ -17,14 +17,14 @@ import (
 // these tests work; it opens on General.
 func openSettings(t *testing.T) *testHarness {
 	t.Helper()
-	h := newTestHarness(t, 120, 40)
+	h := newTestHarness(t, 130, 40)
 	h.exec("settings.openUI")
 	clickRowControl(t, h, "Editor", "Editor")
 	return h
 }
 
 func TestSettingsViewOpensAsTab(t *testing.T) {
-	h := newTestHarness(t, 120, 40)
+	h := newTestHarness(t, 130, 40)
 	h.exec("settings.openUI")
 
 	screen := h.screenText()
@@ -486,5 +486,29 @@ func TestSettingsMouseScrollLines(t *testing.T) {
 	}
 	if got := h.app.EditorGroup.Editor.MouseScrollLines; got != 20 {
 		t.Fatalf("live mouse scroll lines = %d, want 20", got)
+	}
+}
+
+func TestSettingsLSPTab(t *testing.T) {
+	h := openSettings(t)
+	clickRowControl(t, h, "LSP", "LSP")
+
+	if !rowHas(h, "Share servers across folders", checkedBox) || !rowHas(h, "Semantic Highlighting", uncheckedBox) || !rowHas(h, "Inlay Hints", "Per server") {
+		t.Fatalf("LSP tab does not show the defaults:\n%s", h.screenText())
+	}
+	clickRowControl(t, h, "Share servers across folders", checkedBox)
+	clickRowControl(t, h, "Inlay Hints", "Per server")
+	clickRowControl(t, h, "Off", "Off")
+	clickRowControl(t, h, "Apply", "Apply")
+
+	lsp := h.app.Settings.LSP
+	if lsp.IsServerSharedAcrossFolders() {
+		t.Error("Apply did not turn folder sharing off")
+	}
+	if lsp.InlayHints == nil || *lsp.InlayHints {
+		t.Errorf("inlay hints = %v, want off", lsp.InlayHints)
+	}
+	if lsp.SemanticTokens != nil || lsp.Hover != nil || lsp.Enabled != nil {
+		t.Error("Apply wrote settings that were not changed")
 	}
 }

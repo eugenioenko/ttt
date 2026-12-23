@@ -269,7 +269,7 @@ func TestOptionsMenuDynamicChecked(t *testing.T) {
 func TestSemanticHighlightingSettingsAndOptions(t *testing.T) {
 	h := openSettings(t)
 	defer h.stop()
-	clickRowControl(t, h, "Appearance", "Appearance")
+	clickRowControl(t, h, "LSP", "LSP")
 
 	const command = "options.toggleLSPSemanticTokens"
 	const label = "Semantic Highlighting"
@@ -288,10 +288,15 @@ func TestSemanticHighlightingSettingsAndOptions(t *testing.T) {
 		t.Fatal("Settings did not save the opt-in")
 	}
 
+	clickRowControl(t, h, "Appearance", "Appearance")
 	clickRowControl(t, h, "Pointer shapes", checkedBox)
 	h.exec(command)
-	if !rowHas(h, label, uncheckedBox) || !rowHas(h, "Pointer shapes", uncheckedBox) {
-		t.Fatalf("Options should update the open form and preserve pending edits:\n%s", h.screenText())
+	if !rowHas(h, "Pointer shapes", uncheckedBox) {
+		t.Fatalf("Options should preserve pending edits:\n%s", h.screenText())
+	}
+	clickRowControl(t, h, "LSP", "LSP")
+	if !rowHas(h, label, uncheckedBox) {
+		t.Fatalf("Options should update the open form:\n%s", h.screenText())
 	}
 	saved := config.LoadSettings()
 	if saved.LSP.SemanticTokens == nil || *saved.LSP.SemanticTokens {
@@ -309,7 +314,7 @@ func TestSemanticHighlightingSettingsAndOptions(t *testing.T) {
 func TestSemanticHighlightingCanReverseMatchingOptionsToggle(t *testing.T) {
 	h := openSettings(t)
 	defer h.stop()
-	clickRowControl(t, h, "Appearance", "Appearance")
+	clickRowControl(t, h, "LSP", "LSP")
 	clickRowControl(t, h, "Semantic Highlighting", uncheckedBox)
 	h.exec("options.toggleLSPSemanticTokens")
 	if !h.app.Settings.LSP.IsSemanticTokensEnabled() {

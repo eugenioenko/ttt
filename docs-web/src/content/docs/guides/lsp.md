@@ -442,7 +442,7 @@ TTT requests hints for the whole document after the active file settles, so hint
 
 ### Semantic tokens
 
-Semantic highlighting is **off by default**. Turn it on in **Settings → Appearance → Code → Semantic Highlighting** and select **Apply**, or use **Options → Code Assist → Semantic Highlighting**. The command palette also offers **Toggle Semantic Highlighting**. Changes take effect across open files without restarting.
+Semantic highlighting is **off by default**. Turn it on in **Settings → LSP → Semantic Highlighting** and select **Apply**, or use **Options → Code Assist → Semantic Highlighting**. The command palette also offers **Toggle Semantic Highlighting**. Changes take effect across open files without restarting.
 
 With semantic highlighting enabled, TTT requests the active document's full token list from servers that advertise `semanticTokensProvider`. It refreshes the list after edits settle and when you switch tabs. The server can identify variables, parameters and properties that the grammar treats as plain text, so TTT can color them by role.
 
@@ -512,7 +512,12 @@ With folders open, one server handles all of them, so it sees unsaved changes in
 | Several folders | 1 server | 1 per folder | 1 per project |
 | Files without a folder | 1 per project | 1 per project | 1 per project |
 
-Set `lsp.shareServerAcrossFolders` to `false` when a server handles several folders badly, or to keep unrelated projects apart. The Roslyn C# server opens one solution, so it always gets its own process per folder.
+Set `lsp.shareServerAcrossFolders` to `false`, or turn off **Settings → LSP → Share servers across folders**, when a server handles several folders badly or to keep unrelated projects apart. Two cases to know:
+
+- **TypeScript:** the first folder decides the TypeScript version for all of them. If your folders use different versions, or only a later folder has TypeScript installed, turn sharing off.
+- **Python:** Pyright analyzes each folder on its own, so changes and renames in one folder do not reach the others.
+
+The Roslyn C# server opens one solution, so it always gets its own process per folder.
 
 When you open a file without a folder, TTT searches upward from it for these project markers and starts the server in the directory it finds. Set `"rootMarkers": []` to turn this off for a server.
 
