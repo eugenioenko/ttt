@@ -255,6 +255,9 @@ func (a *App) refreshWorkspaceWidgets() {
 	if a.Settings != nil {
 		a.publishLSPExclusions()
 	}
+	if a.LspManager != nil {
+		a.LspManager.SetFolders(paths)
+	}
 	a.RememberRecentFolders()
 	wasEmpty := len(a.Explorer.Roots) == 0
 

@@ -7,6 +7,7 @@ import (
 	"github.com/eugenioenko/ttt/v2/internal/jsonrpc"
 	"io"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -64,8 +65,30 @@ func runFakeServer(mode string) error {
 				fmt.Fprintln(os.Stderr, "initializing")
 				continue
 			}
-			if err := reply(msg.ID, map[string]any{"capabilities": map[string]any{}}); err != nil {
+			caps := map[string]any{}
+			if strings.HasPrefix(mode, "folders") {
+				var params InitializeParams
+				if err := json.Unmarshal(msg.Params, &params); err != nil {
+					return err
+				}
+				logFolders("init", params.WorkspaceFolders)
+				if mode == "folders" {
+					caps["workspace"] = map[string]any{"workspaceFolders": map[string]any{"changeNotifications": "id"}}
+				}
+			}
+			if err := reply(msg.ID, map[string]any{"capabilities": caps}); err != nil {
 				return err
+			}
+		case "workspace/didChangeWorkspaceFolders":
+			var params DidChangeWorkspaceFoldersParams
+			if err := json.Unmarshal(msg.Params, &params); err != nil {
+				return err
+			}
+			if len(params.Event.Added) > 0 {
+				logFolders("added", params.Event.Added)
+			}
+			if len(params.Event.Removed) > 0 {
+				logFolders("removed", params.Event.Removed)
 			}
 		case "shutdown":
 			if mode == "hang" {
@@ -78,6 +101,14 @@ func runFakeServer(mode string) error {
 			return nil
 		}
 	}
+}
+
+func logFolders(kind string, folders []WorkspaceFolder) {
+	uris := make([]string, len(folders))
+	for i, f := range folders {
+		uris[i] = f.URI
+	}
+	fmt.Fprintln(os.Stderr, "folders", kind, strings.Join(uris, ","))
 }
 
 func fakeServerManager(t *testing.T, mode string) *Manager {

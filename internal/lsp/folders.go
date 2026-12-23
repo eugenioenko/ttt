@@ -1,0 +1,154 @@
+package lsp
+
+import (
+	"encoding/json"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+// SetFolders records the open workspace folders and tells the servers that
+// share them about the change.
+func (m *Manager) SetFolders(folders []string) {
+	m.mu.Lock()
+	if slices.Equal(m.folders, folders) {
+		m.mu.Unlock()
+		return
+	}
+	// A shared server outlives the folder it started in as long as another of
+	// its folders stays open.
+	if !slices.ContainsFunc(folders, func(f string) bool { return slices.Contains(m.folders, f) }) {
+		clear(m.sharedRoots)
+	}
+	m.folders = slices.Clone(folders)
+	roots := make(map[string]string)
+	for server, root := range m.sharedRoots {
+		if m.servers[clientKey(server, root)] != nil {
+			roots[server] = root
+		}
+	}
+	m.mu.Unlock()
+	for server, root := range roots {
+		go func() {
+			if client := m.ReadyClient(server, root); client != nil {
+				m.syncFolders(client, server, root)
+			}
+		}()
+	}
+}
+
+// SharedRoot returns the directory of the one process that serves every open
+// folder, or "" when server runs one process per folder or project.
+func (m *Manager) SharedRoot(server string) string {
+	server = strings.ToLower(server)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.folders) == 0 || !m.sharesFoldersLocked(server) {
+		return ""
+	}
+	if root := m.sharedRoots[server]; root != "" && m.servers[clientKey(server, root)] != nil {
+		return root
+	}
+	if m.sharedRoots == nil {
+		m.sharedRoots = make(map[string]string)
+	}
+	m.sharedRoots[server] = m.folders[0]
+	return m.folders[0]
+}
+
+func (m *Manager) sharesFoldersLocked(server string) bool {
+	cfg, ok := m.config.Servers[server]
+	// Roslyn opens the one solution it finds under its root.
+	return ok && m.config.IsServerSharedAcrossFolders() && len(cfg.RootMarkers) == 0 && !isRoslynServer(server, cfg.Command)
+}
+
+func (m *Manager) foldersFor(server, root string) []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.folders) > 0 && m.sharedRoots[server] == root && m.sharesFoldersLocked(server) {
+		return slices.Clone(m.folders)
+	}
+	return nil
+}
+
+func (m *Manager) syncFolders(client *Client, server, root string) {
+	// Reading the folders inside the lock keeps an older list from being applied
+	// after a newer one.
+	client.folderSyncMu.Lock()
+	defer client.folderSyncMu.Unlock()
+	if folders := m.foldersFor(server, root); folders != nil {
+		if err := client.setWorkspaceFolders(folders); err != nil {
+			m.log(server, "error", "workspace folders: "+err.Error())
+		}
+	}
+}
+
+func workspaceFoldersOf(paths []string) []WorkspaceFolder {
+	folders := make([]WorkspaceFolder, len(paths))
+	for i, path := range paths {
+		folders[i] = WorkspaceFolder{URI: FileURI(path), Name: filepath.Base(path)}
+	}
+	return folders
+}
+
+// Called with folderSyncMu held. foldersMu is released before the write, which a
+// server waiting for its workspace/workspaceFolders reply could otherwise block.
+func (c *Client) setWorkspaceFolders(paths []string) error {
+	next := workspaceFoldersOf(paths)
+	without := func(from, remove []WorkspaceFolder) []WorkspaceFolder {
+		return slices.DeleteFunc(slices.Clone(from), func(f WorkspaceFolder) bool { return slices.Contains(remove, f) })
+	}
+	c.foldersMu.Lock()
+	event := WorkspaceFoldersChangeEvent{Added: without(next, c.workspaceFolders), Removed: without(c.workspaceFolders, next)}
+	c.workspaceFolders = next
+	wanted := c.folderChanges || len(c.folderRegistrations) > 0
+	c.foldersMu.Unlock()
+	if !wanted || len(event.Added)+len(event.Removed) == 0 {
+		return nil
+	}
+	return c.notify("workspace/didChangeWorkspaceFolders", DidChangeWorkspaceFoldersParams{Event: event})
+}
+
+func (c *Client) registerCapabilities(params json.RawMessage) {
+	var p RegistrationParams
+	_ = json.Unmarshal(params, &p)
+	c.foldersMu.Lock()
+	defer c.foldersMu.Unlock()
+	for _, r := range p.Registrations {
+		if r.Method == "workspace/didChangeWorkspaceFolders" {
+			if c.folderRegistrations == nil {
+				c.folderRegistrations = make(map[string]bool)
+			}
+			c.folderRegistrations[r.ID] = true
+		}
+	}
+}
+
+func (c *Client) unregisterCapabilities(params json.RawMessage) {
+	var p UnregistrationParams
+	_ = json.Unmarshal(params, &p)
+	c.foldersMu.Lock()
+	defer c.foldersMu.Unlock()
+	for _, r := range p.Unregistrations {
+		delete(c.folderRegistrations, r.ID)
+	}
+}
+
+func (c *Client) currentWorkspaceFolders() []WorkspaceFolder {
+	c.foldersMu.Lock()
+	defer c.foldersMu.Unlock()
+	return c.workspaceFolders
+}
+
+// ChangeNotifications is true, or a registration ID, when a server wants
+// workspace/didChangeWorkspaceFolders.
+type ChangeNotifications bool
+
+func (n *ChangeNotifications) UnmarshalJSON(data []byte) error {
+	var id string
+	if json.Unmarshal(data, &id) == nil {
+		*n = id != ""
+		return nil
+	}
+	return json.Unmarshal(data, (*bool)(n))
+}

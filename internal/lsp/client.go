@@ -34,7 +34,11 @@ type Client struct {
 	initializationOptions any
 	settings              any
 
-	workspaceFolders []WorkspaceFolder
+	folderSyncMu        sync.Mutex
+	foldersMu           sync.Mutex
+	folderRegistrations map[string]bool
+	workspaceFolders    []WorkspaceFolder
+	folderChanges       bool
 
 	initializationTimeout time.Duration
 
@@ -233,7 +237,7 @@ func (c *Client) answer(method string, params json.RawMessage) (any, error) {
 	slog.Debug("lsp server request", "method", method)
 	switch method {
 	case "workspace/workspaceFolders":
-		return c.workspaceFolders, nil
+		return c.currentWorkspaceFolders(), nil
 	case "workspace/configuration":
 		var p ConfigurationParams
 		_ = json.Unmarshal(params, &p)
@@ -251,7 +255,11 @@ func (c *Client) answer(method string, params json.RawMessage) (any, error) {
 			return ApplyWorkspaceEditResult{FailureReason: "workspace edits are not supported"}, nil
 		}
 		return c.OnApplyEdit(p.Edit), nil
-	case "client/registerCapability", "client/unregisterCapability":
+	case "client/registerCapability":
+		c.registerCapabilities(params)
+		return nil, nil
+	case "client/unregisterCapability":
+		c.unregisterCapabilities(params)
 		return nil, nil
 	case "workspace/diagnostic/refresh":
 		if c.OnDiagnosticRefresh != nil {
@@ -381,11 +389,13 @@ func configurationSection(settings any, section string) any {
 
 func (c *Client) initialize(ctx context.Context, rootURI string) error {
 	// Pyright ignores rootUri and otherwise opens a default workspace without project settings.
-	if rootURI != "" {
+	c.foldersMu.Lock()
+	if len(c.workspaceFolders) == 0 && rootURI != "" {
 		c.workspaceFolders = []WorkspaceFolder{{URI: rootURI, Name: filepath.Base(URIToPath(rootURI))}}
 	}
+	c.foldersMu.Unlock()
 	result, err := c.callContext(ctx, "initialize", InitializeParams{
-		WorkspaceFolders:      c.workspaceFolders,
+		WorkspaceFolders:      c.currentWorkspaceFolders(),
 		ProcessID:             os.Getpid(),
 		RootURI:               rootURI,
 		InitializationOptions: c.initializationOptions,
@@ -453,6 +463,9 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 		"textDocument/implementation": caps.ImplementationProvider,
 		"textDocument/typeDefinition": caps.TypeDefinitionProvider,
 	}
+	c.foldersMu.Lock()
+	c.folderChanges = bool(caps.Workspace.WorkspaceFolders.ChangeNotifications)
+	c.foldersMu.Unlock()
 	c.hover = bool(caps.HoverProvider)
 	c.codeActions = caps.CodeActionProvider
 	c.references = bool(caps.ReferencesProvider)
