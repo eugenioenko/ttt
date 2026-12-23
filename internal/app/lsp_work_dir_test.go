@@ -315,7 +315,9 @@ func TestBuiltInRootMarkersForExistingCommands(t *testing.T) {
 		{"gopls", "go.work"},
 		{"rust-analyzer", "Cargo.toml"},
 		{"jdtls", "settings.gradle"},
+		{"jdtls", "build.gradle.kts"},
 		{"kotlin-language-server", "settings.gradle.kts"},
+		{"kotlin-language-server", "build.gradle"},
 		{"ruff", ".ruff.toml"},
 		{"tsc", "tsconfig.json"},
 		{"vue-language-server", "package.json"},
@@ -327,7 +329,7 @@ func TestBuiltInRootMarkersForExistingCommands(t *testing.T) {
 		{"haskell-language-server-wrapper", "example.cabal"},
 		{"zls", "build.zig.zon"},
 	} {
-		t.Run(tt.command, func(t *testing.T) {
+		t.Run(tt.command+"/"+tt.marker, func(t *testing.T) {
 			project := t.TempDir()
 			src := filepath.Join(project, "src")
 			if err := os.Mkdir(src, 0o755); err != nil {

@@ -99,7 +99,7 @@
       "language": "java",
       "server": {
         "command": ["jdtls"],
-        "rootMarkers": ["settings.gradle", "settings.gradle.kts", "pom.xml", "build.gradle"]
+        "rootMarkers": ["settings.gradle", "settings.gradle.kts", "pom.xml", "build.gradle", "build.gradle.kts"]
       },
       "semanticTokenTypes": {
         "annotationMember": "method",
@@ -123,7 +123,7 @@
       "language": "kotlin",
       "server": {
         "command": ["kotlin-language-server"],
-        "rootMarkers": ["settings.gradle.kts", "settings.gradle", "build.gradle.kts", "pom.xml"]
+        "rootMarkers": ["settings.gradle.kts", "settings.gradle", "build.gradle.kts", "build.gradle", "pom.xml"]
       }
     },
     "lua-language-server": {

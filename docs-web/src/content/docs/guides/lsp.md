@@ -504,7 +504,7 @@ With semantic highlighting on, the Output panel lists the types a server announc
 
 ### Project roots: the `rootMarkers` field
 
-TTT searches upward from the opened file for these project markers, even when you open a single file. Explicit `rootMarkers` override the built-in list. Files that resolve to the same root share a server instance for that server configuration.
+TTT searches upward from the opened file for these project markers, even when you open a single file. Explicit `rootMarkers` override the built-in list. Set `"rootMarkers": []` to disable marker discovery for a server. Files that resolve to the same root share a server instance for that server configuration.
 
 | Executable | Markers in priority order |
 | --- | --- |
@@ -512,8 +512,8 @@ TTT searches upward from the opened file for these project markers, even when yo
 | `elixir-ls` | `mix.exs` |
 | `gopls` | `go.work`, `go.mod` |
 | `haskell-language-server-wrapper` | `hie.yaml`, `cabal.project`, `stack.yaml`, `*.cabal` |
-| `jdtls` | `settings.gradle`, `settings.gradle.kts`, `pom.xml`, `build.gradle` |
-| `kotlin-language-server` | `settings.gradle.kts`, `settings.gradle`, `build.gradle.kts`, `pom.xml` |
+| `jdtls` | `settings.gradle`, `settings.gradle.kts`, `pom.xml`, `build.gradle`, `build.gradle.kts` |
+| `kotlin-language-server` | `settings.gradle.kts`, `settings.gradle`, `build.gradle.kts`, `build.gradle`, `pom.xml` |
 | `lathe-launcher.sh` | `.lathe` |
 | `lua-language-server` | `.luarc.json`, `.luarc.jsonc` |
 | `phpactor` | `composer.json` |
