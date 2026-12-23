@@ -29,7 +29,9 @@ var semanticTokenScopes = map[string][]string{
 	"method":        {"entity.name.function.member", "support.function"},
 	"macro":         {"entity.name.function.preprocessor"},
 	// typescript-language-server reports methods under VS Code's older name.
-	"member":    {"entity.name.function.member", "support.function"},
+	"member": {"entity.name.function.member", "support.function"},
+	// VS Code falls back to entity.name.function; the narrower scope also picks
+	// up the decorator color of themes that set one.
 	"decorator": {"entity.name.decorator", "entity.name.function.decorator"},
 }
 

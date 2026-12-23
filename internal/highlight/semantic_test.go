@@ -78,7 +78,8 @@ func TestSemanticTokenStylesFollowTokenTheme(t *testing.T) {
 }
 
 // The expected scopes are VS Code's, from tokenClassificationRegistry.ts, so a
-// theme colors semantic tokens the same way in both editors.
+// theme colors semantic tokens the same way in both editors. Decorators also try
+// entity.name.function.decorator, which VS Code does not.
 func TestSemanticTokenScopesMatchVSCode(t *testing.T) {
 	tests := []struct {
 		kind   SemanticTokenKind
@@ -101,7 +102,7 @@ func TestSemanticTokenScopesMatchVSCode(t *testing.T) {
 		{SemanticTokenKind{Type: "member"}, []string{"entity.name.function.member", "support.function"}},
 		{SemanticTokenKind{Type: "member", DefaultLibrary: true}, []string{"support.function", "entity.name.function.member"}},
 		{SemanticTokenKind{Type: "macro"}, []string{"entity.name.function.preprocessor"}},
-		{SemanticTokenKind{Type: "decorator"}, []string{"entity.name.decorator", "entity.name.function"}},
+		{SemanticTokenKind{Type: "decorator"}, []string{"entity.name.decorator", "entity.name.function.decorator", "entity.name.function"}},
 		{SemanticTokenKind{Type: "variable"}, []string{"variable.other.readwrite", "entity.name.variable"}},
 		{SemanticTokenKind{Type: "variable", Readonly: true}, []string{"variable.other.constant", "variable.other.readwrite"}},
 		{SemanticTokenKind{Type: "parameter"}, []string{"variable.parameter"}},
