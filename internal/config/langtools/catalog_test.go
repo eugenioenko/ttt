@@ -108,6 +108,17 @@ func TestEnablingKeepsTheUsersIgnorePatterns(t *testing.T) {
 	}
 }
 
+func TestEnablingGoplsRequestsSemanticTokens(t *testing.T) {
+	s := config.DefaultSettings()
+	gopls := catalogTool(t, "gopls")
+
+	Enable(&s, gopls)
+	options, _ := s.LSP.Servers[gopls.Key].InitializationOptions.(map[string]any)
+	if options["semanticTokens"] != true {
+		t.Fatalf("initializationOptions = %v, want semanticTokens to be true", options)
+	}
+}
+
 func TestEnabledRecognizesHandWrittenEntries(t *testing.T) {
 	s := config.DefaultSettings()
 	s.LSP.Servers["go"] = config.LSPServerConfig{Command: []string{"/usr/local/bin/gopls", "-remote=auto"}}

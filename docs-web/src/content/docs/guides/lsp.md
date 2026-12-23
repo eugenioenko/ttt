@@ -458,6 +458,21 @@ To enable semantic highlighting for all supported languages in `settings.json`, 
 }
 ```
 
+gopls sends semantic tokens only when its `semanticTokens` option is on. Enabling Go in Language Tools adds the option to `settings.json`. If you enabled Go before TTT added it, add it to your existing `go` entry and keep the other fields:
+
+```json
+{
+  "lsp": {
+    "servers": {
+      "go": {
+        "command": ["gopls"],
+        "initializationOptions": { "semanticTokens": true }
+      }
+    }
+  }
+}
+```
+
 Turning semantic highlighting off clears the colors it added and stops semantic token requests. Tokens are also dropped when a file closes or its server stops, and requested again on the next edit or tab switch. TTT combines repeated `workspace/semanticTokens/refresh` requests from the same server and refreshes all of its open documents after 400 ms of quiet or at most two seconds of continuous requests. If a token request is still running, TTT queues one follow-up for that file. Existing colors stay visible until the replacements arrive. Plain Text mode hides semantic colors while keeping other decorations visible.
 
 ### Project roots: the `rootMarkers` field
