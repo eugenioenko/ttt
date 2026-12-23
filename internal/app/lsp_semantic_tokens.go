@@ -299,8 +299,8 @@ func (o *semanticTokenOwner) kinds(server string, legend []string) map[string]hi
 }
 
 // semanticTokenDecorations turns a server's tokens into foreground overrides.
-// A token the active theme leaves at the default color is dropped, so the
-// grammar keeps its own color there.
+// A token the active theme leaves at the default color, without a font style,
+// is dropped, so the grammar keeps its own color there.
 func semanticTokenDecorations(screen *term.TcellScreen, tokens []lsp.SemanticToken, kinds map[string]highlight.SemanticTokenKind) []ui.Decoration {
 	if len(tokens) == 0 {
 		return nil
@@ -317,7 +317,7 @@ func semanticTokenDecorations(screen *term.TcellScreen, tokens []lsp.SemanticTok
 		style, ok := styles[kind]
 		if !ok {
 			style = kind.Style()
-			if screen != nil && screen.HasDefaultForeground(style) {
+			if screen != nil && leavesGrammarStyle(screen, style) {
 				style = term.StyleDefault
 			}
 			styles[kind] = style
@@ -332,4 +332,13 @@ func semanticTokenDecorations(screen *term.TcellScreen, tokens []lsp.SemanticTok
 		})
 	}
 	return decos
+}
+
+func leavesGrammarStyle(screen *term.TcellScreen, style term.Style) bool {
+	if !screen.HasDefaultForeground(style) {
+		return false
+	}
+	s := screen.GetStyleMap()[style]
+	hasFont := s.HasBold() || s.HasItalic() || s.HasUnderline() || s.HasStrikeThrough()
+	return !hasFont || !highlight.SetsForeground(style)
 }
