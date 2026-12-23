@@ -108,6 +108,7 @@ type NoteText struct {
 	// MaxWidth caps the text's width in columns; 0 uses the pane's width.
 	MaxWidth int
 	Above    bool
+	Inline   bool
 	NoFill   bool
 	NoPad    bool
 	Action   string
@@ -118,12 +119,18 @@ type NoteText struct {
 // below the previous one; NoFill leaves trailing cells in the editor
 // background; Action is the click target of a clickable row.
 type NoteRow struct {
-	Text   string
-	Indent int
-	Style  term.Style
-	Above  bool
-	NoFill bool
-	Action string
+	Text    string
+	Indent  int
+	Style   term.Style
+	Above   bool
+	NoFill  bool
+	Action  string
+	Actions []NoteActionRange
+}
+
+type NoteActionRange struct {
+	Start, End int
+	Action     string
 }
 
 // ColSpan highlights the runes [Start, End) of one buffer line.
@@ -758,6 +765,12 @@ func (e *EditorPaneWidget) renderNoteRow(surface Surface, y, gutterW, editorW in
 	x := surface.DrawText(start, y, note.Text, gutterW+editorW, note.Style)
 	if note.Action != "" && x > start {
 		e.noteHits = append(e.noteHits, noteActionHit{y: y, x1: start, x2: x, action: note.Action})
+	}
+	for _, action := range note.Actions {
+		x1, x2 := start+action.Start, min(start+action.End, x)
+		if action.Action != "" && x1 < x2 {
+			e.noteHits = append(e.noteHits, noteActionHit{y: y, x1: x1, x2: x2, action: action.Action})
+		}
 	}
 	fill := note.Style
 	if note.NoFill {

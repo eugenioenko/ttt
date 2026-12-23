@@ -57,6 +57,44 @@ func TestAnnotationNoteTextWrapsToPaneWidth(t *testing.T) {
 	}
 }
 
+func TestInlineNotesShareRowAndPreserveActions(t *testing.T) {
+	o := NewAnnotationOverlay()
+	o.NoteTexts[0] = []NoteText{
+		{Text: "Run test", Style: term.StyleNote, Above: true, Inline: true, NoFill: true, NoPad: true, Action: "test"},
+		{Text: "2 references", Style: term.StyleNote, Above: true, Inline: true, NoFill: true, NoPad: true, Action: "references"},
+	}
+	o.wrapNotes(40, true)
+
+	rows := o.Notes[0]
+	if len(rows) != 1 {
+		t.Fatalf("rows = %+v, want one horizontal row", rows)
+	}
+	if rows[0].Text != "Run test  2 references" {
+		t.Fatalf("row text = %q, want both notes on one row", rows[0].Text)
+	}
+	want := []NoteActionRange{{Start: 0, End: 8, Action: "test"}, {Start: 10, End: 22, Action: "references"}}
+	if !reflect.DeepEqual(rows[0].Actions, want) {
+		t.Fatalf("actions = %+v, want %+v", rows[0].Actions, want)
+	}
+
+	e := newRowsEditor([]string{"a"}, 40, 4)
+	e.SetDiffOverlay(o)
+	renderGrid(e)
+	for _, tc := range []struct {
+		x    int
+		want string
+	}{{1, "test"}, {11, "references"}} {
+		if got, ok := e.NoteActionAt(e.GetRect().X+e.GutterWidth()+tc.x, e.GetRect().Y); !ok || got != tc.want {
+			t.Errorf("note action at %d = %q, %v; want %q", tc.x, got, ok, tc.want)
+		}
+	}
+
+	narrowRows := wrapInlineNotes(o.NoteTexts[0], 14)
+	if len(narrowRows) != 2 || narrowRows[0].Text != "Run test" || narrowRows[1].Text != "2 references" {
+		t.Fatalf("narrow inline rows = %+v, want both notes on separate rows", narrowRows)
+	}
+}
+
 func TestWrapNoteTextDropsDeepIndentAndSplitsLongWords(t *testing.T) {
 	rows := wrapNoteText(NoteText{Text: strings.Repeat("x", 25), Indent: 30}, 20)
 	var texts []string

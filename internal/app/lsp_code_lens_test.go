@@ -28,7 +28,7 @@ func TestCodeLensDecorations(t *testing.T) {
 	if len(decos) != 2 || len(drawn) != 2 {
 		t.Fatalf("decos = %d, drawn = %d, want 2", len(decos), len(drawn))
 	}
-	if d := decos[0]; d.StartLine != 0 || !d.NoteAbove || !d.NoteNoFill || d.Note != "1 reference" || d.NoteAction != "0" || d.Style != term.StyleNote {
+	if d := decos[0]; d.StartLine != 0 || !d.NoteAbove || !d.NoteNoFill || !d.NoteInline || d.Note != "1 reference" || d.NoteAction != "0" || d.Style != term.StyleNote {
 		t.Errorf("first decoration = %+v", d)
 	}
 	if d := decos[1]; d.StartLine != 1 || !d.NoteAbove || d.Note != "Run test" || d.NoteAction != "1" {
@@ -44,6 +44,11 @@ func TestCodeLensSchedulesResolvesAndRuns(t *testing.T) {
 	t.Setenv(fakeCodeLensLogEnv, logPath)
 	t.Setenv(fakePullCapabilitiesEnv, `{"codeLensProvider":{"resolveProvider":true}}`)
 	a, paths := fakePullServersApp(t, false, "a.go")
+	a.codeLenses.Schedule(true)
+	if entries := readCodeLensLog(t, logPath); strings.Contains(entries, "codeLens ") {
+		t.Fatalf("log = %q, code lens request sent while the feature was disabled", entries)
+	}
+	enableCodeLens(a)
 
 	a.codeLenses.Schedule(true)
 
@@ -73,6 +78,7 @@ func TestCodeLensRoslynPeekReferences(t *testing.T) {
 	t.Setenv(fakeCodeLensPeekEnv, "1")
 	t.Setenv(fakePullCapabilitiesEnv, `{"codeLensProvider":true}`)
 	a, paths := fakePullServersApp(t, false, "a.cs")
+	enableCodeLens(a)
 	sim := term.NewSimScreen()
 	if err := sim.Init(); err != nil {
 		t.Fatal(err)
@@ -114,6 +120,7 @@ func TestCodeLensShowReferencesCommand(t *testing.T) {
 	t.Setenv(fakeCodeLensShowRefsEnv, "1")
 	t.Setenv(fakePullCapabilitiesEnv, `{"codeLensProvider":true}`)
 	a, paths := fakePullServersApp(t, false, "a.php")
+	enableCodeLens(a)
 	sim := term.NewSimScreen()
 	if err := sim.Init(); err != nil {
 		t.Fatal(err)
@@ -166,6 +173,7 @@ func TestCodeLensShowReferencesCommand(t *testing.T) {
 
 func TestCodeLensCommandResultGeneration(t *testing.T) {
 	a := buildTestApp(t, config.DefaultSettings())
+	enableCodeLens(a)
 	a.LspManager = lsp.NewManager(&config.LSPSettings{})
 	t.Cleanup(a.LspManager.Shutdown)
 	path := filepath.Join(t.TempDir(), "a.go")
@@ -255,6 +263,7 @@ func TestCodeLensCommandResultRejectsPriorSession(t *testing.T) {
 	} {
 		t.Run(endSession.name, func(t *testing.T) {
 			a := buildTestApp(t, config.DefaultSettings())
+			enableCodeLens(a)
 			a.LspManager = lsp.NewManager(&config.LSPSettings{})
 			t.Cleanup(a.LspManager.Shutdown)
 			path := filepath.Join(t.TempDir(), "a.go")
@@ -310,6 +319,7 @@ func TestCodeLensRefreshAsksEveryOpenDocument(t *testing.T) {
 	t.Setenv(fakeCodeLensLogEnv, logPath)
 	t.Setenv(fakePullCapabilitiesEnv, `{"codeLensProvider":true}`)
 	a, _ := fakePullServersApp(t, false, "b.go", "a.go", "c.py")
+	enableCodeLens(a)
 
 	a.codeLenses.Refresh("go")
 
@@ -329,6 +339,7 @@ func TestCodeLensClickIgnoresStaleDocument(t *testing.T) {
 	t.Setenv(fakeCodeLensLogEnv, logPath)
 	t.Setenv(fakePullCapabilitiesEnv, `{"codeLensProvider":{"resolveProvider":true}}`)
 	a, paths := fakePullServersApp(t, false, "a.go")
+	enableCodeLens(a)
 	a.codeLenses.Schedule(true)
 
 	// Editing invalidates the cache the click would use until a new reply
@@ -340,6 +351,10 @@ func TestCodeLensClickIgnoresStaleDocument(t *testing.T) {
 	if entries := readCodeLensLog(t, logPath); strings.Contains(entries, "execute test.run") {
 		t.Fatalf("log = %q, stale lens executed", entries)
 	}
+}
+
+func enableCodeLens(a *App) {
+	a.Settings.LSP.CodeLens = boolPtr(true)
 }
 
 func readCodeLensLog(t *testing.T, path string) string {

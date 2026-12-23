@@ -32,6 +32,7 @@ type Decoration struct {
 	Foreground          bool
 	Note                string
 	NoteAbove           bool
+	NoteInline          bool
 	NoteNoFill          bool
 	NoteNoPad           bool
 	NoteAction          string
@@ -153,6 +154,7 @@ func decorationOverlay(decos []Decoration, lines []string, tabSize int) *DiffOve
 				Style:    d.Style,
 				MaxWidth: noteMaxWidth,
 				Above:    d.NoteAbove,
+				Inline:   d.NoteInline,
 				NoFill:   d.NoteNoFill,
 				NoPad:    d.NoteNoPad,
 				Action:   d.NoteAction,

@@ -138,6 +138,7 @@ type LSPSettings struct {
 	Enabled             *bool                      `json:"enabled,omitempty"`
 	Hover               *bool                      `json:"hover,omitempty"`
 	InlayHints          *bool                      `json:"inlayHints,omitempty"`
+	CodeLens            *bool                      `json:"codeLens,omitempty"`
 	SemanticTokens      *bool                      `json:"semanticTokens,omitempty"`
 	Servers             map[string]LSPServerConfig `json:"servers,omitempty"`
 	Ignore              []string                   `json:"ignore,omitempty"`
@@ -167,6 +168,10 @@ func (l LSPSettings) IsHoverEnabled() bool {
 
 func (l LSPSettings) IsSemanticTokensEnabled() bool {
 	return l.SemanticTokens != nil && *l.SemanticTokens
+}
+
+func (l LSPSettings) IsCodeLensEnabled() bool {
+	return l.CodeLens != nil && *l.CodeLens
 }
 
 func (l LSPSettings) IsInlayHintsEnabled(server, languageID string) bool {

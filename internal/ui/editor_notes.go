@@ -17,15 +17,87 @@ func (o *DiffOverlay) wrapNotes(width int, force bool) bool {
 	o.noteWidth = width
 	o.Notes = make(map[int][]NoteRow, len(o.NoteTexts))
 	for line, notes := range o.NoteTexts {
-		for _, n := range notes {
+		for i := 0; i < len(notes); {
+			n := notes[i]
 			anchor := line + 1
 			if n.Above {
 				anchor = line
 			}
+			if n.Inline {
+				end := i + 1
+				for end < len(notes) && notes[end].Inline && notes[end].Above == n.Above {
+					end++
+				}
+				o.Notes[anchor] = append(o.Notes[anchor], wrapInlineNotes(notes[i:end], width)...)
+				i = end
+				continue
+			}
 			o.Notes[anchor] = append(o.Notes[anchor], wrapNoteText(n, width)...)
+			i++
 		}
 	}
 	return true
+}
+
+func wrapInlineNotes(notes []NoteText, width int) []NoteRow {
+	if len(notes) == 0 {
+		return nil
+	}
+	first := notes[0]
+	indent := first.Indent
+	if indent > width/2 {
+		indent = 0
+	}
+	avail := max(width-indent, 1)
+	if first.MaxWidth > 0 {
+		avail = min(avail, first.MaxWidth)
+	}
+	var text strings.Builder
+	var actions []NoteActionRange
+	var rows []NoteRow
+	flush := func() {
+		if text.Len() == 0 {
+			return
+		}
+		rows = append(rows, NoteRow{
+			Text: text.String(), Indent: indent, Style: first.Style, Above: first.Above,
+			NoFill: first.NoFill, Actions: actions,
+		})
+		text.Reset()
+		actions = nil
+	}
+	for _, note := range notes {
+		label := strings.Join(strings.Fields(strings.TrimSpace(note.Text)), " ")
+		if label == "" {
+			continue
+		}
+		separator := ""
+		if text.Len() > 0 {
+			separator = "  "
+		}
+		start := textwidth.String(text.String() + separator)
+		end := start + textwidth.String(label)
+		if end > avail {
+			flush()
+			if textwidth.String(label) > avail {
+				rows = append(rows, wrapNoteText(note, width)...)
+				continue
+			}
+			start = 0
+			end = textwidth.String(label)
+			separator = ""
+		}
+		text.WriteString(separator)
+		text.WriteString(label)
+		if note.Action != "" {
+			actions = append(actions, NoteActionRange{Start: start, End: end, Action: note.Action})
+		}
+	}
+	flush()
+	if len(rows) == 0 {
+		return wrapNoteText(first, width)
+	}
+	return rows
 }
 
 func wrapNoteText(n NoteText, width int) []NoteRow {

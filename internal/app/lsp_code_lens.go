@@ -79,7 +79,7 @@ func newCodeLensOwner(a *App) *codeLensOwner {
 
 func (o *codeLensOwner) enabled() bool {
 	return o != nil && o.app.EditorGroup != nil && o.app.LspManager != nil &&
-		o.app.Settings.LSP.IsEnabled()
+		o.app.Settings.LSP.IsEnabled() && o.app.Settings.LSP.IsCodeLensEnabled()
 }
 
 // Schedule asks the active document's server for its code lenses after a
@@ -250,7 +250,7 @@ func (o *codeLensOwner) Shutdown() {
 
 func (a *App) codeLensKeyCurrent(key codeLensKey, server string) bool {
 	d := a.lspDocs.target(key.path, server)
-	return a.Settings.LSP.IsEnabled() && d.doc != nil &&
+	return a.Settings.LSP.IsEnabled() && a.Settings.LSP.IsCodeLensEnabled() && d.doc != nil &&
 		d.version == key.version && d.epoch == key.epoch && d.root == key.root
 }
 
@@ -308,6 +308,7 @@ func codeLensDecorations(lenses []lsp.CodeLens, lines []string) ([]ui.Decoration
 			NoteAction: action,
 			NoteNoFill: true,
 			NoteNoPad:  true,
+			NoteInline: true,
 			Style:      term.StyleNote,
 		})
 	}
@@ -317,6 +318,10 @@ func codeLensDecorations(lenses []lsp.CodeLens, lines []string) ([]ui.Decoration
 // ShowCodeLensPicker lists the active file's code lenses and runs the chosen
 // lens through the same path as a click on its note.
 func (a *App) ShowCodeLensPicker() {
+	if !a.Settings.LSP.IsCodeLensEnabled() {
+		a.StatusNotify(i18n.Text("status.noCodeLensesAvailable"))
+		return
+	}
 	if !a.EditorGroup.IsEditorActive() {
 		a.StatusWarn(i18n.Text("status.noActiveEditor"))
 		return

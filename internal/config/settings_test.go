@@ -21,6 +21,26 @@ func TestDefaultSettings(t *testing.T) {
 	if s.Editor.IndentGuides {
 		t.Fatal("expected IndentGuides false")
 	}
+	if s.LSP.IsCodeLensEnabled() {
+		t.Fatal("expected code lenses disabled by default")
+	}
+}
+
+func TestCodeLensSettingRoundTrip(t *testing.T) {
+	s := DefaultSettings()
+	enabled := true
+	s.LSP.CodeLens = &enabled
+	data, err := json.Marshal(s.LSP)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got LSPSettings
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !got.IsCodeLensEnabled() {
+		t.Fatal("code lenses were not enabled after settings round trip")
+	}
 }
 
 func TestKeyboardModifierSettings(t *testing.T) {

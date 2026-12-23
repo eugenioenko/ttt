@@ -442,7 +442,9 @@ TTT requests hints for the whole document after the active file settles, so hint
 
 ### Code lens
 
-For servers that advertise `codeLensProvider`, TTT requests code lenses for the active document after edits settle and when you switch tabs. A lens draws as a clickable row above its line. Click it to run its command through `workspace/executeCommand`. When the server advertises `resolveProvider`, TTT resolves lenses that arrive without a command with `codeLens/resolve` before drawing them. Commandless lenses and lenses whose title cannot be drawn on one line or whose line is outside the document are skipped. A server asking for a refresh with `workspace/codeLens/refresh` re-requests lenses for every open file it serves.
+Code lenses are **off by default**. Enable them from **Options → Code Assist → Code Lens**, use **Toggle Code Lens** in the command palette, or set `lsp.codeLens` to `true`.
+
+For servers that advertise `codeLensProvider`, TTT requests lenses for the active document after edits settle and when you switch tabs. Lenses on the same line share one horizontal row above it; click an individual title to run its command through `workspace/executeCommand`. When the server advertises `resolveProvider`, TTT resolves lenses that arrive without a command with `codeLens/resolve` before drawing them. Commandless lenses and lenses whose title cannot be drawn on one line or whose line is outside the document are skipped. A server asking for a refresh with `workspace/codeLens/refresh` re-requests lenses for every open file it serves. Turning the feature off clears displayed lenses and stops new requests.
 
 ### Semantic tokens
 
@@ -699,6 +701,7 @@ All LSP settings are nested under `lsp.*` in `settings.json`. Autocomplete setti
 | `lsp.providerGracePeriod` | int | `100` | Milliseconds to wait for the primary after another server finds a navigation target. Set to `0` to use the first useful reply immediately. |
 | `lsp.hoverDelay` | number | `500` | Delay in milliseconds before showing hover info |
 | `lsp.inlayHints` | boolean or null | `null` | Global override for inlay hints. `true` or `false` overrides per-server and per-language settings; omitted or `null` uses those settings, with hints off when none enable them. See [Inlay hints](#inlay-hints). |
+| `lsp.codeLens` | boolean | `false` | Show and request code lenses from language servers. See [Code lens](#code-lens). |
 | `lsp.semanticTokens` | boolean | `false` | Color identifiers from the language server's semantic tokens. A `false` value sends no requests and clears tokens already shown. See [Semantic tokens](#semantic-tokens). |
 | `lsp.saveOnRename` | boolean | `false` | Auto-save files affected by a rename |
 | `lsp.codeActionsOnSave` | string[] | `[]` | Code actions to run before each save |
