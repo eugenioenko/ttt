@@ -334,6 +334,27 @@ TTT is better because of the people who took the time to try it, report bugs, re
   <a href="https://github.com/AlexeyShirshov"><img src="https://avatars.githubusercontent.com/u/5462866?v=4&amp;s=96" width="48" height="48" alt="@AlexeyShirshov" title="@AlexeyShirshov" /></a>
   <a href="https://github.com/pmmontanari"><img src="https://avatars.githubusercontent.com/u/67879177?v=4&amp;s=96" width="48" height="48" alt="@pmmontanari" title="@pmmontanari" /></a>
   <a href="https://github.com/Anon4You"><img src="https://avatars.githubusercontent.com/u/60428430?v=4&amp;s=96" width="48" height="48" alt="@Anon4You" title="@Anon4You" /></a>
+  <a href="https://github.com/julien-blanchon"><img src="https://avatars.githubusercontent.com/u/11278197?v=4&amp;s=96" width="48" height="48" alt="@julien-blanchon" title="@julien-blanchon" /></a>
+  <a href="https://github.com/flaviomartil"><img src="https://avatars.githubusercontent.com/u/60192455?v=4&amp;s=96" width="48" height="48" alt="@flaviomartil" title="@flaviomartil" /></a>
+  <a href="https://github.com/Kadafimuamar"><img src="https://avatars.githubusercontent.com/u/42518797?v=4&amp;s=96" width="48" height="48" alt="@Kadafimuamar" title="@Kadafimuamar" /></a>
+  <a href="https://github.com/saurabhbhoir456"><img src="https://avatars.githubusercontent.com/u/63059109?v=4&amp;s=96" width="48" height="48" alt="@saurabhbhoir456" title="@saurabhbhoir456" /></a>
+  <a href="https://github.com/Pioneer113"><img src="https://avatars.githubusercontent.com/u/202149127?v=4&amp;s=96" width="48" height="48" alt="@Pioneer113" title="@Pioneer113" /></a>
+  <a href="https://github.com/yyh9527J"><img src="https://avatars.githubusercontent.com/u/204536829?v=4&amp;s=96" width="48" height="48" alt="@yyh9527J" title="@yyh9527J" /></a>
+  <a href="https://github.com/rohan4naik"><img src="https://avatars.githubusercontent.com/u/132398624?v=4&amp;s=96" width="48" height="48" alt="@rohan4naik" title="@rohan4naik" /></a>
+  <a href="https://github.com/jwldr"><img src="https://avatars.githubusercontent.com/u/12373037?v=4&amp;s=96" width="48" height="48" alt="@jwldr" title="@jwldr" /></a>
+  <a href="https://github.com/abdelrahmanwesamgad"><img src="https://avatars.githubusercontent.com/u/283141937?v=4&amp;s=96" width="48" height="48" alt="@abdelrahmanwesamgad" title="@abdelrahmanwesamgad" /></a>
+  <a href="https://github.com/RealBhupesh"><img src="https://avatars.githubusercontent.com/u/76155786?v=4&amp;s=96" width="48" height="48" alt="@RealBhupesh" title="@RealBhupesh" /></a>
+  <a href="https://github.com/pastukhov"><img src="https://avatars.githubusercontent.com/u/3490616?v=4&amp;s=96" width="48" height="48" alt="@pastukhov" title="@pastukhov" /></a>
+  <a href="https://github.com/lx3133584"><img src="https://avatars.githubusercontent.com/u/24490353?v=4&amp;s=96" width="48" height="48" alt="@lx3133584" title="@lx3133584" /></a>
+  <a href="https://github.com/JuanMCanchala"><img src="https://avatars.githubusercontent.com/u/84649627?v=4&amp;s=96" width="48" height="48" alt="@JuanMCanchala" title="@JuanMCanchala" /></a>
+  <a href="https://github.com/ishvinder-singh"><img src="https://avatars.githubusercontent.com/u/26868281?v=4&amp;s=96" width="48" height="48" alt="@ishvinder-singh" title="@ishvinder-singh" /></a>
+  <a href="https://github.com/stella-h-choi"><img src="https://avatars.githubusercontent.com/u/334284286?v=4&amp;s=96" width="48" height="48" alt="@stella-h-choi" title="@stella-h-choi" /></a>
+  <a href="https://github.com/kingo55"><img src="https://avatars.githubusercontent.com/u/2361388?v=4&amp;s=96" width="48" height="48" alt="@kingo55" title="@kingo55" /></a>
+  <a href="https://github.com/Paunovic2001"><img src="https://avatars.githubusercontent.com/u/90693135?v=4&amp;s=96" width="48" height="48" alt="@Paunovic2001" title="@Paunovic2001" /></a>
+  <a href="https://github.com/felixblaschke"><img src="https://avatars.githubusercontent.com/u/26407468?v=4&amp;s=96" width="48" height="48" alt="@felixblaschke" title="@felixblaschke" /></a>
+  <a href="https://github.com/wojmon"><img src="https://avatars.githubusercontent.com/u/8107473?v=4&amp;s=96" width="48" height="48" alt="@wojmon" title="@wojmon" /></a>
+  <a href="https://github.com/denegny"><img src="https://avatars.githubusercontent.com/u/3710958?v=4&amp;s=96" width="48" height="48" alt="@denegny" title="@denegny" /></a>
+  <a href="https://github.com/andriykrefer"><img src="https://avatars.githubusercontent.com/u/30701181?v=4&amp;s=96" width="48" height="48" alt="@andriykrefer" title="@andriykrefer" /></a>
 </p>
 
 Want to help? Bug reports, feature requests, and pull requests are all welcome — open an [issue](https://github.com/eugenioenko/ttt/issues) or a PR.
