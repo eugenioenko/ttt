@@ -307,3 +307,41 @@ func TestLSPBuiltInProjectRoots(t *testing.T) {
 		}
 	}
 }
+
+func TestBuiltInRootMarkersForExistingCommands(t *testing.T) {
+	for _, tt := range []struct {
+		command, marker string
+	}{
+		{"gopls", "go.work"},
+		{"rust-analyzer", "Cargo.toml"},
+		{"jdtls", "settings.gradle"},
+		{"kotlin-language-server", "settings.gradle.kts"},
+		{"ruff", ".ruff.toml"},
+		{"tsc", "tsconfig.json"},
+		{"vue-language-server", "package.json"},
+		{"phpactor", "composer.json"},
+		{"ruby-lsp", "example.gemspec"},
+		{"lua-language-server", ".luarc.jsonc"},
+		{"dart", "pubspec.yaml"},
+		{"elixir-ls", "mix.exs"},
+		{"haskell-language-server-wrapper", "example.cabal"},
+		{"zls", "build.zig.zon"},
+	} {
+		t.Run(tt.command, func(t *testing.T) {
+			project := t.TempDir()
+			src := filepath.Join(project, "src")
+			if err := os.Mkdir(src, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(project, tt.marker), nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			a := &App{LspManager: lsp.NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{
+				"custom": {Command: []string{tt.command}},
+			}})}
+			if got := a.resolveLSPRoot(filepath.Join(src, "main"), "custom", src); got != project {
+				t.Errorf("root = %q, want %q for %s", got, project, tt.marker)
+			}
+		})
+	}
+}

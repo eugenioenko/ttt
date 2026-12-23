@@ -32,7 +32,10 @@
       "label": "Dart",
       "docs": "https://dart.dev/get-dart",
       "language": "dart",
-      "server": {"command": ["dart", "language-server", "--protocol=lsp"]}
+      "server": {
+        "command": ["dart", "language-server", "--protocol=lsp"],
+        "rootMarkers": ["pubspec.yaml"]
+      }
     },
     "docker-langserver": {
       "label": "Dockerfile",
@@ -44,13 +47,19 @@
       "label": "Elixir",
       "docs": "https://github.com/elixir-lsp/elixir-ls",
       "language": "elixir",
-      "server": {"command": ["elixir-ls"]}
+      "server": {
+        "command": ["elixir-ls"],
+        "rootMarkers": ["mix.exs"]
+      }
     },
     "gopls": {
       "label": "Go",
       "docs": "https://go.dev/gopls/",
       "language": "go",
-      "server": {"command": ["gopls"]}
+      "server": {
+        "command": ["gopls"],
+        "rootMarkers": ["go.work", "go.mod"]
+      }
     },
     "haskell-language-server": {
       "label": "Haskell",
@@ -58,6 +67,7 @@
       "language": "haskell",
       "server": {
         "command": ["haskell-language-server-wrapper", "--lsp"],
+        "rootMarkers": ["hie.yaml", "cabal.project", "stack.yaml", "*.cabal"],
         "languages": {".hs": "haskell", ".lhs": "lhaskell"}
       }
     },
@@ -84,7 +94,10 @@
       "label": "Java",
       "docs": "https://github.com/eclipse-jdtls/eclipse.jdt.ls",
       "language": "java",
-      "server": {"command": ["jdtls"]}
+      "server": {
+        "command": ["jdtls"],
+        "rootMarkers": ["settings.gradle", "settings.gradle.kts", "pom.xml", "build.gradle"]
+      }
     },
     "vscode-json-language-server": {
       "label": "JSON",
@@ -100,13 +113,19 @@
       "label": "Kotlin",
       "docs": "https://github.com/fwcd/kotlin-language-server",
       "language": "kotlin",
-      "server": {"command": ["kotlin-language-server"]}
+      "server": {
+        "command": ["kotlin-language-server"],
+        "rootMarkers": ["settings.gradle.kts", "settings.gradle", "build.gradle.kts", "pom.xml"]
+      }
     },
     "lua-language-server": {
       "label": "Lua",
       "docs": "https://luals.github.io/#install",
       "language": "lua",
-      "server": {"command": ["lua-language-server"]}
+      "server": {
+        "command": ["lua-language-server"],
+        "rootMarkers": [".luarc.json", ".luarc.jsonc"]
+      }
     },
     "marksman": {
       "label": "Markdown",
@@ -118,7 +137,10 @@
       "label": "PHP",
       "docs": "https://phpactor.readthedocs.io/en/master/usage/standalone.html",
       "language": "php",
-      "server": {"command": ["phpactor", "language-server"]}
+      "server": {
+        "command": ["phpactor", "language-server"],
+        "rootMarkers": ["composer.json"]
+      }
     },
     "pyright": {
       "label": "Python",
@@ -135,19 +157,28 @@
       "docs": "https://docs.astral.sh/ruff/installation/",
       "language": "python",
       "priority": 2,
-      "server": {"command": ["ruff", "server"]}
+      "server": {
+        "command": ["ruff", "server"],
+        "rootMarkers": [".ruff.toml", "ruff.toml", "pyproject.toml"]
+      }
     },
     "ruby-lsp": {
       "label": "Ruby",
       "docs": "https://shopify.github.io/ruby-lsp/",
       "language": "ruby",
-      "server": {"command": ["ruby-lsp"]}
+      "server": {
+        "command": ["ruby-lsp"],
+        "rootMarkers": ["Gemfile", "*.gemspec"]
+      }
     },
     "rust-analyzer": {
       "label": "Rust",
       "docs": "https://rust-analyzer.github.io/book/installation.html",
       "language": "rust",
-      "server": {"command": ["rust-analyzer"]}
+      "server": {
+        "command": ["rust-analyzer"],
+        "rootMarkers": ["Cargo.toml", "rust-project.json"]
+      }
     },
     "svelteserver": {
       "label": "Svelte",
@@ -186,6 +217,7 @@
       "priority": 2,
       "server": {
         "command": ["tsc", "--lsp", "--stdio"],
+        "rootMarkers": ["tsconfig.json", "jsconfig.json"],
         "languages": {".ts": "typescript", ".tsx": "typescriptreact", ".js": "javascript", ".jsx": "javascriptreact", ".mjs": "javascript", ".mts": "typescript", ".cjs": "javascript", ".cts": "typescript"}
       }
     },
@@ -195,6 +227,7 @@
       "language": "vue",
       "server": {
         "command": ["vue-language-server", "--stdio"],
+        "rootMarkers": ["tsconfig.json", "jsconfig.json", "package.json"],
         "languages": {".vue": "vue"}
       }
     },
@@ -208,7 +241,10 @@
       "label": "Zig",
       "docs": "https://zigtools.org/zls/install/",
       "language": "zig",
-      "server": {"command": ["zls"]}
+      "server": {
+        "command": ["zls"],
+        "rootMarkers": ["build.zig", "build.zig.zon"]
+      }
     }
   },
   "formatters": {

@@ -240,7 +240,7 @@ func TestEnableKeepsRootMarkersForSameServer(t *testing.T) {
 		t.Errorf("re-enabling changed markers to %v", got)
 	}
 	Enable(&s, catalogTool(t, "ruff"))
-	if got := s.LSP.Servers[pyright.Key].RootMarkers; len(got) != 0 {
-		t.Errorf("Ruff inherited Pyright markers: %v", got)
+	if got := s.LSP.Servers[pyright.Key].RootMarkers; !slices.Equal(got, []string{".ruff.toml", "ruff.toml", "pyproject.toml"}) {
+		t.Errorf("switching to Ruff gave markers %v", got)
 	}
 }
