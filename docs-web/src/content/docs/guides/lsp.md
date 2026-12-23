@@ -504,7 +504,15 @@ With semantic highlighting on, the Output panel lists the types a server announc
 
 ### Project roots: the `rootMarkers` field
 
-By default a server starts in the workspace folder that contains the file. In a multi-folder workspace, each folder gets its own server.
+With folders open, one server handles all of them, so references, renames, and unsaved changes work across folders. It starts in the first folder. A server with `rootMarkers` in your settings runs one process per project instead.
+
+| Open | Default | `lsp.shareServerAcrossFolders: false` | `rootMarkers` set |
+| --- | --- | --- | --- |
+| One folder, any number of projects | 1 server | 1 server | 1 per project |
+| Several folders | 1 server | 1 per folder | 1 per project |
+| Files without a folder | 1 per project | 1 per project | 1 per project |
+
+Set `lsp.shareServerAcrossFolders` to `false` when a server handles several folders badly, or to keep unrelated projects apart. The Roslyn C# server opens one solution, so it always gets its own process per folder.
 
 When you open a file without a folder, TTT searches upward from it for these project markers and starts the server in the directory it finds. Set `"rootMarkers": []` to turn this off for a server.
 
@@ -543,7 +551,7 @@ Some servers need to start in the project's own directory even when a folder is 
 }
 ```
 
-Markers are tried in order. An earlier marker anywhere above the file wins over a later marker in a nearer directory. Here a `go.work` workspace uses one server for all its modules, and a standalone module uses its own `go.mod`. If no marker is found, the server starts in the workspace folder.
+Markers are tried in order. An earlier marker anywhere above the file wins over a later marker in a nearer directory. Here a `go.work` workspace uses one server for all its modules, and a standalone module uses its own `go.mod`. If no marker is found, the server starts in the workspace folder that contains the file.
 
 An open file stays on the server it was opened with. A marker added or removed later applies when the file is reopened, or to all files after **LSP: Server Restart**.
 
@@ -760,6 +768,7 @@ All LSP settings are nested under `lsp.*` in `settings.json`. Autocomplete setti
 | `lsp.hoverDelay` | number | `500` | Delay in milliseconds before showing hover info |
 | `lsp.inlayHints` | boolean or null | `null` | Global override for inlay hints. `true` or `false` overrides per-server and per-language settings; omitted or `null` uses those settings, with hints off when none enable them. See [Inlay hints](#inlay-hints). |
 | `lsp.semanticTokens` | boolean | `false` | Color identifiers from the language server's semantic tokens. A `false` value sends no requests and clears tokens already shown. See [Semantic tokens](#semantic-tokens). |
+| `lsp.shareServerAcrossFolders` | boolean | `true` | Use one language server for all open folders. `false` starts one per folder. Servers with `rootMarkers` start one per project either way. See [Project roots](#project-roots-the-rootmarkers-field). |
 | `lsp.saveOnRename` | boolean | `false` | Auto-save files affected by a rename |
 | `lsp.codeActionsOnSave` | string[] | `[]` | Code actions to run before each save |
 | `lsp.notifyAvailability` | boolean | `true` | Suggest setting up a language server when one is available |

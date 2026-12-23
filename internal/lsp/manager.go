@@ -77,6 +77,10 @@ type Manager struct {
 
 	languagesMu sync.Mutex
 	languages   map[string]string
+
+	// Guarded by mu.
+	folders     []string
+	sharedRoots map[string]string
 }
 
 func NewManager(cfg *config.LSPSettings) *Manager {
@@ -194,6 +198,9 @@ func (m *Manager) clientForLanguage(lang, workDir string, current func() bool) (
 			client, err = nil, context.Canceled
 		}
 		m.mu.Unlock()
+		if client != nil {
+			m.syncFolders(client, server, workDir)
+		}
 		return client, err
 	}
 	serverCfg, ok := m.config.Servers[server]
@@ -240,6 +247,9 @@ func (m *Manager) clientForLanguage(lang, workDir string, current func() bool) (
 	m.notifyStateChange(changed)
 	if failed && m.OnRootFailed != nil {
 		m.OnRootFailed(server, workDir)
+	}
+	if client != nil {
+		m.syncFolders(client, server, workDir)
 	}
 	return client, err
 }
@@ -298,6 +308,7 @@ func (m *Manager) startClient(ctx context.Context, server, key, lang, workDir st
 		}
 	}
 
+	client.workspaceFolders = workspaceFoldersOf(m.foldersFor(server, workDir))
 	rootURI := FileURI(workDir)
 	if err := client.initialize(ctx, rootURI); err != nil {
 		m.log(server, "error", "initialize failed: "+err.Error())

@@ -412,10 +412,11 @@ func applyEditorGroupSettings(group *ui.EditorGroupWidget, s, prev config.Settin
 }
 
 func changedLSPServers(prev, next config.LSPSettings) []string {
-	ignoreChanged := !slices.Equal(prev.Ignore, next.Ignore)
+	allChanged := !slices.Equal(prev.Ignore, next.Ignore) ||
+		prev.IsServerSharedAcrossFolders() != next.IsServerSharedAcrossFolders()
 	var changed []string
 	for key, cfg := range next.Servers {
-		if old, ok := prev.Servers[key]; !ok || ignoreChanged || !reflect.DeepEqual(old, cfg) {
+		if old, ok := prev.Servers[key]; !ok || allChanged || !reflect.DeepEqual(old, cfg) {
 			changed = append(changed, key)
 		}
 	}
