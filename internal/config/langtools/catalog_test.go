@@ -2,6 +2,7 @@ package langtools
 
 import (
 	"net/url"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -221,5 +222,25 @@ func TestFormatterAutoDetectPreservesCustomAndDisabledExtensions(t *testing.T) {
 	}
 	if EnableMissingFormatter(&s, prettier) {
 		t.Fatal("repeated auto-detect should leave settings alone")
+	}
+}
+
+func TestEnableKeepsRootMarkersForSameServer(t *testing.T) {
+	s := config.DefaultSettings()
+	pyright := catalogTool(t, "pyright")
+	Enable(&s, pyright)
+	cfg := s.LSP.Servers[pyright.Key]
+	if !slices.Equal(cfg.RootMarkers, []string{"pyrightconfig.json", "pyproject.toml"}) {
+		t.Fatalf("default markers = %v", cfg.RootMarkers)
+	}
+	cfg.RootMarkers = []string{"project.marker"}
+	s.LSP.Servers[pyright.Key] = cfg
+	Enable(&s, pyright)
+	if got := s.LSP.Servers[pyright.Key].RootMarkers; !slices.Equal(got, cfg.RootMarkers) {
+		t.Errorf("re-enabling changed markers to %v", got)
+	}
+	Enable(&s, catalogTool(t, "ruff"))
+	if got := s.LSP.Servers[pyright.Key].RootMarkers; len(got) != 0 {
+		t.Errorf("Ruff inherited Pyright markers: %v", got)
 	}
 }

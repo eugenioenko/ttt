@@ -217,6 +217,9 @@ func Enable(s *config.Settings, t Tool) {
 		// Ignore is user-only: re-enabling must not wipe the user's patterns.
 		if prev, ok := s.LSP.Servers[t.Key]; ok {
 			cfg.Ignore = prev.Ignore
+			if prev.RootMarkers != nil && sameExecutable(prev.Command, cfg.Command) {
+				cfg.RootMarkers = slices.Clone(prev.RootMarkers)
+			}
 		}
 		s.LSP.Servers[t.Key] = cfg
 		return
@@ -261,6 +264,22 @@ func Disable(s *config.Settings, t Tool) {
 			delete(s.Debug.Adapters, name)
 		}
 	}
+}
+
+func RootMarkers(cfg config.LSPServerConfig) []string {
+	if cfg.RootMarkers != nil || len(cfg.Command) == 0 {
+		return cfg.RootMarkers
+	}
+	tools, err := Tools()
+	if err != nil {
+		return nil
+	}
+	for _, tool := range tools {
+		if tool.Kind == KindLSP && len(tool.Server.RootMarkers) > 0 && sameExecutable(cfg.Command, tool.Server.Command) {
+			return slices.Clone(tool.Server.RootMarkers)
+		}
+	}
+	return nil
 }
 
 func sameExecutable(a, b []string) bool {

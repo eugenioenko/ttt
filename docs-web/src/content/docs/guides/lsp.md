@@ -464,6 +464,13 @@ Turning semantic highlighting off clears the colors it added and stops semantic 
 
 By default a server starts in the workspace folder that contains the file. In a multi-folder workspace, each folder gets its own server.
 
+TTT looks for project files automatically for these executables, including when you open a single file. Explicit `rootMarkers` take precedence over the built-in list.
+
+| Executable | Markers in priority order |
+| --- | --- |
+| `pyright-langserver` | `pyrightconfig.json`, `pyproject.toml` |
+| `typescript-language-server`, `svelteserver` | `tsconfig.json`, `jsconfig.json` |
+
 Some servers need to start in the project's own directory, for example when one folder holds several projects. Add `rootMarkers` to list the files or directories that mark a project root. Glob patterns like `*.sln` work too. TTT walks up from the opened file and starts one server per root it finds:
 
 ```json

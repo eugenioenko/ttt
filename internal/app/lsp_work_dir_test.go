@@ -273,3 +273,37 @@ func TestLSPWorkDirFollowsRootMarkerSettings(t *testing.T) {
 		t.Fatalf("workDir = %q, want workspace folder %q after markers were removed", got, workspaceDir)
 	}
 }
+
+func TestLSPBuiltInProjectRoots(t *testing.T) {
+	dir := t.TempDir()
+	project := filepath.Join(dir, "project")
+	file := filepath.Join(project, "src", "main.py")
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(project, "pyproject.toml"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(project, "tsconfig.json"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		command string
+		markers []string
+		want    string
+	}{
+		{"pyright-langserver", nil, project},
+		{"typescript-language-server", nil, project},
+		{"svelteserver.cmd", nil, project},
+		{"pyright-langserver", []string{}, dir},
+		{"pyright-langserver", []string{"custom.marker"}, dir},
+		{"other-server", nil, dir},
+	} {
+		a := &App{LspManager: lsp.NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{
+			"custom": {Command: []string{tt.command, "--stdio"}, RootMarkers: tt.markers},
+		}})}
+		if got := a.resolveLSPRoot(file, "custom", dir); got != tt.want {
+			t.Errorf("%s markers %v: root = %q, want %q", tt.command, tt.markers, got, tt.want)
+		}
+	}
+}
