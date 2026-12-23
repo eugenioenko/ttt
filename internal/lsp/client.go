@@ -34,9 +34,11 @@ type Client struct {
 	initializationOptions any
 	settings              any
 
-	foldersMu        sync.Mutex
-	workspaceFolders []WorkspaceFolder
-	folderChanges    bool
+	folderSyncMu        sync.Mutex
+	foldersMu           sync.Mutex
+	folderRegistrations map[string]bool
+	workspaceFolders    []WorkspaceFolder
+	folderChanges       bool
 
 	initializationTimeout time.Duration
 
@@ -253,7 +255,11 @@ func (c *Client) answer(method string, params json.RawMessage) (any, error) {
 			return ApplyWorkspaceEditResult{FailureReason: "workspace edits are not supported"}, nil
 		}
 		return c.OnApplyEdit(p.Edit), nil
-	case "client/registerCapability", "client/unregisterCapability":
+	case "client/registerCapability":
+		c.registerCapabilities(params)
+		return nil, nil
+	case "client/unregisterCapability":
+		c.unregisterCapabilities(params)
 		return nil, nil
 	case "workspace/diagnostic/refresh":
 		if c.OnDiagnosticRefresh != nil {
@@ -457,7 +463,9 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 		"textDocument/implementation": caps.ImplementationProvider,
 		"textDocument/typeDefinition": caps.TypeDefinitionProvider,
 	}
+	c.foldersMu.Lock()
 	c.folderChanges = bool(caps.Workspace.WorkspaceFolders.ChangeNotifications)
+	c.foldersMu.Unlock()
 	c.hover = bool(caps.HoverProvider)
 	c.codeActions = caps.CodeActionProvider
 	c.references = bool(caps.ReferencesProvider)

@@ -134,3 +134,56 @@ func TestChangeNotificationsAcceptsBoolAndID(t *testing.T) {
 		}
 	}
 }
+
+func TestFolderChangesReachServersThatRegisterLater(t *testing.T) {
+	m, next := folderManager(t, "folders-silent")
+	one, two, three := t.TempDir(), t.TempDir(), t.TempDir()
+	m.SetFolders([]string{one})
+	client, err := m.ClientForLanguage("fake", m.SharedRoot("fake"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	next()
+	_, _ = client.answer("client/registerCapability", json.RawMessage(`{"registrations":[{"id":"f","method":"workspace/didChangeWorkspaceFolders"}]}`))
+	m.SetFolders([]string{one, two})
+	if got := next(); got != "added "+FileURI(two) {
+		t.Fatalf("server got %q after registering", got)
+	}
+	_, _ = client.answer("client/unregisterCapability", json.RawMessage(`{"unregisterations":[{"id":"f","method":"workspace/didChangeWorkspaceFolders"}]}`))
+	m.SetFolders([]string{one, two, three})
+	m.syncFolders(client, "fake", one)
+	client.foldersMu.Lock()
+	registered := len(client.folderRegistrations)
+	client.foldersMu.Unlock()
+	if registered != 0 {
+		t.Fatal("registration survived unregisterCapability")
+	}
+}
+
+func TestFolderChangesKeepTheNewestList(t *testing.T) {
+	m, _ := folderManager(t, "ok")
+	one, two, three := t.TempDir(), t.TempDir(), t.TempDir()
+	m.SetFolders([]string{one})
+	client, err := m.ClientForLanguage("fake", m.SharedRoot("fake"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Hold an older sync back until a newer list is set.
+	client.folderSyncMu.Lock()
+	m.SetFolders([]string{one, two})
+	time.Sleep(20 * time.Millisecond)
+	m.SetFolders([]string{one, two, three})
+	client.folderSyncMu.Unlock()
+	want := workspaceFoldersOf([]string{one, two, three})
+	deadline := time.Now().Add(5 * time.Second)
+	for !slices.Equal(client.currentWorkspaceFolders(), want) {
+		if time.Now().After(deadline) {
+			t.Fatalf("folders = %v, want %v", client.currentWorkspaceFolders(), want)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	time.Sleep(20 * time.Millisecond)
+	if got := client.currentWorkspaceFolders(); !slices.Equal(got, want) {
+		t.Fatalf("an older list replaced the newest: %v", got)
+	}
+}

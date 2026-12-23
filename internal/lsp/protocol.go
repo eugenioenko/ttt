@@ -44,6 +44,20 @@ type WorkspaceFoldersChangeEvent struct {
 	Removed []WorkspaceFolder `json:"removed"`
 }
 
+type Registration struct {
+	ID     string `json:"id"`
+	Method string `json:"method"`
+}
+
+type RegistrationParams struct {
+	Registrations []Registration `json:"registrations"`
+}
+
+// The misspelled key is the one the protocol defines.
+type UnregistrationParams struct {
+	Unregistrations []Registration `json:"unregisterations"`
+}
+
 type DidChangeWorkspaceFoldersParams struct {
 	Event WorkspaceFoldersChangeEvent `json:"event"`
 }

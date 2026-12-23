@@ -72,6 +72,10 @@ func (m *Manager) foldersFor(server, root string) []string {
 }
 
 func (m *Manager) syncFolders(client *Client, server, root string) {
+	// Reading the folders inside the lock keeps an older list from being applied
+	// after a newer one.
+	client.folderSyncMu.Lock()
+	defer client.folderSyncMu.Unlock()
 	if folders := m.foldersFor(server, root); folders != nil {
 		if err := client.setWorkspaceFolders(folders); err != nil {
 			m.log(server, "error", "workspace folders: "+err.Error())
@@ -87,19 +91,47 @@ func workspaceFoldersOf(paths []string) []WorkspaceFolder {
 	return folders
 }
 
+// Called with folderSyncMu held. foldersMu is released before the write, which a
+// server waiting for its workspace/workspaceFolders reply could otherwise block.
 func (c *Client) setWorkspaceFolders(paths []string) error {
 	next := workspaceFoldersOf(paths)
-	c.foldersMu.Lock()
-	defer c.foldersMu.Unlock()
 	without := func(from, remove []WorkspaceFolder) []WorkspaceFolder {
 		return slices.DeleteFunc(slices.Clone(from), func(f WorkspaceFolder) bool { return slices.Contains(remove, f) })
 	}
+	c.foldersMu.Lock()
 	event := WorkspaceFoldersChangeEvent{Added: without(next, c.workspaceFolders), Removed: without(c.workspaceFolders, next)}
 	c.workspaceFolders = next
-	if !c.folderChanges || len(event.Added)+len(event.Removed) == 0 {
+	wanted := c.folderChanges || len(c.folderRegistrations) > 0
+	c.foldersMu.Unlock()
+	if !wanted || len(event.Added)+len(event.Removed) == 0 {
 		return nil
 	}
 	return c.notify("workspace/didChangeWorkspaceFolders", DidChangeWorkspaceFoldersParams{Event: event})
+}
+
+func (c *Client) registerCapabilities(params json.RawMessage) {
+	var p RegistrationParams
+	_ = json.Unmarshal(params, &p)
+	c.foldersMu.Lock()
+	defer c.foldersMu.Unlock()
+	for _, r := range p.Registrations {
+		if r.Method == "workspace/didChangeWorkspaceFolders" {
+			if c.folderRegistrations == nil {
+				c.folderRegistrations = make(map[string]bool)
+			}
+			c.folderRegistrations[r.ID] = true
+		}
+	}
+}
+
+func (c *Client) unregisterCapabilities(params json.RawMessage) {
+	var p UnregistrationParams
+	_ = json.Unmarshal(params, &p)
+	c.foldersMu.Lock()
+	defer c.foldersMu.Unlock()
+	for _, r := range p.Unregistrations {
+		delete(c.folderRegistrations, r.ID)
+	}
 }
 
 func (c *Client) currentWorkspaceFolders() []WorkspaceFolder {

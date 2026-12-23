@@ -504,7 +504,7 @@ With semantic highlighting on, the Output panel lists the types a server announc
 
 ### Project roots: the `rootMarkers` field
 
-With folders open, one server handles all of them, so references, renames, and unsaved changes work across folders. It starts in the first folder. A server with `rootMarkers` in your settings runs one process per project instead.
+With folders open, one server handles all of them, so it sees unsaved changes in every folder. References and renames across folders also depend on how the projects are set up: Go, for example, needs a `go.work` that lists both modules. The server starts in the first folder. A server with `rootMarkers` in your settings runs one process per project instead.
 
 | Open | Default | `lsp.shareServerAcrossFolders: false` | `rootMarkers` set |
 | --- | --- | --- | --- |
