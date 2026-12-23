@@ -16,7 +16,8 @@
       "server": {
         "command": ["clangd"],
         "languages": {".c": "c", ".h": "c", ".cpp": "cpp", ".hpp": "cpp", ".cc": "cpp", ".cxx": "cpp"}
-      }
+      },
+      "semanticTokenTypes": {"concept": "type"}
     },
     "vscode-css-language-server": {
       "label": "CSS",
@@ -78,13 +79,19 @@
       "server": {
         "command": ["lathe-launcher.sh"],
         "rootMarkers": [".lathe"]
-      }
+      },
+      "semanticTokenTypes": {"annotation": "decorator"}
     },
     "jdtls": {
       "label": "Java",
       "docs": "https://github.com/eclipse-jdtls/eclipse.jdt.ls",
       "language": "java",
-      "server": {"command": ["jdtls"]}
+      "server": {"command": ["jdtls"]},
+      "semanticTokenTypes": {
+        "annotationMember": "method",
+        "record": "class",
+        "recordComponent": "parameter"
+      }
     },
     "vscode-json-language-server": {
       "label": "JSON",
@@ -144,7 +151,16 @@
       "label": "Rust",
       "docs": "https://rust-analyzer.github.io/book/installation.html",
       "language": "rust",
-      "server": {"command": ["rust-analyzer"]}
+      "server": {"command": ["rust-analyzer"]},
+      "semanticTokenTypes": {
+        "builtinType": "type.defaultLibrary",
+        "const": "variable.readonly",
+        "constParameter": "variable.readonly",
+        "procMacro": "macro",
+        "static": "variable",
+        "typeAlias": "type",
+        "union": "type"
+      }
     },
     "svelteserver": {
       "label": "Svelte",
@@ -191,7 +207,8 @@
       "server": {
         "command": ["vue-language-server", "--stdio"],
         "languages": {".vue": "vue"}
-      }
+      },
+      "semanticTokenTypes": {"component": "class"}
     },
     "yaml-language-server": {
       "label": "YAML",

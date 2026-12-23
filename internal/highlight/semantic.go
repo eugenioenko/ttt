@@ -2,6 +2,7 @@ package highlight
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/eugenioenko/ttt/v2/internal/term"
 )
@@ -27,7 +28,9 @@ var semanticTokenScopes = map[string][]string{
 	"function":      {"entity.name.function", "support.function"},
 	"method":        {"entity.name.function.member", "support.function"},
 	"macro":         {"entity.name.function.preprocessor"},
-	"decorator":     {"entity.name.decorator", "entity.name.function.decorator"},
+	// typescript-language-server reports methods under VS Code's older name.
+	"member":    {"entity.name.function.member", "support.function"},
+	"decorator": {"entity.name.decorator", "entity.name.function.decorator"},
 }
 
 var readonlyTokenScopes = map[string][]string{
@@ -41,6 +44,7 @@ var defaultLibraryTokenScopes = map[string][]string{
 	"interface": {"support.class"},
 	"function":  {"support.function"},
 	"method":    {"support.function"},
+	"member":    {"support.function"},
 	"property":  {"support.variable.property"},
 }
 
@@ -49,12 +53,40 @@ type SemanticTokenKind struct {
 	Readonly, DefaultLibrary bool
 }
 
+// IsSemanticTokenType reports whether ttt colors the type without a mapping.
+func IsSemanticTokenType(name string) bool {
+	_, ok := semanticTokenScopes[name]
+	return ok
+}
+
+// ParseSemanticTokenKind reads a token type with optional modifiers, such as
+// "variable.readonly". An empty string is the kind left to the grammar.
+func ParseSemanticTokenKind(value string) (SemanticTokenKind, bool) {
+	if value == "" {
+		return SemanticTokenKind{}, true
+	}
+	name, modifiers, _ := strings.Cut(value, ".")
+	kind := SemanticTokenKind{Type: name}
+	if !IsSemanticTokenType(name) {
+		return SemanticTokenKind{}, false
+	}
+	for modifiers != "" {
+		var modifier string
+		modifier, modifiers, _ = strings.Cut(modifiers, ".")
+		switch modifier {
+		case "readonly":
+			kind.Readonly = true
+		case "defaultLibrary":
+			kind.DefaultLibrary = true
+		default:
+			return SemanticTokenKind{}, false
+		}
+	}
+	return kind, true
+}
+
 // scopes lists the scopes to try, the most specific first.
 func (k SemanticTokenKind) scopes() []string {
-	// typescript-language-server reports methods under VS Code's older name.
-	if k.Type == "member" {
-		k.Type = "method"
-	}
 	// Unlike VS Code, built-in variables such as console and Go's nil keep the
 	// grammar's color, which is more specific than one shared by all of them.
 	if k.Type == "variable" && k.DefaultLibrary {

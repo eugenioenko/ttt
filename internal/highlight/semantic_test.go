@@ -151,3 +151,23 @@ func TestSemanticTokenBuiltInVariablesKeepGrammarColor(t *testing.T) {
 		}
 	}
 }
+
+func TestParseSemanticTokenKind(t *testing.T) {
+	tests := map[string]struct {
+		kind SemanticTokenKind
+		ok   bool
+	}{
+		"":                                 {SemanticTokenKind{}, true},
+		"type":                             {SemanticTokenKind{Type: "type"}, true},
+		"variable.readonly":                {SemanticTokenKind{Type: "variable", Readonly: true}, true},
+		"property.defaultLibrary.readonly": {SemanticTokenKind{Type: "property", Readonly: true, DefaultLibrary: true}, true},
+		"keyword":                          {},
+		"variable.static":                  {},
+		"typo":                             {},
+	}
+	for value, want := range tests {
+		if kind, ok := ParseSemanticTokenKind(value); kind != want.kind || ok != want.ok {
+			t.Errorf("%q = %+v, %v, want %+v, %v", value, kind, ok, want.kind, want.ok)
+		}
+	}
+}

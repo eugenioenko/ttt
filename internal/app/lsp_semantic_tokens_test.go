@@ -9,9 +9,11 @@ import (
 	"time"
 
 	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/config/langtools"
 	"github.com/eugenioenko/ttt/v2/internal/highlight"
 	"github.com/eugenioenko/ttt/v2/internal/lsp"
 	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 )
 
 func withoutTokenTheme(t *testing.T) {
@@ -274,7 +276,7 @@ func TestSemanticTokenDecorationsDropDefaultStyles(t *testing.T) {
 		// A type the theme does not color keeps the grammar's style.
 		{Line: 0, Start: 4, Length: 2, Type: "unknownType"},
 		{Line: 1, Start: 0, Length: 0, Type: "function"},
-	})
+	}, nil)
 	if len(decos) != 1 {
 		t.Fatalf("decorations = %+v, want 1", decos)
 	}
@@ -308,7 +310,7 @@ func TestSemanticTokenDecorationsRespectGrammarAndModifiers(t *testing.T) {
 		{Start: 6, Length: 1, Type: "keyword"},
 		{Start: 7, Length: 1, Type: "string"},
 		{Start: 8, Length: 1, Type: "operator"},
-	})
+	}, nil)
 	want := map[int]string{0: "#E06C75", 1: "#E5C07B", 3: "#56B6C2", 4: "#C678DD"}
 	if len(decos) != len(want) {
 		t.Fatalf("decorations = %+v, want colors at %v", decos, want)
@@ -318,5 +320,64 @@ func TestSemanticTokenDecorationsRespectGrammarAndModifiers(t *testing.T) {
 		if got := styles[d.Style].GetForeground().CSS(); got != want[d.StartCol] {
 			t.Errorf("column %d = %s, want %s", d.StartCol, got, want[d.StartCol])
 		}
+	}
+}
+
+func TestSemanticTokenDecorationsUseServerMapping(t *testing.T) {
+	withoutTokenTheme(t)
+	kinds := map[string]highlight.SemanticTokenKind{
+		"const":     {Type: "variable", Readonly: true},
+		"namespace": {},
+	}
+	decos := semanticTokenDecorations(nil, []lsp.SemanticToken{
+		{Length: 1, Type: "const"},
+		{Start: 1, Length: 1, Type: "namespace"},
+		{Start: 2, Length: 1, Type: "function"},
+	}, kinds)
+	if len(decos) != 2 || decos[0].Style != term.StyleSyntaxReadonlyVariable || decos[1].Style != term.StyleSyntaxFunction {
+		t.Fatalf("decorations = %+v, want a mapped constant and a function", decos)
+	}
+}
+
+func TestSemanticTokenMappingFromServerSettings(t *testing.T) {
+	withoutTokenTheme(t)
+	t.Setenv(fakePullCapabilitiesEnv, `{"semanticTokensProvider":{"legend":{"tokenTypes":["keyword","module","module","lifetime"]},"full":true}}`)
+	settings := config.DefaultSettings()
+	settings.LSP.SemanticTokens = boolPtr(true)
+	settings.LSP.Servers["go"] = config.LSPServerConfig{SemanticTokenTypes: map[string]string{"module": "namespace"}}
+	a, paths := fakePullServersAppWithSettings(t, settings, false, "a.go")
+	a.Output = ui.NewOutputWidget()
+	a.semanticTokens.Schedule(true)
+	a.semanticTokens.Schedule(true)
+
+	requireSemanticSpans(t, a, term.StyleSyntaxNamespace, paths...)
+	var notices []string
+	for _, line := range a.Output.Lines {
+		if strings.Contains(line.Message, "semantic token types") {
+			notices = append(notices, line.PluginName+" "+line.Message)
+		}
+	}
+	if want := []string{"lsp:go semantic token types without a mapping: lifetime"}; !slices.Equal(notices, want) {
+		t.Errorf("notices = %q, want %q", notices, want)
+	}
+}
+
+func TestCatalogSemanticTokenTypesAreValid(t *testing.T) {
+	tools, err := langtools.Tools()
+	requireNoError(t, err)
+	mapped := 0
+	for _, tool := range tools {
+		for name, target := range tool.SemanticTokenTypes {
+			mapped++
+			if highlight.IsSemanticTokenType(name) {
+				t.Errorf("%s remaps the standard type %q", tool.ID, name)
+			}
+			if _, ok := highlight.ParseSemanticTokenKind(target); !ok {
+				t.Errorf("%s maps %q to the invalid %q", tool.ID, name, target)
+			}
+		}
+	}
+	if mapped == 0 {
+		t.Error("the catalog maps no semantic token types")
 	}
 }
