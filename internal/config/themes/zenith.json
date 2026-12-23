@@ -181,6 +181,13 @@
     },
     "attribute": {
       "fg": "#d4a959"
+    },
+    "parameter": {
+      "fg": "#c0a6e8",
+      "italic": true
+    },
+    "readonlyVariable": {
+      "fg": "#e8838b"
     }
   },
   "terminal": {
