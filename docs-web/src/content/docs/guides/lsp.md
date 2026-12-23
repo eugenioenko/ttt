@@ -504,7 +504,26 @@ With semantic highlighting on, the Output panel lists the types a server announc
 
 ### Project roots: the `rootMarkers` field
 
-By default a server starts in the workspace folder that contains the file. In a multi-folder workspace, each folder gets its own server.
+TTT searches upward from the opened file for these project markers, even when you open a single file. Explicit `rootMarkers` override the built-in list. Set `"rootMarkers": []` to disable marker discovery for a server. Files that resolve to the same root share a server instance for that server configuration.
+
+| Executable | Markers in priority order |
+| --- | --- |
+| `dart` | `pubspec.yaml` |
+| `elixir-ls` | `mix.exs` |
+| `gopls` | `go.work`, `go.mod` |
+| `haskell-language-server-wrapper` | `hie.yaml`, `cabal.project`, `stack.yaml`, `*.cabal` |
+| `jdtls` | `settings.gradle`, `settings.gradle.kts`, `pom.xml`, `build.gradle`, `build.gradle.kts` |
+| `kotlin-language-server` | `settings.gradle.kts`, `settings.gradle`, `build.gradle.kts`, `build.gradle`, `pom.xml` |
+| `lathe-launcher.sh` | `.lathe` |
+| `lua-language-server` | `.luarc.json`, `.luarc.jsonc` |
+| `phpactor` | `composer.json` |
+| `pyright-langserver` | `pyrightconfig.json`, `pyproject.toml` |
+| `ruby-lsp` | `Gemfile`, `*.gemspec` |
+| `ruff` | `.ruff.toml`, `ruff.toml`, `pyproject.toml` |
+| `rust-analyzer` | `Cargo.toml`, `rust-project.json` |
+| `svelteserver`, `tsc`, `typescript-language-server` | `tsconfig.json`, `jsconfig.json` |
+| `vue-language-server` | `tsconfig.json`, `jsconfig.json`, `package.json` |
+| `zls` | `build.zig`, `build.zig.zon` |
 
 Some servers need to start in the project's own directory, for example when one folder holds several projects. Add `rootMarkers` to list the files or directories that mark a project root. Glob patterns like `*.sln` work too. TTT walks up from the opened file and starts one server per root it finds:
 

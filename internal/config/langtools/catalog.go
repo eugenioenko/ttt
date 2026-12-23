@@ -224,6 +224,9 @@ func Enable(s *config.Settings, t Tool) {
 			cfg.Ignore = prev.Ignore
 			if sameExecutable(prev.Command, t.Command()) {
 				cfg.SemanticTokenTypes = prev.SemanticTokenTypes
+				if prev.RootMarkers != nil {
+					cfg.RootMarkers = slices.Clone(prev.RootMarkers)
+				}
 			}
 		}
 		s.LSP.Servers[t.Key] = cfg
@@ -283,6 +286,22 @@ func Disable(s *config.Settings, t Tool) {
 			delete(s.Debug.Adapters, name)
 		}
 	}
+}
+
+func RootMarkers(cfg config.LSPServerConfig) []string {
+	if cfg.RootMarkers != nil || len(cfg.Command) == 0 {
+		return cfg.RootMarkers
+	}
+	tools, err := Tools()
+	if err != nil {
+		return nil
+	}
+	for _, tool := range tools {
+		if tool.Kind == KindLSP && len(tool.Server.RootMarkers) > 0 && sameExecutable(cfg.Command, tool.Server.Command) {
+			return slices.Clone(tool.Server.RootMarkers)
+		}
+	}
+	return nil
 }
 
 func sameExecutable(a, b []string) bool {

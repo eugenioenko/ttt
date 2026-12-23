@@ -2,6 +2,7 @@ package langtools
 
 import (
 	"net/url"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -268,5 +269,25 @@ func TestEnablingDoesNotCopySemanticTokenTypesAndKeepsTheUsers(t *testing.T) {
 	Enable(&s, rust)
 	if got := s.LSP.Servers[rust.Key].SemanticTokenTypes["lifetime"]; got != "typeParameter" {
 		t.Fatalf("re-enabling dropped the user's mapping: %q", got)
+	}
+}
+
+func TestEnableKeepsRootMarkersForSameServer(t *testing.T) {
+	s := config.DefaultSettings()
+	pyright := catalogTool(t, "pyright")
+	Enable(&s, pyright)
+	cfg := s.LSP.Servers[pyright.Key]
+	if !slices.Equal(cfg.RootMarkers, []string{"pyrightconfig.json", "pyproject.toml"}) {
+		t.Fatalf("default markers = %v", cfg.RootMarkers)
+	}
+	cfg.RootMarkers = []string{"project.marker"}
+	s.LSP.Servers[pyright.Key] = cfg
+	Enable(&s, pyright)
+	if got := s.LSP.Servers[pyright.Key].RootMarkers; !slices.Equal(got, cfg.RootMarkers) {
+		t.Errorf("re-enabling changed markers to %v", got)
+	}
+	Enable(&s, catalogTool(t, "ruff"))
+	if got := s.LSP.Servers[pyright.Key].RootMarkers; !slices.Equal(got, []string{".ruff.toml", "ruff.toml", "pyproject.toml"}) {
+		t.Errorf("switching to Ruff gave markers %v", got)
 	}
 }

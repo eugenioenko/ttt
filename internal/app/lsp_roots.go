@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/eugenioenko/ttt/v2/internal/config/langtools"
 	"github.com/eugenioenko/ttt/v2/internal/lsp"
 
 	"github.com/gdamore/tcell/v3"
@@ -46,7 +47,8 @@ func (a *App) lspWorkDirForServer(path, serverKey string) string {
 }
 
 func (a *App) resolveLSPRoot(path, serverKey, workDir string) string {
-	if root := lsp.FindRoot(filepath.Dir(path), a.LspManager.ServerConfig(serverKey).RootMarkers); root != "" {
+	cfg := a.LspManager.ServerConfig(serverKey)
+	if root := lsp.FindRoot(filepath.Dir(path), langtools.RootMarkers(cfg)); root != "" {
 		return root
 	}
 	return workDir

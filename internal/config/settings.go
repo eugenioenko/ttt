@@ -124,7 +124,7 @@ type LSPServerConfig struct {
 	Command               []string          `json:"command"`
 	Languages             map[string]string `json:"languages,omitempty"`
 	Order                 int               `json:"order,omitempty"`
-	RootMarkers           []string          `json:"rootMarkers,omitempty"`
+	RootMarkers           []string          `json:"rootMarkers,omitzero"`
 	Ignore                []string          `json:"ignore,omitempty"`
 	// SemanticTokenTypes maps the server's own semantic token types to standard
 	// ones, with optional modifiers: "const": "variable.readonly". An empty

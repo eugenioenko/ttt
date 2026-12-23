@@ -30,6 +30,30 @@ func TestNormalizeGitPollInterval(t *testing.T) {
 	}
 }
 
+func TestSaveSettingsPreservesEmptyRootMarkers(t *testing.T) {
+	s, err := DecodeSettings([]byte(`{"lsp":{"servers":{
+		"python":{"command":["pyright-langserver"],"rootMarkers":[]},
+		"go":{"command":["gopls"]}
+	}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "settings.json")
+	if err := SaveSettingsFile(path, s); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ReadSettingsFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if markers := got.LSP.Servers["python"].RootMarkers; markers == nil || len(markers) != 0 {
+		t.Errorf("explicit empty rootMarkers = %#v, want []", markers)
+	}
+	if markers := got.LSP.Servers["go"].RootMarkers; markers != nil {
+		t.Errorf("omitted rootMarkers = %#v, want nil", markers)
+	}
+}
+
 func TestSaveSettingsRoundTrips(t *testing.T) {
 	withTempConfigDir(t)
 
