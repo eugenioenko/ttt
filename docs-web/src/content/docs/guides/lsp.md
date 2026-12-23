@@ -460,6 +460,33 @@ To enable semantic highlighting for all supported languages in `settings.json`, 
 
 Turning semantic highlighting off clears the colors it added and stops semantic token requests. Tokens are also dropped when a file closes or its server stops, and requested again on the next edit or tab switch. TTT combines repeated `workspace/semanticTokens/refresh` requests from the same server and refreshes all of its open documents after 400 ms of quiet or at most two seconds of continuous requests. If a token request is still running, TTT queues one follow-up for that file. Existing colors stay visible until the replacements arrive. Plain Text mode hides semantic colors while keeping other decorations visible.
 
+#### Mapping a server's own token types
+
+Some servers send token types of their own, such as rust-analyzer's `typeAlias`. TTT maps the common ones for the servers in Language Tools, and leaves the rest to the grammar. Use `semanticTokenTypes` to map more, or to override a default:
+
+```json
+{
+  "lsp": {
+    "servers": {
+      "rust": {
+        "command": ["rust-analyzer"],
+        "semanticTokenTypes": {
+          "lifetime": "typeParameter",
+          "const": "variable.readonly",
+          "namespace": ""
+        }
+      }
+    }
+  }
+}
+```
+
+- The value is a standard identifier type: `namespace`, `type`, `class`, `enum`, `interface`, `struct`, `typeParameter`, `parameter`, `variable`, `property`, `enumMember`, `event`, `function`, `method`, `macro` or `decorator`.
+- Add `.readonly` or `.defaultLibrary` to color it as a constant or a built-in.
+- An empty value leaves that type to the grammar. This works for standard types too.
+
+With semantic highlighting on, the Output panel lists the types a server announces that have no mapping. The defaults are matched by the name of the server's executable, so a server started through a wrapper such as `npx` needs its own entries.
+
 ### Project roots: the `rootMarkers` field
 
 By default a server starts in the workspace folder that contains the file. In a multi-folder workspace, each folder gets its own server.
@@ -703,4 +730,5 @@ All LSP settings are nested under `lsp.*` in `settings.json`. Autocomplete setti
 | `lsp.notifyMissingServer` | boolean | `true` | Warn when a configured language server executable is missing |
 | `lsp.ignore` | string[] | `[]` | Glob patterns of files no language server should process. See [Ignoring files](#ignoring-files-the-ignore-field). |
 | `lsp.servers` | object | `{}` | Configured language servers. The built-in Language Tools catalog provides configurations to enable; it does not enable servers by default. |
+| `lsp.servers.<key>.semanticTokenTypes` | object | `{}` | Maps the server's own semantic token types to standard ones. See [Mapping a server's own token types](#mapping-a-servers-own-token-types). |
 | `lsp.servers.<key>.ignore` | string[] | `[]` | Glob patterns of files this server should skip. See [Ignoring files](#ignoring-files-the-ignore-field). |
