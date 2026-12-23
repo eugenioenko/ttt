@@ -34,7 +34,7 @@
       "docs": "https://dart.dev/get-dart",
       "language": "dart",
       "server": {"command": ["dart", "language-server", "--protocol=lsp"]},
-      "rootMarkers": ["pubspec.yaml"]
+      "rootMarkerHints": ["pubspec.yaml"]
     },
     "docker-langserver": {
       "label": "Dockerfile",
@@ -47,7 +47,7 @@
       "docs": "https://github.com/elixir-lsp/elixir-ls",
       "language": "elixir",
       "server": {"command": ["elixir-ls"]},
-      "rootMarkers": ["mix.exs"]
+      "rootMarkerHints": ["mix.exs"]
     },
     "gopls": {
       "label": "Go",
@@ -57,7 +57,7 @@
         "command": ["gopls"],
         "initializationOptions": {"semanticTokens": true}
       },
-      "rootMarkers": ["go.work", "go.mod"]
+      "rootMarkerHints": ["go.work", "go.mod"]
     },
     "haskell-language-server": {
       "label": "Haskell",
@@ -67,7 +67,7 @@
         "command": ["haskell-language-server-wrapper", "--lsp"],
         "languages": {".hs": "haskell", ".lhs": "lhaskell"}
       },
-      "rootMarkers": ["hie.yaml", "cabal.project", "stack.yaml", "*.cabal"]
+      "rootMarkerHints": ["hie.yaml", "cabal.project", "stack.yaml", "*.cabal"]
     },
     "vscode-html-language-server": {
       "label": "HTML",
@@ -87,7 +87,7 @@
         "command": ["lathe-launcher.sh"],
         "rootMarkers": [".lathe"]
       },
-      "rootMarkers": [".lathe"],
+      "rootMarkerHints": [".lathe"],
       "semanticTokenTypes": {"annotation": "decorator"}
     },
     "jdtls": {
@@ -95,7 +95,7 @@
       "docs": "https://github.com/eclipse-jdtls/eclipse.jdt.ls",
       "language": "java",
       "server": {"command": ["jdtls"]},
-      "rootMarkers": ["settings.gradle", "settings.gradle.kts", "pom.xml", "build.gradle", "build.gradle.kts"],
+      "rootMarkerHints": ["settings.gradle", "settings.gradle.kts", "pom.xml", "build.gradle", "build.gradle.kts"],
       "semanticTokenTypes": {
         "annotationMember": "method",
         "record": "class",
@@ -117,14 +117,14 @@
       "docs": "https://github.com/fwcd/kotlin-language-server",
       "language": "kotlin",
       "server": {"command": ["kotlin-language-server"]},
-      "rootMarkers": ["settings.gradle.kts", "settings.gradle", "build.gradle.kts", "build.gradle", "pom.xml"]
+      "rootMarkerHints": ["settings.gradle.kts", "settings.gradle", "build.gradle.kts", "build.gradle", "pom.xml"]
     },
     "lua-language-server": {
       "label": "Lua",
       "docs": "https://luals.github.io/#install",
       "language": "lua",
       "server": {"command": ["lua-language-server"]},
-      "rootMarkers": [".luarc.json", ".luarc.jsonc"]
+      "rootMarkerHints": [".luarc.json", ".luarc.jsonc"]
     },
     "marksman": {
       "label": "Markdown",
@@ -137,7 +137,7 @@
       "docs": "https://phpactor.readthedocs.io/en/master/usage/standalone.html",
       "language": "php",
       "server": {"command": ["phpactor", "language-server"]},
-      "rootMarkers": ["composer.json"]
+      "rootMarkerHints": ["composer.json"]
     },
     "pyright": {
       "label": "Python",
@@ -145,7 +145,7 @@
       "language": "python",
       "priority": 1,
       "server": {"command": ["pyright-langserver", "--stdio"]},
-      "rootMarkers": ["pyrightconfig.json", "pyproject.toml"]
+      "rootMarkerHints": ["pyrightconfig.json", "pyproject.toml"]
     },
     "ruff": {
       "label": "Python",
@@ -153,21 +153,21 @@
       "language": "python",
       "priority": 2,
       "server": {"command": ["ruff", "server"]},
-      "rootMarkers": [".ruff.toml", "ruff.toml", "pyproject.toml"]
+      "rootMarkerHints": [".ruff.toml", "ruff.toml", "pyproject.toml"]
     },
     "ruby-lsp": {
       "label": "Ruby",
       "docs": "https://shopify.github.io/ruby-lsp/",
       "language": "ruby",
       "server": {"command": ["ruby-lsp"]},
-      "rootMarkers": ["Gemfile", "*.gemspec"]
+      "rootMarkerHints": ["Gemfile", "*.gemspec"]
     },
     "rust-analyzer": {
       "label": "Rust",
       "docs": "https://rust-analyzer.github.io/book/installation.html",
       "language": "rust",
       "server": {"command": ["rust-analyzer"]},
-      "rootMarkers": ["Cargo.toml", "rust-project.json"],
+      "rootMarkerHints": ["Cargo.toml", "rust-project.json"],
       "semanticTokenTypes": {
         "builtinType": "type.defaultLibrary",
         "const": "variable.readonly",
@@ -186,7 +186,7 @@
         "command": ["svelteserver", "--stdio"],
         "languages": {".svelte": "svelte"}
       },
-      "rootMarkers": ["tsconfig.json", "jsconfig.json"]
+      "rootMarkerHints": ["tsconfig.json", "jsconfig.json"]
     },
     "terraform-ls": {
       "label": "Terraform",
@@ -206,7 +206,7 @@
         "command": ["typescript-language-server", "--stdio"],
         "languages": {".ts": "typescript", ".tsx": "typescriptreact", ".js": "javascript", ".jsx": "javascriptreact", ".mjs": "javascript", ".mts": "typescript", ".cjs": "javascript", ".cts": "typescript"}
       },
-      "rootMarkers": ["tsconfig.json", "jsconfig.json"]
+      "rootMarkerHints": ["tsconfig.json", "jsconfig.json"]
     },
     "tsc": {
       "label": "TypeScript/JavaScript 7",
@@ -217,7 +217,7 @@
         "command": ["tsc", "--lsp", "--stdio"],
         "languages": {".ts": "typescript", ".tsx": "typescriptreact", ".js": "javascript", ".jsx": "javascriptreact", ".mjs": "javascript", ".mts": "typescript", ".cjs": "javascript", ".cts": "typescript"}
       },
-      "rootMarkers": ["tsconfig.json", "jsconfig.json"]
+      "rootMarkerHints": ["tsconfig.json", "jsconfig.json"]
     },
     "vue-language-server": {
       "label": "Vue",
@@ -227,7 +227,7 @@
         "command": ["vue-language-server", "--stdio"],
         "languages": {".vue": "vue"}
       },
-      "rootMarkers": ["tsconfig.json", "jsconfig.json", "package.json"],
+      "rootMarkerHints": ["tsconfig.json", "jsconfig.json", "package.json"],
       "semanticTokenTypes": {"component": "class"}
     },
     "yaml-language-server": {
@@ -241,7 +241,7 @@
       "docs": "https://zigtools.org/zls/install/",
       "language": "zig",
       "server": {"command": ["zls"]},
-      "rootMarkers": ["build.zig", "build.zig.zon"]
+      "rootMarkerHints": ["build.zig", "build.zig.zon"]
     }
   },
   "formatters": {

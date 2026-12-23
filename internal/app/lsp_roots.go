@@ -50,7 +50,7 @@ func (a *App) resolveLSPRoot(path, serverKey, workDir string) string {
 	cfg := a.LspManager.ServerConfig(serverKey)
 	markers := cfg.RootMarkers
 	if markers == nil && a.Workspace.Primary() == "" {
-		markers = langtools.BuiltInRootMarkers(cfg)
+		markers = langtools.RootMarkerHints(cfg)
 	}
 	if root := lsp.FindRoot(filepath.Dir(path), markers); root != "" {
 		return root
