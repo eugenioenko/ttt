@@ -53,7 +53,7 @@ func wrapInlineNotes(notes []NoteText, width int) []NoteRow {
 		avail = min(avail, first.MaxWidth)
 	}
 	var text strings.Builder
-	var actions []NoteActionRange
+	var segments []NoteSegment
 	var rows []NoteRow
 	flush := func() {
 		if text.Len() == 0 {
@@ -61,10 +61,10 @@ func wrapInlineNotes(notes []NoteText, width int) []NoteRow {
 		}
 		rows = append(rows, NoteRow{
 			Text: text.String(), Indent: indent, Style: first.Style, Above: first.Above,
-			NoFill: first.NoFill, Actions: actions,
+			NoFill: first.NoFill, Segments: segments,
 		})
 		text.Reset()
-		actions = nil
+		segments = nil
 	}
 	for _, note := range notes {
 		label := strings.Join(strings.Fields(strings.TrimSpace(note.Text)), " ")
@@ -89,9 +89,7 @@ func wrapInlineNotes(notes []NoteText, width int) []NoteRow {
 		}
 		text.WriteString(separator)
 		text.WriteString(label)
-		if note.Action != "" {
-			actions = append(actions, NoteActionRange{Start: start, End: end, Action: note.Action})
-		}
+		segments = append(segments, NoteSegment{Text: label, Action: note.Action})
 	}
 	flush()
 	if len(rows) == 0 {

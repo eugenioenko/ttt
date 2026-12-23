@@ -72,9 +72,9 @@ func TestInlineNotesShareRowAndPreserveActions(t *testing.T) {
 	if rows[0].Text != "Run test  2 references" {
 		t.Fatalf("row text = %q, want both notes on one row", rows[0].Text)
 	}
-	want := []NoteActionRange{{Start: 0, End: 8, Action: "test"}, {Start: 10, End: 22, Action: "references"}}
-	if !reflect.DeepEqual(rows[0].Actions, want) {
-		t.Fatalf("actions = %+v, want %+v", rows[0].Actions, want)
+	want := []NoteSegment{{Text: "Run test", Action: "test"}, {Text: "2 references", Action: "references"}}
+	if !reflect.DeepEqual(rows[0].Segments, want) {
+		t.Fatalf("segments = %+v, want %+v", rows[0].Segments, want)
 	}
 
 	e := newRowsEditor([]string{"a"}, 40, 4)
@@ -87,6 +87,11 @@ func TestInlineNotesShareRowAndPreserveActions(t *testing.T) {
 		if got, ok := e.NoteActionAt(e.GetRect().X+e.GutterWidth()+tc.x, e.GetRect().Y); !ok || got != tc.want {
 			t.Errorf("note action at %d = %q, %v; want %q", tc.x, got, ok, tc.want)
 		}
+	}
+	grid := renderGrid(e)
+	gap := e.GutterWidth() + 8
+	if grid[0][gap].Style != term.StyleDefault || grid[0][gap+1].Style != term.StyleDefault {
+		t.Fatalf("gap styles = %v, %v; want separate default-background segments", grid[0][gap].Style, grid[0][gap+1].Style)
 	}
 
 	narrowRows := wrapInlineNotes(o.NoteTexts[0], 14)

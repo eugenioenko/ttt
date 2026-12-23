@@ -119,18 +119,18 @@ type NoteText struct {
 // below the previous one; NoFill leaves trailing cells in the editor
 // background; Action is the click target of a clickable row.
 type NoteRow struct {
-	Text    string
-	Indent  int
-	Style   term.Style
-	Above   bool
-	NoFill  bool
-	Action  string
-	Actions []NoteActionRange
+	Text     string
+	Indent   int
+	Style    term.Style
+	Above    bool
+	NoFill   bool
+	Action   string
+	Segments []NoteSegment
 }
 
-type NoteActionRange struct {
-	Start, End int
-	Action     string
+type NoteSegment struct {
+	Text   string
+	Action string
 }
 
 // ColSpan highlights the runes [Start, End) of one buffer line.
@@ -762,14 +762,25 @@ func (e *EditorPaneWidget) renderNoteRow(surface Surface, y, gutterW, editorW in
 		surface.SetCell(gutterW+x, y, term.Cell{Ch: ' '})
 	}
 	start := gutterW + indent
-	x := surface.DrawText(start, y, note.Text, gutterW+editorW, note.Style)
-	if note.Action != "" && x > start {
-		e.noteHits = append(e.noteHits, noteActionHit{y: y, x1: start, x2: x, action: note.Action})
-	}
-	for _, action := range note.Actions {
-		x1, x2 := start+action.Start, min(start+action.End, x)
-		if action.Action != "" && x1 < x2 {
-			e.noteHits = append(e.noteHits, noteActionHit{y: y, x1: x1, x2: x2, action: action.Action})
+	x := start
+	if len(note.Segments) > 0 {
+		for i, segment := range note.Segments {
+			if i > 0 {
+				for gap := 0; gap < 2 && x+gap < gutterW+editorW; gap++ {
+					surface.SetCell(x+gap, y, term.Cell{Ch: ' ', Style: term.StyleDefault})
+				}
+				x += 2
+			}
+			segmentStart := x
+			x = surface.DrawText(x, y, segment.Text, gutterW+editorW, note.Style)
+			if segment.Action != "" && x > segmentStart {
+				e.noteHits = append(e.noteHits, noteActionHit{y: y, x1: segmentStart, x2: x, action: segment.Action})
+			}
+		}
+	} else {
+		x = surface.DrawText(start, y, note.Text, gutterW+editorW, note.Style)
+		if note.Action != "" && x > start {
+			e.noteHits = append(e.noteHits, noteActionHit{y: y, x1: start, x2: x, action: note.Action})
 		}
 	}
 	fill := note.Style
