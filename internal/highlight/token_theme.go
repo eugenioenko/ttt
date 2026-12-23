@@ -155,6 +155,17 @@ func (t *TokenTheme) resolve(names []string) term.Style {
 	return term.TokenStyle(t.fgs[fg]*len(t.fonts) + t.fonts[font])
 }
 
+// SetsForeground reports whether the theme gives style a color. A token theme
+// rule can set only a font style, and its slot then shows the default color.
+func SetsForeground(style term.Style) bool {
+	theme := CurrentTokenTheme()
+	if theme == nil {
+		return true
+	}
+	i := int(style - term.TokenStyle(0))
+	return i < 0 || i >= len(theme.Styles) || theme.Styles[i].Fg != ""
+}
+
 // matching returns the rules that apply at level, least specific first.
 func (t *TokenTheme) matching(names []string, level int) []*tokenRule {
 	var matched []*tokenRule

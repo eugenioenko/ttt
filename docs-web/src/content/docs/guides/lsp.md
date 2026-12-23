@@ -446,7 +446,7 @@ Semantic highlighting is **off by default**. Turn it on in **Settings → Appear
 
 With semantic highlighting enabled, TTT requests the active document's full token list from servers that advertise `semanticTokensProvider`. It refreshes the list after edits settle and when you switch tabs. The server can identify variables, parameters and properties that the grammar treats as plain text, so TTT can color them by role.
 
-TTT maps identifiers to the active theme's TextMate scopes. It treats `readonly` variables as constants and uses built-in scopes for `defaultLibrary` functions and types. The grammar keeps control of lexical details such as operators, control keywords, quotes and format verbs. A token type the theme leaves at the plain foreground, or one TTT does not map, keeps the grammar's color. TTT advertises full-document requests in the `relative` format and asks for standard token types only; it does not request multiline or overlapping tokens.
+TTT maps identifiers to the active theme's TextMate scopes, in the same order as VS Code. It treats `readonly` variables and properties as constants and uses built-in scopes for `defaultLibrary` types, classes, interfaces, functions, methods and properties. There are two exceptions: built-in variables, such as `console` or Go's `nil`, keep the grammar's color, and decorators use the theme's decorator color if it has one. The grammar keeps control of lexical details such as operators, control keywords, quotes and format verbs. A token type the theme leaves at the plain foreground without a font style, or one TTT does not map, keeps the grammar's color. TTT advertises full-document requests in the `relative` format and asks for standard token types only; it does not request multiline or overlapping tokens.
 
 To enable semantic highlighting for all supported languages in `settings.json`, set `lsp.semanticTokens` to `true`.
 
@@ -458,7 +458,49 @@ To enable semantic highlighting for all supported languages in `settings.json`, 
 }
 ```
 
+gopls sends semantic tokens only when its `semanticTokens` option is on. Enabling Go in Language Tools adds the option to `settings.json`. If you enabled Go before TTT added it, add it to your existing `go` entry and keep the other fields:
+
+```json
+{
+  "lsp": {
+    "servers": {
+      "go": {
+        "command": ["gopls"],
+        "initializationOptions": { "semanticTokens": true }
+      }
+    }
+  }
+}
+```
+
 Turning semantic highlighting off clears the colors it added and stops semantic token requests. Tokens are also dropped when a file closes or its server stops, and requested again on the next edit or tab switch. TTT combines repeated `workspace/semanticTokens/refresh` requests from the same server and refreshes all of its open documents after 400 ms of quiet or at most two seconds of continuous requests. If a token request is still running, TTT queues one follow-up for that file. Existing colors stay visible until the replacements arrive. Plain Text mode hides semantic colors while keeping other decorations visible.
+
+#### Mapping a server's own token types
+
+Some servers send token types of their own, such as rust-analyzer's `typeAlias`. TTT maps the common ones for the servers in Language Tools, and leaves the rest to the grammar. Use `semanticTokenTypes` to map more, or to override a default:
+
+```json
+{
+  "lsp": {
+    "servers": {
+      "rust": {
+        "command": ["rust-analyzer"],
+        "semanticTokenTypes": {
+          "lifetime": "typeParameter",
+          "const": "variable.readonly",
+          "namespace": ""
+        }
+      }
+    }
+  }
+}
+```
+
+- The value is a standard identifier type: `namespace`, `type`, `class`, `enum`, `interface`, `struct`, `typeParameter`, `parameter`, `variable`, `property`, `enumMember`, `event`, `function`, `method`, `macro` or `decorator`.
+- Add `.readonly` or `.defaultLibrary` to color it as a constant or a built-in.
+- An empty value leaves that type to the grammar. This works for standard types too.
+
+With semantic highlighting on, the Output panel lists the types a server announces that have no mapping. The defaults are matched by the name of the server's executable, so a server started through a wrapper such as `npx` needs its own entries.
 
 ### Project roots: the `rootMarkers` field
 
@@ -722,4 +764,5 @@ All LSP settings are nested under `lsp.*` in `settings.json`. Autocomplete setti
 | `lsp.notifyMissingServer` | boolean | `true` | Warn when a configured language server executable is missing |
 | `lsp.ignore` | string[] | `[]` | Glob patterns of files no language server should process. See [Ignoring files](#ignoring-files-the-ignore-field). |
 | `lsp.servers` | object | `{}` | Configured language servers. The built-in Language Tools catalog provides configurations to enable; it does not enable servers by default. |
+| `lsp.servers.<key>.semanticTokenTypes` | object | `{}` | Maps the server's own semantic token types to standard ones. See [Mapping a server's own token types](#mapping-a-servers-own-token-types). |
 | `lsp.servers.<key>.ignore` | string[] | `[]` | Glob patterns of files this server should skip. See [Ignoring files](#ignoring-files-the-ignore-field). |

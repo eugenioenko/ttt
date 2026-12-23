@@ -13,7 +13,7 @@
     "fg": "#e6db74"
   },
   "border": {
-    "fg": "#75715e"
+    "fg": "#90908a"
   },
   "statusBar": {},
   "tabs": {
@@ -22,7 +22,7 @@
       "bold": true
     },
     "inactive": {
-      "fg": "#75715e"
+      "fg": "#ccccc7"
     }
   },
   "sidebar": {
@@ -49,13 +49,19 @@
   },
   "editor": {
     "lineNumber": {
-      "fg": "#75715e"
+      "fg": "#90908a"
+    },
+    "indentGuide": {
+      "fg": "#464741"
+    },
+    "indentGuideActive": {
+      "fg": "#767771"
     },
     "activeLine": {
       "bg": "#3e3d32"
     },
     "selection": {
-      "bg": "#49483e"
+      "bg": "#575a5a"
     },
     "searchMatch": {
       "bg": "#e6db74",
@@ -76,10 +82,10 @@
   },
   "diff": {
     "added": {
-      "bg": "#1e2e1e"
+      "bg": "#39471c"
     },
     "deleted": {
-      "bg": "#3b1e1e"
+      "bg": "#552834"
     },
     "modified": {
       "bg": "#2e2e1a"

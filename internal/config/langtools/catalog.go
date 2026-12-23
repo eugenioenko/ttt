@@ -33,6 +33,9 @@ type lspEntry struct {
 	Docs     string                 `json:"docs"`
 	Detect   []string               `json:"detect,omitempty"`
 	Server   config.LSPServerConfig `json:"server"`
+	// SemanticTokenTypes stays out of Server, which is copied to settings when
+	// the tool is enabled, so existing setups get catalog updates.
+	SemanticTokenTypes map[string]string `json:"semanticTokenTypes,omitempty"`
 }
 
 type debugEntry struct {
@@ -71,6 +74,8 @@ type Tool struct {
 	Adapter    debugadapter.Config
 	Formatter  string
 	Extensions []string
+
+	SemanticTokenTypes map[string]string
 }
 
 func (t Tool) Command() []string {
@@ -158,7 +163,7 @@ func parse(data []byte) ([]Tool, error) {
 	}
 	tools := make([]Tool, 0, len(f.LSP)+len(f.Debug)+len(f.Formatters))
 	for id, e := range f.LSP {
-		tools = append(tools, Tool{ID: id, Label: e.Label, Kind: KindLSP, Key: e.Language, Priority: e.Priority, Docs: e.Docs, Detect: e.Detect, Server: e.Server})
+		tools = append(tools, Tool{ID: id, Label: e.Label, Kind: KindLSP, Key: e.Language, Priority: e.Priority, Docs: e.Docs, Detect: e.Detect, Server: e.Server, SemanticTokenTypes: e.SemanticTokenTypes})
 	}
 	for id, e := range f.Debug {
 		tools = append(tools, Tool{ID: id, Label: e.Label, Kind: KindDebug, Key: e.Adapter, Docs: e.Docs, Detect: e.Detect, Adapter: e.Config})
@@ -214,11 +219,14 @@ func Enable(s *config.Settings, t Tool) {
 			s.LSP.Servers = map[string]config.LSPServerConfig{}
 		}
 		cfg := clone(t.Server)
-		// Ignore is user-only: re-enabling must not wipe the user's patterns.
+		// These are user-only: re-enabling must not wipe them.
 		if prev, ok := s.LSP.Servers[t.Key]; ok {
 			cfg.Ignore = prev.Ignore
-			if prev.RootMarkers != nil && sameExecutable(prev.Command, cfg.Command) {
-				cfg.RootMarkers = slices.Clone(prev.RootMarkers)
+			if sameExecutable(prev.Command, t.Command()) {
+				cfg.SemanticTokenTypes = prev.SemanticTokenTypes
+				if prev.RootMarkers != nil {
+					cfg.RootMarkers = slices.Clone(prev.RootMarkers)
+				}
 			}
 		}
 		s.LSP.Servers[t.Key] = cfg
@@ -235,6 +243,20 @@ func Enable(s *config.Settings, t Tool) {
 		key = t.ID
 	}
 	s.Debug.Adapters[key] = clone(t.Adapter)
+}
+
+// SemanticTokenTypes returns the catalog's mapping for the server's executable
+// with the user's own entries on top.
+func SemanticTokenTypes(server config.LSPServerConfig) map[string]string {
+	types := map[string]string{}
+	tools, _ := Tools()
+	for _, t := range tools {
+		if t.Kind == KindLSP && sameExecutable(server.Command, t.Command()) {
+			maps.Copy(types, t.SemanticTokenTypes)
+		}
+	}
+	maps.Copy(types, server.SemanticTokenTypes)
+	return types
 }
 
 // DebugKeyTaken reports whether t's adapter name holds a different adapter,

@@ -2,6 +2,9 @@ package diff
 
 import (
 	"context"
+	"fmt"
+	"math/rand"
+	"slices"
 	"testing"
 )
 
@@ -323,5 +326,97 @@ func TestParseGeneratedDiffKeepsDashCommentLines(t *testing.T) {
 	fd := Parse(Generate(old, updated, "f.lua"))
 	if added, deleted := fd.Stats(); added != 1 || deleted != 1 {
 		t.Fatalf("stats = +%d -%d, want +1 -1 (diff %v)", added, deleted, fd.Hunks)
+	}
+}
+
+func applyGenerated(oldLines []string, fd FileDiff) ([]string, error) {
+	var result []string
+	next := 0
+	for _, h := range fd.Hunks {
+		oldStart, _, newStart, _ := parseHunkHeader(h.Header)
+		if oldStart-1 < next {
+			return nil, fmt.Errorf("hunk %q overlaps old line %d", h.Header, next)
+		}
+		result = append(result, oldLines[next:oldStart-1]...)
+		next = oldStart - 1
+		if len(result) != newStart-1 {
+			return nil, fmt.Errorf("hunk %q starts at new line %d", h.Header, len(result)+1)
+		}
+		for _, line := range h.Lines {
+			if line.Left.Kind == Context || line.Left.Kind == Deleted {
+				if next >= len(oldLines) || oldLines[next] != line.Left.Text {
+					return nil, fmt.Errorf("hunk %q does not match old line %d", h.Header, next+1)
+				}
+				next++
+			}
+			if line.Right.Kind == Context || line.Right.Kind == Added {
+				result = append(result, line.Right.Text)
+			}
+		}
+	}
+	return append(result, oldLines[next:]...), nil
+}
+
+func requireGeneratedApplies(t *testing.T, oldLines, newLines []string) FileDiff {
+	t.Helper()
+	generated := Generate(oldLines, newLines, "f.txt")
+	fd := Parse(generated)
+	got, err := applyGenerated(oldLines, fd)
+	if err != nil {
+		t.Fatalf("%v\nold %q\nnew %q\n%s", err, oldLines, newLines, generated)
+	}
+	if !slices.Equal(got, newLines) {
+		t.Fatalf("diff produces %q, want %q\n%s", got, newLines, generated)
+	}
+	return fd
+}
+
+func TestGenerateAdditionNearAnotherEdit(t *testing.T) {
+	var oldLines []string
+	for i := 1; i <= 40; i++ {
+		oldLines = append(oldLines, fmt.Sprintf("line %d", i))
+	}
+	edits := map[string][]string{
+		"change": {"line 10 changed"},
+		"delete": {},
+		"add":    {"line 10", "FIRST"},
+	}
+	for name, edit := range edits {
+		for gap := 0; gap <= 8; gap++ {
+			t.Run(fmt.Sprintf("%s/gap%d", name, gap), func(t *testing.T) {
+				newLines := slices.Concat(oldLines[:9], edit, oldLines[10:10+gap], []string{"INSERTED"}, oldLines[10+gap:])
+				fd := requireGeneratedApplies(t, oldLines, newLines)
+				want := 1
+				if gap >= 6 {
+					want = 2
+				}
+				if len(fd.Hunks) != want {
+					t.Errorf("hunks = %d, want %d", len(fd.Hunks), want)
+				}
+			})
+		}
+	}
+}
+
+func TestGenerateAppliesToRandomEdits(t *testing.T) {
+	rng := rand.New(rand.NewSource(1))
+	for range 5000 {
+		oldLines := make([]string, rng.Intn(40))
+		for i := range oldLines {
+			oldLines[i] = fmt.Sprintf("line %d", rng.Intn(20))
+		}
+		var newLines []string
+		for _, line := range oldLines {
+			switch rng.Intn(12) {
+			case 0:
+			case 1:
+				newLines = append(newLines, fmt.Sprintf("line %d", rng.Intn(20)))
+			case 2:
+				newLines = append(newLines, line, fmt.Sprintf("new %d", rng.Intn(5)))
+			default:
+				newLines = append(newLines, line)
+			}
+		}
+		requireGeneratedApplies(t, oldLines, newLines)
 	}
 }

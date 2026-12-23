@@ -16,7 +16,8 @@
       "server": {
         "command": ["clangd"],
         "languages": {".c": "c", ".h": "c", ".cpp": "cpp", ".hpp": "cpp", ".cc": "cpp", ".cxx": "cpp"}
-      }
+      },
+      "semanticTokenTypes": {"concept": "type"}
     },
     "vscode-css-language-server": {
       "label": "CSS",
@@ -58,6 +59,7 @@
       "language": "go",
       "server": {
         "command": ["gopls"],
+        "initializationOptions": {"semanticTokens": true},
         "rootMarkers": ["go.work", "go.mod"]
       }
     },
@@ -88,7 +90,8 @@
       "server": {
         "command": ["lathe-launcher.sh"],
         "rootMarkers": [".lathe"]
-      }
+      },
+      "semanticTokenTypes": {"annotation": "decorator"}
     },
     "jdtls": {
       "label": "Java",
@@ -97,6 +100,11 @@
       "server": {
         "command": ["jdtls"],
         "rootMarkers": ["settings.gradle", "settings.gradle.kts", "pom.xml", "build.gradle"]
+      },
+      "semanticTokenTypes": {
+        "annotationMember": "method",
+        "record": "class",
+        "recordComponent": "parameter"
       }
     },
     "vscode-json-language-server": {
@@ -178,6 +186,15 @@
       "server": {
         "command": ["rust-analyzer"],
         "rootMarkers": ["Cargo.toml", "rust-project.json"]
+      },
+      "semanticTokenTypes": {
+        "builtinType": "type.defaultLibrary",
+        "const": "variable.readonly",
+        "constParameter": "variable.readonly",
+        "procMacro": "macro",
+        "static": "variable",
+        "typeAlias": "type",
+        "union": "type"
       }
     },
     "svelteserver": {
@@ -229,7 +246,8 @@
         "command": ["vue-language-server", "--stdio"],
         "rootMarkers": ["tsconfig.json", "jsconfig.json", "package.json"],
         "languages": {".vue": "vue"}
-      }
+      },
+      "semanticTokenTypes": {"component": "class"}
     },
     "yaml-language-server": {
       "label": "YAML",
