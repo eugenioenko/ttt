@@ -165,6 +165,13 @@
     },
     "attribute": {
       "fg": "#0055AA"
+    },
+    "parameter": {
+      "fg": "#0055AA",
+      "italic": true
+    },
+    "readonlyVariable": {
+      "fg": "#AA6600"
     }
   },
   "terminal": {

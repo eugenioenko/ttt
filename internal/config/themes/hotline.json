@@ -125,6 +125,13 @@
     },
     "attribute": {
       "fg": "#c8beb4"
+    },
+    "parameter": {
+      "fg": "#c8beb4",
+      "italic": true
+    },
+    "readonlyVariable": {
+      "fg": "#e2c08d"
     }
   },
   "borders": {

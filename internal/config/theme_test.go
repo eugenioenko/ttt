@@ -626,3 +626,36 @@ func TestButtonFilledAndInverseFallbacks(t *testing.T) {
 		t.Errorf("a theme's button.filled should win, got %q", custom.Button.Filled.Bg)
 	}
 }
+
+func TestBundledThemesDistinguishParametersAndReadonlyVariables(t *testing.T) {
+	entries, err := themes.FS.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		name := e.Name()
+		t.Run(name, func(t *testing.T) {
+			data, err := themes.FS.ReadFile(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var th ThemeConfig
+			if err := json.Unmarshal(data, &th); err != nil {
+				t.Fatal(err)
+			}
+			if len(th.TokenColors) > 0 {
+				t.Skip("follows its VS Code original")
+			}
+			th.ResolveColors()
+			s := th.Syntax
+			if s.Parameter == s.Variable {
+				t.Error("parameter looks the same as variable")
+			}
+			for slot, style := range map[string]StyleDef{"variable": s.Variable, "type": s.Type, "function": s.Function} {
+				if strings.EqualFold(s.ReadonlyVariable.Fg, style.Fg) {
+					t.Errorf("readonlyVariable has the same color as %s: %s", slot, style.Fg)
+				}
+			}
+		})
+	}
+}
