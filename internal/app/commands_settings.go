@@ -333,7 +333,6 @@ func registerSettingsCommands(app *App) {
 func applyEditorGroupSettings(group *ui.EditorGroupWidget, s, prev config.Settings) {
 	group.NativeLinks = s.Links.Native
 	group.TabBar.SetStyle(s.Editor.TabBarStyle)
-	group.TabBar.NoWheelSwitch = !s.Editor.TabBarWheelSwitch
 	group.HighlightActiveBorder = s.Appearance.HighlightActiveGroupBorder
 	group.TabSize = s.Editor.TabSize
 	group.SetFileIconMode(s.Appearance.Icons)

@@ -29,7 +29,10 @@ type tabLabelLayout struct {
 	cut        bool
 }
 
-const tabNameMaxWidth = 32
+const (
+	tabNameMaxWidth = 32
+	tabBarWheelStep = 6
+)
 
 type tabSpan struct {
 	start, end int
@@ -49,9 +52,6 @@ type Tab struct {
 	Pinned     bool
 	ReadOnly   bool
 }
-
-// tabBarWheelStep is how many columns one wheel event scrolls the strip.
-const tabBarWheelStep = 6
 
 type TabDragAutoScrollTick struct {
 	Target     *TabBarWidget
@@ -73,9 +73,8 @@ type TabBarWidget struct {
 	Tabs                      []Tab
 	Borders                   *term.BorderSet
 	ScrollOffset              int
-	NoWheelSwitch             bool // the wheel scrolls the strip instead of switching tabs
-	wheelScrolled             bool // the strip was scrolled away from the active tab on purpose
-	wheelActive               int
+	wheelScrolled             bool
+	renderActiveID            string
 	MoreButton                *MoreButtonWidget
 	PreviewButton             *MoreButtonWidget
 	PreviewHint               string
@@ -243,6 +242,7 @@ func (t *TabBarWidget) Render(surface Surface) {
 	spans := make([]tabSpan, len(t.Tabs))
 	pos := 0
 	activeIdx := -1
+	var activeID string
 	for i, tab := range t.Tabs {
 		label := t.tabLabelParts(tab)
 		labelW := textwidth.GraphemeWidth(label.text)
@@ -253,6 +253,7 @@ func (t *TabBarWidget) Render(surface Surface) {
 		spans[i] = tabSpan{start: pos, end: pos + spanW, label: label, active: tab.Active}
 		if tab.Active {
 			activeIdx = i
+			activeID = tabIdentity(tab)
 		}
 		pos += spanW
 	}
@@ -292,9 +293,10 @@ func (t *TabBarWidget) Render(surface Surface) {
 	}
 	innerW := innerRight - innerLeft
 
-	if activeIdx != t.wheelActive {
-		t.wheelActive, t.wheelScrolled = activeIdx, false
+	if !hasOverflow || activeID != t.renderActiveID {
+		t.wheelScrolled = false
 	}
+	t.renderActiveID = activeID
 	// Scroll to keep active tab visible within the inner zone
 	if activeIdx >= 0 && !t.drag.Active() && !t.wheelScrolled {
 		s := spans[activeIdx]
@@ -307,12 +309,7 @@ func (t *TabBarWidget) Render(surface Surface) {
 	}
 	// Never scroll past the last tab, so closing tabs can't strand the view on
 	// the final tab with empty space to its right.
-	if maxScroll := pos - innerW; t.ScrollOffset > maxScroll {
-		t.ScrollOffset = maxScroll
-	}
-	if t.ScrollOffset < 0 {
-		t.ScrollOffset = 0
-	}
+	t.ScrollOffset = min(max(t.ScrollOffset, 0), t.maxScrollOffset())
 
 	t.hasOverflowLeft = t.ScrollOffset > 0
 	t.hasOverflowRight = pos-t.ScrollOffset > innerW
@@ -475,22 +472,14 @@ func (t *TabBarWidget) HandleEvent(ev tcell.Event) EventResult {
 		return EventIgnored
 	}
 
-	// Mouse wheel on tab bar switches tabs
-	if t.NoWheelSwitch && btn&(tcell.WheelUp|tcell.WheelDown) != 0 {
-		if btn&tcell.WheelUp != 0 {
-			t.ScrollOffset -= tabBarWheelStep
-		} else {
-			t.ScrollOffset += tabBarWheelStep
+	if btn&(tcell.WheelUp|tcell.WheelDown|tcell.WheelLeft|tcell.WheelRight) != 0 {
+		step := tabBarWheelStep
+		if btn&(tcell.WheelUp|tcell.WheelLeft) != 0 {
+			step = -step
 		}
-		t.wheelScrolled = true
-		return EventConsumed
-	}
-	if btn&tcell.WheelUp != 0 && t.OnPrevTab != nil {
-		t.OnPrevTab()
-		return EventConsumed
-	}
-	if btn&tcell.WheelDown != 0 && t.OnNextTab != nil {
-		t.OnNextTab()
+		if t.scrollBy(step) {
+			t.wheelScrolled = true
+		}
 		return EventConsumed
 	}
 
@@ -557,18 +546,19 @@ func (t *TabBarWidget) HandleEvent(ev tcell.Event) EventResult {
 	// Clicks in the reserved ◀/▶ arrow columns are consumed here so they never
 	// fall through to the empty-space double-click handler (which would spawn a
 	// tab — the "jump to the other side" bug when clicking a hidden chevron).
-	// Scroll only when there is something hidden in that direction; the overflow
-	// flag is set only when the active tab isn't already at that end, so it can't
-	// wrap.
 	if arrowW > 0 && mx >= r.X && mx < r.X+arrowW {
-		if t.hasOverflowLeft && t.OnPrevTab != nil {
+		if t.wheelScrolled && len(t.Tabs) > 0 && t.Tabs[0].Active {
+			t.wheelScrolled = false
+		} else if t.hasOverflowLeft && t.OnPrevTab != nil {
 			t.OnPrevTab()
 		}
 		return EventConsumed
 	}
 	rightZoneStart := r.X + t.renderInnerRight
 	if arrowW > 0 && mx >= rightZoneStart && mx < rightZoneStart+arrowW {
-		if t.hasOverflowRight && t.OnNextTab != nil {
+		if t.wheelScrolled && len(t.Tabs) > 0 && t.Tabs[len(t.Tabs)-1].Active {
+			t.wheelScrolled = false
+		} else if t.hasOverflowRight && t.OnNextTab != nil {
 			t.OnNextTab()
 		}
 		return EventConsumed
@@ -748,6 +738,16 @@ func (t *TabBarWidget) dropIndicatorX() int {
 	return logicalX - t.ScrollOffset + t.renderArrowW
 }
 
+func (t *TabBarWidget) maxScrollOffset() int {
+	return max(0, t.totalTabWidth-(t.renderInnerRight-t.renderArrowW))
+}
+
+func (t *TabBarWidget) scrollBy(columns int) bool {
+	before := t.ScrollOffset
+	t.ScrollOffset = min(max(before+columns, 0), t.maxScrollOffset())
+	return t.ScrollOffset != before
+}
+
 func (t *TabBarWidget) dragScrollDirection(screenX int) int {
 	if !t.drag.Dragging() || t.renderArrowW == 0 || len(t.tabSpans) == 0 {
 		return 0
@@ -756,16 +756,12 @@ func (t *TabBarWidget) dragScrollDirection(screenX int) int {
 	if innerW < 1 {
 		return 0
 	}
-	maxScroll := t.totalTabWidth - innerW
-	if maxScroll < 0 {
-		maxScroll = 0
-	}
 	r := t.GetRect()
 	if screenX <= r.X+t.renderArrowW {
 		if t.ScrollOffset > 0 {
 			return -1
 		}
-	} else if screenX >= r.X+t.renderInnerRight-1 && t.ScrollOffset < maxScroll {
+	} else if screenX >= r.X+t.renderInnerRight-1 && t.ScrollOffset < t.maxScrollOffset() {
 		return 1
 	}
 	return 0
@@ -777,16 +773,7 @@ func (t *TabBarWidget) scrollDragOnce(screenX int) bool {
 		return false
 	}
 	const scrollStep = 3
-	t.ScrollOffset += direction * scrollStep
-	innerW := t.renderInnerRight - t.renderArrowW
-	maxScroll := t.totalTabWidth - innerW
-	if t.ScrollOffset > maxScroll {
-		t.ScrollOffset = maxScroll
-	}
-	if t.ScrollOffset < 0 {
-		t.ScrollOffset = 0
-	}
-	return true
+	return t.scrollBy(direction * scrollStep)
 }
 
 func (t *TabBarWidget) updateAutoScrollZone(screenX int) {

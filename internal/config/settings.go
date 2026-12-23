@@ -234,7 +234,6 @@ type EditorSettings struct {
 	AutoDedent              *bool              `json:"autoDedent,omitempty"`
 	AutoIndent              *bool              `json:"autoIndent,omitempty"`
 	TabBarStyle             string             `json:"tabBarStyle,omitempty"`
-	TabBarWheelSwitch       bool               `json:"tabBarWheelSwitch"`
 	GutterStyle             string             `json:"gutterStyle,omitempty"`
 	BorderStyle             string             `json:"borderStyle,omitempty"`
 	BracketPairColorization bool               `json:"bracketPairColorization"`
@@ -399,7 +398,6 @@ func DefaultEditorSettings() EditorSettings {
 		SelectionStyle:          SelectionStyleBackground,
 		InsertFinalNewline:      true,
 		TabBarStyle:             "extended",
-		TabBarWheelSwitch:       true,
 		GutterStyle:             "compact",
 		BorderStyle:             "rounded",
 		BracketPairColorization: false,
