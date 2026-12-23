@@ -83,8 +83,6 @@ func wrapInlineNotes(notes []NoteText, width int) []NoteRow {
 				rows = append(rows, wrapNoteText(note, width)...)
 				continue
 			}
-			start = 0
-			end = textwidth.String(label)
 			separator = ""
 		}
 		text.WriteString(separator)
