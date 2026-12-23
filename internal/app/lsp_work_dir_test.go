@@ -299,7 +299,7 @@ func TestLSPBuiltInProjectRoots(t *testing.T) {
 		{"pyright-langserver", []string{"custom.marker"}, dir},
 		{"other-server", nil, dir},
 	} {
-		a := &App{LspManager: lsp.NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{
+		a := &App{Workspace: workspace.New(nil), LspManager: lsp.NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{
 			"custom": {Command: []string{tt.command, "--stdio"}, RootMarkers: tt.markers},
 		}})}
 		if got := a.resolveLSPRoot(file, "custom", dir); got != tt.want {
@@ -338,12 +338,46 @@ func TestBuiltInRootMarkersForExistingCommands(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(project, tt.marker), nil, 0o644); err != nil {
 				t.Fatal(err)
 			}
-			a := &App{LspManager: lsp.NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{
+			a := &App{Workspace: workspace.New(nil), LspManager: lsp.NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{
 				"custom": {Command: []string{tt.command}},
 			}})}
 			if got := a.resolveLSPRoot(filepath.Join(src, "main"), "custom", src); got != project {
 				t.Errorf("root = %q, want %q for %s", got, project, tt.marker)
 			}
 		})
+	}
+}
+
+func TestLSPOpenFolderIgnoresBuiltInRootMarkers(t *testing.T) {
+	outer := t.TempDir()
+	folder := filepath.Join(outer, "repo")
+	inside := filepath.Join(folder, "packages", "a", "index.ts")
+	outside := filepath.Join(outer, "dependency", "index.ts")
+	for _, file := range []string{inside, outside} {
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(filepath.Dir(file), "tsconfig.json"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tt := range []struct {
+		file    string
+		markers []string
+		want    string
+	}{
+		{inside, nil, folder},
+		{outside, nil, folder},
+		{inside, []string{"tsconfig.json"}, filepath.Dir(inside)},
+	} {
+		a := &App{
+			Workspace: workspace.New([]string{folder}),
+			LspManager: lsp.NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{
+				"typescript": {Command: []string{"typescript-language-server", "--stdio"}, RootMarkers: tt.markers},
+			}}),
+		}
+		if got := a.lspWorkDirForServer(tt.file, "typescript"); got != tt.want {
+			t.Errorf("%s markers %v: root = %q, want %q", tt.file, tt.markers, got, tt.want)
+		}
 	}
 }
