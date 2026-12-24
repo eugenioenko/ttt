@@ -1,10 +1,39 @@
 package app
 
 import (
+	"math"
+
 	"github.com/eugenioenko/ttt/v2/internal/config"
 	"github.com/eugenioenko/ttt/v2/internal/i18n"
 	"github.com/eugenioenko/ttt/v2/internal/ui"
 )
+
+// uiConfigSidebarWidth converts ui_config_v1.json pane_ratio into columns.
+// A zero ratio or zero width leaves the saved width alone.
+func uiConfigSidebarWidth(totalWidth int, ratio float64) int {
+	if ratio <= 0 || totalWidth <= 0 {
+		return 0
+	}
+	width := int(math.Round(float64(totalWidth) * ratio))
+	if width < ui.MinSidebarWidth {
+		width = ui.MinSidebarWidth
+	}
+	maxWidth := totalWidth - ui.MinSidebarWidth - 10
+	if maxWidth >= ui.MinSidebarWidth && width > maxWidth {
+		width = maxWidth
+	}
+	return width
+}
+
+func (a *App) applyUIConfigPaneRatio() {
+	if a.Screen == nil || a.SplitPanel == nil {
+		return
+	}
+	width, _ := a.Screen.Size()
+	if cols := uiConfigSidebarWidth(width, a.UIConfig.Layout.PaneRatio); cols > 0 {
+		a.SplitPanel.DividerPos = cols
+	}
+}
 
 func (a *App) ShowSidebar() {
 	a.SplitPanel.AnimateLeft(true, a.animationDuration())

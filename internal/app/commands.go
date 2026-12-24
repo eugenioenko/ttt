@@ -25,6 +25,7 @@ func RegisterCommands(app *App) {
 	registerWorkspaceCommands(app)
 	registerPRCommands(app)
 	registerHelpCommands(app)
+	registerRelayCommands(app)
 	registerOptionsCommands(app)
 	registerSettingsCommands(app)
 	registerPluginCommands(app)
