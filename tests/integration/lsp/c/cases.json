@@ -30,5 +30,13 @@
     "file": "test.c",
     "at": "5:20",
     "expect": "4:9"
+  },
+  {
+    "check": "import",
+    "file": "test.c",
+    "at": "5:23",
+    "type": "\nstrle",
+    "accept": "strlen",
+    "expect": "#include <string.h>"
   }
 ]

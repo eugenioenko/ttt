@@ -30,5 +30,13 @@
     "file": "test.py",
     "at": "4:10",
     "expect": "1:5"
+  },
+  {
+    "check": "import",
+    "file": "circle.py",
+    "at": "3:25",
+    "type": "\narea_of_circl",
+    "accept": "area_of_circle",
+    "expect": "from shapes import area_of_circle, area_of_square"
   }
 ]
