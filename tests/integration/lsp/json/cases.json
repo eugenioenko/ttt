@@ -6,6 +6,12 @@
     "expect": "Expected comma"
   },
   {
+    "check": "hover",
+    "file": "hover.json",
+    "at": "3:4",
+    "expect": "descriptive title"
+  },
+  {
     "check": "completion",
     "file": "completion.json",
     "at": "2:55",

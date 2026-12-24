@@ -1,6 +1,7 @@
 package lsp
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -769,6 +770,42 @@ type SymbolInformation struct {
 type HoverResult struct {
 	Contents MarkupContent `json:"contents"`
 	Range    *Range        `json:"range,omitempty"`
+}
+
+func (h *HoverResult) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		Contents json.RawMessage `json:"contents"`
+		Range    *Range          `json:"range"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	h.Range = raw.Range
+	parts := []json.RawMessage{raw.Contents}
+	if bytes.HasPrefix(raw.Contents, []byte("[")) {
+		if err := json.Unmarshal(raw.Contents, &parts); err != nil {
+			return err
+		}
+	}
+	var texts []string
+	for _, part := range parts {
+		if len(part) == 0 {
+			continue
+		}
+		var content struct{ Language string }
+		_ = json.Unmarshal(part, &content)
+		if err := json.Unmarshal(part, &h.Contents); err != nil {
+			return err
+		}
+		if text := h.Contents.Value; text != "" {
+			if content.Language != "" {
+				text = "```" + content.Language + "\n" + text + "\n```"
+			}
+			texts = append(texts, text)
+		}
+	}
+	h.Contents.Value = strings.Join(texts, "\n\n")
+	return nil
 }
 
 type MarkupContent struct {
