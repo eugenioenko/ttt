@@ -56,10 +56,10 @@ func TestExpandSnippet(t *testing.T) {
 			stops: nil,
 		},
 		{
-			name:  "scss variable is not a stop",
+			name:  "unknown variable becomes a placeholder",
 			src:   `$primary`,
-			text:  `$primary`,
-			stops: nil,
+			text:  `primary`,
+			stops: []SnippetStop{{Index: 1, Length: 7}},
 		},
 		{
 			name:  "choice takes first option",
@@ -111,6 +111,50 @@ func TestExpandSnippet(t *testing.T) {
 			name: "unterminated default",
 			src:  `${1:a`,
 			text: `${1:a`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := ExpandSnippet(tt.src, SnippetContext{})
+			if got.Text != tt.text {
+				t.Fatalf("text = %q, want %q", got.Text, tt.text)
+			}
+			if len(got.Stops) != len(tt.stops) {
+				t.Fatalf("stops = %#v, want %#v", got.Stops, tt.stops)
+			}
+			for i := range tt.stops {
+				if got.Stops[i] != tt.stops[i] {
+					t.Fatalf("stop %d = %#v, want %#v", i, got.Stops[i], tt.stops[i])
+				}
+			}
+		})
+	}
+}
+
+func TestExpandSnippetUnknownVariablesBecomePlaceholders(t *testing.T) {
+	tests := []struct {
+		name  string
+		src   string
+		text  string
+		stops []SnippetStop
+	}{
+		{
+			name:  "unbraced unknown variable",
+			src:   `$CUSTOM_NAME`,
+			text:  `CUSTOM_NAME`,
+			stops: []SnippetStop{{Index: 1, Length: 11}},
+		},
+		{
+			name:  "braced unknown variable",
+			src:   `${CUSTOM_NAME}`,
+			text:  `CUSTOM_NAME`,
+			stops: []SnippetStop{{Index: 1, Length: 11}},
+		},
+		{
+			name:  "unknown variable follows explicit indexes",
+			src:   `$CUSTOM_NAME ${2:x}`,
+			text:  `CUSTOM_NAME x`,
+			stops: []SnippetStop{{Index: 3, Length: 11}, {Index: 2, Offset: 12, Length: 1}},
 		},
 	}
 	for _, tt := range tests {

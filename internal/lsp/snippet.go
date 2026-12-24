@@ -65,12 +65,32 @@ type SnippetContext struct {
 
 // ExpandSnippet turns an LSP snippet into plain text and the stops it
 // contains. Mirrored stops are left as text; choices collapse to their first
-// option. Known variables expand from ctx, and unknown ones stay literal.
+// option. Known variables expand from ctx; unknown ones become placeholders
+// named after the variable, numbered after the explicit stops.
 func ExpandSnippet(src string, ctx SnippetContext) SnippetExpansion {
 	p := snippetParser{src: []rune(src), ctx: ctx}
 	text, stops, _ := p.segment(false)
+	stops = assignUnknownVariableStops(stops)
 	text = fillMirroredStops(text, stops)
 	return SnippetExpansion{Text: string(text), Stops: stops}
+}
+
+const unknownVariableStop = -1
+
+func assignUnknownVariableStops(stops []SnippetStop) []SnippetStop {
+	maxIndex := 0
+	for _, st := range stops {
+		if st.Index > maxIndex {
+			maxIndex = st.Index
+		}
+	}
+	for i := range stops {
+		if stops[i].Index == unknownVariableStop {
+			maxIndex++
+			stops[i].Index = maxIndex
+		}
+	}
+	return stops
 }
 
 // fillMirroredStops copies each primary placeholder's text into bare mirrors
@@ -187,8 +207,7 @@ func (p *snippetParser) placeholder() ([]rune, []SnippetStop, bool) {
 	}
 	value, known := p.variable(name)
 	if !known {
-		p.i = start
-		return nil, nil, false
+		return []rune(name), []SnippetStop{{Index: unknownVariableStop, Length: len([]rune(name))}}, true
 	}
 	return []rune(value), nil, true
 }
@@ -216,8 +235,7 @@ func (p *snippetParser) bracedPlaceholder(start int) ([]rune, []SnippetStop, boo
 		p.i++
 		value, known := p.variable(name)
 		if !known {
-			p.i = start
-			return nil, nil, false
+			return []rune(name), []SnippetStop{{Index: unknownVariableStop, Length: len([]rune(name))}}, true
 		}
 		return []rune(value), nil, true
 	case ':':
