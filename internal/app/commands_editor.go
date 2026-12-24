@@ -454,7 +454,7 @@ func changedDuringSave(path string, before os.FileInfo) bool {
 }
 
 func (a *App) saveChangeType(path string) lsp.FileChangeType {
-	if _, err := os.Stat(path); os.IsNotExist(err) {
+	if _, err := os.Stat(path); os.IsNotExist(err) || (a.Watcher != nil && a.Watcher.WasMissing(path)) {
 		return lsp.FileCreated
 	}
 	if a.LspManager != nil {

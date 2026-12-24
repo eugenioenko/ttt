@@ -8,10 +8,31 @@ import (
 	"testing"
 
 	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
 	"github.com/eugenioenko/ttt/v2/internal/term"
 	"github.com/eugenioenko/ttt/v2/internal/view"
+	"github.com/eugenioenko/ttt/v2/internal/watcher"
+	"github.com/fsnotify/fsnotify"
 	"github.com/gdamore/tcell/v3"
 )
+
+func TestWatchedFileSaveBeforeCreateDelivery(t *testing.T) {
+	dir := t.TempDir()
+	fresh, existing := filepath.Join(dir, "new.go"), filepath.Join(dir, "old.go")
+	requireNoError(t, os.WriteFile(existing, nil, 0600))
+	deliver := make(chan struct{})
+	w, err := watcher.New(nil, nil, func(fsnotify.Event) { <-deliver })
+	requireNoError(t, err)
+	defer func() { _ = w.Close() }()
+	defer close(deliver)
+	a := &App{Watcher: w}
+	w.Sync([]string{fresh, existing})
+	requireNoError(t, os.WriteFile(fresh, nil, 0600))
+	w.Sync([]string{fresh, existing})
+	if a.saveChangeType(fresh) != lsp.FileCreated || a.saveChangeType(existing) != lsp.FileChanged {
+		t.Fatal("lost the pre-save state while the create event was pending")
+	}
+}
 
 func TestFileChangedStatErrorWarnsAndPreservesBuffer(t *testing.T) {
 	for _, test := range []struct {

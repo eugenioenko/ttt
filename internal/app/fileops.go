@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/eugenioenko/ttt/v2/internal/asynctask"
@@ -133,6 +134,7 @@ func (a *App) beforeRename(path string, dir os.FileInfo, rename func([]string)) 
 	}
 	// Once the destination is visible it can immediately be moved or
 	// deleted again. Capture the old paths before publishing the rename.
+	endScan := a.LspManager.BeginFileScan(path)
 	task := NewTask[[]string](a, asynctask.TaskOptions{})
 	task.Schedule(func(ctx context.Context) ([]string, error) {
 		return fileDescendants(ctx, path, dir)
@@ -141,9 +143,18 @@ func (a *App) beforeRename(path string, dir os.FileInfo, rename func([]string)) 
 		if err == nil {
 			err = checkDirectory(path, dir)
 		}
+		changes := endScan()
 		if err != nil {
 			a.StatusError(i18n.Format("status.error", i18n.Args{"error": err.Error()}))
 			return
+		}
+		if len(changes) != 0 {
+			files = slices.DeleteFunc(files, func(file string) bool { return changes[file] != 0 })
+			for name, kind := range changes {
+				if kind == lsp.FileCreated {
+					files = append(files, name)
+				}
+			}
 		}
 		rename(files)
 	})
@@ -153,36 +164,40 @@ func (a *App) FileOpRename(path string, reload func()) {
 	if path == "" {
 		return
 	}
+	source := cleanAbsolutePath(path)
+	rename := func(newName, newPath string, files []string) {
+		if newInfo, err := os.Stat(newPath); err == nil {
+			oldInfo, oldErr := os.Stat(path)
+			if oldErr != nil || !os.SameFile(newInfo, oldInfo) {
+				a.StatusError(i18n.Format("status.renamedFileAlreadyExists", i18n.Args{"newName": newName}))
+				return
+			}
+		}
+		if err := os.Rename(path, newPath); err != nil {
+			a.StatusError(i18n.Format("status.error", i18n.Args{"error": err.Error()}))
+			return
+		}
+		a.notifyLSPFileChange(path, lsp.FileDeleted)
+		a.notifyLSPFileChange(newPath, lsp.FileCreated)
+		for _, child := range files {
+			a.notifyLSPFileChange(child, lsp.FileDeleted)
+			a.notifyLSPFileChange(newPath+strings.TrimPrefix(child, source), lsp.FileCreated)
+		}
+		a.invalidateRepositoryPath(path, RepositoryWorktree)
+		a.invalidateRepositoryPath(newPath, RepositoryWorktree)
+		for _, group := range a.editorGroups() {
+			group.RenamePath(path, newPath)
+		}
+		a.renameHistoryPath(path, newPath)
+		reload()
+	}
 	a.ShowInputDialog(i18n.Text("general.rename"), i18n.Text("general.newName"), filepath.Base(path), func(newName string) {
 		newPath := filepath.Join(filepath.Dir(path), newName)
 		if newPath == path {
 			return
 		}
-		a.beforeRename(path, a.watchedDirectory(path, newPath), func(files []string) {
-			if newInfo, err := os.Stat(newPath); err == nil {
-				oldInfo, oldErr := os.Stat(path)
-				if oldErr != nil || !os.SameFile(newInfo, oldInfo) {
-					a.StatusError(i18n.Format("status.renamedFileAlreadyExists", i18n.Args{"newName": newName}))
-					return
-				}
-			}
-			if err := os.Rename(path, newPath); err != nil {
-				a.StatusError(i18n.Format("status.error", i18n.Args{"error": err.Error()}))
-				return
-			}
-			a.notifyLSPFileChange(path, lsp.FileDeleted)
-			a.notifyLSPFileChange(newPath, lsp.FileCreated)
-			for _, child := range files {
-				a.notifyLSPFileChange(child, lsp.FileDeleted)
-				a.notifyLSPFileChange(newPath+strings.TrimPrefix(child, path), lsp.FileCreated)
-			}
-			a.invalidateRepositoryPath(path, RepositoryWorktree)
-			a.invalidateRepositoryPath(newPath, RepositoryWorktree)
-			for _, group := range a.editorGroups() {
-				group.RenamePath(path, newPath)
-			}
-			a.renameHistoryPath(path, newPath)
-			reload()
+		a.beforeRename(source, a.watchedDirectory(path, newPath), func(files []string) {
+			rename(newName, newPath, files)
 		})
 	})
 }

@@ -155,6 +155,29 @@ func (m *Manager) FileWatchRoots() []string {
 	return roots
 }
 
+type fileScan struct {
+	root    string
+	changes map[string]FileChangeType
+}
+
+// BeginFileScan records entry changes from both the editor and existing
+// watches until the returned function is called, even across batch flushes.
+func (m *Manager) BeginFileScan(root string) func() map[string]FileChangeType {
+	scan := &fileScan{root: root, changes: make(map[string]FileChangeType)}
+	m.mu.Lock()
+	if m.fileScans == nil {
+		m.fileScans = make(map[*fileScan]struct{})
+	}
+	m.fileScans[scan] = struct{}{}
+	m.mu.Unlock()
+	return func() map[string]FileChangeType {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		delete(m.fileScans, scan)
+		return scan.changes
+	}
+}
+
 func (m *Manager) queueFileChange(path string, kind FileChangeType, fromEditor bool) {
 	if path == "" {
 		return
@@ -165,6 +188,13 @@ func (m *Manager) queueFileChange(path string, kind FileChangeType, fromEditor b
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if kind != FileChanged {
+		for scan := range m.fileScans {
+			if rel, err := filepath.Rel(scan.root, abs); err == nil && filepath.IsLocal(rel) && !IgnoredWatchPath(rel) {
+				scan.changes[abs] = kind
+			}
+		}
+	}
 	for key, start := range m.servers {
 		if c := start.client; c != nil && c.queueFileChange(abs, kind, fromEditor) {
 			// A fixed window also flushes when a checkout never goes quiet.

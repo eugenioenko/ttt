@@ -100,6 +100,9 @@ func TestWatchedFilesRegistrationAndBatching(t *testing.T) {
 	m.BeforeFileSave(atomic)
 	m.NotifyFileChange(atomic, FileCreated)
 	m.NotifyFileOperation(atomic, FileChanged)
+	delayed := filepath.Join(one, "delayed.new")
+	m.NotifyFileChange(delayed, FileCreated)
+	m.NotifyFileOperation(delayed, FileCreated)
 	old := filepath.Join(one, "src", "deep", "x.go")
 	mid := filepath.Join(one, "mid", "deep", "x.go")
 	m.NotifyFileOperation(old, FileDeleted)
@@ -114,7 +117,8 @@ func TestWatchedFilesRegistrationAndBatching(t *testing.T) {
 		m.NotifyFileChange(filepath.Join(one, rel), FileChanged)
 	}
 	wantFileChanges(t, server, FileEvent{FileURI(a), 1}, FileEvent{FileURI(b), 2}, FileEvent{FileURI(c), 3},
-		FileEvent{FileURI(fresh), 1}, FileEvent{FileURI(generated), 1}, FileEvent{FileURI(external), 1}, FileEvent{FileURI(old), 3})
+		FileEvent{FileURI(fresh), 1}, FileEvent{FileURI(generated), 1}, FileEvent{FileURI(external), 1},
+		FileEvent{FileURI(delayed), 1}, FileEvent{FileURI(old), 3})
 
 	watchRequest(t, server, "client/unregisterCapability", `{"unregisterations":[{"id":"sources","method":"workspace/didChangeWatchedFiles"}]}`)
 	m.NotifyFileChange(b, FileChanged)

@@ -83,6 +83,7 @@ type Manager struct {
 	folders     []string
 	sharedRoots map[string]string
 	projects    map[string][]string
+	fileScans   map[*fileScan]struct{}
 
 	markerHints func(config.LSPServerConfig) []string
 }
@@ -618,6 +619,7 @@ func stopClient(key string, client *Client) {
 func (m *Manager) Shutdown() {
 	m.mu.Lock()
 	m.closed = true
+	m.fileScans = nil
 	servers := m.servers
 	m.servers = make(map[string]*serverStart)
 	m.states = make(map[string]ServerState)

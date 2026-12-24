@@ -12,6 +12,7 @@ import (
 
 	"github.com/eugenioenko/ttt/v2/internal/config"
 	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
 	"github.com/eugenioenko/ttt/v2/internal/ui"
 	"github.com/eugenioenko/ttt/v2/internal/widgets"
 )
@@ -244,7 +245,7 @@ func TestFileDescendantsAcrossRenames(t *testing.T) {
 	src := filepath.Join(root, "src")
 	requireNoError(t, os.MkdirAll(filepath.Join(src, "deep"), 0700))
 	requireNoError(t, os.WriteFile(filepath.Join(src, "deep", "x.go"), nil, 0600))
-	a := &App{}
+	a := &App{LspManager: lsp.NewManager(&config.LSPSettings{})}
 	posted := make(chan func(), 1)
 	a.tasks.post = func(fn func()) error { posted <- fn; return nil }
 	for _, name := range []string{"node_modules", "dst"} {
@@ -256,17 +257,28 @@ func TestFileDescendantsAcrossRenames(t *testing.T) {
 			requireNoError(t, os.Rename(src, dst))
 			deleted = files
 		})
+		late := filepath.Join(src, "deep", "late.go")
+		want := []string{filepath.Join(src, "deep", "x.go")}
 		select {
 		case apply := <-posted:
 			if _, err := os.Lstat(dst); !os.IsNotExist(err) {
 				t.Fatal("destination visible before the source snapshot was delivered")
 			}
+			if name == "node_modules" {
+				requireNoError(t, os.WriteFile(late, nil, 0600))
+				a.notifyLSPFileChange(late, lsp.FileCreated)
+				want = append(want, late)
+			} else {
+				requireNoError(t, os.Remove(late))
+				a.LspManager.NotifyFileChange(late, lsp.FileDeleted)
+			}
+			a.LspManager.NotifyFileChange(filepath.Join(root, "unrelated.go"), lsp.FileCreated)
 			apply()
 		case <-time.After(time.Second):
 			t.Fatal("rename did not post completion")
 		}
-		if !slices.Equal(deleted, []string{filepath.Join(src, "deep", "x.go")}) {
-			t.Fatalf("missing old paths for %s: %v", src, deleted)
+		if !slices.Equal(deleted, want) {
+			t.Fatalf("old paths = %v, want %v", deleted, want)
 		}
 		src = dst
 	}
