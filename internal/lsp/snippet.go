@@ -1,9 +1,9 @@
 package lsp
 
 import (
-	"slices"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -175,7 +175,8 @@ func fillMirroredStops(text []rune, stops []SnippetStop) []rune {
 				continue
 			}
 			if stops[j].Length > 0 && stops[j].Index != st.Index &&
-				stops[j].Offset <= at && at <= stops[j].Offset+stops[j].Length {
+				(stops[j].Offset < at || (stops[j].Offset == at && j < i)) &&
+				at <= stops[j].Offset+stops[j].Length {
 				stops[j].Length += len(insert)
 				continue
 			}
