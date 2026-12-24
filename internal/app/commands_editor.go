@@ -298,6 +298,9 @@ func (a *App) saveFileAs(path string, onSaved func()) {
 			a.renameHistoryPath(oldPath, path)
 		}
 		path, lang := a.editorPathLang()
+		if oldPath != "" && oldPath != path && a.editorBufferForPath(oldPath) == nil {
+			a.closeLSPDocument(oldPath, lang)
+		}
 		server, _, ok := a.lspResolve(path, lang)
 		if len(targets) > 0 || (ok && a.lspDocs.target(path, server).doc != nil) {
 			a.NotifyLSPChange(path, lang, a.EditorGroup.ActiveBuffer().Lines)
