@@ -15,6 +15,7 @@ import (
 type AppConfig struct {
 	Keybindings   []KeyBinding
 	Settings      Settings
+	UIConfig      UIConfig
 	SettingsFile  string
 	SettingsError error
 	Theme         ThemeConfig
@@ -26,6 +27,7 @@ func Load(settingsFile string) AppConfig {
 		Settings:     DefaultSettings(),
 		SettingsFile: settingsFile,
 		Theme:        DefaultTheme(),
+		UIConfig:     DefaultUIConfig(),
 	}
 
 	paths := configPaths()
@@ -40,6 +42,19 @@ func Load(settingsFile string) AppConfig {
 		cfg.Settings, cfg.SettingsError = ReadSettingsFile(settingsFile)
 	} else {
 		cfg.Settings, cfg.SettingsError = ReadSettings()
+	}
+
+	if uiCfg, err := LoadUIConfig(); err != nil {
+		slog.Error("load ui config", "error", err)
+	} else {
+		cfg.UIConfig = uiCfg
+	}
+	if cfg.UIConfig.Theme != "" {
+		if _, err := LoadTheme(cfg.UIConfig.Theme); err != nil {
+			slog.Error("load ui config theme", "theme", cfg.UIConfig.Theme, "error", err)
+		} else {
+			cfg.Settings.Theme = cfg.UIConfig.Theme
+		}
 	}
 
 	if cfg.Settings.Theme != "" {
