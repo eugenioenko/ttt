@@ -94,6 +94,7 @@ In-app shortcut labels use `Ctrl` in Control mode, `Mod` (Ctrl or Super) in Both
 | Alt+Shift+Right | `editor.selectCharRight` | Select one character right at each cursor |
 | Alt+Shift+I | `editor.splitSelectionToLines` | Place a cursor at the end of the selected text on each line |
 | Alt+Click | *(mouse)* | Add cursor at click position |
+| Shift+Click | *(mouse)* | Extend the selection to the click position |
 | Escape | *(built-in)* | Collapse to single cursor (when multiple cursors exist) |
 
 Repeated presses extend the cursor stack in that direction, keeping the original screen column across short rows. With word wrap enabled, cursors follow wrapped screen rows; folded lines are skipped.
