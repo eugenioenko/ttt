@@ -144,7 +144,8 @@ func completionRank(it CompletionItem, prefix string) int {
 		return 0
 	}
 	wholeWord := strings.ContainsFunc(it.FilterPrefix, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) })
-	exact := completionFilterText(it) == it.FilterPrefix+prefix || it.Label == it.FilterPrefix+prefix
+	is := func(word string) bool { return completionFilterText(it) == word || it.Label == word }
+	exact := is(it.FilterPrefix+prefix) || it.FilterPrefixOpt && is(prefix)
 	switch {
 	case wholeWord && exact:
 		return 0

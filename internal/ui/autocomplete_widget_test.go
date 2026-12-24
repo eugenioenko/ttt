@@ -96,6 +96,15 @@ func TestFilterCompletionsOrder(t *testing.T) {
 			want:   []string{"User", "UserActivation", "user"},
 		},
 		{
+			name: "the exact word comes first after an opening quote",
+			items: []CompletionItem{
+				{Label: "addressLocal", SortText: "15", FilterPrefix: `"`, FilterPrefixOpt: true},
+				{Label: "address", SortText: "16", FilterPrefix: `"`, FilterPrefixOpt: true},
+			},
+			prefix: "address",
+			want:   []string{"address", "addressLocal"},
+		},
+		{
 			name: "a match of the whole attribute comes first",
 			items: []CompletionItem{
 				{Label: "Clipboard", SortText: "10"},
