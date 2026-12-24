@@ -98,6 +98,40 @@ func snippetMove(p, start, end, inserted selection.Position, isEnd bool) selecti
 }
 
 func (s *snippetSession) transform(start, end, inserted selection.Position, growActive bool) {
+	if snippetPosLess(start, end) {
+		keepStops := make([]snippetStop, 0, len(s.stops))
+		keepTexts := make([]string, 0, len(s.texts))
+		for i, st := range s.stops {
+			remove := i < len(s.texts) && s.texts[i] != "" &&
+				!snippetPosLess(st.start, start) && !snippetPosLess(end, st.end)
+			if remove {
+				remove = false
+				for j, enclosing := range s.stops {
+					if i == j || snippetPosLess(st.start, enclosing.start) ||
+						snippetPosLess(enclosing.end, st.end) {
+						continue
+					}
+					if enclosing.start != st.start || enclosing.end != st.end {
+						remove = j < len(s.texts) && s.texts[j] != "" &&
+							!snippetPosLess(enclosing.start, start) &&
+							!snippetPosLess(end, enclosing.end)
+						if remove {
+							break
+						}
+					}
+				}
+			}
+			if remove {
+				continue
+			}
+			keepStops = append(keepStops, st)
+			if i < len(s.texts) {
+				keepTexts = append(keepTexts, s.texts[i])
+			}
+		}
+		s.stops = keepStops
+		s.texts = keepTexts
+	}
 	for i := range s.stops {
 		st := &s.stops[i]
 		prevStart := st.start

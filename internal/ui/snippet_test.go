@@ -151,6 +151,42 @@ func TestSnippetTypingGrowsActivePlaceholderAndMovesFinalStop(t *testing.T) {
 	}
 }
 
+func TestSnippetReplacingEnclosingPlaceholderDropsCoveredNestedStop(t *testing.T) {
+	e := newSnippetTestEditor("foo bar z ")
+	e.StartSnippet([]SnippetStop{
+		{Index: 1, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 7},
+		{Index: 2, StartLine: 0, StartCol: 4, EndLine: 0, EndCol: 7},
+		{Index: 3, StartLine: 0, StartCol: 8, EndLine: 0, EndCol: 9},
+		{Index: 0, StartLine: 0, StartCol: 10, EndLine: 0, EndCol: 10},
+	})
+	e.Selection.Start(0, 0)
+	e.Cursor.Line, e.Cursor.Col = 0, 7
+	e.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "x", 0))
+
+	if got := e.Buf.Lines[0]; got != "x z " {
+		t.Fatalf("buffer = %q, want %q", got, "x z ")
+	}
+	s := e.snippetTop()
+	if s == nil || len(s.stops) != 3 || len(s.texts) != 3 {
+		if s == nil {
+			t.Fatal("snippet session ended; want parent, sibling, and final stop")
+		}
+		t.Fatalf("stops/texts = %#v/%#v, want parent, sibling, and final stop", s.stops, s.texts)
+	}
+	if s.stops[0].index != 1 || s.texts[0] != "x" || s.stops[1].index != 3 ||
+		s.texts[1] != "z" || s.stops[2].index != 0 {
+		t.Fatalf("stops/texts = %#v/%#v, want parent, sibling, and final stop", s.stops, s.texts)
+	}
+	pressSnippetKey(e, tcell.KeyTab)
+	if !e.SnippetActive() || e.Cursor.Col != 3 {
+		t.Fatalf("after tab: active=%v cursor=%+v, want sibling stop at column 3", e.SnippetActive(), e.Cursor)
+	}
+	pressSnippetKey(e, tcell.KeyTab)
+	if e.SnippetActive() || e.Cursor.Col != 4 {
+		t.Fatalf("after second tab: active=%v cursor=%+v, want final stop at column 4", e.SnippetActive(), e.Cursor)
+	}
+}
+
 func TestSnippetFollowsEditBeforeIt(t *testing.T) {
 	e := newSnippetTestEditor("x = y")
 	e.StartSnippet([]SnippetStop{
