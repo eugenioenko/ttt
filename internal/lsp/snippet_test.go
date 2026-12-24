@@ -144,7 +144,7 @@ func TestExpandSnippet(t *testing.T) {
 }
 
 func TestExpandSnippetVariableTransforms(t *testing.T) {
-	ctx := SnippetContext{FilePath: "/work/project/src/main.go"}
+	ctx := SnippetContext{FilePath: "/work/project/src/main.go", CurrentWord: "main"}
 	tests := []struct {
 		name  string
 		src   string
@@ -166,6 +166,11 @@ func TestExpandSnippetVariableTransforms(t *testing.T) {
 			name: "global option replaces every match",
 			src:  `${TM_FILENAME/./X/g}`,
 			text: `XXXXXXX`,
+		},
+		{
+			name: "case conversion in braced format expression",
+			src:  `${TM_CURRENT_WORD/(.*)/${1:/upcase}/}`,
+			text: `MAIN`,
 		},
 		{
 			name: "empty value is passed through transform",

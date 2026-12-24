@@ -328,11 +328,11 @@ func (p *snippetParser) transform() (snippetTransform, bool) {
 		return tr, false
 	}
 	p.i++
-	regex, ok := p.readTransformPart('/')
+	regex, ok := p.readTransformPart('/', false)
 	if !ok {
 		return tr, false
 	}
-	format, ok := p.readTransformPart('/')
+	format, ok := p.readTransformPart('/', true)
 	if !ok {
 		return tr, false
 	}
@@ -371,8 +371,9 @@ func (p *snippetParser) transform() (snippetTransform, bool) {
 	return tr, true
 }
 
-func (p *snippetParser) readTransformPart(delim rune) ([]rune, bool) {
+func (p *snippetParser) readTransformPart(delim rune, nestedFormat bool) ([]rune, bool) {
 	var out []rune
+	formatDepth := 0
 	for p.i < len(p.src) {
 		r := p.src[p.i]
 		if r == '\\' && p.i+1 < len(p.src) {
@@ -380,7 +381,19 @@ func (p *snippetParser) readTransformPart(delim rune) ([]rune, bool) {
 			p.i += 2
 			continue
 		}
-		if r == delim {
+		if nestedFormat && r == '$' && p.i+1 < len(p.src) && p.src[p.i+1] == '{' {
+			out = append(out, r, p.src[p.i+1])
+			p.i += 2
+			formatDepth++
+			continue
+		}
+		if nestedFormat && r == '}' && formatDepth > 0 {
+			out = append(out, r)
+			p.i++
+			formatDepth--
+			continue
+		}
+		if r == delim && formatDepth == 0 {
 			p.i++
 			return out, true
 		}
