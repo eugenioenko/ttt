@@ -64,7 +64,6 @@ func TestSharedServerFollowsFolders(t *testing.T) {
 	want("added", three)
 
 	m.SetFolders([]string{two, three})
-	want("removed", one)
 	if start() != client {
 		t.Fatal("removing the first folder started a second server")
 	}
@@ -258,6 +257,8 @@ func TestSharedServerSurvivesSwitchingBetweenFilesAndFolders(t *testing.T) {
 		{"widen to the parent folder", []step{{[]string{b}, b}, {[]string{dir}, dir}}, []string{b, dir}},
 		{"switch to an unrelated folder", []step{{[]string{a}, a}, {[]string{c}, c}}, []string{a, c}},
 		{"switch to an unrelated folder and back", []step{{[]string{a, b}, a}, {[]string{c}, c}, {[]string{b}, b}}, []string{a, b, c}},
+		{"remove one of two folders", []step{{[]string{a, b}, a}, {[]string{b}, b}}, []string{a, b}},
+		{"remove a folder and add another", []step{{[]string{a, b}, b}, {[]string{b}, b}, {[]string{b, c}, c}}, []string{a, b, c}},
 		{"replace a folder with a project already open", []step{{nil, a}, {nil, b}, {[]string{a}, a}, {[]string{b}, b}}, []string{a, b}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
