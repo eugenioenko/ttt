@@ -66,6 +66,9 @@ func (a *App) applyCompletionReply(target completionTarget, reply completionRepl
 			}
 		}
 		a.LspCompletionItems = sources
+		if !reply.automatic {
+			popup.PassEnter = nil
+		}
 		popup.Selected = max(0, match)
 		popup.SetItems(filtered)
 		return
@@ -85,8 +88,34 @@ func (a *App) applyCompletionReply(target completionTarget, reply completionRepl
 		}
 		a.CloseAutocomplete()
 	}
+	if reply.automatic {
+		ac.PassEnter = a.completionPassesEnter
+	}
 	ac.OnDismiss = a.CloseAutocomplete
 	a.EditorGroup.Autocomplete = ac
+}
+
+// An automatic list can open on "(" before an argument was typed, or offer
+// the word already under the caret. Tab and explicitly choosing an item
+// still accept it.
+func (a *App) completionPassesEnter(choice ui.CompletionItem) bool {
+	prefix := a.currentPrefix()
+	if prefix == "" {
+		return a.charBeforeCursor() == "("
+	}
+	if choice.Label != prefix || choice.SourceIndex < 0 || choice.SourceIndex >= len(a.LspCompletionItems) {
+		return false
+	}
+	item := a.LspCompletionItems[choice.SourceIndex].item
+	if item == nil || item.Command != nil || len(item.AdditionalTextEdits) > 0 || len(item.Data) > 0 || item.InsertTextFormat == lsp.InsertTextFormatSnippet {
+		return false
+	}
+	if item.TextEdit == nil {
+		return item.InsertText == "" || item.InsertText == prefix
+	}
+	r := lsp.RangeToRunes(a.completion.lines, item.TextEdit.EffectiveRange())
+	target := a.completion.target
+	return item.TextEdit.NewText == prefix && r.Start.Line == target.line && r.End.Line == target.line && r.Start.Character == target.start && r.End.Character == a.completion.col
 }
 
 func (a *App) RefreshAutocomplete() {

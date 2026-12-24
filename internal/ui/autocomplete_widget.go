@@ -201,6 +201,7 @@ type AutocompleteWidget struct {
 	Icons      string
 	OnSelect   func(item CompletionItem)
 	OnDismiss  func()
+	PassEnter  func(CompletionItem) bool
 	firstEvent bool
 	scrollbar  Scrollbar
 }
@@ -406,6 +407,12 @@ func (a *AutocompleteWidget) HandleEvent(ev tcell.Event) EventResult {
 			return EventConsumed
 		case tcell.KeyEnter, tcell.KeyTab:
 			if a.Selected >= 0 && a.Selected < len(a.Items) {
+				if tev.Key() == tcell.KeyEnter && a.PassEnter != nil && a.PassEnter(a.Items[a.Selected]) {
+					if a.OnDismiss != nil {
+						a.OnDismiss()
+					}
+					return EventIgnored
+				}
 				if a.OnSelect != nil {
 					a.OnSelect(a.Items[a.Selected])
 				}
@@ -478,6 +485,7 @@ func (a *AutocompleteWidget) moveSelection(dir int) {
 	if n == 0 {
 		return
 	}
+	a.PassEnter = nil
 	a.Selected += dir
 	if a.Selected < 0 {
 		a.Selected = 0
