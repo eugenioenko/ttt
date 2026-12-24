@@ -38,6 +38,18 @@ func TestExpandSnippet(t *testing.T) {
 			stops: []SnippetStop{{Index: 1, Length: 7}, {Index: 2, Offset: 4, Length: 3}},
 		},
 		{
+			name:  "bare mirror copies primary",
+			src:   `${1:foo} $1`,
+			text:  `foo foo`,
+			stops: []SnippetStop{{Index: 1, Length: 3}, {Index: 1, Offset: 4, Length: 3}},
+		},
+		{
+			name:  "bare mirror shifts later stops",
+			src:   `${1:foo} $1 $2`,
+			text:  `foo foo `,
+			stops: []SnippetStop{{Index: 1, Length: 3}, {Index: 1, Offset: 4, Length: 3}, {Index: 2, Offset: 8}},
+		},
+		{
 			name:  "escaped dollar",
 			src:   `\$1`,
 			text:  `$1`,

@@ -69,7 +69,54 @@ type SnippetContext struct {
 func ExpandSnippet(src string, ctx SnippetContext) SnippetExpansion {
 	p := snippetParser{src: []rune(src), ctx: ctx}
 	text, stops, _ := p.segment(false)
+	text = fillMirroredStops(text, stops)
 	return SnippetExpansion{Text: string(text), Stops: stops}
+}
+
+// fillMirroredStops copies each primary placeholder's text into bare mirrors
+// and moves later stops past the inserted text.
+func fillMirroredStops(text []rune, stops []SnippetStop) []rune {
+	primary := make(map[int]string)
+	for _, st := range stops {
+		if st.Index <= 0 || st.Length == 0 {
+			continue
+		}
+		if _, ok := primary[st.Index]; ok {
+			continue
+		}
+		end := min(st.Offset+st.Length, len(text))
+		if st.Offset >= 0 && st.Offset <= end {
+			primary[st.Index] = string(text[st.Offset:end])
+		}
+	}
+	for i := range stops {
+		st := &stops[i]
+		if st.Index <= 0 || st.Length != 0 {
+			continue
+		}
+		value, ok := primary[st.Index]
+		if !ok || value == "" {
+			continue
+		}
+		insert := []rune(value)
+		at := min(max(st.Offset, 0), len(text))
+		next := make([]rune, 0, len(text)+len(insert))
+		next = append(next, text[:at]...)
+		next = append(next, insert...)
+		next = append(next, text[at:]...)
+		text = next
+		st.Offset = at
+		st.Length = len(insert)
+		for j := range stops {
+			if j == i {
+				continue
+			}
+			if stops[j].Offset > at || (stops[j].Offset == at && j > i) {
+				stops[j].Offset += len(insert)
+			}
+		}
+	}
+	return text
 }
 
 type snippetParser struct {
