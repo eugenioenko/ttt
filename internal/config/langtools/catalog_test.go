@@ -2,6 +2,7 @@ package langtools
 
 import (
 	"net/url"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -105,6 +106,17 @@ func TestEnablingKeepsTheUsersIgnorePatterns(t *testing.T) {
 	Enable(&s, pyright)
 	if got := s.LSP.Servers[pyright.Key].Ignore; len(got) != 1 || got[0] != "generated/**" {
 		t.Fatalf("re-enabling dropped Ignore: %v", got)
+	}
+}
+
+func TestEnablingGoplsRequestsSemanticTokens(t *testing.T) {
+	s := config.DefaultSettings()
+	gopls := catalogTool(t, "gopls")
+
+	Enable(&s, gopls)
+	options, _ := s.LSP.Servers[gopls.Key].InitializationOptions.(map[string]any)
+	if options["semanticTokens"] != true {
+		t.Fatalf("initializationOptions = %v, want semanticTokens to be true", options)
 	}
 }
 
@@ -221,5 +233,61 @@ func TestFormatterAutoDetectPreservesCustomAndDisabledExtensions(t *testing.T) {
 	}
 	if EnableMissingFormatter(&s, prettier) {
 		t.Fatal("repeated auto-detect should leave settings alone")
+	}
+}
+
+func TestSemanticTokenTypesReachExistingSetups(t *testing.T) {
+	server := config.LSPServerConfig{
+		Command:            []string{"/opt/bin/rust-analyzer"},
+		SemanticTokenTypes: map[string]string{"const": "", "lifetime": "typeParameter"},
+	}
+	got := SemanticTokenTypes(server)
+	for name, want := range map[string]string{"typeAlias": "type", "const": "", "lifetime": "typeParameter"} {
+		if value, ok := got[name]; !ok || value != want {
+			t.Errorf("%s = %q, %v, want %q", name, value, ok, want)
+		}
+	}
+	if got := SemanticTokenTypes(config.LSPServerConfig{Command: []string{"custom-server"}}); len(got) != 0 {
+		t.Errorf("unknown server mapping = %v, want none", got)
+	}
+	if got := SemanticTokenTypes(config.LSPServerConfig{Command: []string{"rust-analyzer"}})["const"]; got != "variable.readonly" {
+		t.Errorf("user entries changed the catalog: const = %q", got)
+	}
+}
+
+func TestEnablingDoesNotCopySemanticTokenTypesAndKeepsTheUsers(t *testing.T) {
+	s := config.DefaultSettings()
+	rust := catalogTool(t, "rust-analyzer")
+
+	Enable(&s, rust)
+	cfg := s.LSP.Servers[rust.Key]
+	if cfg.SemanticTokenTypes != nil {
+		t.Fatalf("enabling copied the catalog mapping to settings: %v", cfg.SemanticTokenTypes)
+	}
+	cfg.SemanticTokenTypes = map[string]string{"lifetime": "typeParameter"}
+	s.LSP.Servers[rust.Key] = cfg
+	Enable(&s, rust)
+	if got := s.LSP.Servers[rust.Key].SemanticTokenTypes["lifetime"]; got != "typeParameter" {
+		t.Fatalf("re-enabling dropped the user's mapping: %q", got)
+	}
+}
+
+func TestEnableKeepsRootMarkersForSameServer(t *testing.T) {
+	s := config.DefaultSettings()
+	pyright := catalogTool(t, "pyright")
+	Enable(&s, pyright)
+	cfg := s.LSP.Servers[pyright.Key]
+	if cfg.RootMarkers != nil {
+		t.Fatalf("enabling wrote built-in markers to settings: %v", cfg.RootMarkers)
+	}
+	cfg.RootMarkers = []string{"project.marker"}
+	s.LSP.Servers[pyright.Key] = cfg
+	Enable(&s, pyright)
+	if got := s.LSP.Servers[pyright.Key].RootMarkers; !slices.Equal(got, cfg.RootMarkers) {
+		t.Errorf("re-enabling changed markers to %v", got)
+	}
+	Enable(&s, catalogTool(t, "ruff"))
+	if got := s.LSP.Servers[pyright.Key].RootMarkers; got != nil {
+		t.Errorf("switching to Ruff gave markers %v", got)
 	}
 }

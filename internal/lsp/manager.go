@@ -78,6 +78,11 @@ type Manager struct {
 
 	languagesMu sync.Mutex
 	languages   map[string]string
+
+	// Guarded by mu.
+	folders     []string
+	sharedRoots map[string]string
+	projects    map[string][]string
 }
 
 func NewManager(cfg *config.LSPSettings) *Manager {
@@ -85,6 +90,9 @@ func NewManager(cfg *config.LSPSettings) *Manager {
 		servers: make(map[string]*serverStart),
 		states:  make(map[string]ServerState),
 		config:  cfg,
+
+		sharedRoots: make(map[string]string),
+		projects:    make(map[string][]string),
 	}
 }
 
@@ -195,6 +203,9 @@ func (m *Manager) clientForLanguage(lang, workDir string, current func() bool) (
 			client, err = nil, context.Canceled
 		}
 		m.mu.Unlock()
+		if client != nil {
+			m.syncFolders(client, server, workDir)
+		}
 		return client, err
 	}
 	serverCfg, ok := m.config.Servers[server]
@@ -241,6 +252,9 @@ func (m *Manager) clientForLanguage(lang, workDir string, current func() bool) (
 	m.notifyStateChange(changed)
 	if failed && m.OnRootFailed != nil {
 		m.OnRootFailed(server, workDir)
+	}
+	if client != nil {
+		m.syncFolders(client, server, workDir)
 	}
 	return client, err
 }
@@ -304,6 +318,7 @@ func (m *Manager) startClient(ctx context.Context, server, key, lang, workDir st
 		}
 	}
 
+	client.workspaceFolders = workspaceFoldersOf(m.foldersFor(server, workDir))
 	rootURI := FileURI(workDir)
 	if err := client.initialize(ctx, rootURI); err != nil {
 		m.log(server, "error", "initialize failed: "+err.Error())
@@ -502,6 +517,7 @@ func (m *Manager) Stop(key string) bool {
 	server := strings.ToLower(key)
 	m.mu.Lock()
 	before := m.serverStateLocked(server)
+	m.forgetSharedRootLocked(server)
 	starts := make(map[string]*serverStart)
 	for k, start := range m.servers {
 		if serverForKey(k) != server {
@@ -536,6 +552,9 @@ func (m *Manager) StopIdle(server, workDir string, idle func() bool) bool {
 		return false
 	}
 	before := m.serverStateLocked(server)
+	if m.sharedRoots[server] == workDir {
+		m.forgetSharedRootLocked(server)
+	}
 	delete(m.servers, key)
 	delete(m.states, key)
 	changed := m.serverStateLocked(server) != before

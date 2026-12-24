@@ -34,7 +34,36 @@ type TextDocumentPositionParams struct {
 	Position     Position               `json:"position"`
 }
 
+type WorkspaceFolder struct {
+	URI  string `json:"uri"`
+	Name string `json:"name"`
+}
+
+type WorkspaceFoldersChangeEvent struct {
+	Added   []WorkspaceFolder `json:"added"`
+	Removed []WorkspaceFolder `json:"removed"`
+}
+
+type Registration struct {
+	ID     string `json:"id"`
+	Method string `json:"method"`
+}
+
+type RegistrationParams struct {
+	Registrations []Registration `json:"registrations"`
+}
+
+// The misspelled key is the one the protocol defines.
+type UnregistrationParams struct {
+	Unregistrations []Registration `json:"unregisterations"`
+}
+
+type DidChangeWorkspaceFoldersParams struct {
+	Event WorkspaceFoldersChangeEvent `json:"event"`
+}
+
 type InitializeParams struct {
+	WorkspaceFolders      []WorkspaceFolder  `json:"workspaceFolders"`
 	ProcessID             int                `json:"processId"`
 	RootURI               string             `json:"rootUri"`
 	Capabilities          ClientCapabilities `json:"capabilities"`
@@ -51,13 +80,14 @@ type ClientCapabilities struct {
 }
 
 type WorkspaceClientCapabilities struct {
-	ApplyEdit      bool                                       `json:"applyEdit,omitempty"`
-	Configuration  bool                                       `json:"configuration,omitempty"`
-	ExecuteCommand *ExecuteCommandClientCapabilities          `json:"executeCommand,omitempty"`
-	Diagnostics    *DiagnosticWorkspaceClientCapabilities     `json:"diagnostics,omitempty"`
-	InlayHint      *InlayHintWorkspaceClientCapabilities      `json:"inlayHint,omitempty"`
-	SemanticTokens *SemanticTokensWorkspaceClientCapabilities `json:"semanticTokens,omitempty"`
-	CodeLens       *CodeLensWorkspaceClientCapabilities       `json:"codeLens,omitempty"`
+	WorkspaceFolders bool                                       `json:"workspaceFolders,omitempty"`
+	ApplyEdit        bool                                       `json:"applyEdit,omitempty"`
+	Configuration    bool                                       `json:"configuration,omitempty"`
+	ExecuteCommand   *ExecuteCommandClientCapabilities          `json:"executeCommand,omitempty"`
+	Diagnostics      *DiagnosticWorkspaceClientCapabilities     `json:"diagnostics,omitempty"`
+	InlayHint        *InlayHintWorkspaceClientCapabilities      `json:"inlayHint,omitempty"`
+	SemanticTokens   *SemanticTokensWorkspaceClientCapabilities `json:"semanticTokens,omitempty"`
+	CodeLens         *CodeLensWorkspaceClientCapabilities       `json:"codeLens,omitempty"`
 }
 
 type ExecuteCommandClientCapabilities struct {
@@ -175,23 +205,29 @@ type InitializeResult struct {
 	Capabilities ServerCapabilities `json:"capabilities"`
 }
 
+type WorkspaceServerCapabilities struct {
+	WorkspaceFolders struct {
+		ChangeNotifications ChangeNotifications `json:"changeNotifications"`
+	} `json:"workspaceFolders"`
+}
+
 type ServerCapabilities struct {
-	HoverProvider                   BoolOrObject             `json:"hoverProvider,omitempty"`
-	CodeActionProvider              CodeActionOptions        `json:"codeActionProvider,omitempty"`
-	ReferencesProvider              BoolOrObject             `json:"referencesProvider,omitempty"`
-	DocumentSymbolProvider          BoolOrObject             `json:"documentSymbolProvider,omitempty"`
-	DefinitionProvider              BoolOrObject             `json:"definitionProvider,omitempty"`
-	ImplementationProvider          BoolOrObject             `json:"implementationProvider,omitempty"`
-	TypeDefinitionProvider          BoolOrObject             `json:"typeDefinitionProvider,omitempty"`
-	CompletionProvider              *CompletionOptions       `json:"completionProvider,omitempty"`
-	SignatureHelpProvider           *SignatureHelpOptions    `json:"signatureHelpProvider,omitempty"`
-	TextDocumentSync                *TextDocumentSyncOptions `json:"textDocumentSync,omitempty"`
-	DocumentFormattingProvider      BoolOrObject             `json:"documentFormattingProvider,omitempty"`
-	DocumentRangeFormattingProvider BoolOrObject             `json:"documentRangeFormattingProvider,omitempty"`
-	DiagnosticProvider              *DiagnosticOptions       `json:"diagnosticProvider,omitempty"`
-	InlayHintProvider               InlayHintOptions         `json:"inlayHintProvider,omitempty"`
-	SemanticTokensProvider          *SemanticTokensOptions   `json:"semanticTokensProvider,omitempty"`
-	CodeLensProvider                CodeLensOptions          `json:"codeLensProvider,omitempty"`
+	Workspace                       WorkspaceServerCapabilities `json:"workspace"`
+	HoverProvider                   BoolOrObject                `json:"hoverProvider,omitempty"`
+	CodeActionProvider              CodeActionOptions           `json:"codeActionProvider,omitempty"`
+	ReferencesProvider              BoolOrObject                `json:"referencesProvider,omitempty"`
+	DocumentSymbolProvider          BoolOrObject                `json:"documentSymbolProvider,omitempty"`
+	DefinitionProvider              BoolOrObject                `json:"definitionProvider,omitempty"`
+	ImplementationProvider          BoolOrObject                `json:"implementationProvider,omitempty"`
+	TypeDefinitionProvider          BoolOrObject                `json:"typeDefinitionProvider,omitempty"`
+	CompletionProvider              *CompletionOptions          `json:"completionProvider,omitempty"`
+	SignatureHelpProvider           *SignatureHelpOptions       `json:"signatureHelpProvider,omitempty"`
+	TextDocumentSync                *TextDocumentSyncOptions    `json:"textDocumentSync,omitempty"`
+	DocumentFormattingProvider      BoolOrObject                `json:"documentFormattingProvider,omitempty"`
+	DocumentRangeFormattingProvider BoolOrObject                `json:"documentRangeFormattingProvider,omitempty"`
+	DiagnosticProvider              *DiagnosticOptions          `json:"diagnosticProvider,omitempty"`
+	InlayHintProvider               InlayHintOptions            `json:"inlayHintProvider,omitempty"`
+	SemanticTokensProvider          *SemanticTokensOptions      `json:"semanticTokensProvider,omitempty"`
 }
 
 // An invalid optional provider must not disable the entire language server.
@@ -210,6 +246,7 @@ func (c *ServerCapabilities) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	*c = ServerCapabilities{}
+	decodeCapability(raw["workspace"], &c.Workspace)
 	decodeCapability(raw["hoverProvider"], &c.HoverProvider)
 	decodeCapability(raw["codeActionProvider"], &c.CodeActionProvider)
 	decodeCapability(raw["referencesProvider"], &c.ReferencesProvider)

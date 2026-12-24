@@ -120,7 +120,8 @@ func (t *TcellScreen) SetCell(x, y int, c Cell) {
 		s = tcell.StyleDefault. //nolint:staticcheck // Attributes is deprecated but individual calls don't replicate the exact reset-and-copy semantics
 					Foreground(s.GetForeground()).
 					Background(bg).
-					Attributes(s.GetAttributes())
+					Attributes(s.GetAttributes()).
+					Underline(s.GetUnderlineStyle(), s.GetUnderlineColor())
 		if bgStyle.HasReverse() {
 			s = s.Reverse(true)
 		}

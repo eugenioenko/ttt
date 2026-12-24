@@ -10,6 +10,7 @@ import (
 	"github.com/eugenioenko/ttt/v2/internal/config"
 	"github.com/eugenioenko/ttt/v2/internal/lsp"
 	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/workspace"
 
 	"github.com/gdamore/tcell/v3"
 )
@@ -212,5 +213,30 @@ func TestStoppedRootClearsItsDiagnostics(t *testing.T) {
 	}
 	if got := a.EditorGroup.DiagnosticsForSource(push, kept); len(got) != 1 {
 		t.Errorf("other root's diagnostics = %v, want kept", got)
+	}
+}
+
+func TestIdleStopSparesServerReservedForAnOpeningDocument(t *testing.T) {
+	timers := fakeIdleTimers(t)
+	t.Setenv(fakePullServerEnv, "intrafile")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &App{Workspace: workspace.New(nil), LspManager: lsp.NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{
+		"go": {Command: []string{exe}},
+	}})}
+	t.Cleanup(a.LspManager.Shutdown)
+	first, second := t.TempDir(), t.TempDir()
+	client, err := a.LspManager.ClientForLanguage("go", a.lspWorkDirForServer(filepath.Join(first, "a.go"), "go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.scheduleLSPIdleStop("go", first)
+
+	root := a.lspDocs.reserveRoot(a, lspDocumentKey{path: filepath.Join(second, "b.go"), server: "go"})
+	(*timers)[0]()
+	if root != first || !a.LspManager.IsCurrentClient("go", first, client) {
+		t.Fatalf("root = %q, want the running server at %q", root, first)
 	}
 }

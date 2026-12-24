@@ -318,7 +318,9 @@ func fakePullServersAppWithSettings(t *testing.T, settings config.Settings, inte
 	servers := map[string]config.LSPServerConfig{}
 	for _, n := range names {
 		ext := filepath.Ext(n)
-		servers[ext[1:]] = config.LSPServerConfig{Command: []string{exe}, Languages: map[string]string{ext: ext[1:]}}
+		server := settings.LSP.Servers[ext[1:]]
+		server.Command, server.Languages = []string{exe}, map[string]string{ext: ext[1:]}
+		servers[ext[1:]] = server
 	}
 	a.LspManager = lsp.NewManager(&config.LSPSettings{Servers: servers})
 	t.Cleanup(a.LspManager.Shutdown)
@@ -542,6 +544,7 @@ func TestDocumentReopenedOnAnotherRootIsPulledAgain(t *testing.T) {
 
 	a.NotifyLSPClose(active, "")
 	a.EditorGroup.SetDiagnosticsSource(lspPullDiagnosticsSource("go"), active, nil)
+	a.LspManager.SetFolders([]string{filepath.Dir(active)})
 	a.Workspace = workspace.New([]string{t.TempDir()})
 	a.NotifyLSPOpen(active, "", []string{"package a", ""})
 	a.ScheduleDiagnosticPull(true)

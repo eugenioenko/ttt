@@ -438,7 +438,7 @@ To return to per-language behavior, remove the top-level `inlayHints` field insi
 
 These settings control TTT's requests and display. The server's own hint preferences still determine which annotations it returns.
 
-TTT requests hints for the whole document after the active file settles, so hints appear without scrolling. When the server advertises `resolveProvider`, hovering a hint shows its tooltip (or the tooltip of the label part under the pointer), resolving it on first hover when the tooltip was left out. TTT advertises `tooltip` and `label.tooltip` as resolvable, so a hint keeps its label parts and their tooltips when it is sent back to the server; a part's `location` and `command` are preserved but not used, as hints have no click target. Hints that carry `textEdits` are not drawn, and a server asking for a refresh with `workspace/inlayHint/refresh` re-requests hints for every open file it serves.
+TTT requests hints for the whole document after the active file settles, so hints appear without scrolling. When the server advertises `resolveProvider`, hovering a hint shows its tooltip (or the tooltip of the label part under the pointer), resolving it on first hover when the tooltip was left out. TTT advertises `tooltip` and `label.tooltip` as resolvable, so a hint keeps its label parts and their tooltips when it is sent back to the server; a part's `location` and `command` are preserved but not used, as hints have no click target. A hint's `textEdits` are not applied, and a server asking for a refresh with `workspace/inlayHint/refresh` re-requests hints for every open file it serves.
 
 ### Code lens
 
@@ -448,11 +448,11 @@ For servers that advertise `codeLensProvider`, TTT requests lenses for the activ
 
 ### Semantic tokens
 
-Semantic highlighting is **off by default**. Turn it on in **Settings → Appearance → Code → Semantic Highlighting** and select **Apply**, or use **Options → Code Assist → Semantic Highlighting**. The command palette also offers **Toggle Semantic Highlighting**. Changes take effect across open files without restarting.
+Semantic highlighting is **off by default**. Turn it on in **Settings → LSP → Semantic Highlighting** and select **Apply**, or use **Options → Code Assist → Semantic Highlighting**. The command palette also offers **Toggle Semantic Highlighting**. Changes take effect across open files without restarting.
 
 With semantic highlighting enabled, TTT requests the active document's full token list from servers that advertise `semanticTokensProvider`. It refreshes the list after edits settle and when you switch tabs. The server can identify variables, parameters and properties that the grammar treats as plain text, so TTT can color them by role.
 
-TTT maps identifiers to the active theme's TextMate scopes. It treats `readonly` variables as constants and uses built-in scopes for `defaultLibrary` functions and types. The grammar keeps control of lexical details such as operators, control keywords, quotes and format verbs. A token type the theme leaves at the plain foreground, or one TTT does not map, keeps the grammar's color. TTT advertises full-document requests in the `relative` format and asks for standard token types only; it does not request multiline or overlapping tokens.
+TTT maps identifiers to the active theme's TextMate scopes, in the same order as VS Code. It treats `readonly` variables and properties as constants and uses built-in scopes for `defaultLibrary` types, classes, interfaces, functions, methods and properties. There are two exceptions: built-in variables, such as `console` or Go's `nil`, keep the grammar's color, and decorators use the theme's decorator color if it has one. The grammar keeps control of lexical details such as operators, control keywords, quotes and format verbs. A token type the theme leaves at the plain foreground without a font style, or one TTT does not map, keeps the grammar's color. TTT advertises full-document requests in the `relative` format and asks for standard token types only; it does not request multiline or overlapping tokens.
 
 To enable semantic highlighting for all supported languages in `settings.json`, set `lsp.semanticTokens` to `true`.
 
@@ -464,13 +464,89 @@ To enable semantic highlighting for all supported languages in `settings.json`, 
 }
 ```
 
+gopls sends semantic tokens only when its `semanticTokens` option is on. Enabling Go in Language Tools adds the option to `settings.json`. If you enabled Go before TTT added it, add it to your existing `go` entry and keep the other fields:
+
+```json
+{
+  "lsp": {
+    "servers": {
+      "go": {
+        "command": ["gopls"],
+        "initializationOptions": { "semanticTokens": true }
+      }
+    }
+  }
+}
+```
+
 Turning semantic highlighting off clears the colors it added and stops semantic token requests. Tokens are also dropped when a file closes or its server stops, and requested again on the next edit or tab switch. TTT combines repeated `workspace/semanticTokens/refresh` requests from the same server and refreshes all of its open documents after 400 ms of quiet or at most two seconds of continuous requests. If a token request is still running, TTT queues one follow-up for that file. Existing colors stay visible until the replacements arrive. Plain Text mode hides semantic colors while keeping other decorations visible.
+
+#### Mapping a server's own token types
+
+Some servers send token types of their own, such as rust-analyzer's `typeAlias`. TTT maps the common ones for the servers in Language Tools, and leaves the rest to the grammar. Use `semanticTokenTypes` to map more, or to override a default:
+
+```json
+{
+  "lsp": {
+    "servers": {
+      "rust": {
+        "command": ["rust-analyzer"],
+        "semanticTokenTypes": {
+          "lifetime": "typeParameter",
+          "const": "variable.readonly",
+          "namespace": ""
+        }
+      }
+    }
+  }
+}
+```
+
+- The value is a standard identifier type: `namespace`, `type`, `class`, `enum`, `interface`, `struct`, `typeParameter`, `parameter`, `variable`, `property`, `enumMember`, `event`, `function`, `method`, `macro` or `decorator`.
+- Add `.readonly` or `.defaultLibrary` to color it as a constant or a built-in.
+- An empty value leaves that type to the grammar. This works for standard types too.
+
+With semantic highlighting on, the Output panel lists the types a server announces that have no mapping. The defaults are matched by the name of the server's executable, so a server started through a wrapper such as `npx` needs its own entries.
 
 ### Project roots: the `rootMarkers` field
 
-By default a server starts in the workspace folder that contains the file. In a multi-folder workspace, each folder gets its own server.
+One server per language handles everything you have open, whether you open folders or single files, so it sees unsaved changes in all of it. References and renames across folders also depend on how the projects are set up: Go, for example, needs a `go.work` that lists both modules. The server starts in the first folder, or in the project of the first file. A server with a non-empty `rootMarkers` in your settings runs one process per project instead.
 
-Some servers need to start in the project's own directory, for example when one folder holds several projects. Add `rootMarkers` to list the files or directories that mark a project root. Glob patterns like `*.sln` work too. TTT walks up from the opened file and starts one server per root it finds:
+| Open | Default | `lsp.shareServers: false` | Non-empty `rootMarkers` |
+| --- | --- | --- | --- |
+| One folder, any number of projects | 1 server | 1 server | 1 per project |
+| Several folders | 1 server | 1 per folder | 1 per project |
+| Files without a folder | 1 server | 1 per project | 1 per project |
+
+Set `lsp.shareServers` to `false`, or turn off **Settings → LSP → Share language servers**, when a server handles several folders badly or to keep unrelated projects apart. Two cases to know:
+
+- **TypeScript:** the first folder or project decides the TypeScript version for all of them. If yours use different versions, or only a later one has TypeScript installed, turn sharing off.
+- **Python:** Pyright analyzes each folder or project on its own, so changes and renames in one do not reach the others.
+
+The Roslyn C# server opens one solution, so it always gets its own process per folder.
+
+When you open a file without a folder, TTT searches upward from it for these project markers and uses the directory it finds as the project. Set `"rootMarkers": []` to turn this off for a server.
+
+| Executable | Markers in priority order |
+| --- | --- |
+| `dart` | `pubspec.yaml` |
+| `elixir-ls` | `mix.exs` |
+| `gopls` | `go.work`, `go.mod` |
+| `haskell-language-server-wrapper` | `hie.yaml`, `cabal.project`, `stack.yaml`, `*.cabal` |
+| `jdtls` | `settings.gradle`, `settings.gradle.kts`, `pom.xml`, `build.gradle`, `build.gradle.kts` |
+| `kotlin-language-server` | `settings.gradle.kts`, `settings.gradle`, `build.gradle.kts`, `build.gradle`, `pom.xml` |
+| `lathe-launcher.sh` | `.lathe` |
+| `lua-language-server` | `.luarc.json`, `.luarc.jsonc` |
+| `phpactor` | `composer.json` |
+| `pyright-langserver` | `pyrightconfig.json`, `pyproject.toml` |
+| `ruby-lsp` | `Gemfile`, `*.gemspec` |
+| `ruff` | `.ruff.toml`, `ruff.toml`, `pyproject.toml` |
+| `rust-analyzer` | `Cargo.toml`, `rust-project.json` |
+| `svelteserver`, `tsc`, `typescript-language-server` | `tsconfig.json`, `jsconfig.json` |
+| `vue-language-server` | `tsconfig.json`, `jsconfig.json`, `package.json` |
+| `zls` | `build.zig`, `build.zig.zon` |
+
+Some servers need to start in the project's own directory even when a folder is open, for example when that folder holds several projects. Add `rootMarkers` to replace the built-in list and apply it to open folders too. It lists the files or directories that mark a project root. Glob patterns like `*.sln` work too. TTT walks up from the opened file and starts one server per root it finds:
 
 ```json
 {
@@ -486,7 +562,7 @@ Some servers need to start in the project's own directory, for example when one 
 }
 ```
 
-Markers are tried in order. An earlier marker anywhere above the file wins over a later marker in a nearer directory. Here a `go.work` workspace uses one server for all its modules, and a standalone module uses its own `go.mod`. If no marker is found, the server starts in the workspace folder.
+Markers are tried in order. An earlier marker anywhere above the file wins over a later marker in a nearer directory. Here a `go.work` workspace uses one server for all its modules, and a standalone module uses its own `go.mod`. If no marker is found, the server starts in the workspace folder that contains the file.
 
 An open file stays on the server it was opened with. A marker added or removed later applies when the file is reopened, or to all files after **LSP: Server Restart**.
 
@@ -665,7 +741,7 @@ Run **Reload Settings** after editing `settings.json` to apply the change. The s
 - **Find All References** (Ctrl+L R) shows all usages in the bottom panel REFERENCES tab
 - **Rename Symbol** (F2) renames across all files in the workspace, applying multi-file workspace edits automatically
 
-Enable `lsp.saveOnRename` to auto-save files affected by a rename:
+Enable `lsp.saveOnRename` to auto-save files affected by a rename. If a file has changed on disk, ttt warns you and leaves the renamed buffer unsaved so you can review it:
 
 ```json
 {
@@ -690,6 +766,8 @@ Configure automatic code actions that run before each save:
 }
 ```
 
+ttt requests each kind in the listed order, using the text left by the previous action. For each request it applies the first enabled text edit of the requested kind or a more specific kind, such as `source.fixAll.eslint` for `source.fixAll`.
+
 ## LSP Settings Reference
 
 All LSP settings are nested under `lsp.*` in `settings.json`. Autocomplete settings are separate, under `autocomplete.*`.
@@ -703,10 +781,12 @@ All LSP settings are nested under `lsp.*` in `settings.json`. Autocomplete setti
 | `lsp.inlayHints` | boolean or null | `null` | Global override for inlay hints. `true` or `false` overrides per-server and per-language settings; omitted or `null` uses those settings, with hints off when none enable them. See [Inlay hints](#inlay-hints). |
 | `lsp.codeLens` | boolean | `false` | Show and request code lenses from language servers. See [Code lens](#code-lens). |
 | `lsp.semanticTokens` | boolean | `false` | Color identifiers from the language server's semantic tokens. A `false` value sends no requests and clears tokens already shown. See [Semantic tokens](#semantic-tokens). |
+| `lsp.shareServers` | boolean | `true` | Use one language server for all open folders and files. `false` starts one per folder, or one per project for files opened without a folder. Servers with a non-empty `rootMarkers` start one per project either way. See [Project roots](#project-roots-the-rootmarkers-field). |
 | `lsp.saveOnRename` | boolean | `false` | Auto-save files affected by a rename |
 | `lsp.codeActionsOnSave` | string[] | `[]` | Code actions to run before each save |
 | `lsp.notifyAvailability` | boolean | `true` | Suggest setting up a language server when one is available |
 | `lsp.notifyMissingServer` | boolean | `true` | Warn when a configured language server executable is missing |
 | `lsp.ignore` | string[] | `[]` | Glob patterns of files no language server should process. See [Ignoring files](#ignoring-files-the-ignore-field). |
 | `lsp.servers` | object | `{}` | Configured language servers. The built-in Language Tools catalog provides configurations to enable; it does not enable servers by default. |
+| `lsp.servers.<key>.semanticTokenTypes` | object | `{}` | Maps the server's own semantic token types to standard ones. See [Mapping a server's own token types](#mapping-a-servers-own-token-types). |
 | `lsp.servers.<key>.ignore` | string[] | `[]` | Glob patterns of files this server should skip. See [Ignoring files](#ignoring-files-the-ignore-field). |

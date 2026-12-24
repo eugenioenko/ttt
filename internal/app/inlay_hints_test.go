@@ -108,8 +108,6 @@ func TestInlayHintDecorationsDropUnrenderableHints(t *testing.T) {
 		{Position: lsp.Position{Line: 0, Character: 1}, Label: lsp.InlayHintLabel{Value: ""}},
 		{Position: lsp.Position{Line: 0, Character: 1}, Label: lsp.InlayHintLabel{Value: "line\nbreak"}},
 		{Position: lsp.Position{Line: 9, Character: 0}, Label: lsp.InlayHintLabel{Value: "past the end"}},
-		{Position: lsp.Position{Line: 1, Character: 0}, Label: lsp.InlayHintLabel{Value: "needs an edit"},
-			TextEdits: []lsp.TextEdit{{Range: lsp.Range{}, NewText: "x"}}},
 		{Position: lsp.Position{Line: 1, Character: 99}, Label: lsp.InlayHintLabel{Value: "clamped"}},
 	}
 	decos, _ := inlayHintDecorations(hints, lines)
@@ -118,6 +116,19 @@ func TestInlayHintDecorationsDropUnrenderableHints(t *testing.T) {
 	}
 	if d := decos[0]; d.StartLine != 1 || d.StartCol != 3 || d.GhostText != "clamped" {
 		t.Errorf("decoration = %+v", d)
+	}
+}
+
+// Pyrefly attaches the edit that inserts the annotation to every type hint.
+func TestInlayHintDecorationsDrawHintsWithTextEdits(t *testing.T) {
+	hints := []lsp.InlayHint{{
+		Position:  lsp.Position{Line: 0, Character: 1},
+		Label:     lsp.InlayHintLabel{Value: ": int"},
+		TextEdits: []lsp.TextEdit{{Range: lsp.Range{}, NewText: ": int"}},
+	}}
+	decos, _ := inlayHintDecorations(hints, []string{"x = 1"})
+	if len(decos) != 1 || decos[0].StartCol != 1 || decos[0].GhostText != ": int" {
+		t.Fatalf("decorations = %+v, want the hint drawn", decos)
 	}
 }
 

@@ -192,6 +192,48 @@ func TestTableKeyboardUpClamp(t *testing.T) {
 	}
 }
 
+func TestTableKeyboardPageHomeEnd(t *testing.T) {
+	rows := make([][]string, 30)
+	for i := range rows {
+		rows[i] = []string{"row"}
+	}
+	tbl := NewTableWidget(TableConfig{
+		Columns: []TableColumn{{Label: "Col", Width: 10}},
+		Rows:    rows,
+	})
+	tbl.SetFocused(true)
+	renderWidget(tbl, 0, 0, 20, 10)
+
+	// Height 10 minus the 2-line header leaves 8 data rows per page.
+	steps := []struct {
+		key  tcell.Key
+		want int
+	}{
+		{tcell.KeyPgDn, 8},
+		{tcell.KeyPgDn, 16},
+		{tcell.KeyPgUp, 8},
+		{tcell.KeyEnd, 29},
+		{tcell.KeyPgDn, 29},
+		{tcell.KeyHome, 0},
+		{tcell.KeyPgUp, 0},
+	}
+	for _, step := range steps {
+		tbl.HandleEvent(tcell.NewEventKey(step.key, "", tcell.ModNone))
+		if tbl.SelectedIndex() != step.want {
+			t.Fatalf("key %v: selected should be %d, got %d", step.key, step.want, tbl.SelectedIndex())
+		}
+	}
+
+	// Wheel-scrolled away from row 0: Home must reveal it even though the
+	// selected index does not change.
+	tbl.scrollTop = 20
+	tbl.HandleEvent(tcell.NewEventKey(tcell.KeyHome, "", tcell.ModNone))
+	renderWidget(tbl, 0, 0, 20, 10)
+	if tbl.scrollTop != 0 {
+		t.Fatalf("after Home with scrollTop away, scrollTop should be 0, got %d", tbl.scrollTop)
+	}
+}
+
 func TestTableKeyboardEnterFiresOnSelect(t *testing.T) {
 	selected := -1
 	tbl := NewTableWidget(TableConfig{

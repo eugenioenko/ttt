@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"path/filepath"
 	"slices"
 	"sort"
 
@@ -34,9 +35,7 @@ func (a *App) applyRename(edit *lsp.WorkspaceEdit, open map[string]codeActionBuf
 	if !ok || len(batches) == 0 || (open != nil && !a.editBuffersCurrent(batches, open)) {
 		return
 	}
-	if filesCount, applied := a.applyWorkspaceEditBatches(batches, true); applied || filesCount > 0 {
-		a.StatusNotify(i18n.Format("status.renamedAcrossFileS", i18n.Args{"filesCount": filesCount}))
-	}
+	a.applyWorkspaceEditBatches(batches, true)
 }
 
 func hasNegativeLine(edits []lsp.TextEdit) bool {
@@ -45,7 +44,7 @@ func hasNegativeLine(edits []lsp.TextEdit) bool {
 	})
 }
 
-func (a *App) applyWorkspaceEditBatches(batches []lsp.FileEdits, saveOnRename bool) (int, bool) {
+func (a *App) applyWorkspaceEditBatches(batches []lsp.FileEdits, rename bool) (int, bool) {
 	// Checked for every file up front: batches apply one file at a time.
 	for _, batch := range batches {
 		if hasNegativeLine(batch.Edits) {
@@ -80,9 +79,11 @@ func (a *App) applyWorkspaceEditBatches(batches []lsp.FileEdits, saveOnRename bo
 
 	files := make(map[string]bool)
 	allApplied := true
+	saveFailed := false
 	for _, batch := range batches {
 		path := URIToPath(batch.URI)
-		if err := a.EditorGroup.OpenFile(path); err != nil {
+		// Reloading a clean tab would discard the disk baseline and invalidate edit ranges.
+		if err := a.EditorGroup.OpenFileForNavigation(path); err != nil {
 			a.StatusWarn(err.Error())
 			allApplied = false
 			continue
@@ -95,15 +96,25 @@ func (a *App) applyWorkspaceEditBatches(batches []lsp.FileEdits, saveOnRename bo
 		files[path] = true
 		a.ApplyTextEdits(batch.Edits)
 
-		if buf := a.EditorGroup.ActiveBuffer(); saveOnRename && a.Settings.LSP.SaveOnRename && buf != nil && !buf.ReadOnlyOnDisk {
-			if a.EditorGroup.Save() {
-				_, lang := a.editorPathLang()
-				a.afterFileSave(path, lang)
+		if buf := a.EditorGroup.ActiveBuffer(); rename && a.Settings.LSP.SaveOnRename && buf != nil && !buf.ReadOnlyOnDisk {
+			if buf.DiskChanged(path) {
+				a.StatusWarn(i18n.Format("status.changedOnDiskYouHaveUnsavedChanges", i18n.Args{"name": filepath.Base(path)}))
+				saveFailed = true
+				continue
 			}
+			if !a.EditorGroup.Save() {
+				saveFailed = true
+				continue
+			}
+			_, lang := a.editorPathLang()
+			a.afterFileSave(path, lang)
 		}
 	}
 
-	_ = a.EditorGroup.OpenFile(currentPath)
+	_ = a.EditorGroup.OpenFileForNavigation(currentPath)
+	if rename && !saveFailed && len(files) > 0 {
+		a.StatusNotify(i18n.Format("status.renamedAcrossFileS", i18n.Args{"filesCount": len(files)}))
+	}
 	return len(files), allApplied
 }
 

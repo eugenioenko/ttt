@@ -133,6 +133,7 @@ func (a *App) ApplySettings(s config.Settings) {
 	a.appliedSettings.LSP.Servers = maps.Clone(s.LSP.Servers)
 	for key, server := range a.appliedSettings.LSP.Servers {
 		server.InlayHintsByLanguage = maps.Clone(server.InlayHintsByLanguage)
+		server.SemanticTokenTypes = maps.Clone(server.SemanticTokenTypes)
 		a.appliedSettings.LSP.Servers[key] = server
 	}
 	if s.Language.Locale != a.language.requested {
@@ -420,10 +421,11 @@ func applyEditorGroupSettings(group *ui.EditorGroupWidget, s, prev config.Settin
 }
 
 func changedLSPServers(prev, next config.LSPSettings) []string {
-	ignoreChanged := !slices.Equal(prev.Ignore, next.Ignore)
+	allChanged := !slices.Equal(prev.Ignore, next.Ignore) ||
+		prev.ShouldShareServers() != next.ShouldShareServers()
 	var changed []string
 	for key, cfg := range next.Servers {
-		if old, ok := prev.Servers[key]; !ok || ignoreChanged || !reflect.DeepEqual(old, cfg) {
+		if old, ok := prev.Servers[key]; !ok || allChanged || !reflect.DeepEqual(old, cfg) {
 			changed = append(changed, key)
 		}
 	}

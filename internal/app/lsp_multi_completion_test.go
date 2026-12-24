@@ -126,8 +126,16 @@ func runFakeCompletionServer(server string) {
 				if json.Unmarshal(msg.Params, &req) != nil {
 					return
 				}
-				edit := &lsp.WorkspaceEdit{Changes: map[string][]lsp.TextEdit{req.TextDocument.URI: {utf16Edit(0, 0, len(lastText), "imports("+lastText+")")}}}
-				result = []lsp.CodeAction{{Title: "Imports", Edit: edit}}
+				action := func(kind, name string) lsp.CodeAction {
+					edit := utf16Edit(0, 0, len(lastText), name+"("+lastText+")")
+					return lsp.CodeAction{Title: name, Kind: kind, Edit: &lsp.WorkspaceEdit{Changes: map[string][]lsp.TextEdit{req.TextDocument.URI: {edit}}}}
+				}
+				result = []lsp.CodeAction{
+					action("quickfix", "unrequested"),
+					action("source.organizeImports", "imports"),
+					action("source.organizeImports", "alternative"),
+					action("source.fixAll.test", "fix"),
+				}
 				break
 			}
 			if !changed || json.Unmarshal(msg.Params, &req) != nil || len(req.Context.Diagnostics) != 1 || req.Context.Diagnostics[0].Message != server {

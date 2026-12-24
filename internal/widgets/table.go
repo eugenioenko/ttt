@@ -791,6 +791,25 @@ func (t *TableWidget) handleKey(ev *tcell.EventKey) EventResult {
 			t.selected++
 		}
 		return EventConsumed
+	case tcell.KeyHome:
+		t.selected = 0
+		t.lastSel = -1
+		return EventConsumed
+	case tcell.KeyEnd:
+		t.selected = max(0, len(t.Config.Rows)-1)
+		t.lastSel = -1
+		return EventConsumed
+	case tcell.KeyPgUp, tcell.KeyPgDn:
+		if len(t.Config.Rows) > 0 {
+			step := max(1, t.dataH)
+			if ev.Key() == tcell.KeyPgUp {
+				t.selected = max(0, t.selected-step)
+			} else {
+				t.selected = min(len(t.Config.Rows)-1, t.selected+step)
+			}
+			t.lastSel = -1
+		}
+		return EventConsumed
 	case tcell.KeyEscape:
 		if t.ClearCellSelection() {
 			return EventConsumed

@@ -124,8 +124,12 @@ type LSPServerConfig struct {
 	Command               []string          `json:"command"`
 	Languages             map[string]string `json:"languages,omitempty"`
 	Order                 int               `json:"order,omitempty"`
-	RootMarkers           []string          `json:"rootMarkers,omitempty"`
+	RootMarkers           []string          `json:"rootMarkers,omitzero"`
 	Ignore                []string          `json:"ignore,omitempty"`
+	// SemanticTokenTypes maps the server's own semantic token types to standard
+	// ones, with optional modifiers: "const": "variable.readonly". An empty
+	// value leaves the type to the grammar. It overrides the catalog's mapping.
+	SemanticTokenTypes map[string]string `json:"semanticTokenTypes,omitempty"`
 	// InitializationOptions is sent verbatim as initializationOptions of the
 	// initialize request. Settings is sent as workspace/didChangeConfiguration
 	// after initialization and answers the server's workspace/configuration
@@ -148,6 +152,12 @@ type LSPSettings struct {
 	HoverDelay          int                        `json:"hoverDelay,omitempty"`
 	NotifyMissingServer *bool                      `json:"notifyMissingServer,omitempty"`
 	NotifyAvailability  *bool                      `json:"notifyAvailability,omitempty"`
+
+	ShareServers *bool `json:"shareServers,omitempty"`
+}
+
+func (l LSPSettings) ShouldShareServers() bool {
+	return l.ShareServers == nil || *l.ShareServers
 }
 
 func (l LSPSettings) ShouldNotifyAvailability() bool {

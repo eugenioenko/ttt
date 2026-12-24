@@ -31,6 +31,10 @@ func (a *App) primaryEdit(path, lang string, onSave bool) (documentRead, bool) {
 func (r documentRead) editClient(a *App) *lsp.Client {
 	ctx, cancel := lsp.WithRequestTimeout(context.Background())
 	defer cancel()
+	return r.editClientContext(ctx, a)
+}
+
+func (r documentRead) editClientContext(ctx context.Context, a *App) *lsp.Client {
 	client, err := a.lspDocumentClient(ctx, r.manager, r.targets[0])
 	if err != nil {
 		slog.Debug("lsp edit client", "err", err)

@@ -273,3 +273,111 @@ func TestLSPWorkDirFollowsRootMarkerSettings(t *testing.T) {
 		t.Fatalf("workDir = %q, want workspace folder %q after markers were removed", got, workspaceDir)
 	}
 }
+
+func TestLSPBuiltInProjectRoots(t *testing.T) {
+	dir := t.TempDir()
+	project := filepath.Join(dir, "project")
+	file := filepath.Join(project, "src", "main.py")
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(project, "pyproject.toml"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(project, "tsconfig.json"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		command string
+		markers []string
+		want    string
+	}{
+		{"pyright-langserver", nil, project},
+		{"typescript-language-server", nil, project},
+		{"svelteserver.cmd", nil, project},
+		{"pyright-langserver", []string{}, dir},
+		{"pyright-langserver", []string{"custom.marker"}, dir},
+		{"other-server", nil, dir},
+	} {
+		a := &App{Workspace: workspace.New(nil), LspManager: lsp.NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{
+			"custom": {Command: []string{tt.command, "--stdio"}, RootMarkers: tt.markers},
+		}})}
+		if got := a.resolveLSPRoot(file, "custom", dir); got != tt.want {
+			t.Errorf("%s markers %v: root = %q, want %q", tt.command, tt.markers, got, tt.want)
+		}
+	}
+}
+
+func TestRootMarkerHintsForExistingCommands(t *testing.T) {
+	for _, tt := range []struct {
+		command, marker string
+	}{
+		{"gopls", "go.work"},
+		{"rust-analyzer", "Cargo.toml"},
+		{"jdtls", "settings.gradle"},
+		{"jdtls", "build.gradle.kts"},
+		{"kotlin-language-server", "settings.gradle.kts"},
+		{"kotlin-language-server", "build.gradle"},
+		{"ruff", ".ruff.toml"},
+		{"tsc", "tsconfig.json"},
+		{"vue-language-server", "package.json"},
+		{"phpactor", "composer.json"},
+		{"ruby-lsp", "example.gemspec"},
+		{"lua-language-server", ".luarc.jsonc"},
+		{"dart", "pubspec.yaml"},
+		{"elixir-ls", "mix.exs"},
+		{"haskell-language-server-wrapper", "example.cabal"},
+		{"zls", "build.zig.zon"},
+	} {
+		t.Run(tt.command+"/"+tt.marker, func(t *testing.T) {
+			project := t.TempDir()
+			src := filepath.Join(project, "src")
+			if err := os.Mkdir(src, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(project, tt.marker), nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			a := &App{Workspace: workspace.New(nil), LspManager: lsp.NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{
+				"custom": {Command: []string{tt.command}},
+			}})}
+			if got := a.resolveLSPRoot(filepath.Join(src, "main"), "custom", src); got != project {
+				t.Errorf("root = %q, want %q for %s", got, project, tt.marker)
+			}
+		})
+	}
+}
+
+func TestLSPOpenFolderIgnoresRootMarkerHints(t *testing.T) {
+	outer := t.TempDir()
+	folder := filepath.Join(outer, "repo")
+	inside := filepath.Join(folder, "packages", "a", "index.ts")
+	outside := filepath.Join(outer, "dependency", "index.ts")
+	for _, file := range []string{inside, outside} {
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(filepath.Dir(file), "tsconfig.json"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tt := range []struct {
+		file    string
+		markers []string
+		want    string
+	}{
+		{inside, nil, folder},
+		{outside, nil, folder},
+		{inside, []string{"tsconfig.json"}, filepath.Dir(inside)},
+	} {
+		a := &App{
+			Workspace: workspace.New([]string{folder}),
+			LspManager: lsp.NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{
+				"typescript": {Command: []string{"typescript-language-server", "--stdio"}, RootMarkers: tt.markers},
+			}}),
+		}
+		if got := a.lspWorkDirForServer(tt.file, "typescript"); got != tt.want {
+			t.Errorf("%s markers %v: root = %q, want %q", tt.file, tt.markers, got, tt.want)
+		}
+	}
+}
