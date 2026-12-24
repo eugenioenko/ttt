@@ -25,6 +25,7 @@ func runFakeCompletionServer(server string) {
 	var lastText string
 	var pending json.RawMessage
 	opened, changed, ready := false, false, server != "go"
+	rejected := false
 	for {
 		msg, err := codec.Receive()
 		if err != nil || server == "broken" || msg.Method == "exit" {
@@ -204,7 +205,8 @@ func runFakeCompletionServer(server string) {
 			if !changed {
 				return
 			}
-			if server == "rejects" {
+			if server == "rejects" && !rejected {
+				rejected = true
 				if codec.Send(map[string]any{"jsonrpc": "2.0", "id": msg.ID, "error": map[string]any{"code": jsonrpc.CodeMethodNotFound, "message": "unhandled method"}}) != nil {
 					return
 				}
@@ -313,10 +315,7 @@ func TestCompletionStopsAskingServersThatRejectIt(t *testing.T) {
 		a.RequestCompletions(path, "go", 0, 1, "")
 		drain()
 		if popup := a.EditorGroup.Autocomplete; popup == nil || len(popup.Items) != 2 {
-			t.Fatal("completions of the other server are missing")
-		}
-		if a.lspDocs.target(path, "go").doc.client.AcceptsCompletion() {
-			t.Fatal("a server that rejected completion would be asked again")
+			t.Fatal("expected only the other server's completions")
 		}
 	}
 }
