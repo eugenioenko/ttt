@@ -244,7 +244,9 @@ func RunEventLoop(
 			app.DismissSignatureHelp()
 		}
 		slog.Debug("mouse", "x", mx, "y", my, "btn", btn)
-		app.EditorGroup.SignatureHelp = nil
+		if app.EditorGroup.SignatureHelp != nil {
+			app.DismissSignatureHelp()
+		}
 		app.TrackMouseHover(tev)
 		app.Root.HandleEvent(tev)
 		app.FlushEditorOnChange()

@@ -106,6 +106,7 @@ func (a *App) requestSignatureHelp(source documentRead, line, col int, ch string
 	}
 	var chosen lspDocumentTarget
 	a.completion.signature.Schedule(func(ctx context.Context) (*SignatureHelpResult, error) {
+		var failed error
 		for _, d := range source.targets {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
@@ -116,6 +117,7 @@ func (a *App) requestSignatureHelp(source documentRead, line, col int, ch string
 			}
 			if err != nil {
 				slog.Debug("lsp signatureHelp", "server", d.Server, "err", err)
+				failed = err
 				continue
 			}
 			if sig == nil || len(sig.Signatures) == 0 {
@@ -128,6 +130,10 @@ func (a *App) requestSignatureHelp(source documentRead, line, col int, ch string
 			chosen = d
 			slog.Debug("lsp signature help response", "server", d.Server, "label", result.Label)
 			return result, nil
+		}
+		if ch == "" {
+			// A failed refresh says nothing about the call: keep the hint.
+			return nil, failed
 		}
 		return nil, nil
 	}, func(result *SignatureHelpResult, err error) {

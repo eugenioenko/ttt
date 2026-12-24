@@ -135,6 +135,7 @@ func TestSignatureHelpFollowsTheCursorOutOfTheCall(t *testing.T) {
 		open          bool
 	}{
 		{"typing outside a call", "empty", func(_ *App, typeRune func(rune)) { typeRune('x') }, false},
+		{"typing while the server fails", "error", func(_ *App, typeRune func(rune)) { typeRune('x') }, true},
 		{"typing an argument", "go", func(_ *App, typeRune func(rune)) { typeRune('x') }, true},
 		{"deleting to the start of the line", "empty", func(a *App, _ func(rune)) {
 			a.EditorGroup.Editor.ExecCommand(&undo.DeleteSelectionCommand{EndCol: 1})
