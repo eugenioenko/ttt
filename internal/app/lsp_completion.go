@@ -507,10 +507,11 @@ func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit
 			Index: stop.Index, StartLine: sl, StartCol: sc, EndLine: el, EndCol: ec,
 		})
 	}
-	a.applyRuneTextEdits(append(edits, additional...), &cursor)
 	if len(snippetStops) > 0 {
-		editor.StartSnippet(snippetStops)
+		editor.SetPendingSnippetStops(snippetStops)
 	}
+	a.applyRuneTextEdits(append(edits, additional...), &cursor)
+	editor.StartPendingSnippet()
 	return true
 }
 

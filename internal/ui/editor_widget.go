@@ -81,6 +81,7 @@ type EditorPaneWidget struct {
 	Folds                            *fold.State
 	snippets                         *snippetStack
 	snippetStacks                    func(*buffer.Buffer) []*snippetStack
+	pendingSnippetStops              []SnippetStop
 	OnChange                         func()
 	bufferDirty                      bool
 	Multi                            *multicursor.MultiCursor

@@ -142,6 +142,33 @@ func TestAcceptedSnippetTabMovesBetweenPlaceholders(t *testing.T) {
 	}
 }
 
+func TestNestedSnippetStopsFollowParentMirror(t *testing.T) {
+	a := completionTestApp(t, "a.go", "\n")
+	editor := a.EditorGroup.Editor
+	a.insertCompletion(ui.CompletionItem{
+		Label:            "fn",
+		InsertText:       "fn(${1:a}, ${1:a})",
+		InsertTextFormat: lsp.InsertTextFormatSnippet,
+	}, nil)
+	if got := editor.Buf.Lines[0]; got != "fn(a, a)" {
+		t.Fatalf("buffer = %q", got)
+	}
+	editor.Selection.Clear()
+	editor.Cursor.Line, editor.Cursor.Col = 0, 7
+	a.insertCompletion(ui.CompletionItem{
+		Label:            "g",
+		InsertText:       "g(${1:x}, ${2:b})",
+		InsertTextFormat: lsp.InsertTextFormatSnippet,
+	}, nil)
+	if got := editor.Buf.Lines[0]; got != "fn(g(x, b), g(x, b))" {
+		t.Fatalf("buffer = %q", got)
+	}
+	editor.HandleEvent(tcell.NewEventKey(tcell.KeyTab, "", 0))
+	if !editor.Selection.Active || editor.Selection.Anchor.Col != 17 || editor.Cursor.Col != 18 {
+		t.Fatalf("after tab cursor/selection = %+v/%+v", editor.Cursor, editor.Selection)
+	}
+}
+
 func TestNestedSnippetCompletionInsidePlaceholder(t *testing.T) {
 	a := completionTestApp(t, "a.go", "\n")
 	editor := a.EditorGroup.Editor

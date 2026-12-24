@@ -238,6 +238,21 @@ func (e *EditorPaneWidget) StartSnippet(stops []SnippetStop) {
 	e.snippets.version = e.Buf.Version()
 }
 
+// SetPendingSnippetStops records stops for a snippet that will start after
+// edits that may mirror parent placeholders.
+func (e *EditorPaneWidget) SetPendingSnippetStops(stops []SnippetStop) {
+	e.pendingSnippetStops = slices.Clone(stops)
+}
+
+// StartPendingSnippet registers the pending stops after mirror edits moved them.
+func (e *EditorPaneWidget) StartPendingSnippet() {
+	stops := e.pendingSnippetStops
+	e.pendingSnippetStops = nil
+	if len(stops) > 0 {
+		e.StartSnippet(stops)
+	}
+}
+
 // EndSnippet ends every active snippet. It returns true when a snippet was
 // active.
 func (e *EditorPaneWidget) EndSnippet() bool {
@@ -472,6 +487,13 @@ func (e *EditorPaneWidget) remapAfterSnippetReplace(start, end selection.Positio
 	e.Cursor.Line, e.Cursor.Col = cursor.Line, cursor.Col
 	if e.Selection != nil && e.Selection.Active {
 		e.Selection.Anchor = mapPos(e.Selection.Anchor)
+	}
+	for i := range e.pendingSnippetStops {
+		st := &e.pendingSnippetStops[i]
+		startPos := mapPos(selection.Position{Line: st.StartLine, Col: st.StartCol})
+		endPos := mapPos(selection.Position{Line: st.EndLine, Col: st.EndCol})
+		st.StartLine, st.StartCol = startPos.Line, startPos.Col
+		st.EndLine, st.EndCol = endPos.Line, endPos.Col
 	}
 }
 
