@@ -284,9 +284,10 @@ func TestExpandSnippetVariables(t *testing.T) {
 		CursorNumber:    1,
 	}
 	tests := []struct {
-		name string
-		src  string
-		text string
+		name  string
+		src   string
+		text  string
+		stops []SnippetStop
 	}{
 		{name: "filename", src: `$TM_FILENAME`, text: `main.go`},
 		{name: "braced filename base", src: `${TM_FILENAME_BASE}`, text: `main`},
@@ -304,13 +305,26 @@ func TestExpandSnippetVariables(t *testing.T) {
 		{name: "cursor number", src: `$CURSOR_NUMBER`, text: `1`},
 		{name: "default variable", src: `${TM_SELECTED_TEXT:fallback}`, text: `picked`},
 		{name: "empty variable uses default", src: `${UNKNOWN_VAR:fallback}`, text: `fallback`},
-		{name: "variable before placeholder", src: `${1:foo} $TM_FILENAME $0`, text: `foo main.go `},
+		{
+			name:  "variable before placeholder",
+			src:   `${1:foo} $TM_FILENAME $0`,
+			text:  `foo main.go `,
+			stops: []SnippetStop{{Index: 1, Length: 3}, {Index: 0, Offset: 12}},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := ExpandSnippet(tt.src, ctx)
 			if got.Text != tt.text {
 				t.Fatalf("text = %q, want %q", got.Text, tt.text)
+			}
+			if len(got.Stops) != len(tt.stops) {
+				t.Fatalf("stops = %#v, want %#v", got.Stops, tt.stops)
+			}
+			for i := range tt.stops {
+				if got.Stops[i] != tt.stops[i] {
+					t.Fatalf("stop %d = %#v, want %#v", i, got.Stops[i], tt.stops[i])
+				}
 			}
 		})
 	}
