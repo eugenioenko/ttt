@@ -2,6 +2,7 @@ package lsp
 
 import (
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -250,10 +251,212 @@ func (p *snippetParser) bracedPlaceholder(start int) ([]rune, []SnippetStop, boo
 			return []rune(value), nil, true
 		}
 		return text, childStops, true
+	case '/':
+		tr, ok := p.transform()
+		if !ok {
+			p.i = start
+			return nil, nil, false
+		}
+		value, known := p.variable(name)
+		if !known {
+			return []rune(name), []SnippetStop{{Index: unknownVariableStop, Length: len([]rune(name))}}, true
+		}
+		if value == "" {
+			return nil, nil, true
+		}
+		return []rune(tr.apply(value)), nil, true
 	default:
 		p.i = start
 		return nil, nil, false
 	}
+}
+
+type snippetTransform struct {
+	re     *regexp.Regexp
+	format []rune
+	global bool
+}
+
+func (p *snippetParser) transform() (snippetTransform, bool) {
+	var tr snippetTransform
+	if p.i >= len(p.src) || p.src[p.i] != '/' {
+		return tr, false
+	}
+	p.i++
+	regex, ok := p.readTransformPart('/')
+	if !ok {
+		return tr, false
+	}
+	format, ok := p.readTransformPart('/')
+	if !ok {
+		return tr, false
+	}
+	var opts []rune
+	for p.i < len(p.src) && p.src[p.i] != '}' {
+		opts = append(opts, p.src[p.i])
+		p.i++
+	}
+	if p.i >= len(p.src) {
+		return tr, false
+	}
+	p.i++ // '}'
+
+	pattern := strings.ReplaceAll(string(regex), `\/`, `/`)
+	options := string(opts)
+	var flags string
+	if strings.ContainsRune(options, 'i') {
+		flags += "i"
+	}
+	if strings.ContainsRune(options, 'm') {
+		flags += "m"
+	}
+	if strings.ContainsRune(options, 's') {
+		flags += "s"
+	}
+	if flags != "" {
+		pattern = "(?" + flags + ")" + pattern
+	}
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		return tr, false
+	}
+	tr.re = re
+	tr.format = format
+	tr.global = strings.ContainsRune(options, 'g')
+	return tr, true
+}
+
+func (p *snippetParser) readTransformPart(delim rune) ([]rune, bool) {
+	var out []rune
+	for p.i < len(p.src) {
+		r := p.src[p.i]
+		if r == '\\' && p.i+1 < len(p.src) {
+			out = append(out, r, p.src[p.i+1])
+			p.i += 2
+			continue
+		}
+		if r == delim {
+			p.i++
+			return out, true
+		}
+		out = append(out, r)
+		p.i++
+	}
+	return nil, false
+}
+
+func (t snippetTransform) apply(value string) string {
+	var matches [][]int
+	if t.global {
+		matches = t.re.FindAllStringSubmatchIndex(value, -1)
+	} else if loc := t.re.FindStringSubmatchIndex(value); loc != nil {
+		matches = [][]int{loc}
+	}
+	if len(matches) == 0 {
+		return value
+	}
+	var b strings.Builder
+	last := 0
+	for _, loc := range matches {
+		if loc[0] < last {
+			continue
+		}
+		b.WriteString(value[last:loc[0]])
+		b.WriteString(expandTransformFormat(t.format, value, loc))
+		last = loc[1]
+	}
+	b.WriteString(value[last:])
+	return b.String()
+}
+
+func expandTransformFormat(format []rune, value string, loc []int) string {
+	var b strings.Builder
+	for i := 0; i < len(format); i++ {
+		r := format[i]
+		if r == '\\' && i+1 < len(format) {
+			i++
+			b.WriteRune(format[i])
+			continue
+		}
+		if r != '$' {
+			b.WriteRune(r)
+			continue
+		}
+		if i+1 >= len(format) {
+			b.WriteRune('$')
+			continue
+		}
+		next := format[i+1]
+		if next == '$' {
+			b.WriteRune('$')
+			i++
+			continue
+		}
+		if isDigit(next) {
+			j := i + 1
+			for j < len(format) && isDigit(format[j]) {
+				j++
+			}
+			n, _ := strconv.Atoi(string(format[i+1 : j]))
+			b.WriteString(transformGroup(value, loc, n))
+			i = j - 1
+			continue
+		}
+		if next == '{' {
+			j := i + 2
+			for j < len(format) && format[j] != '}' {
+				j++
+			}
+			if j >= len(format) {
+				b.WriteRune('$')
+				continue
+			}
+			b.WriteString(expandTransformBraced(value, loc, string(format[i+2:j])))
+			i = j
+			continue
+		}
+		b.WriteRune('$')
+	}
+	return b.String()
+}
+
+func expandTransformBraced(value string, loc []int, inner string) string {
+	digits := 0
+	for digits < len(inner) && isDigit(rune(inner[digits])) {
+		digits++
+	}
+	if digits == 0 {
+		return ""
+	}
+	n, _ := strconv.Atoi(inner[:digits])
+	group := transformGroup(value, loc, n)
+	rest := inner[digits:]
+	if rest == "" {
+		return group
+	}
+	if !strings.HasPrefix(rest, ":/") {
+		return group
+	}
+	switch strings.TrimPrefix(rest, ":/") {
+	case "upcase":
+		return strings.ToUpper(group)
+	case "downcase":
+		return strings.ToLower(group)
+	case "capitalize":
+		if group == "" {
+			return group
+		}
+		runes := []rune(group)
+		return strings.ToUpper(string(runes[0])) + strings.ToLower(string(runes[1:]))
+	}
+	return group
+}
+
+func transformGroup(value string, loc []int, n int) string {
+	if n < 0 || 2*n+1 >= len(loc) || loc[2*n] < 0 {
+		return ""
+	}
+	return value[loc[2*n]:loc[2*n+1]]
 }
 
 func (p *snippetParser) bracedNumber(start int) ([]rune, []SnippetStop, bool) {

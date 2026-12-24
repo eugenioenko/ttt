@@ -131,6 +131,49 @@ func TestExpandSnippet(t *testing.T) {
 	}
 }
 
+func TestExpandSnippetVariableTransforms(t *testing.T) {
+	ctx := SnippetContext{FilePath: "/work/project/src/main.go"}
+	tests := []struct {
+		name  string
+		src   string
+		text  string
+		stops []SnippetStop
+	}{
+		{
+			name: "filename stem",
+			src:  `${TM_FILENAME/(.*)\..+$/$1/}`,
+			text: `main`,
+		},
+		{
+			name:  "transform keeps later stops",
+			src:   `x ${TM_FILENAME/(.*)\..+$/$1/} $2`,
+			text:  `x main `,
+			stops: []SnippetStop{{Index: 2, Offset: 7}},
+		},
+		{
+			name: "global option replaces every match",
+			src:  `${TM_FILENAME/./X/g}`,
+			text: `XXXXXXX`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := ExpandSnippet(tt.src, ctx)
+			if got.Text != tt.text {
+				t.Fatalf("text = %q, want %q", got.Text, tt.text)
+			}
+			if len(got.Stops) != len(tt.stops) {
+				t.Fatalf("stops = %#v, want %#v", got.Stops, tt.stops)
+			}
+			for i := range tt.stops {
+				if got.Stops[i] != tt.stops[i] {
+					t.Fatalf("stop %d = %#v, want %#v", i, got.Stops[i], tt.stops[i])
+				}
+			}
+		})
+	}
+}
+
 func TestExpandSnippetUnknownVariablesBecomePlaceholders(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -224,8 +267,7 @@ func TestExpandSnippetVariables(t *testing.T) {
 		{name: "cursor number", src: `$CURSOR_NUMBER`, text: `1`},
 		{name: "default variable", src: `${TM_SELECTED_TEXT:fallback}`, text: `picked`},
 		{name: "empty variable uses default", src: `${UNKNOWN_VAR:fallback}`, text: `fallback`},
-		{name: "variable before placeholder", src: `${1:foo} $TM_FILENAME $0`, text: `foo main.go `,
-		},
+		{name: "variable before placeholder", src: `${1:foo} $TM_FILENAME $0`, text: `foo main.go `},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
