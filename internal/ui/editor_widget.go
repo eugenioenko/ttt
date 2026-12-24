@@ -80,6 +80,7 @@ type EditorPaneWidget struct {
 	Diagnostics                      []Diagnostic
 	Folds                            *fold.State
 	OnChange                         func()
+	Edit                             EditKind
 	bufferDirty                      bool
 	Multi                            *multicursor.MultiCursor
 	gutterHover                      bool
@@ -519,7 +520,17 @@ func (e *EditorPaneWidget) undoSelectionPosition() *undo.EditPosition {
 	}
 }
 
+// EditKind is how the text reported by OnChange was changed.
+type EditKind int
+
+const (
+	EditOther EditKind = iota
+	EditTyped
+	EditBackspace
+)
+
 func (e *EditorPaneWidget) FlushOnChange() {
+	defer func() { e.Edit = EditOther }()
 	if e.bufferDirty {
 		e.bufferDirty = false
 		e.resetWidthCache()

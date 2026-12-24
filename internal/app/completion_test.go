@@ -112,6 +112,60 @@ func TestAutoSuggestNeedsCursorInTypedWord(t *testing.T) {
 	}
 }
 
+func TestAutoSuggestOnlyWhileTyping(t *testing.T) {
+	key := func(k tcell.Key, s string) func(*App) {
+		return func(a *App) {
+			a.EditorGroup.Editor.HandleEvent(tcell.NewEventKey(k, s, tcell.ModNone))
+			a.FlushEditorOnChange()
+			a.RefreshAutocomplete()
+		}
+	}
+	typed, backspace := key(tcell.KeyRune, "x"), key(tcell.KeyBackspace2, "")
+	edit := func(a *App) {
+		a.EditorGroup.Editor.ExecCommand(&undo.InsertRuneCommand{Line: 0, Col: 0, Rune: 'z'})
+		a.FlushEditorOnChange()
+	}
+	undoEdit := func(a *App) {
+		a.EditorGroup.Undo()
+		a.FlushEditorOnChange()
+	}
+	tests := []struct {
+		name  string
+		steps []func(*App)
+		want  bool
+	}{
+		{"typing", []func(*App){typed}, true},
+		{"backspace in an existing word", []func(*App){backspace}, false},
+		{"backspace over a typo", []func(*App){typed, backspace}, true},
+		{"backspace after Escape", []func(*App){typed, (*App).CloseAutocomplete, backspace}, false},
+		{"another edit", []func(*App){edit}, false},
+		{"another edit right after typing", []func(*App){typed, edit}, false},
+		{"undo", []func(*App){typed, undoEdit}, false},
+		{"undo with the list open", []func(*App){typed, func(a *App) {
+			a.ShowAutocomplete([]ui.CompletionItem{{Label: "wordxy"}}, nil)
+			if !a.IsAutocompleteActive() {
+				t.Fatal("list did not open")
+			}
+		}, undoEdit}, false},
+		{"enter", []func(*App){typed, key(tcell.KeyEnter, "")}, false},
+		{"typing after another edit", []func(*App){edit, typed}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a := completionTestApp(t, "a.go", "word\n")
+			manualAutoSuggest(t, a)
+			a.EditorGroup.Editor.OnChange = func() { a.suggestAfterEdit(a.EditorGroup.Editor.Edit) }
+			moveCursor(a, 0, 4)
+			for _, step := range tt.steps {
+				step(a)
+			}
+			if got := a.completion.debounce.Pending(); got != tt.want {
+				t.Fatalf("suggestions scheduled = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestSignatureHelpReplyNeedsCursorInCall(t *testing.T) {
 	a := completionTestApp(t, "a.go", "\tfn(\n\tother\n")
 	buf := a.EditorGroup.ActiveBuffer()

@@ -119,6 +119,7 @@ func (e *EditorPaneWidget) handleKey(kev *tcell.EventKey) EventResult {
 		} else {
 			e.execBackspace()
 		}
+		e.Edit = EditBackspace
 	case tcell.KeyDelete:
 		if e.ReadOnly {
 			return EventConsumed
@@ -143,6 +144,7 @@ func (e *EditorPaneWidget) handleKey(kev *tcell.EventKey) EventResult {
 			} else {
 				e.execRune(r)
 			}
+			e.Edit = EditTyped
 		}
 	case tcell.KeyBacktab:
 		if e.ReadOnly {
