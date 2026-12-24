@@ -391,7 +391,7 @@ func TestCompletionEditRejectsNegativeLines(t *testing.T) {
 				InsertText:          "Println",
 				AdditionalTextEdits: tt.additional,
 			}}, a.completion.lines)[0]
-			if a.applyCompletionEdit(item, tt.textEdit, tt.exactRange) {
+			if a.applyCompletionEdit(item, tt.textEdit, tt.exactRange, -1) {
 				t.Fatal("applyCompletionEdit = true, want false")
 			}
 			if got := a.EditorGroup.ActiveBuffer().Lines; len(got) != 3 || got[0] != "package p" || got[1] != "\tfmt.Pr" || got[2] != "" {

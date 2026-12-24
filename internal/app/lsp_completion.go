@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/eugenioenko/ttt/v2/internal/asynctask"
+	"github.com/eugenioenko/ttt/v2/internal/core/undo"
 	"github.com/eugenioenko/ttt/v2/internal/lsp"
 	"github.com/eugenioenko/ttt/v2/internal/ui"
 )
@@ -274,13 +275,7 @@ func (a *App) applyCompletionCommand(item ui.CompletionItem, command *lsp.Comman
 	if snippet {
 		item.InsertTextFormat = lsp.InsertTextFormatSnippet
 	}
-	if !a.applyCompletionEdit(item, &edit, true) {
-		return false
-	}
-	if newOffset >= 0 {
-		a.setCursorFromUTF16Offset(newOffset)
-	}
-	return true
+	return a.applyCompletionEdit(item, &edit, true, newOffset)
 }
 
 // setCursorFromUTF16Offset places the cursor at an absolute UTF-16 offset in
@@ -306,13 +301,13 @@ func (a *App) setCursorFromUTF16Offset(offset int) {
 }
 
 func (a *App) insertCompletion(item ui.CompletionItem, textEdit *lsp.TextEdit) {
-	a.applyCompletionEdit(item, textEdit, false)
+	a.applyCompletionEdit(item, textEdit, false, -1)
 }
 
 // applyCompletionEdit applies a completion's edit. exactRange uses the edit's
 // replacement range as given, for a client command that supplies the
 // authoritative range instead of the range inferred for an ordinary item.
-func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit, exactRange bool) bool {
+func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit, exactRange bool, newOffset int) bool {
 	if !a.EditorGroup.IsEditorActive() {
 		return false
 	}
@@ -473,8 +468,23 @@ func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit
 	} else {
 		cursor.Line, cursor.Character = snippetPosition(text, cursor.Line, cursor.Character, len([]rune(text)))
 	}
+	// Redo must restore the final selection or Roslyn offset, even if the
+	// last edit in the transaction is an import above the completed word.
+	if stack := editor.Undo; stack != nil {
+		stack.BeginTransaction()
+		defer func() {
+			after := &undo.EditPosition{Cursor: undo.CursorPos{Line: editor.Cursor.Line, Col: editor.Cursor.Col}}
+			if editor.Selection != nil {
+				after.Selection = *editor.Selection
+			}
+			stack.EndTransactionAt(after)
+		}()
+	}
 	// An import inserted where the word starts belongs before it.
 	a.applyRuneTextEdits(append(additional, edits...), &cursor)
+	if newOffset >= 0 {
+		a.setCursorFromUTF16Offset(newOffset)
+	}
 	return true
 }
 
