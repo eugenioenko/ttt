@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=42"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ttt-sidecar"
+version = "0.1.0"
+description = "Loopback workbench sidecar for ttt, written in Whorl style."
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+ttt-sidecar = "ttt_sidecar.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["ttt_sidecar*"]

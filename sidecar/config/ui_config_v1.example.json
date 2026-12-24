@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "theme": "default-dark",
+  "layout": {
+    "preset": "split",
+    "pane_ratio": 0.5
+  },
+  "buttons": {
+    "visible": ["explorer", "editor", "terminal", "agent"],
+    "hidden": []
+  }
+}
