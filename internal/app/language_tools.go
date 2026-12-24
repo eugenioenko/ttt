@@ -52,11 +52,8 @@ type languageToolsView struct {
 }
 
 func (a *App) newLanguageToolsView(settings func() *config.Settings, changed func()) *languageToolsView {
-	tools, err := langtools.Tools()
-	if err != nil {
-		a.LogOutput("error", "languages", err.Error())
-	}
-	v := &languageToolsView{app: a, settings: settings, changed: changed, tools: withVueTypeScript(tools), checking: map[string]bool{}}
+	v := &languageToolsView{app: a, settings: settings, changed: changed, checking: map[string]bool{}}
+	v.loadTools()
 	v.detector = newToolDetector(a, v.onDetected)
 
 	v.table = widgets.NewTableWidget(widgets.TableConfig{
@@ -185,8 +182,21 @@ func (v *languageToolsView) toggle(row int) {
 	v.refresh()
 }
 
+func (v *languageToolsView) loadTools() {
+	tools, err := langtools.Tools()
+	if err != nil {
+		v.app.LogOutput("error", "languages", err.Error())
+		return
+	}
+	v.tools = withVueTypeScript(tools)
+}
+
 func (v *languageToolsView) autoDetect() {
-	if v.detected != nil || len(v.tools) == 0 {
+	if v.detected != nil {
+		return
+	}
+	v.loadTools()
+	if len(v.tools) == 0 {
 		return
 	}
 	v.notice = ""
@@ -312,7 +322,7 @@ func (v *languageToolsView) refresh() {
 		} else if t.Kind == langtools.KindFormatter {
 			kind = i18n.Text("languageTools.formatter")
 		}
-		searchable := strings.ToLower(strings.Join([]string{t.Label, kind, t.ID, strings.Join(t.Extensions, " ")}, " "))
+		searchable := strings.ToLower(strings.Join([]string{t.Label, kind, t.ID, toolName(t), strings.Join(t.Extensions, " ")}, " "))
 		if slices.ContainsFunc(query, func(word string) bool { return !strings.Contains(searchable, word) }) {
 			continue
 		}
