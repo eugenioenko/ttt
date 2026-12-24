@@ -135,8 +135,10 @@ func (s *snippetSession) transform(start, end, inserted selection.Position, grow
 	for i := range s.stops {
 		st := &s.stops[i]
 		prevStart := st.start
+		wasDeletedPeerRange := !growActive && i < len(s.texts) && s.texts[i] != "" &&
+			st.start == st.end
 		st.start = snippetMove(st.start, start, end, inserted, false)
-		if growActive && st.index == s.current && prevStart == start {
+		if prevStart == start && (wasDeletedPeerRange || (growActive && st.index == s.current)) {
 			st.start = prevStart
 		}
 		st.end = snippetMove(st.end, start, end, inserted, true)
@@ -151,6 +153,23 @@ func (s *snippetSession) refreshTexts(lines []string) {
 	for i, st := range s.stops {
 		s.texts[i] = snippetRangeText(lines, st.start, st.end)
 	}
+}
+
+func (s *snippetSession) rangesValid(lines []string) bool {
+	if len(s.stops) != len(s.texts) {
+		return false
+	}
+	for _, st := range s.stops {
+		if st.start.Line < 0 || st.end.Line < 0 || st.start.Line >= len(lines) || st.end.Line >= len(lines) ||
+			snippetPosLess(st.end, st.start) {
+			return false
+		}
+		if st.start.Col < 0 || st.start.Col > len([]rune(lines[st.start.Line])) ||
+			st.end.Col < 0 || st.end.Col > len([]rune(lines[st.end.Line])) {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *snippetSession) positiveIndexes() []int {
@@ -411,6 +430,9 @@ func (e *EditorPaneWidget) syncSnippets() {
 		return
 	}
 	for s := e.snippetTop(); s != nil; s = s.parent {
+		if !s.rangesValid(e.Buf.Lines) {
+			continue
+		}
 		e.syncSnippetSession(s)
 		s.refreshTexts(e.Buf.Lines)
 	}
@@ -418,6 +440,9 @@ func (e *EditorPaneWidget) syncSnippets() {
 }
 
 func (e *EditorPaneWidget) syncSnippetSession(s *snippetSession) {
+	if !s.rangesValid(e.Buf.Lines) {
+		return
+	}
 	resolved := make(map[int]bool)
 	for {
 		var changed []int

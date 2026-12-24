@@ -324,6 +324,62 @@ func TestSnippetTransformsSessionInOtherSharedGroup(t *testing.T) {
 	}
 }
 
+func TestSnippetPeerRangeKeepsReplacementAndShiftsEarlierEdits(t *testing.T) {
+	tests := []struct {
+		name       string
+		leftStops  []SnippetStop
+		wantBuffer string
+		wantStart  int
+		wantEnd    int
+	}{
+		{
+			name: "edit before peer placeholder",
+			leftStops: []SnippetStop{
+				{Index: 1, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 3},
+			},
+			wantBuffer: "x = foo",
+			wantStart:  4,
+			wantEnd:    7,
+		},
+		{
+			name: "replacement inside peer placeholder",
+			leftStops: []SnippetStop{
+				{Index: 1, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 3},
+				{Index: 1, StartLine: 0, StartCol: 6, EndLine: 0, EndCol: 9},
+			},
+			wantBuffer: "x = x",
+			wantStart:  4,
+			wantEnd:    5,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			left, right := sharedTestGroups(t)
+			buf := left.ActiveBuffer()
+			buf.Lines = []string{"foo = foo"}
+			left.Editor.StartSnippet(tt.leftStops)
+			right.Editor.StartSnippet([]SnippetStop{
+				{Index: 1, StartLine: 0, StartCol: 6, EndLine: 0, EndCol: 9},
+			})
+
+			left.Editor.Selection.Start(0, 0)
+			left.Editor.Cursor.Line, left.Editor.Cursor.Col = 0, 3
+			left.Editor.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "x", 0))
+
+			if got := buf.Lines[0]; got != tt.wantBuffer {
+				t.Fatalf("buffer = %q, want %q", got, tt.wantBuffer)
+			}
+			peer := right.activeTab().snippets.top
+			if peer == nil || !peer.rangesValid(buf.Lines) || len(peer.stops) != 1 {
+				t.Fatalf("peer snippet = %#v, want one valid stop", peer)
+			}
+			if got := peer.stops[0]; got.start.Col != tt.wantStart || got.end.Col != tt.wantEnd {
+				t.Fatalf("peer stop = %+v, want columns %d..%d", got, tt.wantStart, tt.wantEnd)
+			}
+		})
+	}
+}
+
 func TestUndoRedoClearsPeerSnippetStacks(t *testing.T) {
 	left, right := sharedTestGroups(t)
 	buf := left.ActiveBuffer()
