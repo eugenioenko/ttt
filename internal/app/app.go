@@ -47,6 +47,8 @@ type App struct {
 	commandLinePrevFocus ui.Widget
 
 	Settings       *config.Settings
+	UIConfig       config.UIConfig
+	relayTask      *asynctask.Task[relayResult]
 	settingsFile   string
 	State          config.State
 	settingsView   *settingsView
@@ -301,6 +303,7 @@ func (a *App) refreshProblems() {
 
 func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManager *lsp.Manager, imageLayer *image.Layer) {
 	a.Screen = screen
+	a.applyUIConfigPaneRatio()
 	if a.Screen != nil && a.Settings != nil {
 		a.Screen.SetPointerShapesEnabled(a.Settings.Appearance.PointerShapesEnabled())
 	}

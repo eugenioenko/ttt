@@ -312,7 +312,7 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	}
 	sidebar.Tabs.Config.Reorderable = true
 	hasFolders := len(ws.Paths()) > 0
-	sidebar.Visible = hasFolders && !state.SidebarHidden
+	sidebar.Visible = hasFolders && !state.SidebarHidden && cfg.UIConfig.Shows("explorer")
 	sidebar.Borders = borders
 
 	splitPanel := ui.NewSplitPanelWidget()
@@ -334,7 +334,7 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	if state.PanelWidth >= ui.MinPanelWidth {
 		contentSplit.RightW = state.PanelWidth
 	}
-	contentSplit.ShowBottom = cfg.Settings.Panel.RestoreVisibility && state.PanelVisible
+	contentSplit.ShowBottom = cfg.Settings.Panel.RestoreVisibility && state.PanelVisible && cfg.UIConfig.Shows("terminal")
 	splitPanel.ShowLeft = sidebar.Visible
 	splitPanel.RightBorderStartY = 2
 	editorGroup.TabBar.PointerInteractionValid = func() bool {
@@ -381,6 +381,7 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 		Status:              status,
 		Borders:             borders,
 		Settings:            &cfg.Settings,
+		UIConfig:            cfg.UIConfig,
 		settingsFile:        settingsFile,
 		State:               state,
 		Workspace:           ws,
