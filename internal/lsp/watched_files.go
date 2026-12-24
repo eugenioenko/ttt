@@ -67,6 +67,8 @@ func (f fileWatcher) matches(path, rel string, kind FileChangeType) bool {
 		}
 	} else if filepath.IsAbs(f.pattern) {
 		rel = path
+	} else if strings.HasPrefix(f.pattern, "{") && doublestar.MatchUnvalidated(f.pattern, filepath.ToSlash(path)) {
+		return true
 	}
 	return doublestar.MatchUnvalidated(f.pattern, filepath.ToSlash(rel))
 }
@@ -95,11 +97,11 @@ func (m *Manager) NotifyFileChange(path string, kind FileChangeType) {
 	m.queueFileChange(path, kind, false)
 }
 
-func (m *Manager) NotifyFileSave(path string, kind FileChangeType) {
+func (m *Manager) NotifyFileOperation(path string, kind FileChangeType) {
 	m.queueFileChange(path, kind, true)
 }
 
-func (m *Manager) queueFileChange(path string, kind FileChangeType, save bool) {
+func (m *Manager) queueFileChange(path string, kind FileChangeType, fromEditor bool) {
 	if path == "" {
 		return
 	}
@@ -110,7 +112,7 @@ func (m *Manager) queueFileChange(path string, kind FileChangeType, save bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for key, start := range m.servers {
-		if c := start.client; c != nil && c.queueFileChange(abs, kind, save) {
+		if c := start.client; c != nil && c.queueFileChange(abs, kind, fromEditor) {
 			// A fixed window also flushes when a checkout never goes quiet.
 			time.AfterFunc(150*time.Millisecond, func() { m.flushFileChanges(key, c) })
 		}
@@ -118,31 +120,39 @@ func (m *Manager) queueFileChange(path string, kind FileChangeType, save bool) {
 }
 
 type fileBatch struct {
-	paths []string
-	kinds map[string]FileChangeType
+	paths   []string
+	changes map[string]pendingFile
 }
 
-func (c *Client) queueFileChange(path string, kind FileChangeType, save bool) bool {
+type pendingFile struct {
+	kind            FileChangeType
+	createdByEditor bool
+}
+
+func (c *Client) queueFileChange(path string, kind FileChangeType, fromEditor bool) bool {
 	c.foldersMu.Lock()
 	defer c.foldersMu.Unlock()
 	if len(c.fileRegistrations) == 0 {
 		return false
 	}
 	b := &c.pendingFiles
-	first := b.kinds == nil
+	first := b.changes == nil
 	if first {
-		b.kinds = make(map[string]FileChangeType)
+		b.changes = make(map[string]pendingFile)
 	}
-	// An atomic save can arrive as a create on either side of the save callback.
-	old := b.kinds[path]
-	if old == 0 {
+	// A watcher can report an atomic replacement as a create before or
+	// after the save. Only the editor knows when it created a new file.
+	old := b.changes[path]
+	if old.kind == 0 {
 		b.paths = append(b.paths, path)
-	} else if !save && old == FileCreated && kind == FileChanged {
-		kind = FileCreated
-	} else if !save && old != FileCreated && kind == FileCreated {
+	} else if old.createdByEditor && kind != FileDeleted {
+		return false
+	} else if !fromEditor && old.kind == FileCreated && kind == FileChanged {
+		return false
+	} else if !fromEditor && old.kind != FileCreated && kind == FileCreated {
 		kind = FileChanged
 	}
-	b.kinds[path] = kind
+	b.changes[path] = pendingFile{kind, fromEditor && kind == FileCreated}
 	return first
 }
 
@@ -168,7 +178,7 @@ func (m *Manager) flushFileChanges(key string, c *Client) {
 	}
 	var params DidChangeWatchedFilesParams
 	for _, path := range pending.paths {
-		kind := pending.kinds[path]
+		kind := pending.changes[path].kind
 		if matchesFileWatchers(watchers, roots, path, kind) && !m.excludes(server, path) {
 			params.Changes = append(params.Changes, FileEvent{FileURI(path), kind})
 		}

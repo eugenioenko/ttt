@@ -214,7 +214,7 @@ func (c *Client) unregisterCapabilities(params json.RawMessage) {
 		case "workspace/didChangeWatchedFiles":
 			delete(c.fileRegistrations, r.ID)
 			if len(c.fileRegistrations) == 0 {
-				clear(c.pendingFiles.kinds)
+				clear(c.pendingFiles.changes)
 				c.pendingFiles.paths = nil
 			}
 		}

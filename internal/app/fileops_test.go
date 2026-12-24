@@ -6,11 +6,13 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/eugenioenko/ttt/v2/internal/config"
 	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
 	"github.com/eugenioenko/ttt/v2/internal/ui"
 	"github.com/eugenioenko/ttt/v2/internal/widgets"
 )
@@ -219,6 +221,19 @@ func TestNextDuplicatePath(t *testing.T) {
 	}
 }
 
+func TestKnownFileDescendants(t *testing.T) {
+	dir := t.TempDir()
+	child := filepath.Join(dir, "nested", "known.go")
+	tree := widgets.NewTreeWidget(widgets.TreeConfig{Items: []*widgets.TreeNode{
+		{ID: dir, Expandable: true, Children: []*widgets.TreeNode{{ID: child}}},
+		{ID: filepath.Join(dir+"-sibling", "other.go")},
+	}})
+	a := App{Explorer: &NavigationPanel{Tree: tree}, LspManager: &lsp.Manager{}}
+	if got := a.knownFileDescendants(dir); !slices.Equal(got, []string{child}) {
+		t.Fatalf("known descendants = %v, want [%s]", got, child)
+	}
+}
+
 func TestCopyTreeRecursive(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "folder")
@@ -243,8 +258,13 @@ func TestCopyTreeRecursive(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := copyTree(src, dst); err != nil {
+	var copied []string
+	if err := copyTree(src, dst, func(file string) { copied = append(copied, file) }); err != nil {
 		t.Fatal(err)
+	}
+	wantFiles := []string{filepath.Join(dst, "nested", "child.txt"), filepath.Join(dst, "nested", "deep", "leaf.txt"), filepath.Join(dst, "top.txt")}
+	if !slices.Equal(copied, wantFiles) {
+		t.Fatalf("copied paths = %v, want %v", copied, wantFiles)
 	}
 	for rel, want := range map[string]string{
 		"top.txt":              "top",
@@ -324,7 +344,7 @@ func TestCopyTreeReadOnlySourceDirectory(t *testing.T) {
 		_ = os.Chmod(dst, 0o700)
 	})
 
-	if err := copyTree(src, dst); err != nil {
+	if err := copyTree(src, dst, nil); err != nil {
 		t.Fatal(err)
 	}
 	if data, err := os.ReadFile(filepath.Join(dst, "child.txt")); err != nil || string(data) != "child" {

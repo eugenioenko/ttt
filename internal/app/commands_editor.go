@@ -476,9 +476,7 @@ func (a *App) writeActiveFile(onSaved func(), offerSaveAs bool) {
 }
 
 func (a *App) afterFileSave(path, lang string, kind lsp.FileChangeType) {
-	if a.LspManager != nil {
-		a.LspManager.NotifyFileSave(path, kind)
-	}
+	a.notifyLSPFileChange(path, kind)
 	a.saveDebugSource(path, a.editorBufferForPath(path))
 	if filepath.Base(path) == "launch.json" {
 		a.refreshDebugConfiguration()

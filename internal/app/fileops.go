@@ -16,6 +16,7 @@ import (
 	"github.com/eugenioenko/ttt/v2/internal/i18n"
 	"github.com/eugenioenko/ttt/v2/internal/lsp"
 	"github.com/eugenioenko/ttt/v2/internal/trash"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 )
 
 func (a *App) FileOpNewFile(path string, reload func()) {
@@ -70,6 +71,41 @@ func (a *App) FileOpNewFolder(path string, reload func()) {
 	})
 }
 
+// Snapshot paths before a move or asynchronous trash operation can remove
+// them from the explorer. Never walk the filesystem on the UI thread for LSP.
+func (a *App) knownFileDescendants(path string) []string {
+	if a.LspManager == nil {
+		return nil
+	}
+	if info, err := os.Lstat(path); err != nil || !info.IsDir() {
+		return nil
+	}
+	prefix := path + string(filepath.Separator)
+	var files []string
+	var visit func(*widgets.TreeNode)
+	visit = func(n *widgets.TreeNode) {
+		if !n.Expandable && strings.HasPrefix(n.ID, prefix) {
+			files = append(files, n.ID)
+		}
+		for _, child := range n.Children {
+			visit(child)
+		}
+	}
+	if a.Explorer != nil && a.Explorer.Tree != nil {
+		for _, root := range a.Explorer.Tree.Config.Items {
+			visit(root)
+		}
+	}
+	for _, group := range a.editorGroups() {
+		for _, file := range group.OpenFilePaths() {
+			if strings.HasPrefix(file, prefix) {
+				files = append(files, file)
+			}
+		}
+	}
+	return files
+}
+
 func (a *App) FileOpRename(path string, reload func()) {
 	if path == "" {
 		return
@@ -86,12 +122,17 @@ func (a *App) FileOpRename(path string, reload func()) {
 				return
 			}
 		}
+		children := a.knownFileDescendants(path)
 		if err := os.Rename(path, newPath); err != nil {
 			a.StatusError(i18n.Format("status.error", i18n.Args{"error": err.Error()}))
 			return
 		}
 		a.notifyLSPFileChange(path, lsp.FileDeleted)
 		a.notifyLSPFileChange(newPath, lsp.FileCreated)
+		for _, child := range children {
+			a.notifyLSPFileChange(child, lsp.FileDeleted)
+			a.notifyLSPFileChange(newPath+strings.TrimPrefix(child, path), lsp.FileCreated)
+		}
 		a.invalidateRepositoryPath(path, RepositoryWorktree)
 		a.invalidateRepositoryPath(newPath, RepositoryWorktree)
 		for _, group := range a.editorGroups() {
@@ -120,8 +161,9 @@ func (a *App) FileOpDuplicate(path string, reload func()) {
 		a.StatusError(i18n.Format("status.error", i18n.Args{"error": err.Error()}))
 		return
 	}
+	created := []string{newPath}
 	if info.IsDir() {
-		err = copyTree(path, newPath)
+		err = copyTree(path, newPath, func(file string) { created = append(created, file) })
 	} else {
 		err = copyRegularFile(path, newPath, info.Mode())
 	}
@@ -129,7 +171,9 @@ func (a *App) FileOpDuplicate(path string, reload func()) {
 		a.StatusError(fileOpDuplicateMessage(err))
 		return
 	}
-	a.notifyLSPFileChange(newPath, lsp.FileCreated)
+	for _, file := range created {
+		a.notifyLSPFileChange(file, lsp.FileCreated)
+	}
 	a.invalidateRepositoryPath(newPath, RepositoryWorktree)
 	reload()
 	a.StatusNotify(i18n.Format("files.duplicated", i18n.Args{"name": filepath.Base(newPath)}))
@@ -173,7 +217,7 @@ func flattenJoinedErrors(err error) []error {
 // copyTree duplicates a directory recursively. Symlinks are recreated as
 // symlinks rather than followed, so a link cannot pull files from outside the
 // source tree into the duplicate.
-func copyTree(src, dst string) (err error) {
+func copyTree(src, dst string, onCopy func(string)) (err error) {
 	info, err := os.Lstat(src)
 	if err != nil {
 		return err
@@ -216,7 +260,7 @@ func copyTree(src, dst string) (err error) {
 				return err
 			}
 		case entry.IsDir():
-			if err := copyTree(srcPath, dstPath); err != nil {
+			if err := copyTree(srcPath, dstPath, onCopy); err != nil {
 				return err
 			}
 		case entry.Type().IsRegular():
@@ -226,6 +270,9 @@ func copyTree(src, dst string) (err error) {
 			}
 			if err := copyRegularFile(srcPath, dstPath, info.Mode()); err != nil {
 				return err
+			}
+			if onCopy != nil {
+				onCopy(dstPath)
 			}
 		default:
 			return unsupportedFileTypeError{path: srcPath}
@@ -344,9 +391,10 @@ func (a *App) confirmFileDelete(path string, reload func(), moveToTrash func(con
 }
 
 func (a *App) startFileDelete(path string, useTrash bool, reload func(), moveToTrash func(context.Context, string) error) {
+	children := a.knownFileDescendants(path)
 	if !useTrash {
 		// RemoveAll cannot be cancelled; finish before the event loop can quit.
-		a.completeFileDelete(path, false, reload, os.RemoveAll(path))
+		a.completeFileDelete(path, children, false, reload, os.RemoveAll(path))
 		return
 	}
 	task := NewTask[struct{}](a, asynctask.TaskOptions{})
@@ -357,11 +405,11 @@ func (a *App) startFileDelete(path string, useTrash bool, reload func(), moveToT
 		return struct{}{}, moveToTrash(ctx, path)
 	}, func(_ struct{}, err error) {
 		defer a.releaseTask(task)
-		a.completeFileDelete(path, useTrash, reload, err)
+		a.completeFileDelete(path, children, useTrash, reload, err)
 	})
 }
 
-func (a *App) completeFileDelete(path string, useTrash bool, reload func(), err error) {
+func (a *App) completeFileDelete(path string, children []string, useTrash bool, reload func(), err error) {
 	name := filepath.Base(path)
 	if err != nil {
 		message := i18n.Format("status.error", i18n.Args{"error": err.Error()})
@@ -372,6 +420,9 @@ func (a *App) completeFileDelete(path string, useTrash bool, reload func(), err 
 		return
 	}
 	a.notifyLSPFileChange(path, lsp.FileDeleted)
+	for _, child := range children {
+		a.notifyLSPFileChange(child, lsp.FileDeleted)
+	}
 	a.invalidateRepositoryPath(path, RepositoryWorktree)
 	reload()
 	message := i18n.Format("files.deletedPermanently", i18n.Args{"name": name})

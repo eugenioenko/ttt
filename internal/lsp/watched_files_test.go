@@ -62,6 +62,7 @@ func TestWatchedFilesRegistrationAndBatching(t *testing.T) {
 	watchRequest(t, server, "client/registerCapability", fmt.Sprintf(`{"registrations":[
 		{"id":"sources","method":"workspace/didChangeWatchedFiles","registerOptions":{"watchers":[
 			{"globPattern":"**/*.{go,mod}"},
+			{"globPattern":"**/*.new","kind":1},
 			{"globPattern":{"baseUri":%q,"pattern":"**/*.go"},"kind":2}
 		]}},
 		{"id":"configs","method":"workspace/didChangeWatchedFiles","registerOptions":{"watchers":[
@@ -75,11 +76,15 @@ func TestWatchedFilesRegistrationAndBatching(t *testing.T) {
 	m.NotifyFileChange(a, FileCreated)
 	m.NotifyFileChange(a, FileChanged)
 	m.NotifyFileChange(b, FileCreated)
-	m.NotifyFileSave(b, FileChanged)
+	m.NotifyFileOperation(b, FileChanged)
 	m.NotifyFileChange(b, FileCreated)
 	m.NotifyFileChange(b, FileChanged)
 	m.NotifyFileChange(b, FileChanged)
 	m.NotifyFileChange(c, FileDeleted)
+	fresh := filepath.Join(one, "created.new")
+	m.NotifyFileOperation(fresh, FileCreated)
+	m.NotifyFileChange(fresh, FileCreated)
+	m.NotifyFileOperation(fresh, FileChanged)
 	m.NotifyFileChange(filepath.Join(one, "other.json"), FileDeleted)
 	m.NotifyFileChange(filepath.Join(two, "new.json"), FileCreated)
 	m.NotifyFileChange(filepath.Join(two, "other.json"), FileChanged)
@@ -87,7 +92,7 @@ func TestWatchedFilesRegistrationAndBatching(t *testing.T) {
 	for _, rel := range []string{"ignored.go", ".git/config.go", "src/node_modules/x.go", "lib.ts", "../one-more/x.go"} {
 		m.NotifyFileChange(filepath.Join(one, rel), FileChanged)
 	}
-	wantFileChanges(t, server, FileEvent{FileURI(a), 1}, FileEvent{FileURI(b), 2}, FileEvent{FileURI(c), 3})
+	wantFileChanges(t, server, FileEvent{FileURI(a), 1}, FileEvent{FileURI(b), 2}, FileEvent{FileURI(c), 3}, FileEvent{FileURI(fresh), 1})
 
 	watchRequest(t, server, "client/unregisterCapability", `{"unregisterations":[{"id":"sources","method":"workspace/didChangeWatchedFiles"}]}`)
 	m.NotifyFileChange(b, FileChanged)
@@ -125,6 +130,8 @@ func TestWatchedFilePatterns(t *testing.T) {
 		want bool
 	}{
 		{fmt.Sprintf("%q", filepath.ToSlash(filepath.Join(root, "src", "test[0-9].go"))), true},
+		{fmt.Sprintf(`"{%s,elsewhere}/**/*.go"`, filepath.ToSlash(root)), true},
+		{fmt.Sprintf(`"{%s/other,elsewhere}/**/*.go"`, filepath.ToSlash(root)), false},
 		{`"**/test[!2].go"`, true},
 		{`"*.go"`, false},
 		{`"**/test[.go"`, false},

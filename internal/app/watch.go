@@ -48,19 +48,22 @@ func (a *App) StartWatcher() {
 }
 
 func (a *App) notifyLSPWatchEvent(ev fsnotify.Event) {
+	if a.LspManager == nil {
+		return
+	}
 	switch {
 	case ev.Op&(fsnotify.Remove|fsnotify.Rename) != 0:
-		a.notifyLSPFileChange(ev.Name, lsp.FileDeleted)
+		a.LspManager.NotifyFileChange(ev.Name, lsp.FileDeleted)
 	case ev.Has(fsnotify.Create):
-		a.notifyLSPFileChange(ev.Name, lsp.FileCreated)
+		a.LspManager.NotifyFileChange(ev.Name, lsp.FileCreated)
 	case ev.Has(fsnotify.Write):
-		a.notifyLSPFileChange(ev.Name, lsp.FileChanged)
+		a.LspManager.NotifyFileChange(ev.Name, lsp.FileChanged)
 	}
 }
 
 func (a *App) notifyLSPFileChange(path string, kind lsp.FileChangeType) {
 	if a.LspManager != nil {
-		a.LspManager.NotifyFileChange(path, kind)
+		a.LspManager.NotifyFileOperation(path, kind)
 	}
 }
 
