@@ -160,6 +160,10 @@ function expectedInitialize(root) {
       },
       workspace: {
         workspaceFolders: true,
+        didChangeWatchedFiles: {
+          dynamicRegistration: true,
+          relativePatternSupport: true,
+        },
         applyEdit: true,
         configuration: true,
         executeCommand: {},
