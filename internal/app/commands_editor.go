@@ -8,6 +8,7 @@ import (
 	"github.com/eugenioenko/ttt/v2/internal/command"
 	"github.com/eugenioenko/ttt/v2/internal/core/diff"
 	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
 	"github.com/eugenioenko/ttt/v2/internal/ui"
 	"github.com/eugenioenko/ttt/v2/internal/workspace"
 )
@@ -290,6 +291,9 @@ func (a *App) saveFileAs(path string, onSaved func()) {
 	// A snapshot may share its path with a different working buffer.
 	if a.EditorGroup.IsActiveVirtual() || a.EditorGroup.ActiveBuffer() != a.EditorGroup.BufferForPath(oldPath) {
 		oldPath = ""
+	}
+	if oldPath != "" && lsp.FileURI(oldPath) == lsp.FileURI(path) {
+		path = oldPath
 	}
 	if a.EditorGroup.SaveAs(path) {
 		if oldPath == "" {

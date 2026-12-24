@@ -142,3 +142,23 @@ func TestSaveAsClosesTheOriginalDocument(t *testing.T) {
 		t.Fatalf("original document notifications = %v, want %v", got, want)
 	}
 }
+
+func TestSaveAsToTheSameFileKeepsTheDocumentOpen(t *testing.T) {
+	a, paths := fakePullServersApp(t, false, "source.go")
+	t.Cleanup(func() { a.CloseTasks(); a.LspManager.Shutdown() })
+	original := paths[0]
+	doc := a.lspDocs.target(original, "go").doc
+	t.Chdir(filepath.Dir(original))
+	for _, spelling := range []string{
+		filepath.Dir(original) + string(filepath.Separator) + "." + string(filepath.Separator) + "source.go",
+		"source.go",
+	} {
+		a.saveFileAs(spelling, nil)
+		if got := a.EditorGroup.ActiveFilePath(); got != original {
+			t.Errorf("path after saving as %q = %q, want %q", spelling, got, original)
+		}
+		if got := a.lspDocs.target(original, "go").doc; got != doc {
+			t.Errorf("saving as %q reopened the document", spelling)
+		}
+	}
+}
