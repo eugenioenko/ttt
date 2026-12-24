@@ -442,22 +442,7 @@ func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit
 	sortTextEdits(additional)
 	orderedAdditional := slices.Clone(additional)
 	reverseSamePositionTextEdits(orderedAdditional)
-	cursor := lsp.Position{Line: startLine, Character: startCol}
-	for _, edit := range orderedAdditional {
-		end := edit.Range.End
-		if end.Line > cursor.Line || (end.Line == cursor.Line && end.Character > cursor.Character) {
-			continue
-		}
-		replacement := strings.Split(edit.NewText, "\n")
-		if end.Line == cursor.Line {
-			cursor.Character -= end.Character
-			cursor.Character += len([]rune(replacement[len(replacement)-1]))
-			if len(replacement) == 1 {
-				cursor.Character += edit.Range.Start.Character
-			}
-		}
-		cursor.Line += len(replacement) - 1 - (end.Line - edit.Range.Start.Line)
-	}
+	cursor := positionAfterEdits(lsp.Position{Line: startLine, Character: startCol}, orderedAdditional)
 	if editor.Selection != nil {
 		editor.Selection.Clear()
 	}

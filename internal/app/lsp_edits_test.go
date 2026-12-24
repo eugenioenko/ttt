@@ -7,6 +7,8 @@ import (
 
 	"github.com/eugenioenko/ttt/v2/internal/i18n"
 	"github.com/eugenioenko/ttt/v2/internal/lsp"
+
+	"github.com/gdamore/tcell/v3"
 )
 
 func lineRangeEdit(startLine, endLine int, text string) lsp.TextEdit {
@@ -79,5 +81,35 @@ func TestWorkspaceEditWithNegativeLineChangesNoFile(t *testing.T) {
 				t.Fatal("rejected workspace edit opened other.go")
 			}
 		})
+	}
+}
+
+func TestTypingAfterLSPFormatting(t *testing.T) {
+	a := completionTestApp(t, "main.go", "package main\nfunc main() {\n    println(123)\n}\n")
+	moveCursor(a, 2, 16)
+	a.ApplyTextEdits([]lsp.TextEdit{utf16Edit(1, 0, 0, "\n"), utf16Edit(2, 0, 4, "\t")})
+	a.EditorGroup.Editor.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "x", tcell.ModNone))
+	if got := a.EditorGroup.ActiveBuffer().Lines[3]; got != "\tprintln(123)x" {
+		t.Fatalf("typed after formatting: %q", got)
+	}
+}
+
+func TestTextEditsKeepCursorInsideShorterReplacement(t *testing.T) {
+	a := completionTestApp(t, "a.go", "one\ntwo\nthree\n")
+	moveCursor(a, 2, 4)
+	a.ApplyTextEdits([]lsp.TextEdit{lineRangeEdit(0, 3, "x")})
+	if line, col := a.EditorGroup.ActiveCursor(); line != 0 || col != 1 {
+		t.Fatalf("cursor = %d:%d, want 0:1", line, col)
+	}
+}
+
+func TestFormattingMovesBothEndsOfSelection(t *testing.T) {
+	a := completionTestApp(t, "a.go", "😀 test\n")
+	e := a.EditorGroup.Editor
+	moveCursor(a, 0, 6)
+	e.Selection.Start(0, 2)
+	a.ApplyTextEdits([]lsp.TextEdit{utf16Edit(0, 0, 3, "日本\n ")})
+	if got := e.Selection.Text(e.Buf.Lines, e.Cursor.Line, e.Cursor.Col); got != "test" {
+		t.Fatalf("selection = %q, want test", got)
 	}
 }
