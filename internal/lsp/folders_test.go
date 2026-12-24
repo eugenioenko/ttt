@@ -74,16 +74,13 @@ func TestSharedServerFollowsFolders(t *testing.T) {
 		t.Fatalf("root after restart = %q, want the first open folder %q", got, two)
 	}
 
-	start()
+	client = start()
 	want("init", two, three)
 	m.SetFolders([]string{one})
-	if got := m.SharedRoot("fake", ""); got != one {
-		t.Fatalf("root = %q, want the newly opened folder %q", got, one)
+	want("added", one)
+	if start() != client {
+		t.Fatal("switching to another folder started a second server")
 	}
-	if start() == client {
-		t.Fatal("an unrelated folder reused the old server")
-	}
-	want("init", one)
 }
 
 func TestFolderChangesOnlyReachServersThatAsked(t *testing.T) {
@@ -250,17 +247,18 @@ func TestSharedServerSurvivesSwitchingBetweenFilesAndFolders(t *testing.T) {
 	for _, tt := range []struct {
 		name  string
 		steps []step
-		same  bool
 		known []string
 	}{
-		{"add a project's folder", []step{{nil, a}, {nil, b}, {[]string{b}, b}}, true, []string{a, b}},
-		{"add the first project's folder", []step{{nil, a}, {nil, b}, {[]string{a}, a}}, true, []string{a, b}},
-		{"open the parent folder", []step{{nil, b}, {[]string{dir}, dir}}, true, []string{b, dir}},
-		{"add an unrelated folder", []step{{nil, a}, {[]string{c}, c}}, true, []string{a, c}},
-		{"close the workspace", []step{{[]string{a, b}, a}, {nil, b}}, true, []string{a, b}},
-		{"close and reopen", []step{{[]string{a, b}, a}, {nil, b}, {[]string{b}, b}}, true, []string{a, b}},
-		{"widen to the parent folder", []step{{[]string{b}, b}, {[]string{dir}, dir}}, true, []string{dir}},
-		{"switch to an unrelated folder", []step{{[]string{a}, a}, {[]string{c}, c}}, false, []string{c}},
+		{"add a project's folder", []step{{nil, a}, {nil, b}, {[]string{b}, b}}, []string{a, b}},
+		{"add the first project's folder", []step{{nil, a}, {nil, b}, {[]string{a}, a}}, []string{a, b}},
+		{"open the parent folder", []step{{nil, b}, {[]string{dir}, dir}}, []string{b, dir}},
+		{"add an unrelated folder", []step{{nil, a}, {[]string{c}, c}}, []string{a, c}},
+		{"close the workspace", []step{{[]string{a, b}, a}, {nil, b}}, []string{a, b}},
+		{"close and reopen", []step{{[]string{a, b}, a}, {nil, b}, {[]string{b}, b}}, []string{a, b}},
+		{"widen to the parent folder", []step{{[]string{b}, b}, {[]string{dir}, dir}}, []string{b, dir}},
+		{"switch to an unrelated folder", []step{{[]string{a}, a}, {[]string{c}, c}}, []string{a, c}},
+		{"switch to an unrelated folder and back", []step{{[]string{a, b}, a}, {[]string{c}, c}, {[]string{b}, b}}, []string{a, b, c}},
+		{"replace a folder with a project already open", []step{{nil, a}, {nil, b}, {[]string{a}, a}, {[]string{b}, b}}, []string{a, b}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			m := fakeServerManager(t, "ok")
@@ -277,8 +275,8 @@ func TestSharedServerSurvivesSwitchingBetweenFilesAndFolders(t *testing.T) {
 				}
 				last = client
 			}
-			if (first == last) != tt.same {
-				t.Errorf("kept the server = %v, want %v", first == last, tt.same)
+			if first != last {
+				t.Error("started a second server")
 			}
 			got := last.currentWorkspaceFolders()
 			want := workspaceFoldersOf(tt.known)

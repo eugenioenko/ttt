@@ -15,16 +15,14 @@ func (m *Manager) SetFolders(folders []string) {
 		m.mu.Unlock()
 		return
 	}
-	// Open documents stay on the shared server, so it is kept while the work
-	// continues: a second one would not see their unsaved changes. Only a switch
-	// to unrelated folders starts over.
-	related := len(m.folders) == 0 || len(folders) == 0 || slices.ContainsFunc(folders, func(f string) bool {
-		return slices.ContainsFunc(m.folders, func(old string) bool { return containsPath(f, old) || containsPath(old, f) })
-	})
+	// The shared server is kept whatever the folders change to: a second one
+	// would not see the unsaved changes of documents still open on the first.
+	// Those documents need their project, so replaced folders stay known to it.
+	replaced := !slices.ContainsFunc(folders, func(f string) bool { return slices.Contains(m.folders, f) })
 	for server, root := range m.sharedRoots {
-		if !related || m.failedLocked(server, root) {
+		if m.failedLocked(server, root) {
 			m.forgetSharedRootLocked(server)
-		} else if len(folders) == 0 {
+		} else if replaced {
 			m.projects[server] = union(m.folders, m.projects[server])
 		}
 	}
@@ -113,11 +111,6 @@ func union(a, b []string) []string {
 		}
 	}
 	return all
-}
-
-func containsPath(dir, path string) bool {
-	rel, err := filepath.Rel(dir, path)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 func (m *Manager) syncFolders(client *Client, server, root string) {

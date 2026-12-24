@@ -504,7 +504,7 @@ With semantic highlighting on, the Output panel lists the types a server announc
 
 ### Project roots: the `rootMarkers` field
 
-One server per language handles everything you have open, whether you open folders or single files, so it sees unsaved changes in all of it. References and renames across folders also depend on how the projects are set up: Go, for example, needs a `go.work` that lists both modules. The server starts in the first folder, or in the project of the first file. A server with a non-empty `rootMarkers` in your settings runs one process per project instead.
+One server per language handles everything you have open, whether you open folders or single files, so it sees unsaved changes in all of it. References and renames across folders also depend on how the projects are set up: Go, for example, needs a `go.work` that lists both modules. The server starts in the first folder, or in the project of the first file, and stays the same when you switch folders. It stops 5 minutes after its last file closes, or when you restart it. A server with a non-empty `rootMarkers` in your settings runs one process per project instead.
 
 | Open | Default | `lsp.shareServers: false` | Non-empty `rootMarkers` |
 | --- | --- | --- | --- |
@@ -514,7 +514,7 @@ One server per language handles everything you have open, whether you open folde
 
 Set `lsp.shareServers` to `false`, or turn off **Settings → LSP → Share language servers**, when a server handles several folders badly or to keep unrelated projects apart. Two cases to know:
 
-- **TypeScript:** the first folder or project decides the TypeScript version for all of them. If yours use different versions, or only a later one has TypeScript installed, turn sharing off.
+- **TypeScript:** the first folder or project decides the TypeScript version for all of them. If yours use different versions, or only a later one has TypeScript installed, turn sharing off. After switching to a project with another version, restarting the server is enough.
 - **Python:** Pyright analyzes each folder or project on its own, so changes and renames in one do not reach the others.
 
 The Roslyn C# server opens one solution, so it always gets its own process per folder.
