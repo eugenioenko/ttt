@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/eugenioenko/ttt/v2/internal/jsonrpc"
 	"github.com/eugenioenko/ttt/v2/internal/lsp"
 	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 )
 
 func runFakeCompletionServer(server string) {
@@ -23,6 +25,7 @@ func runFakeCompletionServer(server string) {
 	var lastText string
 	var pending json.RawMessage
 	opened, changed, ready := false, false, server != "go"
+	rejected := false
 	for {
 		msg, err := codec.Receive()
 		if err != nil || server == "broken" || msg.Method == "exit" {
@@ -42,6 +45,9 @@ func runFakeCompletionServer(server string) {
 					trigger = ":"
 				}
 				caps["completionProvider"] = map[string]any{"triggerCharacters": []string{trigger}}
+			}
+			if server == "unadvertised" || server == "rejects" {
+				delete(caps, "completionProvider")
 			}
 			if server != "unsupported" {
 				caps["referencesProvider"] = map[string]any{}
@@ -199,6 +205,13 @@ func runFakeCompletionServer(server string) {
 			if !changed {
 				return
 			}
+			if server == "rejects" && !rejected {
+				rejected = true
+				if codec.Send(map[string]any{"jsonrpc": "2.0", "id": msg.ID, "error": map[string]any{"code": jsonrpc.CodeMethodNotFound, "message": "unhandled method"}}) != nil {
+					return
+				}
+				continue
+			}
 			if !ready {
 				pending = msg.ID
 				_, _ = os.Stderr.WriteString("completion pending\n")
@@ -280,6 +293,30 @@ func TestMultiLSPCompletionPrimaryFailure(t *testing.T) {
 	drain()
 	if got := a.EditorGroup.Editor.Buf.Lines[0]; got != "shared" {
 		t.Fatalf("failed resolve lost the original insertion: %q", got)
+	}
+}
+
+func TestCompletionAsksServersThatDoNotAdvertiseIt(t *testing.T) {
+	a, path, _ := multiCompletionApp(t, "unadvertised")
+	drain := queueTaskDelivery(t, a)
+	a.RequestCompletions(path, "go", 0, 1, "")
+	drain()
+	popup := a.EditorGroup.Autocomplete
+	if popup == nil || !slices.ContainsFunc(popup.Items, func(i ui.CompletionItem) bool { return i.Detail == "unadvertised" }) {
+		t.Fatal("completions of a server that does not advertise them are missing")
+	}
+}
+
+func TestCompletionStopsAskingServersThatRejectIt(t *testing.T) {
+	a, path, _ := multiCompletionApp(t, "rejects")
+	drain := queueTaskDelivery(t, a)
+	for range 2 {
+		a.CloseAutocomplete()
+		a.RequestCompletions(path, "go", 0, 1, "")
+		drain()
+		if popup := a.EditorGroup.Autocomplete; popup == nil || len(popup.Items) != 2 {
+			t.Fatal("expected only the other server's completions")
+		}
 	}
 }
 

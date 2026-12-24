@@ -199,7 +199,7 @@ func (a *App) RequestCompletions(path, lang string, line, col int, triggerChar s
 		}
 		a.completion.reads[i].Schedule(func(ctx context.Context) (completionReply, error) {
 			client, err := a.lspDocumentClient(ctx, manager, p)
-			if err != nil || client == nil || !client.SupportsCompletion() {
+			if err != nil || client == nil || !client.AcceptsCompletion() {
 				return completionReply{}, err
 			}
 			reply, err := request(ctx, client)
