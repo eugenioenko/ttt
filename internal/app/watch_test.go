@@ -46,7 +46,7 @@ func TestWatchedFileDelayedEvents(t *testing.T) {
 		t.Fatal("missing file was not reported as deleted")
 	}
 	requireNoError(t, os.WriteFile(existing, nil, 0600))
-	w.Sync([]string{fresh, existing})
+	w.Sync([]string{existing}) // Close the last watched sibling while Create is pending.
 	if a.creationType(existing) != lsp.FileCreated {
 		t.Fatal("re-registering a recreated file masked its creation")
 	}

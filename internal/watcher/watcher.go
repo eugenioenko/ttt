@@ -96,15 +96,15 @@ func (w *Watcher) Sync(paths []string) {
 	if w.closed {
 		return
 	}
+	// A sibling can supply the last watch or the first new one in this Sync.
+	unwatched := make(map[string]bool)
+	for key := range w.missing {
+		unwatched[key] = w.dirRefs[filepath.Dir(key)] == 0
+	}
 	for key := range w.files {
 		if _, ok := want[key]; !ok {
 			w.untrackLocked(key)
 		}
-	}
-	// Reattaching a sibling below must not imply a create was queued.
-	unwatched := make(map[string]bool)
-	for key := range w.missing {
-		unwatched[key] = w.dirRefs[filepath.Dir(key)] == 0
 	}
 	for key, orig := range want {
 		if w.missing[key] {
