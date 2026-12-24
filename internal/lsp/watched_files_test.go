@@ -11,18 +11,6 @@ import (
 	"github.com/eugenioenko/ttt/v2/internal/jsonrpc"
 )
 
-func TestInitializeAdvertisesWatchedFiles(t *testing.T) {
-	_, _, params := initializeWith(t, `{}`)
-	var p InitializeParams
-	if err := json.Unmarshal(params, &p); err != nil {
-		t.Fatal(err)
-	}
-	w := p.Capabilities.Workspace.DidChangeWatchedFiles
-	if w == nil || !w.DynamicRegistration || !w.RelativePatternSupport {
-		t.Fatalf("workspace.didChangeWatchedFiles = %+v", w)
-	}
-}
-
 func watchRequest(t *testing.T, server *jsonrpc.Codec, method, params string) {
 	t.Helper()
 	request := fmt.Sprintf(`{"jsonrpc":"2.0","id":99,"method":%q,"params":%s}`, method, params)
@@ -58,6 +46,9 @@ func TestWatchedFilesRegistrationAndBatching(t *testing.T) {
 	}
 	client, server, _ := initializeWith(t, `{}`)
 	m.servers[clientKey("go", one)] = &serverStart{client: client}
+	if roots := m.FileWatchRoots(); len(roots) != 0 {
+		t.Fatalf("unexpected roots before registration: %v", roots)
+	}
 	m.NotifyFileChange(filepath.Join(one, "early.go"), FileCreated)
 	watchRequest(t, server, "client/registerCapability", fmt.Sprintf(`{"registrations":[
 		{"id":"sources","method":"workspace/didChangeWatchedFiles","registerOptions":{"watchers":[
@@ -71,6 +62,9 @@ func TestWatchedFilesRegistrationAndBatching(t *testing.T) {
 	]}`, FileURI(two), FileURI(two)))
 	if err := client.setWorkspaceFolders([]string{one, two}); err != nil {
 		t.Fatal(err)
+	}
+	if roots := m.FileWatchRoots(); !slices.Equal(roots, []string{one, two}) {
+		t.Fatalf("watched roots = %v", roots)
 	}
 	a, b, c := filepath.Join(one, "go.mod"), filepath.Join(two, "lib", "a b.go"), filepath.Join(two, "old.json")
 	m.NotifyFileChange(a, FileCreated)
@@ -88,6 +82,14 @@ func TestWatchedFilesRegistrationAndBatching(t *testing.T) {
 	temporary := filepath.Join(one, "temporary.go")
 	m.NotifyFileOperation(temporary, FileCreated)
 	m.NotifyFileOperation(temporary, FileDeleted)
+	removed := filepath.Join(one, "removed.go")
+	m.NotifyFileChange(removed, FileCreated)
+	m.NotifyFileChange(removed, FileDeleted)
+	generated := filepath.Join(one, "generated.new")
+	m.NotifyFileChange(generated, FileCreated)
+	m.NotifyFileChange(generated, FileDeleted)
+	m.NotifyFileChange(generated, FileCreated)
+	m.NotifyFileOperation(generated, FileChanged)
 	m.NotifyFileChange(filepath.Join(one, "other.json"), FileDeleted)
 	m.NotifyFileChange(filepath.Join(two, "new.json"), FileCreated)
 	m.NotifyFileChange(filepath.Join(two, "other.json"), FileChanged)
@@ -95,7 +97,8 @@ func TestWatchedFilesRegistrationAndBatching(t *testing.T) {
 	for _, rel := range []string{"ignored.go", ".git/config.go", "src/node_modules/x.go", "lib.ts", "../one-more/x.go"} {
 		m.NotifyFileChange(filepath.Join(one, rel), FileChanged)
 	}
-	wantFileChanges(t, server, FileEvent{FileURI(a), 1}, FileEvent{FileURI(b), 2}, FileEvent{FileURI(c), 3}, FileEvent{FileURI(fresh), 1})
+	wantFileChanges(t, server, FileEvent{FileURI(a), 1}, FileEvent{FileURI(b), 2}, FileEvent{FileURI(c), 3},
+		FileEvent{FileURI(fresh), 1}, FileEvent{FileURI(generated), 1})
 
 	watchRequest(t, server, "client/unregisterCapability", `{"unregisterations":[{"id":"sources","method":"workspace/didChangeWatchedFiles"}]}`)
 	m.NotifyFileChange(b, FileChanged)

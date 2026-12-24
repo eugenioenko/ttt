@@ -101,6 +101,35 @@ func (m *Manager) NotifyFileOperation(path string, kind FileChangeType) {
 	m.queueFileChange(path, kind, true)
 }
 
+func fileWatchRoots(root string, folders []WorkspaceFolder) []string {
+	if len(folders) == 0 {
+		return []string{root}
+	}
+	roots := make([]string, len(folders))
+	for i, f := range folders {
+		roots[i] = URIToPath(f.URI)
+	}
+	return roots
+}
+
+func (m *Manager) FileWatchRoots() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var roots []string
+	for key, start := range m.servers {
+		if c := start.client; c != nil {
+			c.foldersMu.Lock()
+			watching, folders := len(c.fileRegistrations) != 0, c.workspaceFolders
+			c.foldersMu.Unlock()
+			if watching {
+				_, root, _ := strings.Cut(key, "\x00")
+				roots = append(roots, fileWatchRoots(root, folders)...)
+			}
+		}
+	}
+	return roots
+}
+
 func (m *Manager) queueFileChange(path string, kind FileChangeType, fromEditor bool) {
 	if path == "" {
 		return
@@ -125,8 +154,8 @@ type fileBatch struct {
 }
 
 type pendingFile struct {
-	kind            FileChangeType
-	createdByEditor bool
+	created, deleted bool
+	tentative        bool
 }
 
 func (c *Client) queueFileChange(path string, kind FileChangeType, fromEditor bool) bool {
@@ -140,19 +169,20 @@ func (c *Client) queueFileChange(path string, kind FileChangeType, fromEditor bo
 	if first {
 		b.changes = make(map[string]pendingFile)
 	}
-	// A watcher can report an atomic replacement as a create before or
-	// after the save. Only the editor knows when it created a new file.
-	old := b.changes[path]
-	if old.kind == 0 {
+	file, seen := b.changes[path]
+	if !seen {
 		b.paths = append(b.paths, path)
-	} else if kind != FileDeleted {
-		if old.createdByEditor || (!fromEditor && old.kind == FileCreated) {
-			kind = FileCreated
-		} else if old.kind != FileCreated && kind == FileCreated {
-			kind = FileChanged
-		}
+		file.created = kind == FileCreated
+		file.tentative = file.created && !fromEditor
 	}
-	b.changes[path] = pendingFile{kind, old.createdByEditor || (fromEditor && kind == FileCreated)}
+	// An atomic replacement can look like a create before the editor
+	// reports that it saved an existing file.
+	if file.tentative && (fromEditor || kind == FileDeleted) {
+		file.created = kind != FileChanged
+		file.tentative = false
+	}
+	file.deleted = kind == FileDeleted
+	b.changes[path] = file
 	return first
 }
 
@@ -169,19 +199,18 @@ func (m *Manager) flushFileChanges(key string, c *Client) {
 	c.foldersMu.Unlock()
 
 	server, root, _ := strings.Cut(key, "\x00")
-	var roots []string
-	for _, f := range folders {
-		roots = append(roots, URIToPath(f.URI))
-	}
-	if len(roots) == 0 {
-		roots = []string{root}
-	}
+	roots := fileWatchRoots(root, folders)
 	var params DidChangeWatchedFilesParams
 	for _, path := range pending.paths {
-		change := pending.changes[path]
-		kind := change.kind
-		if change.createdByEditor && kind == FileDeleted {
+		file := pending.changes[path]
+		kind := FileChanged
+		switch {
+		case file.created && file.deleted:
 			continue
+		case file.created:
+			kind = FileCreated
+		case file.deleted:
+			kind = FileDeleted
 		}
 		if matchesFileWatchers(watchers, roots, path, kind) && !m.excludes(server, path) {
 			params.Changes = append(params.Changes, FileEvent{FileURI(path), kind})

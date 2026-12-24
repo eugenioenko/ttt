@@ -12,7 +12,6 @@ import (
 
 	"github.com/eugenioenko/ttt/v2/internal/config"
 	"github.com/eugenioenko/ttt/v2/internal/i18n"
-	"github.com/eugenioenko/ttt/v2/internal/lsp"
 	"github.com/eugenioenko/ttt/v2/internal/ui"
 	"github.com/eugenioenko/ttt/v2/internal/widgets"
 )
@@ -221,16 +220,22 @@ func TestNextDuplicatePath(t *testing.T) {
 	}
 }
 
-func TestKnownFileDescendants(t *testing.T) {
+func TestFileDescendants(t *testing.T) {
 	dir := t.TempDir()
 	child := filepath.Join(dir, "nested", "known.go")
-	tree := widgets.NewTreeWidget(widgets.TreeConfig{Items: []*widgets.TreeNode{
-		{ID: dir, Expandable: true, Children: []*widgets.TreeNode{{ID: child}}},
-		{ID: filepath.Join(dir+"-sibling", "other.go")},
-	}})
-	a := App{Explorer: &NavigationPanel{Tree: tree}, LspManager: &lsp.Manager{}}
-	if got := a.knownFileDescendants(dir); !slices.Equal(got, []string{child}) {
-		t.Fatalf("known descendants = %v, want [%s]", got, child)
+	for _, file := range []string{child, filepath.Join(dir, "nested", "node_modules", "ignored.go"), filepath.Join(dir, ".git", "index")} {
+		requireNoError(t, os.MkdirAll(filepath.Dir(file), 0700))
+		requireNoError(t, os.WriteFile(file, nil, 0600))
+	}
+	info, err := os.Lstat(dir)
+	requireNoError(t, err)
+	got, err := fileDescendants(t.Context(), dir, info)
+	requireNoError(t, err)
+	if !slices.Equal(got, []string{child}) {
+		t.Fatalf("descendants = %v, want [%s]", got, child)
+	}
+	if _, err := fileDescendants(t.Context(), filepath.Dir(child), info); !os.IsNotExist(err) {
+		t.Fatalf("different directory accepted: %v", err)
 	}
 }
 

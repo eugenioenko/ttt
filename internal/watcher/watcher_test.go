@@ -103,36 +103,6 @@ func TestWatcherDetectsChange(t *testing.T) {
 	}
 }
 
-func TestWatcherReportsWritesToClosedFilesInWatchedDirs(t *testing.T) {
-	dir := t.TempDir()
-	file := filepath.Join(dir, "closed.go")
-	if err := os.WriteFile(file, []byte("before"), 0644); err != nil {
-		t.Fatal(err)
-	}
-	written := make(chan struct{}, 1)
-	w, err := New(nil, nil, func(ev fsnotify.Event) {
-		if ev.Name == file && ev.Has(fsnotify.Write) {
-			select {
-			case written <- struct{}{}:
-			default:
-			}
-		}
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = w.Close() }()
-	w.SyncDirs([]string{dir})
-	if err := os.WriteFile(file, []byte("after"), 0644); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case <-written:
-	case <-time.After(3 * time.Second):
-		t.Fatal("no write reported for closed file")
-	}
-}
-
 func TestWatcherIgnoresUntrackedFiles(t *testing.T) {
 	dir := t.TempDir()
 	tracked := filepath.Join(dir, "tracked.txt")
@@ -144,12 +114,24 @@ func TestWatcherIgnoresUntrackedFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	w, ch := newTestWatcher(t)
+	ch, writes := make(chan string, 8), make(chan string, 8)
+	w, err := New(func(path string) { ch <- path }, nil, func(ev fsnotify.Event) {
+		if ev.Has(fsnotify.Write) {
+			writes <- ev.Name
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = w.Close() }()
 	w.Sync([]string{tracked})
 
-	// Modifying a sibling that is not tracked must not notify.
+	// The raw event still reaches LSP, but must not trigger a buffer reload.
 	if err := os.WriteFile(other, []byte("changed\n"), 0644); err != nil {
 		t.Fatal(err)
+	}
+	if got, ok := waitForChange(t, writes, 3*time.Second); !ok || got != other {
+		t.Fatalf("raw write = %q, want %q", got, other)
 	}
 	if got, ok := waitForChange(t, ch, 500*time.Millisecond); ok {
 		t.Errorf("expected no notification for untracked file, got %q", got)

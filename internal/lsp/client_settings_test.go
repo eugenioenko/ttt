@@ -229,6 +229,10 @@ func TestInitializeWorkspaceFolders(t *testing.T) {
 	if p.Capabilities.Workspace == nil || !p.Capabilities.Workspace.WorkspaceFolders {
 		t.Fatal("workspaceFolders capability missing")
 	}
+	w := p.Capabilities.Workspace.DidChangeWatchedFiles
+	if w == nil || !w.DynamicRegistration || !w.RelativePatternSupport {
+		t.Fatalf("workspace.didChangeWatchedFiles = %+v", w)
+	}
 	if p.RootURI != "file:///tmp" || p.WorkspaceFolders != nil {
 		t.Fatalf("unexpected workspace in initialize: %s", params)
 	}
