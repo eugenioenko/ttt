@@ -19,9 +19,10 @@ var lspCrashRestartDelays = [...]time.Duration{time.Second, 5 * time.Second, 15 
 var lspCrashAfterFunc = func(d time.Duration, f func()) { time.AfterFunc(d, f) }
 
 type lspCrashRetry struct {
-	attempts uint8
-	pending  bool
-	token    uint64
+	attempts    uint8
+	pending     bool
+	token       uint64
+	windowToken uint64
 }
 
 type LSPRootCrashed struct {
@@ -67,6 +68,9 @@ func (a *App) handleLSPRootCrashed(ev *LSPRootCrashed) {
 	retry.attempts++
 	retry.pending = true
 	retry.token++
+	if retry.attempts == 1 {
+		retry.windowToken = retry.token
+	}
 	a.lspCrashRetries[pin] = retry
 	token := retry.token
 	lspCrashAfterFunc(lspCrashRestartDelays[retry.attempts-1], func() {
@@ -74,7 +78,7 @@ func (a *App) handleLSPRootCrashed(ev *LSPRootCrashed) {
 	})
 	if retry.attempts == 1 {
 		lspCrashAfterFunc(lspCrashWindow, func() {
-			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&LSPCrashRetryWindowExpired{Server: ev.Server, Root: ev.Root, Token: token}))
+			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&LSPCrashRetryWindowExpired{Server: ev.Server, Root: ev.Root, Token: retry.windowToken}))
 		})
 	}
 }
@@ -97,7 +101,7 @@ func (a *App) handleLSPCrashRetry(ev *LSPCrashRetry) {
 func (a *App) handleLSPCrashRetryWindowExpired(ev *LSPCrashRetryWindowExpired) {
 	pin := lspPin{server: ev.Server, root: ev.Root}
 	retry, ok := a.lspCrashRetries[pin]
-	if ok && retry.token == ev.Token {
+	if ok && retry.windowToken == ev.Token {
 		delete(a.lspCrashRetries, pin)
 	}
 }
