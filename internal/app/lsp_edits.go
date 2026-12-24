@@ -228,7 +228,7 @@ func (a *App) applyRuneTextEdits(edits []lsp.TextEdit, cursor *lsp.Position) {
 		}
 	} else {
 		editor.Cursor.Line, editor.Cursor.Col = cursor.Line, cursor.Character
+		a.EditorGroup.ScrollToCursor()
 	}
-	a.EditorGroup.ScrollToCursor()
 	editor.FlushOnChange()
 }
