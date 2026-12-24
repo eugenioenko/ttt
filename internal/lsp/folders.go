@@ -17,12 +17,11 @@ func (m *Manager) SetFolders(folders []string) {
 	}
 	// The shared server is kept whatever the folders change to: a second one
 	// would not see the unsaved changes of documents still open on the first.
-	// Those documents need their project, so replaced folders stay known to it.
-	replaced := !slices.ContainsFunc(folders, func(f string) bool { return slices.Contains(m.folders, f) })
+	// Those documents need their project, so closed folders stay known to it.
 	for server, root := range m.sharedRoots {
 		if m.failedLocked(server, root) {
 			m.forgetSharedRootLocked(server)
-		} else if replaced {
+		} else {
 			m.projects[server] = union(m.folders, m.projects[server])
 		}
 	}
