@@ -134,6 +134,6 @@ func (a *App) handleLSPServerRestarted(ev *LSPServerRestarted) {
 	a.RefreshSymbols()
 	a.ScheduleDiagnosticPull(true)
 	a.inlayHints.Schedule(true)
-	a.codeLenses.Schedule(true)
+	a.codeLenses.Refresh(ev.Server)
 	a.semanticTokens.Schedule(true)
 }
