@@ -409,7 +409,7 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 					CompletionItem: &CompletionItemClientCapabilities{
 						SnippetSupport: false,
 						ResolveSupport: &CompletionItemResolveSupport{
-							Properties: []string{"additionalTextEdits"},
+							Properties: []string{"additionalTextEdits", "documentation"},
 						},
 					},
 				},
