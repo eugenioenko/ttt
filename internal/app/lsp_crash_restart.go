@@ -3,6 +3,8 @@ package app
 import (
 	"time"
 
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
+
 	"github.com/eugenioenko/ttt/v2/internal/i18n"
 	"github.com/gdamore/tcell/v3"
 )
@@ -19,24 +21,25 @@ var lspCrashRestartDelays = [...]time.Duration{time.Second, 5 * time.Second, 15 
 var lspCrashAfterFunc = func(d time.Duration, f func()) { time.AfterFunc(d, f) }
 
 type lspCrashRetry struct {
-	attempts    uint8
-	pending     bool
-	token       uint64
-	windowToken uint64
+	attempts      uint8
+	pending       bool
+	generation    uint64
+	windowExpired bool
 }
 
 type LSPRootCrashed struct {
 	Server, Root string
+	Client       *lsp.Client
 }
 
 type LSPCrashRetry struct {
 	Server, Root string
-	Token        uint64
+	Generation   uint64
 }
 
 type LSPCrashRetryWindowExpired struct {
 	Server, Root string
-	Token        uint64
+	Generation   uint64
 }
 
 func (a *App) cancelLSPCrashRetries(server string) {
@@ -48,6 +51,9 @@ func (a *App) cancelLSPCrashRetries(server string) {
 }
 
 func (a *App) handleLSPRootCrashed(ev *LSPRootCrashed) {
+	if ev.Client != nil && a.LspManager.IsCurrentClient(ev.Server, ev.Root, ev.Client) {
+		return
+	}
 	a.handleLSPRootStopped(&LSPRootStopped{Server: ev.Server, Root: ev.Root})
 	pin := lspPin{server: ev.Server, root: ev.Root}
 	if !a.lspDocs.hasOpenRootDocuments(pin) {
@@ -66,19 +72,20 @@ func (a *App) handleLSPRootCrashed(ev *LSPRootCrashed) {
 		a.lspCrashRetries = make(map[lspPin]lspCrashRetry)
 	}
 	retry.attempts++
-	retry.pending = true
-	retry.token++
-	if retry.attempts == 1 {
-		retry.windowToken = retry.token
+	if a.lspCrashGenerations == nil {
+		a.lspCrashGenerations = make(map[lspPin]uint64)
 	}
+	a.lspCrashGenerations[pin]++
+	retry.pending = true
+	retry.generation = a.lspCrashGenerations[pin]
 	a.lspCrashRetries[pin] = retry
-	token := retry.token
+	generation := retry.generation
 	lspCrashAfterFunc(lspCrashRestartDelays[retry.attempts-1], func() {
-		_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&LSPCrashRetry{Server: ev.Server, Root: ev.Root, Token: token}))
+		_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&LSPCrashRetry{Server: ev.Server, Root: ev.Root, Generation: generation}))
 	})
 	if retry.attempts == 1 {
 		lspCrashAfterFunc(lspCrashWindow, func() {
-			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&LSPCrashRetryWindowExpired{Server: ev.Server, Root: ev.Root, Token: retry.windowToken}))
+			_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&LSPCrashRetryWindowExpired{Server: ev.Server, Root: ev.Root, Generation: generation}))
 		})
 	}
 }
@@ -86,11 +93,15 @@ func (a *App) handleLSPRootCrashed(ev *LSPRootCrashed) {
 func (a *App) handleLSPCrashRetry(ev *LSPCrashRetry) {
 	pin := lspPin{server: ev.Server, root: ev.Root}
 	retry, ok := a.lspCrashRetries[pin]
-	if !ok || !retry.pending || retry.token != ev.Token {
+	if !ok || !retry.pending || retry.generation != ev.Generation {
 		return
 	}
 	retry.pending = false
-	a.lspCrashRetries[pin] = retry
+	if retry.windowExpired {
+		delete(a.lspCrashRetries, pin)
+	} else {
+		a.lspCrashRetries[pin] = retry
+	}
 	if !a.lspDocs.hasOpenRootDocuments(pin) {
 		delete(a.lspCrashRetries, pin)
 		return
@@ -101,7 +112,12 @@ func (a *App) handleLSPCrashRetry(ev *LSPCrashRetry) {
 func (a *App) handleLSPCrashRetryWindowExpired(ev *LSPCrashRetryWindowExpired) {
 	pin := lspPin{server: ev.Server, root: ev.Root}
 	retry, ok := a.lspCrashRetries[pin]
-	if ok && retry.windowToken == ev.Token {
-		delete(a.lspCrashRetries, pin)
+	if ok && retry.generation == ev.Generation {
+		if retry.pending {
+			retry.windowExpired = true
+			a.lspCrashRetries[pin] = retry
+		} else {
+			delete(a.lspCrashRetries, pin)
+		}
 	}
 }

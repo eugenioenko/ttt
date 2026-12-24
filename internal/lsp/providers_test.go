@@ -260,7 +260,7 @@ func TestReadyRootCrashNotifiesCrashCallback(t *testing.T) {
 	m := fakeServerManager(t, "ok")
 	t.Cleanup(m.Shutdown)
 	crashed := make(chan string, 1)
-	m.OnRootCrashed = func(server, root string) { crashed <- root }
+	m.OnRootCrashed = func(server, root string, _ *Client) { crashed <- root }
 	dir := t.TempDir()
 	c, err := m.ClientForLanguage("fake", dir)
 	if err != nil {

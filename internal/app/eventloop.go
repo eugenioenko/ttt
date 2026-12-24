@@ -271,6 +271,7 @@ func RunEventLoop(
 			if tev.Start() {
 				app.completion.flushAccepted()
 				var pasteKeys []*tcell.EventKey
+			pasteLoop:
 				for {
 					pev := screen.PollEvent()
 					if pev == nil || !*running {
@@ -288,6 +289,9 @@ func RunEventLoop(
 						}
 						if tick, ok := interrupt.Data().(*borderTracerTick); ok && tick.tracer == app.borderTracer {
 							tick.tracer.schedule(screen)
+						} else {
+							pending = pev
+							break pasteLoop
 						}
 					}
 					if pe, ok := pev.(*tcell.EventPaste); ok && !pe.Start() {
