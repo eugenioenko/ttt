@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/config/langtools"
 )
 
 // ServerState is what the editor can honestly say about a language server.
@@ -275,7 +276,7 @@ func (m *Manager) startClient(ctx context.Context, server, key, lang, workDir st
 		return nil, fmt.Errorf("start LSP for %s: %w", lang, err)
 	}
 	start.starting.Store(client)
-	client.configure(serverCfg.InitializationOptions, serverCfg.Settings)
+	client.configure(serverCfg.InitializationOptions, langtools.ServerSettings(serverCfg))
 	if ms := int64(serverCfg.InitializationTimeout); ms > 0 && ms <= int64((1<<63-1)/time.Millisecond) {
 		client.initializationTimeout = time.Duration(ms) * time.Millisecond
 	}
