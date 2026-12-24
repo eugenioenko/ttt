@@ -228,6 +228,7 @@ type ServerCapabilities struct {
 	DiagnosticProvider              *DiagnosticOptions          `json:"diagnosticProvider,omitempty"`
 	InlayHintProvider               InlayHintOptions            `json:"inlayHintProvider,omitempty"`
 	SemanticTokensProvider          *SemanticTokensOptions      `json:"semanticTokensProvider,omitempty"`
+	CodeLensProvider                CodeLensOptions             `json:"codeLensProvider,omitempty"`
 }
 
 // An invalid optional provider must not disable the entire language server.
