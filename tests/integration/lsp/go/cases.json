@@ -30,5 +30,13 @@
     "file": "test.go",
     "at": "7:14",
     "expect": "6:6"
+  },
+  {
+    "check": "import",
+    "file": "test.go",
+    "at": "7:16",
+    "type": "\nstrings.ToUppe",
+    "accept": "ToUpper",
+    "expect": "\"strings\""
   }
 ]
