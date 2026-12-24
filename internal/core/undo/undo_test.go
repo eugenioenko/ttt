@@ -161,6 +161,39 @@ func TestAppendToTopKeepsRedoCursorOnInitiatingEdit(t *testing.T) {
 	}
 }
 
+func TestJoinedInputRefreshesRedoCursorAfterMirrors(t *testing.T) {
+	b := &buffer.Buffer{Lines: []string{" + "}}
+	s := &UndoStack{}
+	first := &InsertRuneCommand{Line: 0, Col: 0, Rune: 'x'}
+	first.Apply(b)
+	s.Push(first)
+	mirror := &InsertStringCommand{Line: 0, Col: 4, Text: "x"}
+	mirror.Apply(b)
+	s.AppendToTop(mirror)
+	second := &InsertRuneCommand{Line: 0, Col: 1, Rune: 'y'}
+	second.Apply(b)
+	s.Push(second)
+
+	if len(s.undo) != 1 {
+		t.Fatalf("undo entries = %d, want 1", len(s.undo))
+	}
+	batch := s.undo[0].(*BatchCommand)
+	if len(batch.Commands) != 3 {
+		t.Fatalf("batch commands = %d, want 3", len(batch.Commands))
+	}
+	if b.Lines[0] != "xy + x" {
+		t.Fatalf("buffer = %q, want %q", b.Lines[0], "xy + x")
+	}
+	s.Undo(b)
+	pos := s.Redo(b)
+	if b.Lines[0] != "xy + x" {
+		t.Fatalf("buffer after redo = %q, want %q", b.Lines[0], "xy + x")
+	}
+	if pos == nil || pos.Line != 0 || pos.Col != 2 {
+		t.Fatalf("Redo cursor = %+v, want {0 2}", pos)
+	}
+}
+
 func TestUndoStack(t *testing.T) {
 	b := &buffer.Buffer{Lines: []string{"abc"}}
 	s := &UndoStack{}

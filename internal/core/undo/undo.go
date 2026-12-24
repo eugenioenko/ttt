@@ -98,6 +98,9 @@ func (s *UndoStack) Push(cmd EditCommand) {
 			if grp, ok := s.undo[len(s.undo)-1].(*BatchCommand); ok {
 				if canGroup(grp, cmd) {
 					grp.Commands = append(grp.Commands, cmd)
+					if pos := cursorAfterRedo(cmd); pos != nil {
+						grp.After = &EditPosition{Cursor: *pos}
+					}
 					return
 				}
 			}
