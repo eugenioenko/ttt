@@ -3,6 +3,8 @@ package app
 import (
 	"testing"
 
+	"github.com/gdamore/tcell/v3"
+
 	"github.com/eugenioenko/ttt/v2/internal/lsp"
 	"github.com/eugenioenko/ttt/v2/internal/ui"
 )
@@ -116,5 +118,52 @@ func TestInsertCompletionKeepsPlainTextDollar(t *testing.T) {
 	}
 	if editor.Cursor.Col != 8 {
 		t.Fatalf("cursor col = %d, want 8", editor.Cursor.Col)
+	}
+}
+
+func TestAcceptedSnippetTabMovesBetweenPlaceholders(t *testing.T) {
+	a := completionTestApp(t, "a.go", "\n")
+	editor := a.EditorGroup.Editor
+	a.insertCompletion(ui.CompletionItem{
+		Label:            "call",
+		InsertText:       "call(${1:a}, ${2:b})$0",
+		InsertTextFormat: lsp.InsertTextFormatSnippet,
+	}, nil)
+	if got := editor.Buf.Lines[0]; got != "call(a, b)" {
+		t.Fatalf("buffer = %q", got)
+	}
+	editor.HandleEvent(tcell.NewEventKey(tcell.KeyTab, "", 0))
+	if editor.Cursor.Col != 9 || !editor.Selection.Active || editor.Selection.Anchor.Col != 8 {
+		t.Fatalf("after tab cursor/selection = %+v/%+v", editor.Cursor, editor.Selection)
+	}
+	editor.HandleEvent(tcell.NewEventKey(tcell.KeyTab, "", 0))
+	if editor.SnippetActive() || editor.Cursor.Col != 10 {
+		t.Fatalf("after last tab active=%v cursor=%+v", editor.SnippetActive(), editor.Cursor)
+	}
+}
+
+func TestNestedSnippetCompletionInsidePlaceholder(t *testing.T) {
+	a := completionTestApp(t, "a.go", "\n")
+	editor := a.EditorGroup.Editor
+	a.insertCompletion(ui.CompletionItem{
+		Label:            "call",
+		InsertText:       "call(${1:name})",
+		InsertTextFormat: lsp.InsertTextFormatSnippet,
+	}, nil)
+	a.insertCompletion(ui.CompletionItem{
+		Label:            "inner",
+		InsertText:       "inner(${1:foo}, ${2:bar})",
+		InsertTextFormat: lsp.InsertTextFormatSnippet,
+	}, nil)
+	if got := editor.Buf.Lines[0]; got != "call(inner(foo, bar))" {
+		t.Fatalf("buffer = %q", got)
+	}
+	editor.HandleEvent(tcell.NewEventKey(tcell.KeyTab, "", 0))
+	if editor.Cursor.Col != 19 || !editor.Selection.Active || editor.Selection.Anchor.Col != 16 {
+		t.Fatalf("after inner tab cursor/selection = %+v/%+v", editor.Cursor, editor.Selection)
+	}
+	editor.HandleEvent(tcell.NewEventKey(tcell.KeyTab, "", 0))
+	if editor.SnippetActive() || editor.Cursor.Col != 20 {
+		t.Fatalf("after inner finish active=%v cursor=%+v", editor.SnippetActive(), editor.Cursor)
 	}
 }

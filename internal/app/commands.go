@@ -167,6 +167,9 @@ func RegisterEscapeDismissers(app *App) {
 			return false
 		},
 		func() bool {
+			return app.EditorGroup.EndSnippet()
+		},
+		func() bool {
 			if app.EditorGroup.IsMultiCursorActive() {
 				app.EditorGroup.CollapseMultiCursor()
 				return true
