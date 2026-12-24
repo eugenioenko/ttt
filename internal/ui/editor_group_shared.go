@@ -210,6 +210,7 @@ func (g *EditorGroupWidget) syncDocumentViews(source *editorTab) {
 			if identityChanged {
 				peer.rebuildHighlighter(t)
 				t.Annotations = peer.mergedDecorations(t)
+				peer.recomputeDiagnostics(t.FilePath)
 			}
 			peer.syncSharedTab(t)
 		}

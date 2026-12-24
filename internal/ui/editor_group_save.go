@@ -167,6 +167,7 @@ func (g *EditorGroupWidget) SaveAs(path string) bool {
 	t.Virtual = false
 	t.Placeholder = false
 	g.rebuildHighlighter(t)
+	g.recomputeDiagnostics(path)
 	g.adoptSaveAsViews(t, path)
 	g.syncTabs()
 	g.SyncDocumentViews()
