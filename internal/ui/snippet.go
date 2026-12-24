@@ -67,14 +67,14 @@ func snippetRangeText(lines []string, start, end selection.Position) string {
 }
 
 // snippetMove maps one endpoint across an edit that replaced [start, end) with
-// inserted. A start endpoint stays before an insertion at the same position; an
+// inserted. A start endpoint moves past an insertion at the same position; an
 // end endpoint grows over it.
 func snippetMove(p, start, end, inserted selection.Position, isEnd bool) selection.Position {
 	if isEnd {
 		if snippetPosLess(p, start) {
 			return p
 		}
-	} else if !snippetPosLess(start, p) {
+	} else if snippetPosLess(p, start) {
 		return p
 	}
 	if !snippetPosLess(p, end) {
@@ -100,7 +100,11 @@ func snippetMove(p, start, end, inserted selection.Position, isEnd bool) selecti
 func (s *snippetSession) transform(start, end, inserted selection.Position) {
 	for i := range s.stops {
 		st := &s.stops[i]
+		prevStart := st.start
 		st.start = snippetMove(st.start, start, end, inserted, false)
+		if st.index == s.current && prevStart == start {
+			st.start = prevStart
+		}
 		st.end = snippetMove(st.end, start, end, inserted, true)
 		if snippetPosLess(st.end, st.start) {
 			st.end = st.start

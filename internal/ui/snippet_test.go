@@ -96,6 +96,61 @@ func TestSnippetRepeatedPlaceholderMirrorsAndUndoesTogether(t *testing.T) {
 	}
 }
 
+func TestSnippetTypingGrowsActivePlaceholderAndMovesFinalStop(t *testing.T) {
+	tests := []struct {
+		name  string
+		line  string
+		stops []SnippetStop
+		start int
+		end   int
+	}{
+		{
+			name: "selected default",
+			line: "foo",
+			stops: []SnippetStop{
+				{Index: 1, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 3},
+				{Index: 0, StartLine: 0, StartCol: 3, EndLine: 0, EndCol: 3},
+			},
+			start: 0,
+			end:   3,
+		},
+		{
+			name: "empty placeholder",
+			line: "",
+			stops: []SnippetStop{
+				{Index: 1, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 0},
+				{Index: 0, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 0},
+			},
+			start: 0,
+			end:   0,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newSnippetTestEditor(tt.line)
+			e.StartSnippet(tt.stops)
+			if tt.start != tt.end {
+				e.Selection.Start(0, tt.start)
+			}
+			e.Cursor.Line, e.Cursor.Col = 0, tt.end
+			e.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "x", 0))
+			if got := e.Buf.Lines[0]; got != "x" {
+				t.Fatalf("buffer = %q, want %q", got, "x")
+			}
+			s := e.snippetTop()
+			if s == nil || len(s.stops) != 2 {
+				t.Fatalf("session = %#v, want two stops", s)
+			}
+			if got := s.stops[0]; got.start != (selection.Position{}) || got.end != (selection.Position{Line: 0, Col: 1}) {
+				t.Fatalf("active stop = %+v, want {0 0}..{0 1}", got)
+			}
+			if got := s.stops[1]; got.start != (selection.Position{Line: 0, Col: 1}) || got.end != (selection.Position{Line: 0, Col: 1}) {
+				t.Fatalf("final stop = %+v, want {0 1}..{0 1}", got)
+			}
+		})
+	}
+}
+
 func TestSnippetFollowsEditBeforeIt(t *testing.T) {
 	e := newSnippetTestEditor("x = y")
 	e.StartSnippet([]SnippetStop{
