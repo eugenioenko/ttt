@@ -444,7 +444,11 @@ TTT requests hints for the whole document after the active file settles, so hint
 
 Code lenses are **off by default**. Enable them from **Options → Code Assist → Code Lens**, use **Toggle Code Lens** in the command palette, or set `lsp.codeLens` to `true`.
 
-For servers that advertise `codeLensProvider`, TTT requests lenses for the active document after edits settle and when you switch tabs. Lenses on the same line share one horizontal row above it; click an individual title to run its command through `workspace/executeCommand`. When the server advertises `resolveProvider`, TTT resolves lenses that arrive without a command with `codeLens/resolve` before drawing them. Commandless lenses and lenses whose title cannot be drawn on one line or whose line is outside the document are skipped. A server asking for a refresh with `workspace/codeLens/refresh` re-requests lenses for every open file it serves. Turning the feature off clears displayed lenses and stops new requests.
+For servers that advertise `codeLensProvider`, TTT requests lenses for the active document after edits settle and when you switch tabs. TTT requests lenses only from the primary server for the document, so secondary servers that advertise `codeLensProvider` do not contribute lenses. Make the desired lens provider primary in **Language Tools** for its lenses to appear.
+
+Lenses on the same line share one horizontal row above it; click an individual title to run its command. TTT handles `editor.action.showReferences` locally: one location becomes a jump, while multiple locations open the references panel. `roslyn.client.peekReferences` sends a `textDocument/references` request using the document and position in the lens arguments, then shows the returned locations. Other commands are sent through `workspace/executeCommand`. When the server advertises `resolveProvider`, TTT resolves lenses that arrive without a command with `codeLens/resolve` before drawing them.
+
+Commandless lenses and lenses whose title cannot be drawn on one line or whose line is outside the document are skipped. A server asking for a refresh with `workspace/codeLens/refresh` re-requests lenses for every open file it serves. Turning the feature off clears displayed lenses and stops new requests.
 
 ### Semantic tokens
 
