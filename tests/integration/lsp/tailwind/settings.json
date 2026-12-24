@@ -1,0 +1,26 @@
+{
+  "debugMode": true,
+  "lsp": {
+    "servers": {
+      "html": {
+        "command": [
+          "vscode-html-language-server",
+          "--stdio"
+        ],
+        "languages": {
+          ".html": "html"
+        }
+      },
+      "tailwind": {
+        "command": [
+          "tailwindcss-language-server",
+          "--stdio"
+        ],
+        "languages": {
+          ".html": "html"
+        },
+        "order": 1
+      }
+    }
+  }
+}

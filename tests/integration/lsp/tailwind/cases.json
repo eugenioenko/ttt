@@ -1,0 +1,28 @@
+[
+  {
+    "check": "hover",
+    "file": "test.html",
+    "at": "4:16",
+    "expect": "display: flex"
+  },
+  {
+    "check": "hover",
+    "file": "test.html",
+    "at": "4:4",
+    "expect": "no special meaning"
+  },
+  {
+    "check": "completion",
+    "file": "test.html",
+    "at": "4:19",
+    "type": " flex-wr",
+    "expect": "flex-wrap-reverse"
+  },
+  {
+    "check": "completion",
+    "file": "test.html",
+    "at": "5:23",
+    "type": "\n<sp",
+    "expect": "span"
+  }
+]

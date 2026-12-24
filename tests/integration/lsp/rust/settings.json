@@ -1,0 +1,15 @@
+{
+  "debugMode": true,
+  "lsp": {
+    "servers": {
+      "rust": {
+        "command": [
+          "rust-analyzer"
+        ],
+        "languages": {
+          ".rs": "rust"
+        }
+      }
+    }
+  }
+}
