@@ -38,6 +38,12 @@ func TestExpandSnippet(t *testing.T) {
 			stops: []SnippetStop{{Index: 1, Length: 7}, {Index: 2, Offset: 4, Length: 3}},
 		},
 		{
+			name:  "nested mirror is included in enclosing mirror",
+			src:   `${1:${2:foo} $2}/$1`,
+			text:  `foo foo/foo foo`,
+			stops: []SnippetStop{{Index: 1, Length: 7}, {Index: 2, Length: 3}, {Index: 2, Offset: 4, Length: 3}, {Index: 1, Offset: 8, Length: 7}},
+		},
+		{
 			name:  "bare mirror copies primary",
 			src:   `${1:foo} $1`,
 			text:  `foo foo`,

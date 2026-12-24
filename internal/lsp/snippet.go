@@ -1,6 +1,7 @@
 package lsp
 
 import (
+	"slices"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -97,18 +98,59 @@ func assignUnknownVariableStops(stops []SnippetStop) []SnippetStop {
 // fillMirroredStops copies each primary placeholder's text into bare mirrors
 // and moves later stops past the inserted text.
 func fillMirroredStops(text []rune, stops []SnippetStop) []rune {
-	primary := make(map[int]string)
+	primaryStops := make(map[int]SnippetStop)
 	for _, st := range stops {
 		if st.Index <= 0 || st.Length == 0 {
 			continue
 		}
-		if _, ok := primary[st.Index]; ok {
+		if _, ok := primaryStops[st.Index]; ok {
 			continue
 		}
-		end := min(st.Offset+st.Length, len(text))
-		if st.Offset >= 0 && st.Offset <= end {
-			primary[st.Index] = string(text[st.Offset:end])
+		primaryStops[st.Index] = st
+	}
+	primary := make(map[int]string)
+	resolving := make(map[int]bool)
+	var primaryValue func(int) string
+	primaryValue = func(index int) string {
+		if value, ok := primary[index]; ok {
+			return value
 		}
+		st, ok := primaryStops[index]
+		if !ok || resolving[index] {
+			return ""
+		}
+		end := min(st.Offset+st.Length, len(text))
+		if st.Offset < 0 || st.Offset > end {
+			return ""
+		}
+		resolving[index] = true
+		value := append([]rune(nil), text[st.Offset:end]...)
+		var mirrors []SnippetStop
+		for _, mirror := range stops {
+			if mirror.Index <= 0 || mirror.Index == index || mirror.Length != 0 ||
+				mirror.Offset < st.Offset || mirror.Offset > end {
+				continue
+			}
+			child, ok := primaryStops[mirror.Index]
+			if ok && child.Offset >= st.Offset && child.Offset+child.Length <= end {
+				mirrors = append(mirrors, mirror)
+			}
+		}
+		for _, mirror := range slices.Backward(mirrors) {
+			childValue := []rune(primaryValue(mirror.Index))
+			at := mirror.Offset - st.Offset
+			resolved := make([]rune, 0, len(value)+len(childValue))
+			resolved = append(resolved, value[:at]...)
+			resolved = append(resolved, childValue...)
+			resolved = append(resolved, value[at:]...)
+			value = resolved
+		}
+		delete(resolving, index)
+		primary[index] = string(value)
+		return primary[index]
+	}
+	for index := range primaryStops {
+		primaryValue(index)
 	}
 	for i := range stops {
 		st := &stops[i]
@@ -130,6 +172,11 @@ func fillMirroredStops(text []rune, stops []SnippetStop) []rune {
 		st.Length = len(insert)
 		for j := range stops {
 			if j == i {
+				continue
+			}
+			if stops[j].Length > 0 && stops[j].Index != st.Index &&
+				stops[j].Offset <= at && at <= stops[j].Offset+stops[j].Length {
+				stops[j].Length += len(insert)
 				continue
 			}
 			if stops[j].Offset > at || (stops[j].Offset == at && j > i) {
