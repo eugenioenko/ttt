@@ -1,0 +1,27 @@
+[
+  {
+    "check": "diagnostic",
+    "file": "test.sh",
+    "at": "8:9",
+    "expect": "referenced but not assigned"
+  },
+  {
+    "check": "hover",
+    "file": "test.sh",
+    "at": "7:3",
+    "expect": "defined on line 3"
+  },
+  {
+    "check": "completion",
+    "file": "test.sh",
+    "at": "8:25",
+    "type": "\nshop",
+    "expect": "shopt"
+  },
+  {
+    "check": "definition",
+    "file": "test.sh",
+    "at": "7:3",
+    "expect": "3:1"
+  }
+]

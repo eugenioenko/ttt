@@ -11,6 +11,7 @@ on:
         default: all
         options:
           - all
+          - bash
           - c
           - css
           - go
@@ -18,9 +19,13 @@ on:
           - json
           - lua
           - python
+          - ruff
           - rust
+          - svelte
           - tailwind
+          - terraform
           - typescript
+          - typescript7
           - yaml
 
 permissions:

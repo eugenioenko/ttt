@@ -1,0 +1,26 @@
+{
+  "debugMode": true,
+  "lsp": {
+    "servers": {
+      "python": {
+        "command": [
+          "pyright-langserver",
+          "--stdio"
+        ],
+        "languages": {
+          ".py": "python"
+        }
+      },
+      "ruff": {
+        "command": [
+          "ruff",
+          "server"
+        ],
+        "languages": {
+          ".py": "python"
+        },
+        "order": 1
+      }
+    }
+  }
+}

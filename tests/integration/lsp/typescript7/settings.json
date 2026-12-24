@@ -1,0 +1,17 @@
+{
+  "debugMode": true,
+  "lsp": {
+    "servers": {
+      "typescript": {
+        "command": [
+          "tsc",
+          "--lsp",
+          "--stdio"
+        ],
+        "languages": {
+          ".ts": "typescript"
+        }
+      }
+    }
+  }
+}
