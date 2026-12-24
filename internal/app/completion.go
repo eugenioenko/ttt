@@ -90,7 +90,7 @@ func (a *App) suggestAfterEdit(kind ui.EditKind) {
 	switch {
 	case kind == ui.EditTyped:
 		a.completion.typed = target
-	case a.IsAutocompleteActive() || kind == ui.EditBackspace && a.completion.typed == target:
+	case kind == ui.EditBackspace && (a.IsAutocompleteActive() || a.completion.typed == target):
 	default:
 		a.completion.typed = completionTarget{}
 		a.completion.cancelResolve()

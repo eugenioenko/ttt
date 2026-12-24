@@ -141,6 +141,12 @@ func TestAutoSuggestOnlyWhileTyping(t *testing.T) {
 		{"another edit", []func(*App){edit}, false},
 		{"another edit right after typing", []func(*App){typed, edit}, false},
 		{"undo", []func(*App){typed, undoEdit}, false},
+		{"undo with the list open", []func(*App){typed, func(a *App) {
+			a.ShowAutocomplete([]ui.CompletionItem{{Label: "wordxy"}}, nil)
+			if !a.IsAutocompleteActive() {
+				t.Fatal("list did not open")
+			}
+		}, undoEdit}, false},
 		{"enter", []func(*App){typed, key(tcell.KeyEnter, "")}, false},
 		{"typing after another edit", []func(*App){edit, typed}, true},
 	}
