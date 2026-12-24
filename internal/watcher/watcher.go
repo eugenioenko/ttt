@@ -101,14 +101,21 @@ func (w *Watcher) Sync(paths []string) {
 			w.untrackLocked(key)
 		}
 	}
+	// Reattaching a sibling below must not imply a create was queued.
+	unwatched := make(map[string]bool)
+	for key := range w.missing {
+		unwatched[key] = w.dirRefs[filepath.Dir(key)] == 0
+	}
 	for key, orig := range want {
-		// Re-registering a path must not consume a pending create event.
 		if w.missing[key] {
 			if _, tracked := w.files[key]; tracked {
 				continue
 			}
 			if _, err := os.Stat(key); os.IsNotExist(err) {
 				continue
+			}
+			if unwatched[key] {
+				delete(w.missing, key)
 			}
 		}
 		if _, ok := w.files[key]; !ok {
@@ -122,8 +129,7 @@ func (w *Watcher) Sync(paths []string) {
 	}
 }
 
-// FileState reports what was known before the current event. Stat can
-// already see a replacement whose create event hasn't arrived yet.
+// FileState reports tracking and missing state before the current event.
 func (w *Watcher) FileState(abs string) (tracked, missing bool) {
 	if w == nil {
 		return false, false
@@ -131,7 +137,7 @@ func (w *Watcher) FileState(abs string) (tracked, missing bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	_, tracked = w.files[abs]
-	return tracked, w.missing[abs]
+	return tracked, w.missing[abs] && w.dirRefs[filepath.Dir(abs)] != 0
 }
 
 // UnwatchMissing suppresses re-registration by Sync until the file exists again
@@ -274,8 +280,10 @@ func (w *Watcher) run() {
 func (w *Watcher) handle(key string, op fsnotify.Op) {
 	w.mu.Lock()
 	orig, tracked := w.files[key]
-	if tracked || w.missing[key] {
-		w.missing[key] = op&(fsnotify.Remove|fsnotify.Rename) != 0
+	if op&(fsnotify.Remove|fsnotify.Rename) == 0 {
+		delete(w.missing, key)
+	} else if tracked {
+		w.missing[key] = true
 	}
 	if !tracked || w.closed || w.onChange == nil {
 		w.mu.Unlock()

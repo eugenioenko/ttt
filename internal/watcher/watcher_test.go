@@ -339,8 +339,8 @@ func TestUnwatchMissingLifecycle(t *testing.T) {
 	}
 	write()
 	w.Sync([]string{path})
-	if !tracked() {
-		t.Fatal("recreated file was not tracked")
+	if active, missing := w.FileState(path); !active || missing {
+		t.Fatal("recreated file must be present when the parent watch was released")
 	}
 	w.UnwatchMissing(path)
 	w.Sync(nil)

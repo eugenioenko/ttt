@@ -98,7 +98,7 @@ func matchesFileWatchers(watchers []fileWatcher, roots []string, path string, ki
 }
 
 func (m *Manager) NotifyFileChange(path string, kind FileChangeType) {
-	if path == "" {
+	if m == nil || path == "" {
 		return
 	}
 	abs, err := filepath.Abs(path)
@@ -120,9 +120,7 @@ type fileBatch struct {
 	changes map[string]pendingFile
 }
 
-type pendingFile struct {
-	created, deleted bool
-}
+type pendingFile struct{ created, deleted bool }
 
 func (c *Client) queueFileChange(path string, kind FileChangeType) bool {
 	c.foldersMu.Lock()

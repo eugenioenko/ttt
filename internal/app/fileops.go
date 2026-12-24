@@ -41,7 +41,7 @@ func (a *App) FileOpNewFile(path string, reload func()) {
 			a.StatusError(i18n.Format("status.error", i18n.Args{"error": err.Error()}))
 			return
 		}
-		a.notifyLSPFileChange(newPath, lsp.FileCreated)
+		a.LspManager.NotifyFileChange(newPath, lsp.FileCreated)
 		a.invalidateRepositoryPath(newPath, RepositoryWorktree)
 		reload()
 		if err := a.EditorGroup.OpenFile(newPath); err != nil {
@@ -90,8 +90,8 @@ func (a *App) FileOpRename(path string, reload func()) {
 			a.StatusError(i18n.Format("status.error", i18n.Args{"error": err.Error()}))
 			return
 		}
-		a.notifyLSPFileChange(path, lsp.FileDeleted)
-		a.notifyLSPFileChange(newPath, lsp.FileCreated)
+		a.LspManager.NotifyFileChange(path, lsp.FileDeleted)
+		a.LspManager.NotifyFileChange(newPath, lsp.FileCreated)
 		a.invalidateRepositoryPath(path, RepositoryWorktree)
 		a.invalidateRepositoryPath(newPath, RepositoryWorktree)
 		for _, group := range a.editorGroups() {
@@ -129,7 +129,7 @@ func (a *App) FileOpDuplicate(path string, reload func()) {
 		a.StatusError(fileOpDuplicateMessage(err))
 		return
 	}
-	a.notifyLSPFileChange(newPath, lsp.FileCreated)
+	a.LspManager.NotifyFileChange(newPath, lsp.FileCreated)
 	a.invalidateRepositoryPath(newPath, RepositoryWorktree)
 	reload()
 	a.StatusNotify(i18n.Format("files.duplicated", i18n.Args{"name": filepath.Base(newPath)}))
@@ -371,7 +371,7 @@ func (a *App) completeFileDelete(path string, useTrash bool, reload func(), err 
 		a.StatusError(message)
 		return
 	}
-	a.notifyLSPFileChange(path, deletionType(path))
+	a.LspManager.NotifyFileChange(path, deletionType(path))
 	a.invalidateRepositoryPath(path, RepositoryWorktree)
 	reload()
 	message := i18n.Format("files.deletedPermanently", i18n.Args{"name": name})

@@ -52,11 +52,11 @@ func (a *App) StartWatcher() {
 func (a *App) notifyLSPWatchEvent(ev fsnotify.Event) {
 	switch {
 	case ev.Op&(fsnotify.Remove|fsnotify.Rename) != 0:
-		a.notifyLSPFileChange(ev.Name, lsp.FileDeleted)
+		a.LspManager.NotifyFileChange(ev.Name, lsp.FileDeleted)
 	case ev.Has(fsnotify.Create):
-		a.notifyLSPFileChange(ev.Name, a.creationType(ev.Name))
+		a.LspManager.NotifyFileChange(ev.Name, a.creationType(ev.Name))
 	case ev.Has(fsnotify.Write):
-		a.notifyLSPFileChange(ev.Name, lsp.FileChanged)
+		a.LspManager.NotifyFileChange(ev.Name, lsp.FileChanged)
 	}
 }
 
@@ -78,12 +78,6 @@ func deletionType(path string) lsp.FileChangeType {
 	return lsp.FileChanged
 }
 
-func (a *App) notifyLSPFileChange(path string, kind lsp.FileChangeType) {
-	if a.LspManager != nil {
-		a.LspManager.NotifyFileChange(path, kind)
-	}
-}
-
 func (a *App) saveAndNotify(path string, save func() bool) bool {
 	if a.LspManager == nil || path == "" {
 		return save()
@@ -101,7 +95,7 @@ func (a *App) saveAndNotify(path string, save func() bool) bool {
 	if !save() {
 		return false
 	}
-	a.notifyLSPFileChange(path, kind)
+	a.LspManager.NotifyFileChange(path, kind)
 	return true
 }
 
