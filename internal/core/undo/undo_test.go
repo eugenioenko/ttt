@@ -138,6 +138,29 @@ func TestBatchCommandUndoStack(t *testing.T) {
 	}
 }
 
+func TestAppendToTopKeepsRedoCursorOnInitiatingEdit(t *testing.T) {
+	b := &buffer.Buffer{Lines: []string{" + "}}
+	s := &UndoStack{}
+	init := &InsertRuneCommand{Line: 0, Col: 0, Rune: 'x'}
+	init.Apply(b)
+	s.Push(init)
+	mirror := &InsertStringCommand{Line: 0, Col: 4, Text: "x"}
+	mirror.Apply(b)
+	s.AppendToTop(mirror)
+
+	if b.Lines[0] != "x + x" {
+		t.Fatalf("buffer = %q, want %q", b.Lines[0], "x + x")
+	}
+	s.Undo(b)
+	pos := s.Redo(b)
+	if b.Lines[0] != "x + x" {
+		t.Fatalf("buffer after redo = %q, want %q", b.Lines[0], "x + x")
+	}
+	if pos == nil || pos.Line != 0 || pos.Col != 1 {
+		t.Fatalf("Redo cursor = %+v, want {0 1}", pos)
+	}
+}
+
 func TestUndoStack(t *testing.T) {
 	b := &buffer.Buffer{Lines: []string{"abc"}}
 	s := &UndoStack{}

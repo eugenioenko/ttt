@@ -127,10 +127,19 @@ func (s *UndoStack) AppendToTop(cmd EditCommand) {
 	}
 	top := s.undo[len(s.undo)-1]
 	if batch, ok := top.(*BatchCommand); ok {
+		if batch.After == nil {
+			if pos := cursorAfterRedo(batch); pos != nil {
+				batch.After = &EditPosition{Cursor: *pos}
+			}
+		}
 		batch.Commands = append(batch.Commands, cmd)
 		return
 	}
-	s.undo[len(s.undo)-1] = &BatchCommand{Commands: []EditCommand{top, cmd}}
+	batch := &BatchCommand{Commands: []EditCommand{top, cmd}}
+	if pos := cursorAfterRedo(top); pos != nil {
+		batch.After = &EditPosition{Cursor: *pos}
+	}
+	s.undo[len(s.undo)-1] = batch
 }
 
 // BreakGroup ends the current undo group so the next Push starts a new one.
