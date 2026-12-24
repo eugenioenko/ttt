@@ -212,6 +212,30 @@ func TestNestedSnippetMirrorsOuterPlaceholder(t *testing.T) {
 	}
 }
 
+func TestSnippetMirrorBeforeCursorRemapsCursor(t *testing.T) {
+	e := newSnippetTestEditor("foo xx foo")
+	e.StartSnippet([]SnippetStop{
+		{Index: 1, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 3},
+		{Index: 1, StartLine: 0, StartCol: 7, EndLine: 0, EndCol: 10},
+	})
+	e.Selection.Start(0, 7)
+	e.Cursor.Line, e.Cursor.Col = 0, 10
+	e.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "x", 0))
+	if got := e.Buf.Lines[0]; got != "x xx x" {
+		t.Fatalf("buffer = %q, want %q", got, "x xx x")
+	}
+	if e.Cursor.Col != 6 {
+		t.Fatalf("cursor after shrink = %d, want 6", e.Cursor.Col)
+	}
+	e.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "y", 0))
+	if got := e.Buf.Lines[0]; got != "xy xx xy" {
+		t.Fatalf("buffer after next input = %q, want %q", got, "xy xx xy")
+	}
+	if e.Cursor.Col != 8 {
+		t.Fatalf("cursor after grow = %d, want 8", e.Cursor.Col)
+	}
+}
+
 func TestNestedSnippetResumesParent(t *testing.T) {
 	e := newSnippetTestEditor("outer inner tail")
 	e.StartSnippet([]SnippetStop{

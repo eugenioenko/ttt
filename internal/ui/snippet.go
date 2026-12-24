@@ -426,28 +426,58 @@ func (e *EditorPaneWidget) replaceSnippetRange(start, end selection.Position, te
 			e.Undo.AppendToTop(del)
 		}
 	}
-	if text == "" {
-		return
-	}
-	lines := strings.Split(text, "\n")
-	if len(lines) == 1 {
-		cmd := &undo.InsertStringCommand{Line: start.Line, Col: start.Col, Text: lines[0]}
-		e.applyAutoClosingEdit(cmd)
-		if e.Undo != nil {
-			e.Undo.AppendToTop(cmd)
+	if text != "" {
+		lines := strings.Split(text, "\n")
+		if len(lines) == 1 {
+			cmd := &undo.InsertStringCommand{Line: start.Line, Col: start.Col, Text: lines[0]}
+			e.applyAutoClosingEdit(cmd)
+			if e.Undo != nil {
+				e.Undo.AppendToTop(cmd)
+			}
+		} else {
+			suffix := ""
+			if start.Line >= 0 && start.Line < len(e.Buf.Lines) {
+				runes := []rune(e.Buf.Lines[start.Line])
+				col := min(max(start.Col, 0), len(runes))
+				suffix = string(runes[col:])
+			}
+			cmd := &undo.PasteCommand{Line: start.Line, Col: start.Col, Text: text, Suffix: suffix}
+			e.applyAutoClosingEdit(cmd)
+			if e.Undo != nil {
+				e.Undo.AppendToTop(cmd)
+			}
 		}
-		return
 	}
-	suffix := ""
-	if start.Line >= 0 && start.Line < len(e.Buf.Lines) {
-		runes := []rune(e.Buf.Lines[start.Line])
-		col := min(max(start.Col, 0), len(runes))
-		suffix = string(runes[col:])
+	e.remapAfterSnippetReplace(start, end, text)
+}
+
+func (e *EditorPaneWidget) remapAfterSnippetReplace(start, end selection.Position, text string) {
+	insertedEnd := start
+	if text != "" {
+		lines := strings.Split(text, "\n")
+		if len(lines) == 1 {
+			insertedEnd.Col += len([]rune(lines[0]))
+		} else {
+			insertedEnd.Line += len(lines) - 1
+			insertedEnd.Col = len([]rune(lines[len(lines)-1]))
+		}
 	}
-	cmd := &undo.PasteCommand{Line: start.Line, Col: start.Col, Text: text, Suffix: suffix}
-	e.applyAutoClosingEdit(cmd)
-	if e.Undo != nil {
-		e.Undo.AppendToTop(cmd)
+	mapPos := func(p selection.Position) selection.Position {
+		if !snippetPosLess(start, p) {
+			return p
+		}
+		if snippetPosLess(p, end) {
+			return start
+		}
+		if p.Line == end.Line {
+			return selection.Position{Line: insertedEnd.Line, Col: insertedEnd.Col + p.Col - end.Col}
+		}
+		return selection.Position{Line: p.Line + insertedEnd.Line - end.Line, Col: p.Col}
+	}
+	cursor := mapPos(selection.Position{Line: e.Cursor.Line, Col: e.Cursor.Col})
+	e.Cursor.Line, e.Cursor.Col = cursor.Line, cursor.Col
+	if e.Selection != nil && e.Selection.Active {
+		e.Selection.Anchor = mapPos(e.Selection.Anchor)
 	}
 }
 
