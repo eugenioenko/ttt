@@ -1,0 +1,20 @@
+[
+  {
+    "check": "diagnostic",
+    "file": "test.py",
+    "at": "1:8",
+    "expect": "imported but unused"
+  },
+  {
+    "check": "diagnostic",
+    "file": "test.py",
+    "at": "5:12",
+    "expect": "Operator \"+\" not supported"
+  },
+  {
+    "check": "hover",
+    "file": "test.py",
+    "at": "8:8",
+    "expect": "(function)"
+  }
+]

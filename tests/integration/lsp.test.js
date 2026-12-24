@@ -165,6 +165,15 @@ async function showOnRequest(editor, command, expected) {
   }, `${command} never showed: ${expected}`);
 }
 
+async function typeUntilShown(editor, character, expected) {
+  await editor.until(async () => {
+    await editor.type(character);
+    if (await editor.shows(expected)) return true;
+    await editor.run("key escape; key backspace");
+    return false;
+  }, `typing never showed: ${expected}`);
+}
+
 const checks = {
   diagnostic: (editor, { expect }) =>
     showOnRequest(editor, "Show Hover", expect),
@@ -172,21 +181,14 @@ const checks = {
   hover: (editor, { expect }) => showOnRequest(editor, "Show Hover", expect),
 
   async completion(editor, { type, expect: expected }) {
-    await editor.type(type);
-    if (await editor.shows(expected)) return;
-    await editor.run("key escape");
-    await showOnRequest(editor, "Trigger Autocomplete", expected);
+    await editor.type(type.slice(0, -1));
+    await typeUntilShown(editor, type.at(-1), expected);
   },
 
   async signature(editor, { type, expect: expected }) {
     await editor.type(type.slice(0, -1));
     await editor.run("key escape");
-    await editor.until(async () => {
-      await editor.type(type.at(-1));
-      if (await editor.shows(expected)) return true;
-      await editor.run("key escape; key backspace");
-      return false;
-    }, `signature help never showed: ${expected}`);
+    await typeUntilShown(editor, type.at(-1), expected);
   },
 
   async definition(editor, { expect: expected }) {

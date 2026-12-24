@@ -1,15 +1,13 @@
-<script>
-  let count = 0;
-  let name = 'world';
+<script lang="ts">
+  let count: number = "zero";
 
-  function increment() {
-    count += 1;
+  function increment(amount: number) {
+    count += amount;
   }
 </script>
 
 <main>
-  <h1>Hello {name}!</h1>
-  <button on:click={increment}>
+  <button on:click={() => increment(1)}>
     Count: {count}
   </button>
 </main>

@@ -11,9 +11,6 @@
           ".css": "css",
           ".scss": "scss",
           ".less": "less"
-        },
-        "settings": {
-          "css": {}
         }
       }
     }

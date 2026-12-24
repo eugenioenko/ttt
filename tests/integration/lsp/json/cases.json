@@ -9,7 +9,14 @@
     "check": "completion",
     "file": "completion.json",
     "at": "2:55",
-    "type": ",\n\"",
-    "expect": "additionalItems"
+    "type": ",\n\"addit",
+    "expect": "additionalProperties"
+  },
+  {
+    "check": "completion",
+    "file": "completion.json",
+    "at": "2:55",
+    "type": ",\n\"type\": \"arr",
+    "expect": "\"array\""
   }
 ]
