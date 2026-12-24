@@ -41,6 +41,7 @@ type editorTab struct {
 	Highlighter *highlight.Highlighter
 	Diagnostics []Diagnostic
 	Folds       *fold.State
+	snippets    *snippetStack
 	TabSize     int
 	UseTabs     bool
 	Content     Widget

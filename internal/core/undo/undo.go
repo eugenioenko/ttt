@@ -1,6 +1,7 @@
 package undo
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 
@@ -114,6 +115,24 @@ func (s *UndoStack) Push(cmd EditCommand) {
 	}
 }
 
+// AppendToTop adds a command to the most recent undo entry, so it is undone
+// together with the edit it followed. It does not apply the command.
+func (s *UndoStack) AppendToTop(cmd EditCommand) {
+	if IsNoop(cmd) {
+		return
+	}
+	if len(s.undo) == 0 {
+		s.undo = append(s.undo, &BatchCommand{Commands: []EditCommand{cmd}})
+		return
+	}
+	top := s.undo[len(s.undo)-1]
+	if batch, ok := top.(*BatchCommand); ok {
+		batch.Commands = append(batch.Commands, cmd)
+		return
+	}
+	s.undo[len(s.undo)-1] = &BatchCommand{Commands: []EditCommand{top, cmd}}
+}
+
 // BreakGroup ends the current undo group so the next Push starts a new one.
 func (s *UndoStack) BreakGroup() {
 	s.grouping = false
@@ -130,7 +149,16 @@ func canGroup(grp *BatchCommand, cmd EditCommand) bool {
 	if len(grp.Commands) == 0 {
 		return false
 	}
-	last := grp.Commands[len(grp.Commands)-1]
+	var last EditCommand
+	for _, v := range slices.Backward(grp.Commands) {
+		switch v.(type) {
+		case *InsertRuneCommand, *DeleteRuneCommand:
+			last = v
+		}
+		if last != nil {
+			break
+		}
+	}
 	switch lc := last.(type) {
 	case *InsertRuneCommand:
 		if ic, ok := cmd.(*InsertRuneCommand); ok {

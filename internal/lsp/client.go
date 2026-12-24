@@ -407,7 +407,7 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 				TypeDefinition: LocationClientCapabilities{LinkSupport: true},
 				Completion: &CompletionClientCapabilities{
 					CompletionItem: &CompletionItemClientCapabilities{
-						SnippetSupport: false,
+						SnippetSupport: true,
 						ResolveSupport: &CompletionItemResolveSupport{
 							Properties: []string{"additionalTextEdits"},
 						},

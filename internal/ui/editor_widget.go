@@ -79,6 +79,7 @@ type EditorPaneWidget struct {
 	hscrollbar                       HScrollbar
 	Diagnostics                      []Diagnostic
 	Folds                            *fold.State
+	snippets                         *snippetStack
 	OnChange                         func()
 	bufferDirty                      bool
 	Multi                            *multicursor.MultiCursor
@@ -521,6 +522,7 @@ func (e *EditorPaneWidget) undoSelectionPosition() *undo.EditPosition {
 
 func (e *EditorPaneWidget) FlushOnChange() {
 	if e.bufferDirty {
+		e.SyncSnippets()
 		e.bufferDirty = false
 		e.resetWidthCache()
 		e.bracketColorDirty = true
@@ -620,11 +622,15 @@ func (e *EditorPaneWidget) pasteText(text string) {
 
 func (e *EditorPaneWidget) HandleEvent(ev tcell.Event) EventResult {
 	if mev, ok := ev.(*tcell.EventMouse); ok {
-		return e.handleMouse(mev)
+		result := e.handleMouse(mev)
+		e.SyncSnippets()
+		return result
 	}
 	e.observeLinkInput(ev)
 	if kev, ok := ev.(*tcell.EventKey); ok {
-		return e.handleKey(kev)
+		result := e.handleKey(kev)
+		e.SyncSnippets()
+		return result
 	}
 	return EventIgnored
 }

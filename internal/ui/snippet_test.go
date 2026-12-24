@@ -1,0 +1,147 @@
+package ui
+
+import (
+	"testing"
+
+	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/core/cursor"
+	"github.com/eugenioenko/ttt/v2/internal/core/selection"
+	"github.com/eugenioenko/ttt/v2/internal/core/undo"
+	"github.com/eugenioenko/ttt/v2/internal/view"
+	"github.com/gdamore/tcell/v3"
+)
+
+func newSnippetTestEditor(line string) *EditorPaneWidget {
+	buf := &buffer.Buffer{Lines: []string{line}}
+	cur := &cursor.Cursor{}
+	vp := &view.Viewport{Width: 80, Height: 24}
+	e := NewEditorPaneWidget(buf, cur, vp)
+	e.Selection = &selection.Selection{}
+	e.Undo = &undo.UndoStack{}
+	e.TabSize = 4
+	return e
+}
+
+func pressSnippetKey(e *EditorPaneWidget, key tcell.Key) {
+	e.HandleEvent(tcell.NewEventKey(key, "", 0))
+}
+
+func TestSnippetTabNavigationAndEscape(t *testing.T) {
+	e := newSnippetTestEditor("fn(a, b)")
+	e.StartSnippet([]SnippetStop{
+		{Index: 1, StartLine: 0, StartCol: 3, EndLine: 0, EndCol: 4},
+		{Index: 2, StartLine: 0, StartCol: 6, EndLine: 0, EndCol: 7},
+		{Index: 0, StartLine: 0, StartCol: 8, EndLine: 0, EndCol: 8},
+	})
+	e.Selection.Start(0, 3)
+	e.Cursor.Line, e.Cursor.Col = 0, 4
+
+	pressSnippetKey(e, tcell.KeyTab)
+	if e.Cursor.Line != 0 || e.Cursor.Col != 7 || !e.Selection.Active || e.Selection.Anchor.Col != 6 {
+		t.Fatalf("after tab cursor/selection = %+v/%+v", e.Cursor, e.Selection)
+	}
+	pressSnippetKey(e, tcell.KeyBacktab)
+	if e.Cursor.Col != 4 || !e.Selection.Active || e.Selection.Anchor.Col != 3 {
+		t.Fatalf("after backtab cursor/selection = %+v/%+v", e.Cursor, e.Selection)
+	}
+	pressSnippetKey(e, tcell.KeyEscape)
+	if e.SnippetActive() {
+		t.Fatal("escape did not end the snippet")
+	}
+	if got := e.Buf.Lines[0]; got != "fn(a, b)" {
+		t.Fatalf("buffer = %q", got)
+	}
+}
+
+func TestSnippetEndsAtZeroAndAfterLast(t *testing.T) {
+	e := newSnippetTestEditor("fn(a, b)")
+	e.StartSnippet([]SnippetStop{
+		{Index: 1, StartLine: 0, StartCol: 3, EndLine: 0, EndCol: 4},
+		{Index: 0, StartLine: 0, StartCol: 8, EndLine: 0, EndCol: 8},
+	})
+	e.Selection.Start(0, 3)
+	e.Cursor.Line, e.Cursor.Col = 0, 4
+	pressSnippetKey(e, tcell.KeyTab)
+	if e.SnippetActive() || e.Cursor.Col != 8 {
+		t.Fatalf("zero stop: active=%v cursor=%+v", e.SnippetActive(), e.Cursor)
+	}
+
+	e = newSnippetTestEditor("fn(a, b)")
+	e.StartSnippet([]SnippetStop{
+		{Index: 1, StartLine: 0, StartCol: 3, EndLine: 0, EndCol: 4},
+	})
+	e.Selection.Start(0, 3)
+	e.Cursor.Line, e.Cursor.Col = 0, 4
+	pressSnippetKey(e, tcell.KeyTab)
+	if e.SnippetActive() || e.Cursor.Col != 4 {
+		t.Fatalf("last placeholder: active=%v cursor=%+v", e.SnippetActive(), e.Cursor)
+	}
+}
+
+func TestSnippetRepeatedPlaceholderMirrorsAndUndoesTogether(t *testing.T) {
+	e := newSnippetTestEditor("x = x")
+	e.StartSnippet([]SnippetStop{
+		{Index: 1, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 1},
+		{Index: 1, StartLine: 0, StartCol: 4, EndLine: 0, EndCol: 5},
+	})
+	e.Selection.Start(0, 0)
+	e.Cursor.Line, e.Cursor.Col = 0, 1
+	e.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "y", 0))
+	if got := e.Buf.Lines[0]; got != "y = y" {
+		t.Fatalf("mirrored buffer = %q, want %q", got, "y = y")
+	}
+	e.Undo.Undo(e.Buf)
+	if got := e.Buf.Lines[0]; got != "x = x" {
+		t.Fatalf("one undo = %q, want %q", got, "x = x")
+	}
+}
+
+func TestSnippetFollowsEditBeforeIt(t *testing.T) {
+	e := newSnippetTestEditor("x = y")
+	e.StartSnippet([]SnippetStop{
+		{Index: 1, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 1},
+		{Index: 2, StartLine: 0, StartCol: 4, EndLine: 0, EndCol: 5},
+	})
+	e.Selection.Start(0, 0)
+	e.Cursor.Line, e.Cursor.Col = 0, 1
+	e.ExecCommand(&undo.InsertStringCommand{Line: 0, Col: 0, Text: "pre "})
+	e.Selection.Start(0, 4)
+	e.Cursor.Line, e.Cursor.Col = 0, 5
+	pressSnippetKey(e, tcell.KeyTab)
+	if e.Cursor.Col != 9 || e.Selection.Anchor.Col != 8 {
+		t.Fatalf("placeholder did not follow edit: cursor=%+v selection=%+v", e.Cursor, e.Selection)
+	}
+}
+
+func TestSnippetEndsWhenCursorLeaves(t *testing.T) {
+	e := newSnippetTestEditor("ab cd")
+	e.StartSnippet([]SnippetStop{
+		{Index: 1, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 2},
+	})
+	e.Selection.Start(0, 0)
+	e.Cursor.Line, e.Cursor.Col = 0, 2
+	e.Cursor.Col = 5
+	e.SyncSnippets()
+	if e.SnippetActive() {
+		t.Fatal("cursor outside snippet left it active")
+	}
+}
+
+func TestNestedSnippetResumesParent(t *testing.T) {
+	e := newSnippetTestEditor("outer inner tail")
+	e.StartSnippet([]SnippetStop{
+		{Index: 1, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 5},
+		{Index: 2, StartLine: 0, StartCol: 16, EndLine: 0, EndCol: 20},
+	})
+	e.Selection.Start(0, 6)
+	e.Cursor.Line, e.Cursor.Col = 0, 11
+	e.StartSnippet([]SnippetStop{
+		{Index: 1, StartLine: 0, StartCol: 6, EndLine: 0, EndCol: 11},
+	})
+	e.Selection.Start(0, 6)
+	e.Cursor.Line, e.Cursor.Col = 0, 11
+	pressSnippetKey(e, tcell.KeyTab)
+	if !e.SnippetActive() || e.Cursor.Col != 20 || e.Selection.Anchor.Col != 16 {
+		t.Fatalf("parent not resumed: active=%v cursor=%+v selection=%+v", e.SnippetActive(), e.Cursor, e.Selection)
+	}
+}

@@ -455,9 +455,10 @@ func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit
 	if editor.Selection != nil {
 		editor.Selection.Clear()
 	}
+	stopOrigin := cursor
 	if stop, ok := snippet.FirstStop(); ok {
-		stopLine, stopCol := snippetPosition(text, cursor.Line, cursor.Character, stop.Offset)
-		stopEndLine, stopEndCol := snippetPosition(text, cursor.Line, cursor.Character, stop.Offset+stop.Length)
+		stopLine, stopCol := snippetPosition(text, stopOrigin.Line, stopOrigin.Character, stop.Offset)
+		stopEndLine, stopEndCol := snippetPosition(text, stopOrigin.Line, stopOrigin.Character, stop.Offset+stop.Length)
 		if stop.Length > 0 {
 			editor.Selection.Start(stopLine, stopCol)
 			cursor.Line, cursor.Character = stopEndLine, stopEndCol
@@ -465,9 +466,20 @@ func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit
 			cursor.Line, cursor.Character = stopLine, stopCol
 		}
 	} else {
-		cursor.Line, cursor.Character = snippetPosition(text, cursor.Line, cursor.Character, len([]rune(text)))
+		cursor.Line, cursor.Character = snippetPosition(text, stopOrigin.Line, stopOrigin.Character, len([]rune(text)))
+	}
+	var snippetStops []ui.SnippetStop
+	for _, stop := range snippet.Stops {
+		sl, sc := snippetPosition(text, stopOrigin.Line, stopOrigin.Character, stop.Offset)
+		el, ec := snippetPosition(text, stopOrigin.Line, stopOrigin.Character, stop.Offset+stop.Length)
+		snippetStops = append(snippetStops, ui.SnippetStop{
+			Index: stop.Index, StartLine: sl, StartCol: sc, EndLine: el, EndCol: ec,
+		})
 	}
 	a.applyRuneTextEdits(append(edits, additional...), &cursor)
+	if len(snippetStops) > 0 {
+		editor.StartSnippet(snippetStops)
+	}
 	return true
 }
 
