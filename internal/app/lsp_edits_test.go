@@ -113,3 +113,20 @@ func TestFormattingMovesBothEndsOfSelection(t *testing.T) {
 		t.Fatalf("selection = %q, want test", got)
 	}
 }
+
+func TestFormattingDropsStaleSecondaryCursor(t *testing.T) {
+	a := completionTestApp(t, "a.go", "keep\nremove this\n")
+	moveCursor(a, 0, 4)
+	a.EditorGroup.AddCursor(1, 11)
+	if !a.EditorGroup.IsMultiCursorActive() {
+		t.Fatal("missing secondary cursor")
+	}
+	a.ApplyTextEdits([]lsp.TextEdit{lineRangeEdit(1, 2, "")})
+	if a.EditorGroup.IsMultiCursorActive() {
+		t.Fatal("secondary cursor survived deletion of its line")
+	}
+	a.EditorGroup.Editor.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "x", tcell.ModNone))
+	if got := strings.Join(a.EditorGroup.ActiveBuffer().Lines, "\n"); got != "keepx\n" {
+		t.Fatalf("after typing: %q", got)
+	}
+}

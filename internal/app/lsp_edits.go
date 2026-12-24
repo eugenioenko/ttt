@@ -127,6 +127,9 @@ func (a *App) ApplyTextEdits(edits []lsp.TextEdit) {
 		a.StatusWarn(i18n.Text("status.workspaceEditNotApplied"))
 		return
 	}
+	if len(edits) > 0 && a.EditorGroup.IsMultiCursorActive() {
+		a.EditorGroup.CollapseMultiCursor()
+	}
 	a.applyRuneTextEdits(runeTextEdits(a.EditorGroup.Editor.Buf.Lines, edits), nil)
 }
 
