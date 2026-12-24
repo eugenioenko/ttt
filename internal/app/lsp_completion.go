@@ -473,7 +473,8 @@ func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit
 	} else {
 		cursor.Line, cursor.Character = snippetPosition(text, cursor.Line, cursor.Character, len([]rune(text)))
 	}
-	a.applyRuneTextEdits(append(edits, additional...), &cursor)
+	// An import inserted where the word starts belongs before it.
+	a.applyRuneTextEdits(append(additional, edits...), &cursor)
 	return true
 }
 

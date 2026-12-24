@@ -463,3 +463,24 @@ func TestMultiRootCompletionTriggers(t *testing.T) {
 		t.Fatal("switching roots did not switch completion triggers")
 	}
 }
+
+func TestCompletionAutoImportWhereTheWordStarts(t *testing.T) {
+	a := completionTestApp(t, "a.ts", "load\n")
+	moveCursor(a, 0, 4)
+	a.completion.lines, a.completion.col = slices.Clone(a.EditorGroup.ActiveBuffer().Lines), 4
+	item := LspToUICompletions([]lsp.CompletionItem{{
+		Label:               "loadThings",
+		AdditionalTextEdits: []lsp.TextEdit{{NewText: "import { loadThings } from \"./lib\";\n\n"}},
+	}}, a.completion.lines)[0]
+	a.insertCompletion(item, &lsp.TextEdit{
+		Range:   lsp.Range{End: lsp.Position{Character: 4}},
+		NewText: "loadThings",
+	})
+	want := []string{`import { loadThings } from "./lib";`, "", "loadThings", ""}
+	if got := a.EditorGroup.ActiveBuffer().Lines; !slices.Equal(got, want) {
+		t.Fatalf("lines = %q, want %q", got, want)
+	}
+	if line, col := a.EditorGroup.ActiveCursor(); line != 2 || col != 10 {
+		t.Fatalf("cursor = %d:%d, want 2:10", line, col)
+	}
+}
