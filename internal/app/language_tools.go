@@ -56,7 +56,7 @@ func (a *App) newLanguageToolsView(settings func() *config.Settings, changed fun
 	if err != nil {
 		a.LogOutput("error", "languages", err.Error())
 	}
-	v := &languageToolsView{app: a, settings: settings, changed: changed, tools: tools, checking: map[string]bool{}}
+	v := &languageToolsView{app: a, settings: settings, changed: changed, tools: withVueTypeScript(tools), checking: map[string]bool{}}
 	v.detector = newToolDetector(a, v.onDetected)
 
 	v.table = widgets.NewTableWidget(widgets.TableConfig{
@@ -121,7 +121,7 @@ func (v *languageToolsView) columns() []widgets.TableColumn {
 }
 
 func toolName(t langtools.Tool) string {
-	if t.Kind == langtools.KindFormatter {
+	if t.Kind == langtools.KindFormatter || t.ID == "vue-typescript-plugin" {
 		return t.Command()[0]
 	}
 	return t.ID
