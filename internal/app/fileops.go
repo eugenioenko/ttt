@@ -75,7 +75,11 @@ func (a *App) watchedDirectory(path, other string) os.FileInfo {
 		return nil
 	}
 	for _, root := range a.LspManager.FileWatchRoots() {
-		if pathWithin(root, path) || pathWithin(root, other) || pathWithin(path, root) {
+		visible := func(name string) bool {
+			rel, err := filepath.Rel(root, cleanAbsolutePath(name))
+			return err == nil && filepath.IsLocal(rel) && !lsp.IgnoredWatchPath(rel)
+		}
+		if visible(path) || visible(other) || pathWithin(path, root) || pathWithin(other, root) {
 			if info, err := os.Lstat(path); err == nil && info.IsDir() {
 				return info
 			}
@@ -94,15 +98,14 @@ func fileDescendants(ctx context.Context, path string, dir os.FileInfo) ([]strin
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if err != nil {
+		if err != nil || child == path {
 			return nil
 		}
 		if entry.IsDir() {
-			switch entry.Name() {
-			case ".git", ".jj", "node_modules":
+			if lsp.IgnoredWatchPath(entry.Name()) {
 				return filepath.SkipDir
 			}
-		} else if child != path {
+		} else {
 			files = append(files, child)
 		}
 		return nil
@@ -110,32 +113,39 @@ func fileDescendants(ctx context.Context, path string, dir os.FileInfo) ([]strin
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	// Never remove a different directory that replaced the confirmed one
-	// while the snapshot was being collected.
-	now, err := os.Lstat(path)
-	if err == nil && !os.SameFile(dir, now) {
-		return nil, os.ErrNotExist
-	}
-	return files, err
+	return files, checkDirectory(path, dir)
 }
 
-func (a *App) notifyDirectoryRename(path, newPath string) {
-	dir := a.watchedDirectory(newPath, path)
+// Never remove or rename a different directory that replaced the
+// confirmed one while the snapshot was being collected.
+func checkDirectory(path string, dir os.FileInfo) error {
+	now, err := os.Lstat(path)
+	if err == nil && !os.SameFile(dir, now) {
+		return os.ErrNotExist
+	}
+	return err
+}
+
+func (a *App) beforeRename(path string, dir os.FileInfo, rename func([]string)) {
 	if dir == nil {
+		rename(nil)
 		return
 	}
+	// Once the destination is visible it can immediately be moved or
+	// deleted again. Capture the old paths before publishing the rename.
 	task := NewTask[[]string](a, asynctask.TaskOptions{})
 	task.Schedule(func(ctx context.Context) ([]string, error) {
-		return fileDescendants(ctx, newPath, dir)
+		return fileDescendants(ctx, path, dir)
 	}, func(files []string, err error) {
 		defer a.releaseTask(task)
+		if err == nil {
+			err = checkDirectory(path, dir)
+		}
 		if err != nil {
+			a.StatusError(i18n.Format("status.error", i18n.Args{"error": err.Error()}))
 			return
 		}
-		for _, child := range files {
-			a.notifyLSPFileChange(path+strings.TrimPrefix(child, newPath), lsp.FileDeleted)
-			a.notifyLSPFileChange(child, lsp.FileCreated)
-		}
+		rename(files)
 	})
 }
 
@@ -148,27 +158,32 @@ func (a *App) FileOpRename(path string, reload func()) {
 		if newPath == path {
 			return
 		}
-		if newInfo, err := os.Stat(newPath); err == nil {
-			oldInfo, oldErr := os.Stat(path)
-			if oldErr != nil || !os.SameFile(newInfo, oldInfo) {
-				a.StatusError(i18n.Format("status.renamedFileAlreadyExists", i18n.Args{"newName": newName}))
+		a.beforeRename(path, a.watchedDirectory(path, newPath), func(files []string) {
+			if newInfo, err := os.Stat(newPath); err == nil {
+				oldInfo, oldErr := os.Stat(path)
+				if oldErr != nil || !os.SameFile(newInfo, oldInfo) {
+					a.StatusError(i18n.Format("status.renamedFileAlreadyExists", i18n.Args{"newName": newName}))
+					return
+				}
+			}
+			if err := os.Rename(path, newPath); err != nil {
+				a.StatusError(i18n.Format("status.error", i18n.Args{"error": err.Error()}))
 				return
 			}
-		}
-		if err := os.Rename(path, newPath); err != nil {
-			a.StatusError(i18n.Format("status.error", i18n.Args{"error": err.Error()}))
-			return
-		}
-		a.notifyLSPFileChange(path, lsp.FileDeleted)
-		a.notifyLSPFileChange(newPath, lsp.FileCreated)
-		a.notifyDirectoryRename(path, newPath)
-		a.invalidateRepositoryPath(path, RepositoryWorktree)
-		a.invalidateRepositoryPath(newPath, RepositoryWorktree)
-		for _, group := range a.editorGroups() {
-			group.RenamePath(path, newPath)
-		}
-		a.renameHistoryPath(path, newPath)
-		reload()
+			a.notifyLSPFileChange(path, lsp.FileDeleted)
+			a.notifyLSPFileChange(newPath, lsp.FileCreated)
+			for _, child := range files {
+				a.notifyLSPFileChange(child, lsp.FileDeleted)
+				a.notifyLSPFileChange(newPath+strings.TrimPrefix(child, path), lsp.FileCreated)
+			}
+			a.invalidateRepositoryPath(path, RepositoryWorktree)
+			a.invalidateRepositoryPath(newPath, RepositoryWorktree)
+			for _, group := range a.editorGroups() {
+				group.RenamePath(path, newPath)
+			}
+			a.renameHistoryPath(path, newPath)
+			reload()
+		})
 	})
 }
 

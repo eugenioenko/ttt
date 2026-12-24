@@ -167,7 +167,7 @@ func (a *App) completeMerge() {
 			return
 		}
 		a.checkSaveFile(func() {
-			kind := saveChangeType(path)
+			kind := a.saveChangeType(path)
 			if !stillCurrent() || !g.SaveMergeResult(buf.SaveLines) {
 				return
 			}

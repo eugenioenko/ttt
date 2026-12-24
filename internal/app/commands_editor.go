@@ -298,7 +298,7 @@ func (a *App) saveFileAs(path string, onSaved func()) {
 	if oldPath != "" && lsp.FileURI(oldPath) == lsp.FileURI(path) {
 		path = oldPath
 	}
-	kind := saveChangeType(path)
+	kind := a.saveChangeType(path)
 	if a.EditorGroup.SaveAs(path) {
 		if oldPath == "" {
 			a.trackEditorChange()
@@ -453,15 +453,18 @@ func changedDuringSave(path string, before os.FileInfo) bool {
 	return before == nil || !os.SameFile(before, now) || before.Size() != now.Size() || !before.ModTime().Equal(now.ModTime())
 }
 
-func saveChangeType(path string) lsp.FileChangeType {
+func (a *App) saveChangeType(path string) lsp.FileChangeType {
 	if _, err := os.Stat(path); os.IsNotExist(err) {
 		return lsp.FileCreated
+	}
+	if a.LspManager != nil {
+		a.LspManager.BeforeFileSave(path)
 	}
 	return lsp.FileChanged
 }
 
 func (a *App) writeActiveFile(onSaved func(), offerSaveAs bool) {
-	kind := saveChangeType(a.EditorGroup.ActiveFilePath())
+	kind := a.saveChangeType(a.EditorGroup.ActiveFilePath())
 	if !a.EditorGroup.Save() {
 		if offerSaveAs || a.EditorGroup.IsActiveVirtual() {
 			a.showSaveFileAs(onSaved)

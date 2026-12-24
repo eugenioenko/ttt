@@ -73,16 +73,20 @@ func (f fileWatcher) matches(path, rel string, kind FileChangeType) bool {
 	return doublestar.MatchUnvalidated(f.pattern, filepath.ToSlash(rel))
 }
 
+func IgnoredWatchPath(rel string) bool {
+	for part := range strings.SplitSeq(filepath.ToSlash(rel), "/") {
+		if part == ".git" || part == ".jj" || part == "node_modules" {
+			return true
+		}
+	}
+	return false
+}
+
 func matchesFileWatchers(watchers []fileWatcher, roots []string, path string, kind FileChangeType) bool {
 	for _, root := range roots {
 		rel, err := filepath.Rel(root, path)
-		if err != nil || !filepath.IsLocal(rel) {
+		if err != nil || !filepath.IsLocal(rel) || IgnoredWatchPath(rel) {
 			continue
-		}
-		for part := range strings.SplitSeq(filepath.ToSlash(rel), "/") {
-			if part == ".git" || part == ".jj" || part == "node_modules" {
-				return false
-			}
 		}
 		for _, w := range watchers {
 			if w.matches(path, rel, kind) {
@@ -99,6 +103,27 @@ func (m *Manager) NotifyFileChange(path string, kind FileChangeType) {
 
 func (m *Manager) NotifyFileOperation(path string, kind FileChangeType) {
 	m.queueFileChange(path, kind, true)
+}
+
+// A creation already seen before starting the save cannot have come
+// from this save's atomic rename, even if the file exists now.
+func (m *Manager) BeforeFileSave(path string) {
+	abs, err := filepath.Abs(path)
+	if err != nil || path == "" {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, start := range m.servers {
+		if c := start.client; c != nil {
+			c.foldersMu.Lock()
+			if file := c.pendingFiles.changes[abs]; file.tentative {
+				file.tentative = false
+				c.pendingFiles.changes[abs] = file
+			}
+			c.foldersMu.Unlock()
+		}
+	}
 }
 
 func fileWatchRoots(root string, folders []WorkspaceFolder) []string {

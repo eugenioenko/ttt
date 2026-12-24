@@ -102,7 +102,7 @@ func (a *App) applyWorkspaceEditBatches(batches []lsp.FileEdits, rename bool) (i
 				saveFailed = true
 				continue
 			}
-			kind := saveChangeType(path)
+			kind := a.saveChangeType(path)
 			if !a.EditorGroup.Save() {
 				saveFailed = true
 				continue

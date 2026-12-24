@@ -239,6 +239,39 @@ func TestFileDescendants(t *testing.T) {
 	}
 }
 
+func TestFileDescendantsAcrossRenames(t *testing.T) {
+	root := t.TempDir()
+	src := filepath.Join(root, "src")
+	requireNoError(t, os.MkdirAll(filepath.Join(src, "deep"), 0700))
+	requireNoError(t, os.WriteFile(filepath.Join(src, "deep", "x.go"), nil, 0600))
+	a := &App{}
+	posted := make(chan func(), 1)
+	a.tasks.post = func(fn func()) error { posted <- fn; return nil }
+	for _, name := range []string{"node_modules", "dst"} {
+		dst := filepath.Join(root, name)
+		info, err := os.Lstat(src)
+		requireNoError(t, err)
+		var deleted []string
+		a.beforeRename(src, info, func(files []string) {
+			requireNoError(t, os.Rename(src, dst))
+			deleted = files
+		})
+		select {
+		case apply := <-posted:
+			if _, err := os.Lstat(dst); !os.IsNotExist(err) {
+				t.Fatal("destination visible before the source snapshot was delivered")
+			}
+			apply()
+		case <-time.After(time.Second):
+			t.Fatal("rename did not post completion")
+		}
+		if !slices.Equal(deleted, []string{filepath.Join(src, "deep", "x.go")}) {
+			t.Fatalf("missing old paths for %s: %v", src, deleted)
+		}
+		src = dst
+	}
+}
+
 func TestCopyTreeRecursive(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "folder")
