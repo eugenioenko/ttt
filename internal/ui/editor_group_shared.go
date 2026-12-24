@@ -31,6 +31,31 @@ func (g *EditorGroupWidget) snippetStacksForBuffer(buf *buffer.Buffer) []*snippe
 	return stacks
 }
 
+func (g *EditorGroupWidget) clearSnippetStacks(buf *buffer.Buffer) {
+	if buf == nil {
+		return
+	}
+	seen := map[*snippetStack]bool{}
+	clear := func(s *snippetStack) {
+		if s == nil || seen[s] {
+			return
+		}
+		seen[s] = true
+		if s.top != nil && s.top.buf == buf {
+			s.top = nil
+		}
+	}
+	if g.Editor != nil && g.Editor.Buf == buf {
+		clear(g.Editor.snippets)
+	}
+	if t := g.activeTab(); t != nil && t.Buf == buf {
+		clear(t.snippets)
+	}
+	for _, s := range g.snippetStacksForBuffer(buf) {
+		clear(s)
+	}
+}
+
 func (g *EditorGroupWidget) relatedGroups() []*EditorGroupWidget {
 	if g.RelatedGroups != nil {
 		return g.RelatedGroups()

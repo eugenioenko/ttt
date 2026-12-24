@@ -263,6 +263,30 @@ func TestSnippetTransformsSessionInOtherSharedGroup(t *testing.T) {
 	}
 }
 
+func TestUndoRedoClearsPeerSnippetStacks(t *testing.T) {
+	left, right := sharedTestGroups(t)
+	buf := left.ActiveBuffer()
+	buf.Lines = []string{"foo"}
+	left.Editor.Cursor.Line, left.Editor.Cursor.Col = 0, 3
+	left.Editor.Selection.Clear()
+	left.Editor.ExecCommand(&undo.InsertStringCommand{Line: 0, Col: 0, Text: "x"})
+	start := func() {
+		left.Editor.StartSnippet([]SnippetStop{
+			{Index: 1, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 1},
+		})
+	}
+	start()
+	right.Undo()
+	if left.activeTab().snippets.top != nil {
+		t.Fatal("undo did not clear a peer snippet stack")
+	}
+	start()
+	right.Redo()
+	if left.activeTab().snippets.top != nil {
+		t.Fatal("redo did not clear a peer snippet stack")
+	}
+}
+
 func TestExternalUnmappedEditInvalidatesSharedSnippet(t *testing.T) {
 	left, right := sharedTestGroups(t)
 	buf := left.ActiveBuffer()
