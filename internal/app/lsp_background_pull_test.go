@@ -193,7 +193,7 @@ func fakePullServersAppWithSettings(t *testing.T, settings config.Settings, inte
 		server.Command, server.Languages = []string{exe}, map[string]string{ext: ext[1:]}
 		servers[ext[1:]] = server
 	}
-	a.LspManager = lsp.NewManager(&config.LSPSettings{Servers: servers})
+	a.LspManager = lsp.NewManager(&config.LSPSettings{Servers: servers, ShareServers: settings.LSP.ShareServers})
 	t.Cleanup(a.LspManager.Shutdown)
 	dir := t.TempDir()
 	var paths []string
@@ -407,7 +407,10 @@ func TestBackgroundPullDoesNotStartARestartingServer(t *testing.T) {
 }
 
 func TestDocumentReopenedOnAnotherRootIsPulledAgain(t *testing.T) {
-	a, active, _ := pullServerApp(t, false)
+	settings := config.DefaultSettings()
+	settings.LSP.ShareServers = boolPtr(false)
+	a, paths := fakePullServersAppWithSettings(t, settings, false, "b.go", "a.go")
+	active := paths[1]
 	a.ScheduleDiagnosticPull(true)
 	if got := pulledMessage(a, active); got != "a.go#1" {
 		t.Fatalf("first pull = %q, want a.go#1", got)
@@ -415,7 +418,6 @@ func TestDocumentReopenedOnAnotherRootIsPulledAgain(t *testing.T) {
 
 	a.NotifyLSPClose(active, "")
 	a.EditorGroup.SetDiagnosticsSource(lspPullDiagnosticsSource("go"), active, nil)
-	a.LspManager.SetFolders([]string{filepath.Dir(active)})
 	a.Workspace = workspace.New([]string{t.TempDir()})
 	a.NotifyLSPOpen(active, "", []string{"package a", ""})
 	a.ScheduleDiagnosticPull(true)
