@@ -1,0 +1,21 @@
+[
+  {
+    "check": "diagnostic",
+    "file": "test.css",
+    "at": "4:5",
+    "expect": "Unknown property"
+  },
+  {
+    "check": "hover",
+    "file": "test.css",
+    "at": "2:4",
+    "expect": "Sets the color"
+  },
+  {
+    "check": "completion",
+    "file": "test.css",
+    "at": "3:19",
+    "type": "\nbackg",
+    "expect": "background-color"
+  }
+]

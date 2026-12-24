@@ -1,0 +1,34 @@
+[
+  {
+    "check": "diagnostic",
+    "file": "src/main.rs",
+    "at": "7:23",
+    "expect": "expected i32, found &str"
+  },
+  {
+    "check": "hover",
+    "file": "src/main.rs",
+    "at": "8:21",
+    "expect": "fixture"
+  },
+  {
+    "check": "completion",
+    "file": "src/main.rs",
+    "at": "8:35",
+    "type": "\ntotal.saturating_a",
+    "expect": "saturating_add"
+  },
+  {
+    "check": "signature",
+    "file": "src/main.rs",
+    "at": "8:35",
+    "type": "\ntotal.pow(",
+    "expect": "exp: u32"
+  },
+  {
+    "check": "definition",
+    "file": "src/main.rs",
+    "at": "8:21",
+    "expect": "2:4"
+  }
+]

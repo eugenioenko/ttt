@@ -1,0 +1,15 @@
+[
+  {
+    "check": "diagnostic",
+    "file": "test.json",
+    "at": "5:4",
+    "expect": "Expected comma"
+  },
+  {
+    "check": "completion",
+    "file": "completion.json",
+    "at": "2:55",
+    "type": ",\n\"",
+    "expect": "additionalItems"
+  }
+]

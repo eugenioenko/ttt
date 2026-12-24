@@ -1,0 +1,15 @@
+{
+  "debugMode": true,
+  "lsp": {
+    "servers": {
+      "lua": {
+        "command": [
+          "lua-language-server"
+        ],
+        "languages": {
+          ".lua": "lua"
+        }
+      }
+    }
+  }
+}
