@@ -102,6 +102,7 @@ func (w *Watcher) Sync(paths []string) {
 		}
 	}
 	for key, orig := range want {
+		// Re-registering a path must not consume a pending create event.
 		if w.missing[key] {
 			if _, tracked := w.files[key]; tracked {
 				continue
@@ -109,7 +110,6 @@ func (w *Watcher) Sync(paths []string) {
 			if _, err := os.Stat(key); os.IsNotExist(err) {
 				continue
 			}
-			delete(w.missing, key)
 		}
 		if _, ok := w.files[key]; !ok {
 			w.trackLocked(key, orig)
@@ -274,12 +274,10 @@ func (w *Watcher) run() {
 func (w *Watcher) handle(key string, op fsnotify.Op) {
 	w.mu.Lock()
 	orig, tracked := w.files[key]
-	if !tracked || w.closed {
-		w.mu.Unlock()
-		return
+	if tracked || w.missing[key] {
+		w.missing[key] = op&(fsnotify.Remove|fsnotify.Rename) != 0
 	}
-	w.missing[key] = op&(fsnotify.Remove|fsnotify.Rename) != 0
-	if w.onChange == nil {
+	if !tracked || w.closed || w.onChange == nil {
 		w.mu.Unlock()
 		return
 	}

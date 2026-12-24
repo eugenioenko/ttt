@@ -72,10 +72,10 @@ func (a *App) creationType(path string) lsp.FileChangeType {
 
 func deletionType(path string) lsp.FileChangeType {
 	// A replacement can appear before the UI receives the trash completion.
-	if _, err := os.Lstat(path); err == nil {
-		return lsp.FileChanged
+	if _, err := os.Lstat(path); os.IsNotExist(err) {
+		return lsp.FileDeleted
 	}
-	return lsp.FileDeleted
+	return lsp.FileChanged
 }
 
 func (a *App) notifyLSPFileChange(path string, kind lsp.FileChangeType) {

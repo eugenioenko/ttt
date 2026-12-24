@@ -16,7 +16,7 @@ import (
 	"github.com/gdamore/tcell/v3"
 )
 
-func TestWatchedFileSaveBeforeCreateDelivery(t *testing.T) {
+func TestWatchedFileDelayedEvents(t *testing.T) {
 	dir := t.TempDir()
 	fresh, existing := filepath.Join(dir, "new.go"), filepath.Join(dir, "old.go")
 	requireNoError(t, os.WriteFile(existing, nil, 0600))
@@ -40,20 +40,21 @@ func TestWatchedFileSaveBeforeCreateDelivery(t *testing.T) {
 			t.Fatalf("delayed event for %s = %d, want %d", file, got, want)
 		}
 	}
+	requireNoError(t, os.Remove(existing))
 	w.UnwatchMissing(existing)
-	if a.creationType(existing) != lsp.FileCreated {
-		t.Fatal("a later recreation was treated as a replacement")
-	}
-}
-
-func TestWatchedFileTrashCompletion(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "note.go")
-	if deletionType(path) != lsp.FileDeleted {
+	if deletionType(existing) != lsp.FileDeleted {
 		t.Fatal("missing file was not reported as deleted")
 	}
-	requireNoError(t, os.WriteFile(path, nil, 0600))
-	if deletionType(path) != lsp.FileChanged {
+	requireNoError(t, os.WriteFile(existing, nil, 0600))
+	w.Sync([]string{fresh, existing})
+	if a.creationType(existing) != lsp.FileCreated {
+		t.Fatal("re-registering a recreated file masked its creation")
+	}
+	if deletionType(existing) != lsp.FileChanged {
 		t.Fatal("trash completion masked a replacement")
+	}
+	if deletionType("\x00") == lsp.FileDeleted {
+		t.Fatal("a failed stat was mistaken for a missing file")
 	}
 }
 
