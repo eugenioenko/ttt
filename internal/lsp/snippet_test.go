@@ -103,7 +103,7 @@ func TestExpandSnippet(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := ExpandSnippet(tt.src)
+			got := ExpandSnippet(tt.src, SnippetContext{})
 			if got.Text != tt.text {
 				t.Fatalf("text = %q, want %q", got.Text, tt.text)
 			}
@@ -126,12 +126,69 @@ func TestExpandSnippetUnterminatedDefaultsTerminate(t *testing.T) {
 	}
 	src := b.String()
 
-	got := ExpandSnippet(src)
+	got := ExpandSnippet(src, SnippetContext{})
 	if got.Text != src {
 		t.Fatalf("text changed: got %q, want input unchanged", got.Text)
 	}
 	if len(got.Stops) != 0 {
 		t.Fatalf("stops = %#v, want none", got.Stops)
+	}
+}
+
+func TestExpandSnippetVariables(t *testing.T) {
+	ctx := SnippetContext{
+		FilePath:        "/work/project/src/main.go",
+		WorkspaceFolder: "/work/project",
+		SelectedText:    "picked",
+		CurrentLine:     "func main() {",
+		CurrentWord:     "main",
+		LineIndex:       4,
+		LineNumber:      5,
+		CursorIndex:     0,
+		CursorNumber:    1,
+	}
+	tests := []struct {
+		name string
+		src  string
+		text string
+	}{
+		{name: "filename", src: `$TM_FILENAME`, text: `main.go`},
+		{name: "braced filename base", src: `${TM_FILENAME_BASE}`, text: `main`},
+		{name: "directory", src: `$TM_DIRECTORY`, text: `/work/project/src`},
+		{name: "file path", src: `${TM_FILEPATH}`, text: `/work/project/src/main.go`},
+		{name: "relative file path", src: `$RELATIVE_FILEPATH`, text: `src/main.go`},
+		{name: "workspace name", src: `$WORKSPACE_NAME`, text: `project`},
+		{name: "workspace folder", src: `${WORKSPACE_FOLDER}`, text: `/work/project`},
+		{name: "selected text", src: `$TM_SELECTED_TEXT`, text: `picked`},
+		{name: "current line", src: `$TM_CURRENT_LINE`, text: `func main() {`},
+		{name: "current word", src: `$TM_CURRENT_WORD`, text: `main`},
+		{name: "line index", src: `$TM_LINE_INDEX`, text: `4`},
+		{name: "line number", src: `$TM_LINE_NUMBER`, text: `5`},
+		{name: "cursor index", src: `$CURSOR_INDEX`, text: `0`},
+		{name: "cursor number", src: `$CURSOR_NUMBER`, text: `1`},
+		{name: "default variable", src: `${TM_SELECTED_TEXT:fallback}`, text: `picked`},
+		{name: "empty variable uses default", src: `${UNKNOWN_VAR:fallback}`, text: `fallback`},
+		{name: "variable before placeholder", src: `${1:foo} $TM_FILENAME $0`, text: `foo main.go `,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := ExpandSnippet(tt.src, ctx)
+			if got.Text != tt.text {
+				t.Fatalf("text = %q, want %q", got.Text, tt.text)
+			}
+		})
+	}
+}
+
+func TestExpandSnippetVariableWithEmptyContextUsesDefault(t *testing.T) {
+	got := ExpandSnippet(`${TM_SELECTED_TEXT:fallback}`, SnippetContext{})
+	if got.Text != "fallback" {
+		t.Fatalf("text = %q, want %q", got.Text, "fallback")
+	}
+	got = ExpandSnippet(`${TM_FILENAME}`, SnippetContext{FilePath: "/work/main.go"})
+	if got.Text != "main.go" {
+		t.Fatalf("text = %q, want %q", got.Text, "main.go")
 	}
 }
 

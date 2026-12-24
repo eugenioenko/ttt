@@ -1,5 +1,11 @@
 package lsp
 
+import (
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
 // InsertTextFormat values from the LSP CompletionItem spec.
 const (
 	InsertTextFormatPlainText = 1
@@ -44,11 +50,24 @@ func (e SnippetExpansion) FirstStop() (SnippetStop, bool) {
 	return SnippetStop{}, false
 }
 
+// SnippetContext is the document state snippet variables read from.
+type SnippetContext struct {
+	FilePath        string
+	WorkspaceFolder string
+	SelectedText    string
+	CurrentLine     string
+	CurrentWord     string
+	LineIndex       int
+	LineNumber      int
+	CursorIndex     int
+	CursorNumber    int
+}
+
 // ExpandSnippet turns an LSP snippet into plain text and the stops it
-// contains. Variables and mirrored stops are left as text; choices collapse
-// to their first option.
-func ExpandSnippet(src string) SnippetExpansion {
-	p := snippetParser{src: []rune(src)}
+// contains. Mirrored stops are left as text; choices collapse to their first
+// option. Known variables expand from ctx, and unknown ones stay literal.
+func ExpandSnippet(src string, ctx SnippetContext) SnippetExpansion {
+	p := snippetParser{src: []rune(src), ctx: ctx}
 	text, stops, _ := p.segment(false)
 	return SnippetExpansion{Text: string(text), Stops: stops}
 }
@@ -56,6 +75,7 @@ func ExpandSnippet(src string) SnippetExpansion {
 type snippetParser struct {
 	src []rune
 	i   int
+	ctx SnippetContext
 	// unclosed holds start offsets of braced defaults that never closed, so a
 	// malformed snippet cannot be reparsed from the same position.
 	unclosed map[int]bool
@@ -105,12 +125,25 @@ func (p *snippetParser) placeholder() ([]rune, []SnippetStop, bool) {
 	if p.src[p.i] == '{' {
 		return p.bracedPlaceholder(start)
 	}
-	index, ok := p.number()
+	if isDigit(p.src[p.i]) {
+		index, ok := p.number()
+		if !ok {
+			p.i = start
+			return nil, nil, false
+		}
+		return nil, []SnippetStop{{Index: index}}, true
+	}
+	name, ok := p.identifier()
 	if !ok {
 		p.i = start
 		return nil, nil, false
 	}
-	return nil, []SnippetStop{{Index: index}}, true
+	value, known := p.variable(name)
+	if !known {
+		p.i = start
+		return nil, nil, false
+	}
+	return []rune(value), nil, true
 }
 
 func (p *snippetParser) bracedPlaceholder(start int) ([]rune, []SnippetStop, bool) {
@@ -119,6 +152,46 @@ func (p *snippetParser) bracedPlaceholder(start int) ([]rune, []SnippetStop, boo
 		return nil, nil, false
 	}
 	p.i++ // '{'
+	if p.i >= len(p.src) {
+		p.i = start
+		return nil, nil, false
+	}
+	if isDigit(p.src[p.i]) {
+		return p.bracedNumber(start)
+	}
+	name, ok := p.identifier()
+	if !ok || p.i >= len(p.src) {
+		p.i = start
+		return nil, nil, false
+	}
+	switch p.src[p.i] {
+	case '}':
+		p.i++
+		value, known := p.variable(name)
+		if !known {
+			p.i = start
+			return nil, nil, false
+		}
+		return []rune(value), nil, true
+	case ':':
+		p.i++
+		text, childStops, closed := p.segment(true)
+		if !closed {
+			p.markUnclosed(start)
+			return nil, nil, false
+		}
+		p.i++ // '}'
+		if value, known := p.variable(name); known && value != "" {
+			return []rune(value), nil, true
+		}
+		return text, childStops, true
+	default:
+		p.i = start
+		return nil, nil, false
+	}
+}
+
+func (p *snippetParser) bracedNumber(start int) ([]rune, []SnippetStop, bool) {
 	index, ok := p.number()
 	if !ok || p.i >= len(p.src) {
 		p.i = start
@@ -132,11 +205,7 @@ func (p *snippetParser) bracedPlaceholder(start int) ([]rune, []SnippetStop, boo
 		p.i++
 		text, childStops, closed := p.segment(true)
 		if !closed {
-			if p.unclosed == nil {
-				p.unclosed = make(map[int]bool)
-			}
-			p.unclosed[start] = true
-			p.i = start
+			p.markUnclosed(start)
 			return nil, nil, false
 		}
 		p.i++ // '}'
@@ -150,6 +219,101 @@ func (p *snippetParser) bracedPlaceholder(start int) ([]rune, []SnippetStop, boo
 		p.i = start
 		return nil, nil, false
 	}
+}
+
+func (p *snippetParser) markUnclosed(start int) {
+	if p.unclosed == nil {
+		p.unclosed = make(map[int]bool)
+	}
+	p.unclosed[start] = true
+	p.i = start
+}
+
+func (p *snippetParser) identifier() (string, bool) {
+	start := p.i
+	if p.i >= len(p.src) || !isIdentStart(p.src[p.i]) {
+		return "", false
+	}
+	p.i++
+	for p.i < len(p.src) && isIdentPart(p.src[p.i]) {
+		p.i++
+	}
+	return string(p.src[start:p.i]), true
+}
+
+func isDigit(r rune) bool { return r >= '0' && r <= '9' }
+
+func isIdentStart(r rune) bool {
+	return r == '_' || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z')
+}
+
+func isIdentPart(r rune) bool { return isIdentStart(r) || isDigit(r) }
+
+func (p *snippetParser) variable(name string) (string, bool) {
+	switch name {
+	case "TM_SELECTED_TEXT", "SELECTION":
+		return p.ctx.SelectedText, true
+	case "TM_CURRENT_LINE":
+		return p.ctx.CurrentLine, true
+	case "TM_CURRENT_WORD":
+		return p.ctx.CurrentWord, true
+	case "TM_LINE_INDEX":
+		return strconv.Itoa(p.ctx.LineIndex), true
+	case "TM_LINE_NUMBER":
+		return strconv.Itoa(p.ctx.LineNumber), true
+	case "CURSOR_INDEX":
+		return strconv.Itoa(p.ctx.CursorIndex), true
+	case "CURSOR_NUMBER":
+		return strconv.Itoa(p.ctx.CursorNumber), true
+	case "TM_FILENAME":
+		if p.ctx.FilePath == "" {
+			return "", true
+		}
+		return filepath.Base(p.ctx.FilePath), true
+	case "TM_FILENAME_BASE":
+		base := filenameBase(p.ctx.FilePath)
+		return base, true
+	case "TM_DIRECTORY":
+		if p.ctx.FilePath == "" {
+			return "", true
+		}
+		return filepath.Dir(p.ctx.FilePath), true
+	case "TM_DIRECTORY_BASE":
+		if p.ctx.FilePath == "" {
+			return "", true
+		}
+		return filepath.Base(filepath.Dir(p.ctx.FilePath)), true
+	case "TM_FILEPATH":
+		return p.ctx.FilePath, true
+	case "RELATIVE_FILEPATH":
+		if p.ctx.FilePath == "" || p.ctx.WorkspaceFolder == "" {
+			return "", true
+		}
+		rel, err := filepath.Rel(p.ctx.WorkspaceFolder, p.ctx.FilePath)
+		if err != nil {
+			return "", true
+		}
+		return rel, true
+	case "WORKSPACE_NAME":
+		if p.ctx.WorkspaceFolder == "" {
+			return "", true
+		}
+		return filepath.Base(p.ctx.WorkspaceFolder), true
+	case "WORKSPACE_FOLDER":
+		return p.ctx.WorkspaceFolder, true
+	}
+	return "", false
+}
+
+func filenameBase(path string) string {
+	if path == "" {
+		return ""
+	}
+	base := filepath.Base(path)
+	if i := strings.LastIndex(base, "."); i > 0 {
+		return base[:i]
+	}
+	return base
 }
 
 func (p *snippetParser) choice(start, index int) ([]rune, []SnippetStop, bool) {

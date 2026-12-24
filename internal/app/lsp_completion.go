@@ -309,6 +309,37 @@ func (a *App) insertCompletion(item ui.CompletionItem, textEdit *lsp.TextEdit) {
 	a.applyCompletionEdit(item, textEdit, false)
 }
 
+func (a *App) snippetContext(editor *ui.EditorPaneWidget) lsp.SnippetContext {
+	path := a.EditorGroup.ActiveFilePath()
+	ctx := lsp.SnippetContext{FilePath: path, CursorNumber: 1}
+	if folder := a.Workspace.FolderForFile(path); folder != nil {
+		ctx.WorkspaceFolder = folder.Path
+	}
+	line, col := editor.Cursor.Line, editor.Cursor.Col
+	if line >= 0 && line < len(editor.Buf.Lines) {
+		text := editor.Buf.Lines[line]
+		ctx.CurrentLine = text
+		ctx.LineIndex = line
+		ctx.LineNumber = line + 1
+		runes := []rune(text)
+		if col > len(runes) {
+			col = len(runes)
+		}
+		start, end := col, col
+		for start > 0 && isIdentRune(runes[start-1]) {
+			start--
+		}
+		for end < len(runes) && isIdentRune(runes[end]) {
+			end++
+		}
+		ctx.CurrentWord = string(runes[start:end])
+	}
+	if editor.Selection != nil {
+		ctx.SelectedText = editor.Selection.Text(editor.Buf.Lines, editor.Cursor.Line, editor.Cursor.Col)
+	}
+	return ctx
+}
+
 // applyCompletionEdit applies a completion's edit. exactRange uses the edit's
 // replacement range as given, for a client command that supplies the
 // authoritative range instead of the range inferred for an ordinary item.
@@ -407,7 +438,7 @@ func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit
 
 	var snippet lsp.SnippetExpansion
 	if item.InsertTextFormat == lsp.InsertTextFormatSnippet {
-		snippet = lsp.ExpandSnippet(text)
+		snippet = lsp.ExpandSnippet(text, a.snippetContext(editor))
 		text = snippet.Text
 	}
 
