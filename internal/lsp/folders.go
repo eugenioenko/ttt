@@ -15,11 +15,19 @@ func (m *Manager) SetFolders(folders []string) {
 		m.mu.Unlock()
 		return
 	}
-	// A shared server outlives the folder it started in as long as another of
-	// its folders stays open.
-	if !slices.ContainsFunc(folders, func(f string) bool { return slices.Contains(m.folders, f) }) {
-		clear(m.sharedRoots)
-		clear(m.projects)
+	// Open documents stay on the shared server, so it is kept while the work
+	// continues: a second one would not see their unsaved changes. Only a switch
+	// to unrelated folders starts over.
+	related := len(m.folders) == 0 || len(folders) == 0 || slices.ContainsFunc(folders, func(f string) bool {
+		return slices.ContainsFunc(m.folders, func(old string) bool { return containsPath(f, old) || containsPath(old, f) })
+	})
+	for server, root := range m.sharedRoots {
+		start := m.servers[clientKey(server, root)]
+		if !related || start == nil || start.exited || start.err != nil {
+			m.forgetSharedRootLocked(server)
+		} else if len(folders) == 0 {
+			m.projects[server] = union(m.folders, m.projects[server])
+		}
 	}
 	m.folders = slices.Clone(folders)
 	roots := make(map[string]string)
@@ -87,10 +95,22 @@ func (m *Manager) foldersFor(server, root string) []string {
 	if m.sharedRoots[server] != root || !m.sharesFoldersLocked(server) {
 		return nil
 	}
-	if len(m.folders) == 0 {
-		return slices.Clone(m.projects[server])
+	return union(m.folders, m.projects[server])
+}
+
+func union(a, b []string) []string {
+	all := slices.Clone(a)
+	for _, path := range b {
+		if !slices.Contains(all, path) {
+			all = append(all, path)
+		}
 	}
-	return slices.Clone(m.folders)
+	return all
+}
+
+func containsPath(dir, path string) bool {
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 func (m *Manager) syncFolders(client *Client, server, root string) {

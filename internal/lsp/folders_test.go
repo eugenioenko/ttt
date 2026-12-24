@@ -2,6 +2,8 @@ package lsp
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -231,8 +233,70 @@ func TestSharedServerFollowsProjectsOfOpenedFiles(t *testing.T) {
 		t.Fatalf("server started after a stop got %q", got)
 	}
 
-	m.SetFolders([]string{one})
-	if root := m.SharedRoot("fake", two); root != one {
-		t.Fatalf("root = %q, want the opened folder %q", root, one)
+}
+
+func TestSharedServerSurvivesSwitchingBetweenFilesAndFolders(t *testing.T) {
+	dir := t.TempDir()
+	a, b, c := filepath.Join(dir, "a"), filepath.Join(dir, "b"), t.TempDir()
+	for _, d := range []string{a, b} {
+		if err := os.Mkdir(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	type step struct {
+		folders []string
+		file    string
+	}
+	for _, tt := range []struct {
+		name  string
+		steps []step
+		same  bool
+		known []string
+	}{
+		{"add a project's folder", []step{{nil, a}, {nil, b}, {[]string{b}, b}}, true, []string{a, b}},
+		{"add the first project's folder", []step{{nil, a}, {nil, b}, {[]string{a}, a}}, true, []string{a, b}},
+		{"open the parent folder", []step{{nil, b}, {[]string{dir}, dir}}, true, []string{b, dir}},
+		{"add an unrelated folder", []step{{nil, a}, {[]string{c}, c}}, true, []string{a, c}},
+		{"close the workspace", []step{{[]string{a, b}, a}, {nil, b}}, true, []string{a, b}},
+		{"close and reopen", []step{{[]string{a, b}, a}, {nil, b}, {[]string{b}, b}}, true, []string{a, b}},
+		{"widen to the parent folder", []step{{[]string{b}, b}, {[]string{dir}, dir}}, true, []string{dir}},
+		{"switch to an unrelated folder", []step{{[]string{a}, a}, {[]string{c}, c}}, false, []string{c}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			m := fakeServerManager(t, "ok")
+			t.Cleanup(m.Shutdown)
+			var first, last *Client
+			for _, s := range tt.steps {
+				m.SetFolders(s.folders)
+				client, err := m.ClientForLanguage("fake", m.SharedRoot("fake", s.file))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if first == nil {
+					first = client
+				}
+				last = client
+			}
+			if (first == last) != tt.same {
+				t.Errorf("kept the server = %v, want %v", first == last, tt.same)
+			}
+			got := last.currentWorkspaceFolders()
+			want := workspaceFoldersOf(tt.known)
+			if len(got) != len(want) || slices.ContainsFunc(want, func(f WorkspaceFolder) bool { return !slices.Contains(got, f) }) {
+				t.Errorf("server folders = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+func TestFailedSharedServerIsNotKeptForANewFolder(t *testing.T) {
+	m := NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{"s": {Command: []string{"/no/such/server"}}}})
+	one, two := t.TempDir(), t.TempDir()
+	if _, err := m.ClientForLanguage("s", m.SharedRoot("s", one)); err == nil {
+		t.Fatal("expected the server to fail")
+	}
+	m.SetFolders([]string{two})
+	if got := m.SharedRoot("s", two); got != two {
+		t.Fatalf("root = %q, want %q", got, two)
 	}
 }

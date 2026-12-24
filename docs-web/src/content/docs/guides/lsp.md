@@ -504,9 +504,9 @@ With semantic highlighting on, the Output panel lists the types a server announc
 
 ### Project roots: the `rootMarkers` field
 
-One server per language handles everything you have open, whether you open folders or single files, so it sees unsaved changes in all of it. References and renames across folders also depend on how the projects are set up: Go, for example, needs a `go.work` that lists both modules. The server starts in the first folder, or in the project of the first file. A server with `rootMarkers` in your settings runs one process per project instead.
+One server per language handles everything you have open, whether you open folders or single files, so it sees unsaved changes in all of it. References and renames across folders also depend on how the projects are set up: Go, for example, needs a `go.work` that lists both modules. The server starts in the first folder, or in the project of the first file. A server with a non-empty `rootMarkers` in your settings runs one process per project instead.
 
-| Open | Default | `lsp.shareServers: false` | `rootMarkers` set |
+| Open | Default | `lsp.shareServers: false` | Non-empty `rootMarkers` |
 | --- | --- | --- | --- |
 | One folder, any number of projects | 1 server | 1 server | 1 per project |
 | Several folders | 1 server | 1 per folder | 1 per project |
@@ -773,7 +773,7 @@ All LSP settings are nested under `lsp.*` in `settings.json`. Autocomplete setti
 | `lsp.hoverDelay` | number | `500` | Delay in milliseconds before showing hover info |
 | `lsp.inlayHints` | boolean or null | `null` | Global override for inlay hints. `true` or `false` overrides per-server and per-language settings; omitted or `null` uses those settings, with hints off when none enable them. See [Inlay hints](#inlay-hints). |
 | `lsp.semanticTokens` | boolean | `false` | Color identifiers from the language server's semantic tokens. A `false` value sends no requests and clears tokens already shown. See [Semantic tokens](#semantic-tokens). |
-| `lsp.shareServers` | boolean | `true` | Use one language server for all open folders and files. `false` starts one per folder, or one per project for files opened without a folder. Servers with `rootMarkers` start one per project either way. See [Project roots](#project-roots-the-rootmarkers-field). |
+| `lsp.shareServers` | boolean | `true` | Use one language server for all open folders and files. `false` starts one per folder, or one per project for files opened without a folder. Servers with a non-empty `rootMarkers` start one per project either way. See [Project roots](#project-roots-the-rootmarkers-field). |
 | `lsp.saveOnRename` | boolean | `false` | Auto-save files affected by a rename |
 | `lsp.codeActionsOnSave` | string[] | `[]` | Code actions to run before each save |
 | `lsp.notifyAvailability` | boolean | `true` | Suggest setting up a language server when one is available |
