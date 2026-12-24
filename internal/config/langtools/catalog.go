@@ -39,6 +39,9 @@ type lspEntry struct {
 	// RootMarkerHints stays out of Server too: markers in settings also split an
 	// open folder into one server per root.
 	RootMarkerHints []string `json:"rootMarkerHints,omitempty"`
+	// DefaultSettings are for servers that fail when a settings section they ask
+	// for is null. They apply only while the user has configured no settings.
+	DefaultSettings map[string]any `json:"defaultSettings,omitempty"`
 }
 
 type debugEntry struct {
@@ -80,6 +83,7 @@ type Tool struct {
 
 	SemanticTokenTypes map[string]string
 	RootMarkerHints    []string
+	DefaultSettings    map[string]any
 }
 
 func (t Tool) Command() []string {
@@ -167,7 +171,7 @@ func parse(data []byte) ([]Tool, error) {
 	}
 	tools := make([]Tool, 0, len(f.LSP)+len(f.Debug)+len(f.Formatters))
 	for id, e := range f.LSP {
-		tools = append(tools, Tool{ID: id, Label: e.Label, Kind: KindLSP, Key: e.Language, Priority: e.Priority, Docs: e.Docs, Detect: e.Detect, Server: e.Server, SemanticTokenTypes: e.SemanticTokenTypes, RootMarkerHints: e.RootMarkerHints})
+		tools = append(tools, Tool{ID: id, Label: e.Label, Kind: KindLSP, Key: e.Language, Priority: e.Priority, Docs: e.Docs, Detect: e.Detect, Server: e.Server, SemanticTokenTypes: e.SemanticTokenTypes, RootMarkerHints: e.RootMarkerHints, DefaultSettings: e.DefaultSettings})
 	}
 	for id, e := range f.Debug {
 		tools = append(tools, Tool{ID: id, Label: e.Label, Kind: KindDebug, Key: e.Adapter, Docs: e.Docs, Detect: e.Detect, Adapter: e.Config})
@@ -299,6 +303,21 @@ func RootMarkerHints(server config.LSPServerConfig) []string {
 	for _, t := range tools {
 		if t.Kind == KindLSP && len(t.RootMarkerHints) > 0 && sameExecutable(server.Command, t.Command()) {
 			return slices.Clone(t.RootMarkerHints)
+		}
+	}
+	return nil
+}
+
+// ServerSettings returns the configured settings of a server, or the catalog's
+// defaults for its executable when there are none.
+func ServerSettings(server config.LSPServerConfig) any {
+	if server.Settings != nil {
+		return server.Settings
+	}
+	tools, _ := Tools()
+	for _, t := range tools {
+		if t.Kind == KindLSP && t.DefaultSettings != nil && sameExecutable(server.Command, t.Command()) {
+			return t.DefaultSettings
 		}
 	}
 	return nil

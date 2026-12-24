@@ -2,6 +2,7 @@ package langtools
 
 import (
 	"net/url"
+	"reflect"
 	"slices"
 	"strconv"
 	"testing"
@@ -289,5 +290,35 @@ func TestEnableKeepsRootMarkersForSameServer(t *testing.T) {
 	Enable(&s, catalogTool(t, "ruff"))
 	if got := s.LSP.Servers[pyright.Key].RootMarkers; got != nil {
 		t.Errorf("switching to Ruff gave markers %v", got)
+	}
+}
+
+func TestServerSettingsFallBackToCatalogDefaults(t *testing.T) {
+	css := config.LSPServerConfig{Command: []string{"/opt/bin/vscode-css-language-server", "--stdio"}}
+	want := map[string]any{"css": map[string]any{}, "scss": map[string]any{}, "less": map[string]any{}}
+	if got := ServerSettings(css); !reflect.DeepEqual(got, want) {
+		t.Errorf("without settings = %v, want %v", got, want)
+	}
+	for _, own := range []map[string]any{{}, {"css": map[string]any{"validate": false}}} {
+		css.Settings = own
+		if got := ServerSettings(css); !reflect.DeepEqual(got, own) {
+			t.Errorf("configured settings = %v, want %v", got, own)
+		}
+	}
+	if got := ServerSettings(config.LSPServerConfig{Command: []string{"gopls"}}); got != nil {
+		t.Errorf("server without defaults = %v, want nil", got)
+	}
+}
+
+func TestEnableDoesNotCopyDefaultSettings(t *testing.T) {
+	s := config.DefaultSettings()
+	tools, err := Tools()
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(tools, func(t Tool) bool { return t.ID == "vscode-css-language-server" })
+	Enable(&s, tools[i])
+	if got := s.LSP.Servers[tools[i].Key].Settings; got != nil {
+		t.Errorf("settings written on enable = %v, want none", got)
 	}
 }

@@ -602,6 +602,8 @@ This turns on parameter-name inlay hints in `typescript-language-server`, which 
 
 A `workspace/configuration` request for a section such as `typescript.inlayHints` is answered with that part of `settings`; a section that is not configured is answered with `null`, so the server keeps its own default. Both fields are read when the server starts. After editing `settings.json`, save the file and run **Reload Settings** to apply it and restart affected servers. Saving the file alone does not apply the changes.
 
+`vscode-css-language-server` stops reporting errors when a section is `null`, so without `settings` it gets an empty `css`, `scss` and `less` section. If you write your own `settings` for it, include all three.
+
 The server is started lazily on first use. It shuts down when the editor exits, or five minutes after the last open file it handles in its folder or project closes, which also clears its diagnostics. A server can keep a different grace period with the `idleTimeout` field in milliseconds under `lsp.servers.<name>`, following the same pattern as `initializationTimeout`. Initialization runs in the background without blocking typing. While a server is starting, save-time LSP formatting and code actions are skipped. A failed server stays failed until you explicitly restart it, so each keystroke does not trigger another startup attempt. Run **LSP: Server Restart** from the command palette to restart the server for the current file, for example after it hangs or after installing a dependency it caches. Its diagnostics are cleared and every open file it handles is reopened in the new server.
 
 ## Initialization timeout
