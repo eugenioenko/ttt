@@ -130,8 +130,8 @@ func TestSnippetEndsWhenCursorLeaves(t *testing.T) {
 func TestNestedSnippetResumesParent(t *testing.T) {
 	e := newSnippetTestEditor("outer inner tail")
 	e.StartSnippet([]SnippetStop{
-		{Index: 1, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 5},
-		{Index: 2, StartLine: 0, StartCol: 16, EndLine: 0, EndCol: 20},
+		{Index: 1, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 12},
+		{Index: 2, StartLine: 0, StartCol: 12, EndLine: 0, EndCol: 16},
 	})
 	e.Selection.Start(0, 6)
 	e.Cursor.Line, e.Cursor.Col = 0, 11
@@ -141,7 +141,7 @@ func TestNestedSnippetResumesParent(t *testing.T) {
 	e.Selection.Start(0, 6)
 	e.Cursor.Line, e.Cursor.Col = 0, 11
 	pressSnippetKey(e, tcell.KeyTab)
-	if !e.SnippetActive() || e.Cursor.Col != 20 || e.Selection.Anchor.Col != 16 {
+	if !e.SnippetActive() || e.Cursor.Col != 16 || e.Selection.Anchor.Col != 12 {
 		t.Fatalf("parent not resumed: active=%v cursor=%+v selection=%+v", e.SnippetActive(), e.Cursor, e.Selection)
 	}
 }
