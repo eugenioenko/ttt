@@ -255,3 +255,26 @@ func TestServerMessagesFollowTheDocumentLanguage(t *testing.T) {
 		t.Error("a file that lost its language should fall back to its file name")
 	}
 }
+
+func TestReadyRootCrashNotifiesCrashCallback(t *testing.T) {
+	m := fakeServerManager(t, "ok")
+	t.Cleanup(m.Shutdown)
+	crashed := make(chan string, 1)
+	m.OnRootCrashed = func(server, root string) { crashed <- root }
+	dir := t.TempDir()
+	c, err := m.ClientForLanguage("fake", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.notify("exit", nil); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-crashed:
+		if got != dir {
+			t.Fatalf("crashed root = %s, want %s", got, dir)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("missing ready-root crash notification")
+	}
+}

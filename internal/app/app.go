@@ -185,6 +185,7 @@ type App struct {
 	semanticTokens         *semanticTokenOwner
 	// Publishing clients for diagnostic cleanup. UI goroutine only.
 	lspDiagPublishers map[lspDiagKey]lspDiagPublisher
+	lspCrashRetries   map[lspPin]lspCrashRetry
 
 	lspDocs         lspDocumentState
 	navigation      *navigationRequest
@@ -436,6 +437,10 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 
 	lspManager.OnRootFailed = func(server, root string) {
 		_ = screen.PostEvent(tcell.NewEventInterrupt(&LSPRootStopped{Server: server, Root: root}))
+	}
+
+	lspManager.OnRootCrashed = func(server, root string) {
+		_ = screen.PostEvent(tcell.NewEventInterrupt(&LSPRootCrashed{Server: server, Root: root}))
 	}
 
 	lspManager.OnDiagnosticRefresh = func(server string) {

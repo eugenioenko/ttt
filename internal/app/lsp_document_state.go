@@ -50,6 +50,12 @@ func (s *lspDocumentState) isRestarting(server string) bool {
 	return stopping
 }
 
+func (s *lspDocumentState) hasOpenRootDocuments(pin lspPin) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.usesRootLocked(pin)
+}
+
 func (s *lspDocumentState) usesRootLocked(pin lspPin) bool {
 	for key, d := range s.docs {
 		if !d.closing && key.server == pin.server && d.root == pin.root {
