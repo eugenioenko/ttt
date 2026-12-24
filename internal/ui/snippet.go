@@ -556,6 +556,16 @@ func (e *EditorPaneWidget) remapAfterSnippetReplace(start, end selection.Positio
 	if e.Selection != nil && e.Selection.Active {
 		e.Selection.Anchor = mapPos(e.Selection.Anchor)
 	}
+	if e.Undo != nil {
+		var sel selection.Selection
+		if e.Selection != nil {
+			sel = *e.Selection
+		}
+		e.Undo.SetTopAfter(undo.EditPosition{
+			Cursor:    undo.CursorPos{Line: e.Cursor.Line, Col: e.Cursor.Col},
+			Selection: sel,
+		})
+	}
 	for i := range e.pendingSnippetStops {
 		st := &e.pendingSnippetStops[i]
 		startPos := mapPos(selection.Position{Line: st.StartLine, Col: st.StartCol})

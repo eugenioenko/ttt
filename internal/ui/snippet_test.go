@@ -279,6 +279,15 @@ func TestSnippetMirrorBeforeCursorRemapsCursor(t *testing.T) {
 	if e.Cursor.Col != 6 {
 		t.Fatalf("cursor after shrink = %d, want 6", e.Cursor.Col)
 	}
+	if _, _ = e.Undo.UndoWithSelection(e.Buf); e.Buf.Lines[0] != "foo xx foo" {
+		t.Fatalf("undo buffer = %q, want %q", e.Buf.Lines[0], "foo xx foo")
+	}
+	pos, sel := e.Undo.RedoWithSelection(e.Buf)
+	if pos == nil || pos.Line != 0 || pos.Col != 6 || sel.Active {
+		t.Fatalf("redo cursor/selection = %+v/%+v, want {0 6}/inactive", pos, sel)
+	}
+	e.Cursor.Line, e.Cursor.Col = pos.Line, pos.Col
+	e.Selection = &sel
 	e.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "y", 0))
 	if got := e.Buf.Lines[0]; got != "xy xx xy" {
 		t.Fatalf("buffer after next input = %q, want %q", got, "xy xx xy")

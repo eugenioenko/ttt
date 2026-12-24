@@ -145,6 +145,19 @@ func (s *UndoStack) AppendToTop(cmd EditCommand) {
 	s.undo[len(s.undo)-1] = batch
 }
 
+// SetTopAfter updates the final cursor and selection state for the current
+// undo entry when it is a batch.
+func (s *UndoStack) SetTopAfter(pos EditPosition) {
+	if len(s.undo) == 0 {
+		return
+	}
+	batch, ok := s.undo[len(s.undo)-1].(*BatchCommand)
+	if !ok {
+		return
+	}
+	batch.After = &pos
+}
+
 // BreakGroup ends the current undo group so the next Push starts a new one.
 func (s *UndoStack) BreakGroup() {
 	s.grouping = false
