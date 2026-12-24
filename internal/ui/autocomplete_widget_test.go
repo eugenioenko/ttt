@@ -352,15 +352,49 @@ func TestAutocompleteTruncatesDetailAfterReservingLabel(t *testing.T) {
 	cells := makeGrid(30, 10)
 	w.Render(NewRenderSurface(cells, Rect{W: 30, H: 10}))
 	row := cells[2]
-	for x := 4; x < 14; x++ {
+	for x := 4; x < 18; x++ {
 		if row[x].Ch != 'a' {
 			t.Fatalf("label lost its reserved columns at %d", x)
 		}
 	}
-	if row[14].Ch != '…' || row[15].Ch != ' ' || row[28].Ch != '…' || row[29].Ch != '│' {
+	if row[18].Ch != '…' || row[19].Ch != ' ' || row[28].Ch != '…' || row[29].Ch != '│' {
 		t.Fatal("label/detail truncation or right border missing")
 	}
 	if row[27].Ch != ' ' {
 		t.Fatal("wide detail split at its ellipsis")
 	}
+}
+
+func TestAutocompleteKeepsNamesReadableNextToLongDetails(t *testing.T) {
+	long := strings.Repeat("n", 70)
+	w := NewAutocompleteWidget([]CompletionItem{
+		{Label: "GroupNamesByUserID", Detail: "func(userID string) ([]string, error)"},
+		{Label: "GroupNamesByUserIDs", Detail: "func(userIDs []string) (map[string][]string, error)"},
+	}, 0, 0)
+	cells := makeGrid(120, 10)
+	w.Render(NewRenderSurface(cells, Rect{W: 120, H: 10}))
+	for i, want := range []string{"GroupNamesByUserID ", "GroupNamesByUserIDs func(userIDs"} {
+		if row := cellsText(cells[2+i]); !strings.Contains(row, want) {
+			t.Errorf("row %d = %q, want %q", i, row, want)
+		}
+	}
+
+	w = NewAutocompleteWidget([]CompletionItem{{Label: long}}, 0, 0)
+	cells = makeGrid(120, 10)
+	w.Render(NewRenderSurface(cells, Rect{W: 120, H: 10}))
+	if row := cellsText(cells[2]); !strings.Contains(row, long) {
+		t.Errorf("long name is cut although there is room: %q", row)
+	}
+}
+
+func cellsText(row []term.Cell) string {
+	var b strings.Builder
+	for _, c := range row {
+		if c.Ch == 0 {
+			b.WriteByte(' ')
+		} else {
+			b.WriteRune(c.Ch)
+		}
+	}
+	return b.String()
 }

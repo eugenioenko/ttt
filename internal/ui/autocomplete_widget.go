@@ -206,9 +206,10 @@ func (a *AutocompleteWidget) visibleCount() int {
 }
 
 func (a *AutocompleteWidget) menuWidth() int {
-	maxW := 0
+	maxW, maxLabelW := 0, 0
 	for _, it := range a.Items {
 		w := textwidth.String(it.Label) + 5
+		maxLabelW = max(maxLabelW, w)
 		if it.Detail != "" {
 			w += textwidth.String(it.Detail) + 2
 		}
@@ -219,10 +220,7 @@ func (a *AutocompleteWidget) menuWidth() int {
 	if maxW < 12 {
 		maxW = 12
 	}
-	if maxW > 60 {
-		maxW = 60
-	}
-	return maxW
+	return min(maxW, max(60, maxLabelW))
 }
 
 func (a *AutocompleteWidget) ensureVisible() {
@@ -315,8 +313,9 @@ func (a *AutocompleteWidget) Render(surface Surface) {
 		labelW := max(0, clipEnd-labelX)
 		detail := ""
 		if it.Detail != "" {
-			minLabelW := min(10, textwidth.String(it.Label))
-			detail = textwidth.Truncate(it.Detail, max(0, labelW-minLabelW-1), "…")
+			nameW := textwidth.String(it.Label)
+			minDetailW := min(10, labelW-min(10, nameW)-1)
+			detail = textwidth.Truncate(it.Detail, max(0, minDetailW, labelW-nameW-1), "…")
 		}
 		detailW := textwidth.String(detail)
 		if detailW > 0 {
