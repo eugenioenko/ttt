@@ -271,11 +271,35 @@ func TestMultiLSPFilterUsesEditRange(t *testing.T) {
 		lines: lines, items: LspToUICompletions(items, lines),
 		lspItems: []CompletionSource{{item: &items[0]}, {item: &items[1]}},
 	}
-	reply.setFilterPrefixes(completionTarget{start: 4}, 6)
+	reply.setFilterPrefixes(completionTarget{start: 4}, 6, false)
 	for _, prefix := range []string{"r", "re"} {
 		got := completionMatches(reply.items, reply.lspItems, prefix)
 		if len(got) != 1 || got[0].Label != "bg-red-500" {
 			t.Fatalf("matches for bg-%s: %v", prefix, got)
+		}
+	}
+}
+
+func TestPrimaryLSPFilterAcceptsQuotedAndPlainItems(t *testing.T) {
+	lines := []string{`  "add`}
+	edit := &lsp.CompletionTextEdit{Range: lsp.Range{Start: lsp.Position{Character: 2}, End: lsp.Position{Character: 6}}}
+	items := []lsp.CompletionItem{
+		{Label: "additionalItems", FilterText: `"additionalItems"`, TextEdit: edit},
+		{Label: "address", TextEdit: edit},
+		{Label: "other", FilterText: `"other"`, TextEdit: edit},
+	}
+	reply := completionReply{
+		lines: lines, items: LspToUICompletions(items, lines),
+		lspItems: []CompletionSource{{item: &items[0]}, {item: &items[1]}, {item: &items[2]}},
+	}
+	reply.setFilterPrefixes(completionTarget{start: 3}, 6, true)
+	for prefix, want := range map[string][]string{"add": {"additionalItems", "address"}, "addi": {"additionalItems"}, "o": {"other"}} {
+		var got []string
+		for _, item := range completionMatches(reply.items, reply.lspItems, prefix) {
+			got = append(got, item.Label)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("matches for %q = %v, want %v", prefix, got, want)
 		}
 	}
 }
