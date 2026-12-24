@@ -3,7 +3,9 @@ package app
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/eugenioenko/ttt/v2/internal/asynctask"
 	"github.com/eugenioenko/ttt/v2/internal/lsp"
@@ -20,6 +22,10 @@ func (a *App) CheckSignatureHelpTrigger() {
 	editor := a.EditorGroup.Editor
 	line := editor.Cursor.Line
 	col := editor.Cursor.Col
+	active := a.EditorGroup.SignatureHelp != nil
+	if active {
+		a.refreshSignatureHelp()
+	}
 	if col <= 0 || line >= len(editor.Buf.Lines) {
 		return
 	}
@@ -33,7 +39,6 @@ func (a *App) CheckSignatureHelpTrigger() {
 		return
 	}
 	path, lang := a.editorPathLang()
-	active := a.EditorGroup.SignatureHelp != nil
 	source := a.documentRead(path, lang)
 	eligible := source.targets[:0]
 	for _, d := range source.targets {
@@ -47,9 +52,38 @@ func (a *App) CheckSignatureHelpTrigger() {
 		}
 	}
 	if len(eligible) > 0 {
+		if a.completion.signatureDelay != nil {
+			a.completion.signatureDelay.Stop()
+		}
 		source.targets = eligible
 		a.requestSignatureHelp(source, line, col, ch, active)
 	}
+}
+
+// refreshSignatureHelp asks again once typing pauses. Only the server knows
+// whether the cursor is still in the call, e.g. after deleting its parenthesis
+// or inside a callback.
+func (a *App) refreshSignatureHelp() {
+	delay := time.Duration(a.Settings.Autocomplete.Debounce) * time.Millisecond
+	if a.completion.signatureDelay == nil {
+		a.completion.signatureDelay = NewTask[struct{}](a, asynctask.TaskOptions{Delay: delay})
+	}
+	a.completion.signatureDelay.Schedule(func(context.Context) (struct{}, error) {
+		return struct{}{}, nil
+	}, func(struct{}, error) {
+		if a.EditorGroup.SignatureHelp == nil || !a.EditorGroup.IsEditorActive() {
+			return
+		}
+		path, lang := a.editorPathLang()
+		source := a.documentRead(path, lang)
+		source.targets = slices.DeleteFunc(source.targets, func(d lspDocumentTarget) bool {
+			return d.doc == nil || a.LspManager.ReadyClient(d.Server, d.root) == nil
+		})
+		if len(source.targets) > 0 {
+			line, col := a.EditorGroup.ActiveCursor()
+			a.requestSignatureHelp(source, line, col, "", true)
+		}
+	})
 }
 
 func (a *App) requestSignatureHelp(source documentRead, line, col int, ch string, active bool) {
@@ -62,7 +96,7 @@ func (a *App) requestSignatureHelp(source documentRead, line, col int, ch string
 		attempt, cancel := lsp.WithRequestTimeout(ctx)
 		defer cancel()
 		client, err := a.lspDocumentClient(attempt, source.manager, d)
-		if err != nil || client == nil || !client.TriggersSignatureHelp(ch, active) {
+		if err != nil || client == nil || !client.SupportsSignatureHelp() || ch != "" && !client.TriggersSignatureHelp(ch, active) {
 			return nil, err
 		}
 		if !a.lspDocs.targetsCurrent([]lspDocumentTarget{d}) {
@@ -72,6 +106,7 @@ func (a *App) requestSignatureHelp(source documentRead, line, col int, ch string
 	}
 	var chosen lspDocumentTarget
 	a.completion.signature.Schedule(func(ctx context.Context) (*SignatureHelpResult, error) {
+		var failed error
 		for _, d := range source.targets {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
@@ -82,6 +117,7 @@ func (a *App) requestSignatureHelp(source documentRead, line, col int, ch string
 			}
 			if err != nil {
 				slog.Debug("lsp signatureHelp", "server", d.Server, "err", err)
+				failed = err
 				continue
 			}
 			if sig == nil || len(sig.Signatures) == 0 {
@@ -94,6 +130,10 @@ func (a *App) requestSignatureHelp(source documentRead, line, col int, ch string
 			chosen = d
 			slog.Debug("lsp signature help response", "server", d.Server, "label", result.Label)
 			return result, nil
+		}
+		if ch == "" {
+			// A failed refresh says nothing about the call: keep the hint.
+			return nil, failed
 		}
 		return nil, nil
 	}, func(result *SignatureHelpResult, err error) {
