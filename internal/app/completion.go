@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/eugenioenko/ttt/v2/internal/asynctask"
@@ -40,8 +41,8 @@ type completionReply struct {
 
 // A server may replace more than the current identifier, e.g. all of "bg-r" for
 // a Tailwind class or the opening quote of a JSON key. Keep the fixed part when
-// filtering as we type. It is optional for the primary, whose items can match
-// the identifier alone.
+// filtering as we type. When it is only punctuation it is optional for the
+// primary, whose items can match the identifier alone.
 func (r completionReply) setFilterPrefixes(target completionTarget, wireCol int, optional bool) {
 	if target.line < 0 || target.line >= len(r.lines) || target.start <= 0 {
 		return
@@ -65,7 +66,8 @@ func (r completionReply) setFilterPrefixes(target completionTarget, wireCol int,
 			col := min(lsp.UTF16ToRune(line, start), target.start)
 			prefixes[start] = string(runes[col:target.start])
 		}
-		r.items[i].FilterPrefix, r.items[i].FilterPrefixOpt = prefixes[start], optional
+		r.items[i].FilterPrefix = prefixes[start]
+		r.items[i].FilterPrefixOpt = optional && !strings.ContainsFunc(prefixes[start], isIdentRune)
 	}
 }
 

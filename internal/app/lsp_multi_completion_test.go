@@ -307,6 +307,21 @@ func TestPrimaryLSPFilterAcceptsQuotedAndPlainItems(t *testing.T) {
 	}
 }
 
+func TestPrimaryLSPFilterMatchesTheWholeCSSProperty(t *testing.T) {
+	lines := []string{"background-c"}
+	edit := &lsp.CompletionTextEdit{Range: lsp.Range{End: lsp.Position{Character: 12}}}
+	items := []lsp.CompletionItem{{Label: "color", TextEdit: edit}, {Label: "background-color", TextEdit: edit}}
+	reply := completionReply{
+		lines: lines, items: LspToUICompletions(items, lines),
+		lspItems: []CompletionSource{{item: &items[0]}, {item: &items[1]}},
+	}
+	reply.setFilterPrefixes(completionTarget{start: 11}, 12, true)
+	got := completionMatches(reply.items, reply.lspItems, "c")
+	if len(got) != 1 || got[0].Label != "background-color" {
+		t.Fatalf("matches for background-c: %v", got)
+	}
+}
+
 func TestMultiLSPCompletionPrimaryFailure(t *testing.T) {
 	a, path, _ := multiCompletionApp(t, "broken")
 	drain := queueTaskDelivery(t, a)

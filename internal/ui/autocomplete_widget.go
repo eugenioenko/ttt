@@ -3,6 +3,7 @@ package ui
 import (
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/eugenioenko/ttt/v2/internal/icons"
 	"github.com/eugenioenko/ttt/v2/internal/term"
@@ -114,6 +115,10 @@ func FilterCompletions(items []CompletionItem, prefix string) []CompletionItem {
 }
 
 func completionMatches(text, fixed, typed string, fixedOptional bool) bool {
+	if fixed == "" && typed != "" {
+		// JSON servers name a key "\"color\"" even before its quote is typed.
+		text = strings.TrimLeft(text, "\"'")
+	}
 	return strings.HasPrefix(text, fixed+typed) || fixedOptional && strings.HasPrefix(text, typed)
 }
 
@@ -131,9 +136,33 @@ func completionSortKey(it CompletionItem) string {
 	return it.Label
 }
 
-// completionLess keeps the server's sortText ranking and breaks ties by how
-// well each item matches what was typed.
+// completionRank puts items that match more than the identifier, such as all of
+// "on:cli", first, and then the exact word, so that accepting a finished word
+// does not replace it with a longer one.
+func completionRank(it CompletionItem, prefix string) int {
+	if prefix == "" {
+		return 0
+	}
+	wholeWord := strings.ContainsFunc(it.FilterPrefix, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) })
+	is := func(word string) bool { return completionFilterText(it) == word || it.Label == word }
+	exact := is(it.FilterPrefix+prefix) || it.FilterPrefixOpt && is(prefix)
+	switch {
+	case wholeWord && exact:
+		return 0
+	case wholeWord:
+		return 1
+	case exact:
+		return 2
+	}
+	return 3
+}
+
+// completionLess keeps the server's sortText ranking within a rank and breaks
+// ties by how well each item matches what was typed.
 func completionLess(a, b CompletionItem, prefix string) bool {
+	if ra, rb := completionRank(a, prefix), completionRank(b, prefix); ra != rb {
+		return ra < rb
+	}
 	ka, kb := completionSortKey(a), completionSortKey(b)
 	if a.SortText == "" && b.SortText == "" {
 		// Label fallback: compare without case so "String" and "string" tie

@@ -86,6 +86,40 @@ func TestFilterCompletionsOrder(t *testing.T) {
 			want:   []string{"bbb", "aaa"},
 		},
 		{
+			name: "the exact word comes first",
+			items: []CompletionItem{
+				{Label: "UserActivation", SortText: "15"},
+				{Label: "user", SortText: "15"},
+				{Label: "User", SortText: "16"},
+			},
+			prefix: "User",
+			want:   []string{"User", "UserActivation", "user"},
+		},
+		{
+			name: "the exact word comes first after an opening quote",
+			items: []CompletionItem{
+				{Label: "addressLocal", SortText: "15", FilterPrefix: `"`, FilterPrefixOpt: true},
+				{Label: "address", SortText: "16", FilterPrefix: `"`, FilterPrefixOpt: true},
+			},
+			prefix: "address",
+			want:   []string{"address", "addressLocal"},
+		},
+		{
+			name: "a match of the whole attribute comes first",
+			items: []CompletionItem{
+				{Label: "Clipboard", SortText: "10"},
+				{Label: "on:click", SortText: "15", FilterPrefix: "on:"},
+			},
+			prefix: "cli",
+			want:   []string{"on:click", "Clipboard"},
+		},
+		{
+			name:   "a quoted key matches without its quote",
+			items:  []CompletionItem{{Label: "color", FilterText: `"color"`}, {Label: "size", FilterText: `"size"`}},
+			prefix: "co",
+			want:   []string{"color"},
+		},
+		{
 			name:   "non matching items are still dropped",
 			items:  itemsWithSortText("15", "string", "number"),
 			prefix: "str",
