@@ -46,6 +46,9 @@ func runFakeCompletionServer(server string) {
 				}
 				caps["completionProvider"] = map[string]any{"triggerCharacters": []string{trigger}}
 			}
+			if server == "spaces" {
+				caps["completionProvider"] = map[string]any{"triggerCharacters": []string{" "}}
+			}
 			if server == "unadvertised" || server == "rejects" {
 				delete(caps, "completionProvider")
 			}
@@ -328,6 +331,37 @@ func TestCompletionAsksServersThatDoNotAdvertiseIt(t *testing.T) {
 	popup := a.EditorGroup.Autocomplete
 	if popup == nil || !slices.ContainsFunc(popup.Items, func(i ui.CompletionItem) bool { return i.Detail == "unadvertised" }) {
 		t.Fatal("completions of a server that does not advertise them are missing")
+	}
+}
+
+func TestTriggerCharacterAsksOnlyTheServersThatListIt(t *testing.T) {
+	a, _, _ := multiCompletionApp(t, "spaces")
+	drain := queueTaskDelivery(t, a)
+	for _, tc := range []struct {
+		text    string
+		request func()
+		want    []string
+	}{
+		{"s ", a.TriggerAutocomplete, []string{"extra", "spaces"}},
+		{"s ", a.HandleAutocompleteTrigger, []string{"spaces"}},
+		{"s ", func() { a.ScheduleAutocomplete(); a.TriggerAutocomplete() }, []string{"extra", "spaces"}},
+		{"s", a.HandleAutocompleteTrigger, []string{"extra", "spaces"}},
+	} {
+		a.CloseAutocomplete()
+		a.EditorGroup.Editor.Buf.Lines[0] = tc.text
+		moveCursor(a, 0, len(tc.text))
+		tc.request()
+		drain()
+		var got []string
+		for _, source := range a.LspCompletionItems {
+			if name := source.item.InsertText; name != "" {
+				got = append(got, name)
+			}
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("servers asked after %q = %v, want %v", tc.text, got, tc.want)
+		}
 	}
 }
 

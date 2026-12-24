@@ -141,6 +141,9 @@ func (a *App) RequestCompletions(path, lang string, line, col int, triggerChar s
 		return
 	}
 	target := a.currentCompletionTarget()
+	// Asked outside a word without its own trigger character, a server lists
+	// everything it knows.
+	onlyTriggered := triggerChar != "" && a.currentPrefix() == "" && pathTarget.buf == nil
 	lines := a.lspLines(path)
 	wireCol := lsp.PositionToUTF16(lines, lsp.Position{Line: line, Character: col}).Character
 	manager := a.LspManager
@@ -203,6 +206,9 @@ func (a *App) RequestCompletions(path, lang string, line, col int, triggerChar s
 			client, err := a.lspDocumentClient(ctx, manager, p)
 			if err != nil || client == nil || !client.AcceptsCompletion() {
 				return completionReply{}, err
+			}
+			if onlyTriggered && !slices.Contains(client.CompletionTriggerCharacters(), triggerChar) {
+				return completionReply{}, nil
 			}
 			reply, err := request(ctx, client)
 			if len(reply.items) > 0 {
