@@ -97,6 +97,13 @@ function expectedInitialize(root) {
     workspaceFolders: [{ uri: `file://${root}`, name: basename(root) }],
     capabilities: {
       textDocument: {
+        hover: { contentFormat: ["markdown", "plaintext"] },
+        signatureHelp: {
+          signatureInformation: {
+            parameterInformation: { labelOffsetSupport: true },
+          },
+        },
+        references: {},
         completion: {
           completionItem: {
             snippetSupport: false,

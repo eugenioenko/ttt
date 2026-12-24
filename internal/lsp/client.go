@@ -402,6 +402,13 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 		InitializationOptions: c.initializationOptions,
 		Capabilities: ClientCapabilities{
 			TextDocument: &TextDocumentClientCapabilities{
+				Hover: &HoverClientCapabilities{ContentFormat: []string{"markdown", "plaintext"}},
+				SignatureHelp: &SignatureHelpClientCapabilities{
+					SignatureInformation: SignatureInformationClientCapabilities{
+						ParameterInformation: ParameterInformationClientCapabilities{LabelOffsetSupport: true},
+					},
+				},
+				References:     &ReferenceClientCapabilities{},
 				Definition:     LocationClientCapabilities{LinkSupport: true},
 				Implementation: LocationClientCapabilities{LinkSupport: true},
 				TypeDefinition: LocationClientCapabilities{LinkSupport: true},

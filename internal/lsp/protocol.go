@@ -110,6 +110,9 @@ type LocationClientCapabilities struct {
 }
 
 type TextDocumentClientCapabilities struct {
+	Hover              *HoverClientCapabilities              `json:"hover,omitempty"`
+	SignatureHelp      *SignatureHelpClientCapabilities      `json:"signatureHelp,omitempty"`
+	References         *ReferenceClientCapabilities          `json:"references,omitempty"`
 	Definition         LocationClientCapabilities            `json:"definition"`
 	Implementation     LocationClientCapabilities            `json:"implementation"`
 	TypeDefinition     LocationClientCapabilities            `json:"typeDefinition"`
@@ -121,6 +124,24 @@ type TextDocumentClientCapabilities struct {
 	InlayHint          *InlayHintClientCapabilities          `json:"inlayHint,omitempty"`
 	SemanticTokens     *SemanticTokensClientCapabilities     `json:"semanticTokens,omitempty"`
 }
+
+type HoverClientCapabilities struct {
+	ContentFormat []string `json:"contentFormat,omitempty"`
+}
+
+type SignatureHelpClientCapabilities struct {
+	SignatureInformation SignatureInformationClientCapabilities `json:"signatureInformation"`
+}
+
+type SignatureInformationClientCapabilities struct {
+	ParameterInformation ParameterInformationClientCapabilities `json:"parameterInformation"`
+}
+
+type ParameterInformationClientCapabilities struct {
+	LabelOffsetSupport bool `json:"labelOffsetSupport"`
+}
+
+type ReferenceClientCapabilities struct{}
 
 // SemanticTokensClientCapabilities advertises full-document semantic tokens in
 // the relative format. ttt draws each token as one run of characters on one

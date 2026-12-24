@@ -33,6 +33,20 @@ func TestRenderBackslashEscapesAsLiterals(t *testing.T) {
 	}
 }
 
+func TestRenderDecodesEntities(t *testing.T) {
+	for input, want := range map[string]string{
+		"Syntax: &lt;color&gt; &amp; more":   "Syntax: <color> & more",
+		"&#60;a&#x3E; &copy;":                "<a> \u00a9",
+		`\&lt;b\&gt;`:                        "&lt;b&gt;",
+		"&amp;lt; stays &unknown; a & b < c": "&lt; stays &unknown; a & b < c",
+		"`&lt;code&gt;`":                     "&lt;code&gt;",
+	} {
+		if got := Render(input)[0].Text(); got != want {
+			t.Errorf("Render(%q) = %q, want %q", input, got, want)
+		}
+	}
+}
+
 func TestRenderInlineCode(t *testing.T) {
 	lines := Render("use `fmt.Println` here")
 	if lines[0].Text() != "use fmt.Println here" {
