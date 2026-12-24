@@ -28,6 +28,8 @@ type completionState struct {
 	fallback  func()
 	callbacks []func()
 	signature *asynctask.Task[*SignatureHelpResult]
+
+	signatureDelay *asynctask.Task[struct{}]
 }
 
 type completionReply struct {
@@ -319,5 +321,8 @@ func (a *App) DismissSignatureHelp() {
 	a.EditorGroup.SignatureHelp = nil
 	if a.completion.signature != nil {
 		a.completion.signature.Stop()
+	}
+	if a.completion.signatureDelay != nil {
+		a.completion.signatureDelay.Stop()
 	}
 }

@@ -542,6 +542,8 @@ func (c *Client) CompletionTriggerCharacters() []string {
 	return c.completionProvider.TriggerCharacters
 }
 
+func (c *Client) SupportsSignatureHelp() bool { return c.signatureHelp != nil }
+
 func (c *Client) TriggersSignatureHelp(ch string, active bool) bool {
 	opts := c.signatureHelp
 	if opts == nil {
