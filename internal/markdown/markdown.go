@@ -237,7 +237,11 @@ func (r *renderer) renderBlock(n ast.Node) {
 		r.emitInline(KindParagraph, nil, nil, r.collectInlineLines(n, term.StylePaletteItem))
 
 	case *ast.FencedCodeBlock:
-		r.emitCodeBlock(r.collectBlockLines(n), string(n.Language(r.src)))
+		var lang string
+		if n.Info != nil {
+			lang, _, _ = strings.Cut(strings.TrimSpace(string(n.Info.Value(r.src))), " ")
+		}
+		r.emitCodeBlock(r.collectBlockLines(n), lang)
 		r.emitBlank()
 
 	case *ast.CodeBlock:
