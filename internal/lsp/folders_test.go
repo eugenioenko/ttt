@@ -289,14 +289,35 @@ func TestSharedServerSurvivesSwitchingBetweenFilesAndFolders(t *testing.T) {
 	}
 }
 
-func TestFailedSharedServerIsNotKeptForANewFolder(t *testing.T) {
+func TestSharedRootIsKeptWhileItsServerIsStillStarting(t *testing.T) {
+	m := NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{"s": {Command: []string{"x"}}}})
+	one, two := t.TempDir(), t.TempDir()
+	m.SharedRoot("s", one)
+	m.SharedRoot("s", two)
+	m.SetFolders([]string{two})
+	if got := m.SharedRoot("s", two); got != one {
+		t.Fatalf("root = %q, want the root the opened files use %q", got, one)
+	}
+	if got := m.foldersFor("s", one); !slices.Contains(got, one) || !slices.Contains(got, two) {
+		t.Fatalf("folders = %v, want both projects", got)
+	}
+}
+
+func TestFailedSharedServerIsNotKept(t *testing.T) {
 	m := NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{"s": {Command: []string{"/no/such/server"}}}})
 	one, two := t.TempDir(), t.TempDir()
 	if _, err := m.ClientForLanguage("s", m.SharedRoot("s", one)); err == nil {
 		t.Fatal("expected the server to fail")
 	}
-	m.SetFolders([]string{two})
 	if got := m.SharedRoot("s", two); got != two {
-		t.Fatalf("root = %q, want %q", got, two)
+		t.Fatalf("root for another project = %q, want %q", got, two)
+	}
+	if _, err := m.ClientForLanguage("s", two); err == nil {
+		t.Fatal("expected the server to fail")
+	}
+	three := t.TempDir()
+	m.SetFolders([]string{three})
+	if got := m.SharedRoot("s", three); got != three {
+		t.Fatalf("root for a new folder = %q, want %q", got, three)
 	}
 }

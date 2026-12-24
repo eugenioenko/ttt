@@ -22,8 +22,7 @@ func (m *Manager) SetFolders(folders []string) {
 		return slices.ContainsFunc(m.folders, func(old string) bool { return containsPath(f, old) || containsPath(old, f) })
 	})
 	for server, root := range m.sharedRoots {
-		start := m.servers[clientKey(server, root)]
-		if !related || start == nil || start.exited || start.err != nil {
+		if !related || m.failedLocked(server, root) {
 			m.forgetSharedRootLocked(server)
 		} else if len(folders) == 0 {
 			m.projects[server] = union(m.folders, m.projects[server])
@@ -59,7 +58,7 @@ func (m *Manager) SharedRoot(server, project string) string {
 	if len(m.folders) == 0 {
 		return m.shareProjectLocked(server, project)
 	}
-	if root := m.sharedRoots[server]; root != "" && m.servers[clientKey(server, root)] != nil {
+	if root := m.sharedRoots[server]; root != "" {
 		return root
 	}
 	m.sharedRoots[server] = m.folders[0]
@@ -69,6 +68,9 @@ func (m *Manager) SharedRoot(server, project string) string {
 // The root stays put until the process stops, even before it has started, so
 // files opened together do not each start their own.
 func (m *Manager) shareProjectLocked(server, project string) string {
+	if m.failedLocked(server, m.sharedRoots[server]) {
+		m.forgetSharedRootLocked(server)
+	}
 	if !slices.Contains(m.projects[server], project) {
 		m.projects[server] = append(m.projects[server], project)
 	}
@@ -76,6 +78,11 @@ func (m *Manager) shareProjectLocked(server, project string) string {
 		m.sharedRoots[server] = project
 	}
 	return m.sharedRoots[server]
+}
+
+func (m *Manager) failedLocked(server, root string) bool {
+	start := m.servers[clientKey(server, root)]
+	return start != nil && (start.exited || start.err != nil)
 }
 
 func (m *Manager) forgetSharedRootLocked(server string) {
