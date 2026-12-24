@@ -1456,3 +1456,12 @@ func TestDeeplyNestedListCapsVisibleIndent(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderCodeBlockInfoString(t *testing.T) {
+	for _, info := range []string{"go", "go title=\"main.go\"", "go {1,3}", "\u00a0 go"} {
+		line := lineForText(t, Render("```"+info+"\nfunc main() {}\n```"), "func main() {}")
+		if got := styleForText(line, "func"); got != term.StyleSyntaxKeyword {
+			t.Errorf("fence %q: func style = %v, want syntax keyword", info, got)
+		}
+	}
+}
