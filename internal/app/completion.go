@@ -37,9 +37,11 @@ type completionReply struct {
 	col      int
 }
 
-// A specialist may replace more than the current identifier, e.g. all of
-// "bg-r" for a Tailwind class. Keep the fixed part when filtering as we type.
-func (r completionReply) setFilterPrefixes(target completionTarget, wireCol int) {
+// A server may replace more than the current identifier, e.g. all of "bg-r" for
+// a Tailwind class or the opening quote of a JSON key. Keep the fixed part when
+// filtering as we type. It is optional for the primary, whose items can match
+// the identifier alone.
+func (r completionReply) setFilterPrefixes(target completionTarget, wireCol int, optional bool) {
 	if target.line < 0 || target.line >= len(r.lines) || target.start <= 0 {
 		return
 	}
@@ -62,7 +64,7 @@ func (r completionReply) setFilterPrefixes(target completionTarget, wireCol int)
 			col := min(lsp.UTF16ToRune(line, start), target.start)
 			prefixes[start] = string(runes[col:target.start])
 		}
-		r.items[i].FilterPrefix = prefixes[start]
+		r.items[i].FilterPrefix, r.items[i].FilterPrefixOpt = prefixes[start], optional
 	}
 }
 
@@ -203,8 +205,8 @@ func (a *App) RequestCompletions(path, lang string, line, col int, triggerChar s
 				return completionReply{}, err
 			}
 			reply, err := request(ctx, client)
-			if i > 0 && len(reply.items) > 0 {
-				reply.setFilterPrefixes(target, wireCol)
+			if len(reply.items) > 0 {
+				reply.setFilterPrefixes(target, wireCol, i == 0)
 			}
 			return reply, err
 		}, func(reply completionReply, err error) {
