@@ -52,6 +52,12 @@ func (a *App) NotifyLSPClose(path, _ string) {
 	a.clearDocumentDiagnostics(path)
 }
 
+func (a *App) closeLSPDocument(path, lang string) {
+	a.inlayHints.Clear(path)
+	a.semanticTokens.Clear(path)
+	a.NotifyLSPClose(path, lang)
+}
+
 func (a *App) syncLSPDocuments(path, lang string, lines []string, method string) <-chan struct{} {
 	providers := a.lspProviders(path, lang)
 	if len(providers) == 0 && method == "didOpen" {

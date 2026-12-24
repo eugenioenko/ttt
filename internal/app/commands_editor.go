@@ -8,6 +8,7 @@ import (
 	"github.com/eugenioenko/ttt/v2/internal/command"
 	"github.com/eugenioenko/ttt/v2/internal/core/diff"
 	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
 	"github.com/eugenioenko/ttt/v2/internal/ui"
 	"github.com/eugenioenko/ttt/v2/internal/workspace"
 )
@@ -291,6 +292,9 @@ func (a *App) saveFileAs(path string, onSaved func()) {
 	if a.EditorGroup.IsActiveVirtual() || a.EditorGroup.ActiveBuffer() != a.EditorGroup.BufferForPath(oldPath) {
 		oldPath = ""
 	}
+	if oldPath != "" && lsp.FileURI(oldPath) == lsp.FileURI(path) {
+		path = oldPath
+	}
 	if a.EditorGroup.SaveAs(path) {
 		if oldPath == "" {
 			a.trackEditorChange()
@@ -298,6 +302,9 @@ func (a *App) saveFileAs(path string, onSaved func()) {
 			a.renameHistoryPath(oldPath, path)
 		}
 		path, lang := a.editorPathLang()
+		if oldPath != "" && oldPath != path && a.editorBufferForPath(oldPath) == nil {
+			a.closeLSPDocument(oldPath, lang)
+		}
 		server, _, ok := a.lspResolve(path, lang)
 		if len(targets) > 0 || (ok && a.lspDocs.target(path, server).doc != nil) {
 			a.NotifyLSPChange(path, lang, a.EditorGroup.ActiveBuffer().Lines)

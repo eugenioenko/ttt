@@ -360,9 +360,7 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 		}
 	}
 	a.EditorGroup.OnFileClose = func(path, lang string) {
-		a.inlayHints.Clear(path)
-		a.semanticTokens.Clear(path)
-		a.NotifyLSPClose(path, lang)
+		a.closeLSPDocument(path, lang)
 		if a.PluginManager != nil {
 			a.PluginManager.DispatchEvent("file.close", path)
 		}

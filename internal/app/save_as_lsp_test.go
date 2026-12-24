@@ -94,3 +94,71 @@ func TestSaveAsSynchronizesOpenDestinationBeforeSaving(t *testing.T) {
 	}
 
 }
+
+func TestSaveAsClosesTheOriginalDocument(t *testing.T) {
+	logPath := filepath.Join(t.TempDir(), "notifications.jsonl")
+	t.Setenv(fakePullSyncLogEnv, logPath)
+	a, paths := fakePullServersApp(t, false, "source.go")
+	t.Cleanup(func() { a.CloseTasks(); a.LspManager.Shutdown() })
+	original := paths[0]
+	saved := filepath.Join(filepath.Dir(original), "saved.go")
+	a.EditorGroup.Editor.ExecCommand(&undo.InsertRuneCommand{Line: 0, Col: 0, Rune: 'X'})
+	<-a.NotifyLSPChange(original, "go", a.EditorGroup.ActiveBuffer().Lines)
+
+	closed := a.lspDocs.target(original, "go").doc
+	a.saveFileAs(saved, nil)
+	if a.lspDocs.target(original, "go").doc != nil {
+		t.Fatal("the original document is still open")
+	}
+	if a.lspDocs.target(saved, "go").doc == nil {
+		t.Fatal("the saved document was not opened")
+	}
+	select {
+	case <-closed.tail:
+	case <-time.After(5 * time.Second):
+		t.Fatal("close notification was not sent")
+	}
+	<-a.lspDocs.target(saved, "go").sent
+	client, err := a.LspManager.ClientForLanguage("go", closed.root)
+	requireNoError(t, err)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, _, err = client.Diagnostic(ctx, FileURI(saved))
+	requireNoError(t, err)
+	data, err := os.ReadFile(logPath)
+	requireNoError(t, err)
+	var got []string
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		var message struct {
+			Method string
+			Params struct{ TextDocument lsp.TextDocumentIdentifier }
+		}
+		requireNoError(t, json.Unmarshal([]byte(line), &message))
+		if message.Params.TextDocument.URI == FileURI(original) {
+			got = append(got, strings.TrimPrefix(message.Method, "textDocument/"))
+		}
+	}
+	if want := []string{"didOpen", "didChange", "didClose"}; !slices.Equal(got, want) {
+		t.Fatalf("original document notifications = %v, want %v", got, want)
+	}
+}
+
+func TestSaveAsToTheSameFileKeepsTheDocumentOpen(t *testing.T) {
+	a, paths := fakePullServersApp(t, false, "source.go")
+	t.Cleanup(func() { a.CloseTasks(); a.LspManager.Shutdown() })
+	original := paths[0]
+	doc := a.lspDocs.target(original, "go").doc
+	t.Chdir(filepath.Dir(original))
+	for _, spelling := range []string{
+		filepath.Dir(original) + string(filepath.Separator) + "." + string(filepath.Separator) + "source.go",
+		"source.go",
+	} {
+		a.saveFileAs(spelling, nil)
+		if got := a.EditorGroup.ActiveFilePath(); got != original {
+			t.Errorf("path after saving as %q = %q, want %q", spelling, got, original)
+		}
+		if got := a.lspDocs.target(original, "go").doc; got != doc {
+			t.Errorf("saving as %q reopened the document", spelling)
+		}
+	}
+}
