@@ -1,0 +1,140 @@
+package lsp
+
+import (
+	"encoding/json"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/jsonrpc"
+)
+
+func TestInitializeAdvertisesWatchedFiles(t *testing.T) {
+	_, _, params := initializeWith(t, `{}`)
+	var p InitializeParams
+	if err := json.Unmarshal(params, &p); err != nil {
+		t.Fatal(err)
+	}
+	w := p.Capabilities.Workspace.DidChangeWatchedFiles
+	if w == nil || !w.DynamicRegistration || !w.RelativePatternSupport {
+		t.Fatalf("workspace.didChangeWatchedFiles = %+v", w)
+	}
+}
+
+func watchRequest(t *testing.T, server *jsonrpc.Codec, method, params string) {
+	t.Helper()
+	request := fmt.Sprintf(`{"jsonrpc":"2.0","id":99,"method":%q,"params":%s}`, method, params)
+	if err := server.Send(json.RawMessage(request)); err != nil {
+		t.Fatal(err)
+	}
+	if reply := receiveWithin(t, server); string(reply.ID) != "99" || string(reply.Result) != "null" {
+		t.Fatalf("%s reply = %+v", method, reply)
+	}
+}
+
+func wantFileChanges(t *testing.T, server *jsonrpc.Codec, want ...FileEvent) {
+	t.Helper()
+	msg := receiveWithin(t, server)
+	if !msg.IsNotification() || msg.Method != "workspace/didChangeWatchedFiles" {
+		t.Fatalf("expected file notification, got %+v", msg)
+	}
+	var p DidChangeWatchedFilesParams
+	if err := json.Unmarshal(msg.Params, &p); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(p.Changes, want) {
+		t.Fatalf("changes = %v, want %v", p.Changes, want)
+	}
+}
+
+func TestWatchedFilesRegistrationAndBatching(t *testing.T) {
+	dir := t.TempDir()
+	one, two := filepath.Join(dir, "one"), filepath.Join(dir, "two")
+	m := NewManager(&config.LSPSettings{})
+	m.Excludes = func(server, path string) bool {
+		return server == "go" && filepath.Base(path) == "ignored.go"
+	}
+	client, server, _ := initializeWith(t, `{}`)
+	m.servers[clientKey("go", one)] = &serverStart{client: client}
+	m.NotifyFileChange(filepath.Join(one, "early.go"), FileCreated)
+	watchRequest(t, server, "client/registerCapability", fmt.Sprintf(`{"registrations":[
+		{"id":"sources","method":"workspace/didChangeWatchedFiles","registerOptions":{"watchers":[
+			{"globPattern":"**/*.{go,mod}"},
+			{"globPattern":{"baseUri":%q,"pattern":"**/*.go"},"kind":2}
+		]}},
+		{"id":"configs","method":"workspace/didChangeWatchedFiles","registerOptions":{"watchers":[
+			{"globPattern":{"baseUri":{"uri":%q,"name":"second"},"pattern":"*.json"},"kind":4}
+		]}}
+	]}`, FileURI(two), FileURI(two)))
+	if err := client.setWorkspaceFolders([]string{one, two}); err != nil {
+		t.Fatal(err)
+	}
+	a, b, c := filepath.Join(one, "go.mod"), filepath.Join(two, "lib", "a b.go"), filepath.Join(two, "old.json")
+	m.NotifyFileChange(a, FileCreated)
+	m.NotifyFileChange(a, FileChanged)
+	m.NotifyFileChange(b, FileCreated)
+	m.NotifyFileSave(b, FileChanged)
+	m.NotifyFileChange(b, FileCreated)
+	m.NotifyFileChange(b, FileChanged)
+	m.NotifyFileChange(b, FileChanged)
+	m.NotifyFileChange(c, FileDeleted)
+	m.NotifyFileChange(filepath.Join(one, "other.json"), FileDeleted)
+	m.NotifyFileChange(filepath.Join(two, "new.json"), FileCreated)
+	m.NotifyFileChange(filepath.Join(two, "other.json"), FileChanged)
+	m.NotifyFileChange(filepath.Join(two, "lib", "other.json"), FileDeleted)
+	for _, rel := range []string{"ignored.go", ".git/config.go", "src/node_modules/x.go", "lib.ts", "../one-more/x.go"} {
+		m.NotifyFileChange(filepath.Join(one, rel), FileChanged)
+	}
+	wantFileChanges(t, server, FileEvent{FileURI(a), 1}, FileEvent{FileURI(b), 2}, FileEvent{FileURI(c), 3})
+
+	watchRequest(t, server, "client/unregisterCapability", `{"unregisterations":[{"id":"sources","method":"workspace/didChangeWatchedFiles"}]}`)
+	m.NotifyFileChange(b, FileChanged)
+	m.NotifyFileChange(c, FileDeleted)
+	wantFileChanges(t, server, FileEvent{FileURI(c), 3})
+}
+
+func TestWatchedFilesStayWithTheirServer(t *testing.T) {
+	one, two := t.TempDir(), t.TempDir()
+	m := NewManager(&config.LSPSettings{})
+	register := func(root, glob string) *jsonrpc.Codec {
+		c, s, _ := initializeWith(t, `{}`)
+		m.servers[clientKey("fake", root)] = &serverStart{client: c}
+		watchRequest(t, s, "client/registerCapability", fmt.Sprintf(`{"registrations":[
+			{"id":"same","method":"workspace/didChangeWatchedFiles","registerOptions":{"watchers":[{"globPattern":%s}]}}
+		]}`, glob))
+		return s
+	}
+	a := register(one, `"**/*.go"`)
+	b := register(two, fmt.Sprintf(`{"baseUri":%q,"pattern":"src/*.go"}`, FileURI(two)))
+	x, y := filepath.Join(one, "src", "x.go"), filepath.Join(two, "src", "y.go")
+	m.NotifyFileChange(x, FileDeleted)
+	m.NotifyFileChange(x, FileCreated)
+	m.NotifyFileChange(y, FileCreated)
+	m.NotifyFileChange(filepath.Join(two, "extra.go"), FileChanged)
+	wantFileChanges(t, a, FileEvent{FileURI(x), FileChanged})
+	wantFileChanges(t, b, FileEvent{FileURI(y), FileCreated})
+}
+
+func TestWatchedFilePatterns(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "src", "test1.go")
+	for _, tt := range []struct {
+		glob string
+		want bool
+	}{
+		{fmt.Sprintf("%q", filepath.ToSlash(filepath.Join(root, "src", "test[0-9].go"))), true},
+		{`"**/test[!2].go"`, true},
+		{`"*.go"`, false},
+		{`"**/test[.go"`, false},
+		{`{"baseUri":"https://invalid.example/","pattern":"**"}`, false},
+		{fmt.Sprintf(`{"baseUri":%q,"pattern":"**"}`, FileURI(filepath.Join(root, "other"))), false},
+	} {
+		opt := fmt.Sprintf(`{"watchers":[{"globPattern":%s}]}`, tt.glob)
+		ws := parseFileWatchers(json.RawMessage(opt))
+		if got := matchesFileWatchers(ws, []string{root}, path, FileChanged); got != tt.want {
+			t.Errorf("%s matched = %t, want %t", tt.glob, got, tt.want)
+		}
+	}
+}

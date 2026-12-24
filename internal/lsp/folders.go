@@ -187,11 +187,17 @@ func (c *Client) registerCapabilities(params json.RawMessage) {
 	c.foldersMu.Lock()
 	defer c.foldersMu.Unlock()
 	for _, r := range p.Registrations {
-		if r.Method == "workspace/didChangeWorkspaceFolders" {
+		switch r.Method {
+		case "workspace/didChangeWorkspaceFolders":
 			if c.folderRegistrations == nil {
 				c.folderRegistrations = make(map[string]bool)
 			}
 			c.folderRegistrations[r.ID] = true
+		case "workspace/didChangeWatchedFiles":
+			if c.fileRegistrations == nil {
+				c.fileRegistrations = make(map[string][]fileWatcher)
+			}
+			c.fileRegistrations[r.ID] = parseFileWatchers(r.RegisterOptions)
 		}
 	}
 }
@@ -202,7 +208,16 @@ func (c *Client) unregisterCapabilities(params json.RawMessage) {
 	c.foldersMu.Lock()
 	defer c.foldersMu.Unlock()
 	for _, r := range p.Unregistrations {
-		delete(c.folderRegistrations, r.ID)
+		switch r.Method {
+		case "workspace/didChangeWorkspaceFolders":
+			delete(c.folderRegistrations, r.ID)
+		case "workspace/didChangeWatchedFiles":
+			delete(c.fileRegistrations, r.ID)
+			if len(c.fileRegistrations) == 0 {
+				clear(c.pendingFiles.kinds)
+				c.pendingFiles.paths = nil
+			}
+		}
 	}
 }
 

@@ -38,6 +38,9 @@ type Client struct {
 	folderRegistrations map[string]bool
 	workspaceFolders    []WorkspaceFolder
 	folderChanges       bool
+	fileRegistrations   map[string][]fileWatcher
+	pendingFiles        fileBatch
+	fileSyncMu          sync.Mutex
 
 	initializationTimeout time.Duration
 
@@ -438,8 +441,12 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 			},
 			Workspace: &WorkspaceClientCapabilities{
 				WorkspaceFolders: true,
-				ApplyEdit:        true,
-				Configuration:    true,
+				DidChangeWatchedFiles: &DidChangeWatchedFilesClientCapabilities{
+					DynamicRegistration:    true,
+					RelativePatternSupport: true,
+				},
+				ApplyEdit:     true,
+				Configuration: true,
 				ExecuteCommand: &ExecuteCommandClientCapabilities{
 					DynamicRegistration: false,
 				},

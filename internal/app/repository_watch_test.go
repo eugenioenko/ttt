@@ -81,7 +81,7 @@ func TestMetadataCommitRefreshesHiddenChanges(t *testing.T) {
 			t.Cleanup(a.CloseTasks)
 			t.Cleanup(a.EditorGroup.CloseAllTabs)
 			events := make(chan string, 32)
-			w, err := watcher.New(func(path string) { events <- path }, nil)
+			w, err := watcher.New(func(path string) { events <- path }, nil, nil)
 			requireNoError(t, err)
 			t.Cleanup(func() { _ = w.Close() })
 			a.Watcher = w

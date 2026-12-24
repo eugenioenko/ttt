@@ -6,8 +6,10 @@ import (
 
 	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
 	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
 	"github.com/eugenioenko/ttt/v2/internal/watcher"
 
+	"github.com/fsnotify/fsnotify"
 	"github.com/gdamore/tcell/v3"
 )
 
@@ -23,10 +25,8 @@ type ExplorerDirChangedResult struct {
 	Dir string
 }
 
-// StartWatcher creates the file watcher. The callbacks run on the watcher's
-// goroutine, so they only post an event; reconciliation happens on the main
-// loop. a.Screen is read at call time so it is safe even if the screen is
-// wired up after Init.
+// Watcher callbacks run off the main loop. Only the LSP queue can be
+// updated directly; buffer and explorer changes go through the event loop.
 func (a *App) StartWatcher() {
 	w, err := watcher.New(
 		func(path string) {
@@ -39,11 +39,29 @@ func (a *App) StartWatcher() {
 				_ = a.Screen.PostEvent(tcell.NewEventInterrupt(&ExplorerDirChangedResult{Dir: dir}))
 			}
 		},
+		a.notifyLSPWatchEvent,
 	)
 	if err != nil {
 		return
 	}
 	a.Watcher = w
+}
+
+func (a *App) notifyLSPWatchEvent(ev fsnotify.Event) {
+	switch {
+	case ev.Op&(fsnotify.Remove|fsnotify.Rename) != 0:
+		a.notifyLSPFileChange(ev.Name, lsp.FileDeleted)
+	case ev.Has(fsnotify.Create):
+		a.notifyLSPFileChange(ev.Name, lsp.FileCreated)
+	case ev.Has(fsnotify.Write):
+		a.notifyLSPFileChange(ev.Name, lsp.FileChanged)
+	}
+}
+
+func (a *App) notifyLSPFileChange(path string, kind lsp.FileChangeType) {
+	if a.LspManager != nil {
+		a.LspManager.NotifyFileChange(path, kind)
+	}
 }
 
 // SyncWatched points the watcher at the currently open files and the

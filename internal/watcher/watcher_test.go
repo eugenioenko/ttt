@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/fsnotify/fsnotify"
 )
 
 // waitForChange blocks until a path is reported or the timeout elapses.
@@ -22,7 +24,7 @@ func waitForChange(t *testing.T, ch <-chan string, timeout time.Duration) (strin
 func newTestWatcher(t *testing.T) (*Watcher, <-chan string) {
 	t.Helper()
 	ch := make(chan string, 8)
-	w, err := New(func(path string) { ch <- path }, nil)
+	w, err := New(func(path string) { ch <- path }, nil, nil)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -33,7 +35,7 @@ func newTestWatcher(t *testing.T) (*Watcher, <-chan string) {
 func newTestDirWatcher(t *testing.T) (*Watcher, <-chan string) {
 	t.Helper()
 	ch := make(chan string, 8)
-	w, err := New(nil, func(dir string) { ch <- dir })
+	w, err := New(nil, func(dir string) { ch <- dir }, nil)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -98,6 +100,36 @@ func TestWatcherDetectsChange(t *testing.T) {
 	}
 	if got != file {
 		t.Errorf("expected path %q, got %q", file, got)
+	}
+}
+
+func TestWatcherReportsWritesToClosedFilesInWatchedDirs(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "closed.go")
+	if err := os.WriteFile(file, []byte("before"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	written := make(chan struct{}, 1)
+	w, err := New(nil, nil, func(ev fsnotify.Event) {
+		if ev.Name == file && ev.Has(fsnotify.Write) {
+			select {
+			case written <- struct{}{}:
+			default:
+			}
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = w.Close() }()
+	w.SyncDirs([]string{dir})
+	if err := os.WriteFile(file, []byte("after"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-written:
+	case <-time.After(3 * time.Second):
+		t.Fatal("no write reported for closed file")
 	}
 }
 

@@ -31,6 +31,7 @@ type Watcher struct {
 	fsw         *fsnotify.Watcher
 	onChange    func(path string)
 	onDirChange func(dir string)
+	onEvent     func(fsnotify.Event)
 	debounce    time.Duration
 	maxWait     time.Duration
 
@@ -49,8 +50,9 @@ type Watcher struct {
 }
 
 // New creates a Watcher and starts its event loop. The callbacks run on an
-// internal goroutine; either may be nil.
-func New(onChange func(path string), onDirChange func(dir string)) (*Watcher, error) {
+// internal goroutine. onEvent receives changes to all entries in watched
+// directories before debouncing, including writes to files not open.
+func New(onChange func(path string), onDirChange func(dir string), onEvent func(fsnotify.Event)) (*Watcher, error) {
 	fsw, err := fsnotify.NewWatcher()
 	if err != nil {
 		return nil, err
@@ -59,6 +61,7 @@ func New(onChange func(path string), onDirChange func(dir string)) (*Watcher, er
 		fsw:         fsw,
 		onChange:    onChange,
 		onDirChange: onDirChange,
+		onEvent:     onEvent,
 		debounce:    defaultDebounce,
 		maxWait:     defaultMaxWait,
 		files:       make(map[string]string),
@@ -223,6 +226,9 @@ func (w *Watcher) run() {
 			}
 			if ev.Op == fsnotify.Chmod {
 				continue
+			}
+			if w.onEvent != nil {
+				w.onEvent(ev)
 			}
 			key := filepath.Clean(ev.Name)
 			w.handle(key)

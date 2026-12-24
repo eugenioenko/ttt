@@ -318,6 +318,32 @@ describe("pinned real-LSP compatibility", { retry: 2 }, () => {
     });
   }
 
+  const goSettings = resolve(LSP_DIR, "go", "settings.json");
+  const goTest = serverAvailable(goSettings) ? it : it.skip;
+  goTest("go refreshes diagnostics when a closed file changes on disk", async () => {
+    dir = createTempDir();
+    copyFileSync(resolve(LSP_DIR, "go", "go.mod"), resolve(dir, "go.mod"));
+    const source = resolve(dir, "consumer.go");
+    const library = resolve(dir, "library.go");
+    writeFileSync(source, "package example\n\nconst Value = Answer\n");
+    writeFileSync(library, "package example\n");
+    const port = await allocatePort();
+    tui.startWithEnv(
+      { TTT_LISTEN_PORT: String(port) },
+      "--listen",
+      "--config",
+      goSettings,
+      dir,
+      source,
+    );
+    tui.waitFor("const Value");
+    const response = await postExec(port, "panel problems");
+    expect(response).toEqual({ status: 200, body: "ok" });
+    tui.waitFor("undefined: Answer");
+    writeFileSync(library, "package example\n\nconst Answer = 42\n");
+    tui.waitFor("No problems detected");
+  });
+
   for (const [language, popup] of Object.entries(POPUP_CASES)) {
     const settings = resolve(LSP_DIR, language, "settings.json");
     const testFn = serverAvailable(settings) ? it : it.skip;
