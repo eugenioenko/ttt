@@ -81,6 +81,7 @@ type Manager struct {
 	// Guarded by mu.
 	folders     []string
 	sharedRoots map[string]string
+	projects    map[string][]string
 }
 
 func NewManager(cfg *config.LSPSettings) *Manager {
@@ -88,6 +89,9 @@ func NewManager(cfg *config.LSPSettings) *Manager {
 		servers: make(map[string]*serverStart),
 		states:  make(map[string]ServerState),
 		config:  cfg,
+
+		sharedRoots: make(map[string]string),
+		projects:    make(map[string][]string),
 	}
 }
 
@@ -507,6 +511,7 @@ func (m *Manager) Stop(key string) bool {
 	server := strings.ToLower(key)
 	m.mu.Lock()
 	before := m.serverStateLocked(server)
+	m.forgetSharedRootLocked(server)
 	starts := make(map[string]*serverStart)
 	for k, start := range m.servers {
 		if serverForKey(k) != server {
@@ -541,6 +546,9 @@ func (m *Manager) StopIdle(server, workDir string, idle func() bool) bool {
 		return false
 	}
 	before := m.serverStateLocked(server)
+	if m.sharedRoots[server] == workDir {
+		m.forgetSharedRootLocked(server)
+	}
 	delete(m.servers, key)
 	delete(m.states, key)
 	changed := m.serverStateLocked(server) != before

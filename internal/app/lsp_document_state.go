@@ -110,8 +110,26 @@ func (s *lspDocumentState) closeDocuments(a *App, path string) {
 	}
 }
 
+// reserveRoot resolves again after ending the root's idle period. An idle stop
+// in between forgets the shared root and the project just added to it, and the
+// manager cannot be called with s.mu held.
+func (s *lspDocumentState) reserveRoot(a *App, key lspDocumentKey) string {
+	workDir := a.lspWorkDir(key.path)
+	root := a.resolveLSPRoot(key.path, key.server, workDir)
+	for {
+		s.mu.Lock()
+		s.advanceIdleGeneration(lspPin{key.server, root})
+		s.mu.Unlock()
+		again := a.resolveLSPRoot(key.path, key.server, workDir)
+		if again == root {
+			return root
+		}
+		root = again
+	}
+}
+
 func (s *lspDocumentState) open(a *App, key lspDocumentKey, languageID, text string) lspDocumentTarget {
-	root := a.resolveLSPRoot(key.path, key.server, a.lspWorkDir(key.path))
+	root := s.reserveRoot(a, key)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.docs == nil {

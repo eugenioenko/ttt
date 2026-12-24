@@ -15,10 +15,18 @@ func (m *Manager) SetFolders(folders []string) {
 		m.mu.Unlock()
 		return
 	}
-	// A shared server outlives the folder it started in as long as another of
-	// its folders stays open.
-	if !slices.ContainsFunc(folders, func(f string) bool { return slices.Contains(m.folders, f) }) {
-		clear(m.sharedRoots)
+	// Open documents stay on the shared server, so it is kept while the work
+	// continues: a second one would not see their unsaved changes. Only a switch
+	// to unrelated folders starts over.
+	related := len(m.folders) == 0 || len(folders) == 0 || slices.ContainsFunc(folders, func(f string) bool {
+		return slices.ContainsFunc(m.folders, func(old string) bool { return containsPath(f, old) || containsPath(old, f) })
+	})
+	for server, root := range m.sharedRoots {
+		if !related || m.failedLocked(server, root) {
+			m.forgetSharedRootLocked(server)
+		} else if len(folders) == 0 {
+			m.projects[server] = union(m.folders, m.projects[server])
+		}
 	}
 	m.folders = slices.Clone(folders)
 	roots := make(map[string]string)
@@ -38,37 +46,78 @@ func (m *Manager) SetFolders(folders []string) {
 }
 
 // SharedRoot returns the directory of the one process that serves every open
-// folder, or "" when server runs one process per folder or project.
-func (m *Manager) SharedRoot(server string) string {
+// folder, or "" when server runs one process per folder or project. With no
+// folder open, the projects of the opened files take the folders' place.
+func (m *Manager) SharedRoot(server, project string) string {
 	server = strings.ToLower(server)
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if len(m.folders) == 0 || !m.sharesFoldersLocked(server) {
+	if !m.sharesFoldersLocked(server) {
 		return ""
 	}
-	if root := m.sharedRoots[server]; root != "" && m.servers[clientKey(server, root)] != nil {
-		return root
+	if len(m.folders) == 0 {
+		return m.shareProjectLocked(server, project)
 	}
-	if m.sharedRoots == nil {
-		m.sharedRoots = make(map[string]string)
+	if root := m.sharedRoots[server]; root != "" {
+		return root
 	}
 	m.sharedRoots[server] = m.folders[0]
 	return m.folders[0]
 }
 
+// The root stays put until the process stops, even before it has started, so
+// files opened together do not each start their own.
+func (m *Manager) shareProjectLocked(server, project string) string {
+	if m.failedLocked(server, m.sharedRoots[server]) {
+		m.forgetSharedRootLocked(server)
+	}
+	if !slices.Contains(m.projects[server], project) {
+		m.projects[server] = append(m.projects[server], project)
+	}
+	if m.sharedRoots[server] == "" {
+		m.sharedRoots[server] = project
+	}
+	return m.sharedRoots[server]
+}
+
+func (m *Manager) failedLocked(server, root string) bool {
+	start := m.servers[clientKey(server, root)]
+	return start != nil && (start.exited || start.err != nil)
+}
+
+func (m *Manager) forgetSharedRootLocked(server string) {
+	delete(m.sharedRoots, server)
+	delete(m.projects, server)
+}
+
 func (m *Manager) sharesFoldersLocked(server string) bool {
 	cfg, ok := m.config.Servers[server]
 	// Roslyn opens the one solution it finds under its root.
-	return ok && m.config.IsServerSharedAcrossFolders() && len(cfg.RootMarkers) == 0 && !isRoslynServer(server, cfg.Command)
+	return ok && m.config.ShouldShareServers() && len(cfg.RootMarkers) == 0 && !isRoslynServer(server, cfg.Command)
 }
 
 func (m *Manager) foldersFor(server, root string) []string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if len(m.folders) > 0 && m.sharedRoots[server] == root && m.sharesFoldersLocked(server) {
-		return slices.Clone(m.folders)
+	if m.sharedRoots[server] != root || !m.sharesFoldersLocked(server) {
+		return nil
 	}
-	return nil
+	return union(m.folders, m.projects[server])
+}
+
+func union(a, b []string) []string {
+	all := slices.Clone(a)
+	for _, path := range b {
+		if !slices.Contains(all, path) {
+			all = append(all, path)
+		}
+	}
+	return all
+}
+
+func containsPath(dir, path string) bool {
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 func (m *Manager) syncFolders(client *Client, server, root string) {

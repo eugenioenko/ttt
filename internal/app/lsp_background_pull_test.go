@@ -415,6 +415,7 @@ func TestDocumentReopenedOnAnotherRootIsPulledAgain(t *testing.T) {
 
 	a.NotifyLSPClose(active, "")
 	a.EditorGroup.SetDiagnosticsSource(lspPullDiagnosticsSource("go"), active, nil)
+	a.LspManager.SetFolders([]string{filepath.Dir(active)})
 	a.Workspace = workspace.New([]string{t.TempDir()})
 	a.NotifyLSPOpen(active, "", []string{"package a", ""})
 	a.ScheduleDiagnosticPull(true)
