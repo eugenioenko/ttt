@@ -263,6 +263,7 @@ func copyTree(src, dst string, onCopy func(string)) (err error) {
 			if err := copyTree(srcPath, dstPath, onCopy); err != nil {
 				return err
 			}
+			continue
 		case entry.Type().IsRegular():
 			info, err := entry.Info()
 			if err != nil {
@@ -271,11 +272,11 @@ func copyTree(src, dst string, onCopy func(string)) (err error) {
 			if err := copyRegularFile(srcPath, dstPath, info.Mode()); err != nil {
 				return err
 			}
-			if onCopy != nil {
-				onCopy(dstPath)
-			}
 		default:
 			return unsupportedFileTypeError{path: srcPath}
+		}
+		if onCopy != nil {
+			onCopy(dstPath)
 		}
 	}
 	if err := os.Chmod(dst, info.Mode().Perm()); err != nil {

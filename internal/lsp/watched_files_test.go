@@ -85,6 +85,9 @@ func TestWatchedFilesRegistrationAndBatching(t *testing.T) {
 	m.NotifyFileOperation(fresh, FileCreated)
 	m.NotifyFileChange(fresh, FileCreated)
 	m.NotifyFileOperation(fresh, FileChanged)
+	temporary := filepath.Join(one, "temporary.go")
+	m.NotifyFileOperation(temporary, FileCreated)
+	m.NotifyFileOperation(temporary, FileDeleted)
 	m.NotifyFileChange(filepath.Join(one, "other.json"), FileDeleted)
 	m.NotifyFileChange(filepath.Join(two, "new.json"), FileCreated)
 	m.NotifyFileChange(filepath.Join(two, "other.json"), FileChanged)
@@ -103,22 +106,29 @@ func TestWatchedFilesRegistrationAndBatching(t *testing.T) {
 func TestWatchedFilesStayWithTheirServer(t *testing.T) {
 	one, two := t.TempDir(), t.TempDir()
 	m := NewManager(&config.LSPSettings{})
-	register := func(root, glob string) *jsonrpc.Codec {
+	register := func(root, watcher string) *jsonrpc.Codec {
 		c, s, _ := initializeWith(t, `{}`)
 		m.servers[clientKey("fake", root)] = &serverStart{client: c}
 		watchRequest(t, s, "client/registerCapability", fmt.Sprintf(`{"registrations":[
-			{"id":"same","method":"workspace/didChangeWatchedFiles","registerOptions":{"watchers":[{"globPattern":%s}]}}
-		]}`, glob))
+			{"id":"same","method":"workspace/didChangeWatchedFiles","registerOptions":{"watchers":[%s]}}
+		]}`, watcher))
 		return s
 	}
-	a := register(one, `"**/*.go"`)
-	b := register(two, fmt.Sprintf(`{"baseUri":%q,"pattern":"src/*.go"}`, FileURI(two)))
+	a := register(one, `{"globPattern":"**/*.go","kind":2}`)
+	b := register(two, fmt.Sprintf(`{"globPattern":{"baseUri":%q,"pattern":"src/*.go"}}`, FileURI(two)))
 	x, y := filepath.Join(one, "src", "x.go"), filepath.Join(two, "src", "y.go")
 	m.NotifyFileChange(x, FileDeleted)
 	m.NotifyFileChange(x, FileCreated)
+	replaced := filepath.Join(one, "replaced.go")
+	m.NotifyFileOperation(replaced, FileDeleted)
+	m.NotifyFileOperation(replaced, FileCreated)
+	m.NotifyFileChange(replaced, FileChanged)
 	m.NotifyFileChange(y, FileCreated)
+	m.NotifyFileOperation(y, FileCreated)
+	m.NotifyFileOperation(y, FileDeleted)
+	m.NotifyFileOperation(y, FileCreated)
 	m.NotifyFileChange(filepath.Join(two, "extra.go"), FileChanged)
-	wantFileChanges(t, a, FileEvent{FileURI(x), FileChanged})
+	wantFileChanges(t, a, FileEvent{FileURI(x), FileChanged}, FileEvent{FileURI(replaced), FileChanged})
 	wantFileChanges(t, b, FileEvent{FileURI(y), FileCreated})
 }
 

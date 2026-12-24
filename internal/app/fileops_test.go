@@ -262,7 +262,10 @@ func TestCopyTreeRecursive(t *testing.T) {
 	if err := copyTree(src, dst, func(file string) { copied = append(copied, file) }); err != nil {
 		t.Fatal(err)
 	}
-	wantFiles := []string{filepath.Join(dst, "nested", "child.txt"), filepath.Join(dst, "nested", "deep", "leaf.txt"), filepath.Join(dst, "top.txt")}
+	wantFiles := []string{
+		filepath.Join(dst, "link.txt"), filepath.Join(dst, "nested", "child.txt"),
+		filepath.Join(dst, "nested", "deep", "leaf.txt"), filepath.Join(dst, "top.txt"),
+	}
 	if !slices.Equal(copied, wantFiles) {
 		t.Fatalf("copied paths = %v, want %v", copied, wantFiles)
 	}

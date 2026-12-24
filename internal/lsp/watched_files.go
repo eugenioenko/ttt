@@ -145,14 +145,14 @@ func (c *Client) queueFileChange(path string, kind FileChangeType, fromEditor bo
 	old := b.changes[path]
 	if old.kind == 0 {
 		b.paths = append(b.paths, path)
-	} else if old.createdByEditor && kind != FileDeleted {
-		return false
-	} else if !fromEditor && old.kind == FileCreated && kind == FileChanged {
-		return false
-	} else if !fromEditor && old.kind != FileCreated && kind == FileCreated {
-		kind = FileChanged
+	} else if kind != FileDeleted {
+		if old.createdByEditor || (!fromEditor && old.kind == FileCreated) {
+			kind = FileCreated
+		} else if old.kind != FileCreated && kind == FileCreated {
+			kind = FileChanged
+		}
 	}
-	b.changes[path] = pendingFile{kind, fromEditor && kind == FileCreated}
+	b.changes[path] = pendingFile{kind, old.createdByEditor || (fromEditor && kind == FileCreated)}
 	return first
 }
 
@@ -178,7 +178,11 @@ func (m *Manager) flushFileChanges(key string, c *Client) {
 	}
 	var params DidChangeWatchedFilesParams
 	for _, path := range pending.paths {
-		kind := pending.changes[path].kind
+		change := pending.changes[path]
+		kind := change.kind
+		if change.createdByEditor && kind == FileDeleted {
+			continue
+		}
 		if matchesFileWatchers(watchers, roots, path, kind) && !m.excludes(server, path) {
 			params.Changes = append(params.Changes, FileEvent{FileURI(path), kind})
 		}
