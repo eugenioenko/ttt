@@ -83,6 +83,8 @@ type Manager struct {
 	folders     []string
 	sharedRoots map[string]string
 	projects    map[string][]string
+
+	markerHints func(config.LSPServerConfig) []string
 }
 
 func NewManager(cfg *config.LSPSettings) *Manager {
@@ -93,6 +95,7 @@ func NewManager(cfg *config.LSPSettings) *Manager {
 
 		sharedRoots: make(map[string]string),
 		projects:    make(map[string][]string),
+		markerHints: langtools.RootMarkerHints,
 	}
 }
 
@@ -313,7 +316,7 @@ func (m *Manager) startClient(ctx context.Context, server, key, lang, workDir st
 		}
 	}
 
-	client.workspaceFolders = workspaceFoldersOf(m.foldersFor(server, workDir))
+	client.workspaceFolders = workspaceFoldersOf(m.startFolders(server, workDir))
 	rootURI := FileURI(workDir)
 	if err := client.initialize(ctx, rootURI); err != nil {
 		m.log(server, "error", "initialize failed: "+err.Error())

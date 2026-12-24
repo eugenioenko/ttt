@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -389,12 +388,6 @@ func configurationSection(settings any, section string) any {
 }
 
 func (c *Client) initialize(ctx context.Context, rootURI string) error {
-	// Pyright ignores rootUri and otherwise opens a default workspace without project settings.
-	c.foldersMu.Lock()
-	if len(c.workspaceFolders) == 0 && rootURI != "" {
-		c.workspaceFolders = []WorkspaceFolder{{URI: rootURI, Name: filepath.Base(URIToPath(rootURI))}}
-	}
-	c.foldersMu.Unlock()
 	result, err := c.callContext(ctx, "initialize", InitializeParams{
 		WorkspaceFolders:      c.currentWorkspaceFolders(),
 		ProcessID:             os.Getpid(),

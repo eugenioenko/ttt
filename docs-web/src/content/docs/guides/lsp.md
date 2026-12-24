@@ -519,7 +519,7 @@ Set `lsp.shareServers` to `false`, or turn off **Settings → LSP → Share lang
 
 The Roslyn C# server opens one solution, so it always gets its own process per folder.
 
-When you open a file without a folder, TTT searches upward from it for these project markers and uses the directory it finds as the project. Set `"rootMarkers": []` to turn this off for a server.
+When you open a file without a folder, TTT searches upward from it for these project markers and uses the directory it finds as the project. If it finds none, the server is not told about any folder for that file. Set `"rootMarkers": []` to turn this off for a server.
 
 | Executable | Markers in priority order |
 | --- | --- |

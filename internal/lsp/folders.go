@@ -47,13 +47,14 @@ func (m *Manager) SetFolders(folders []string) {
 // folder open, the projects of the opened files take the folders' place.
 func (m *Manager) SharedRoot(server, project string) string {
 	server = strings.ToLower(server)
+	isProject := m.isProject(server, project)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if !m.sharesFoldersLocked(server) {
 		return ""
 	}
 	if len(m.folders) == 0 {
-		return m.shareProjectLocked(server, project)
+		return m.shareProjectLocked(server, project, isProject)
 	}
 	if root := m.sharedRoots[server]; root != "" {
 		return root
@@ -64,11 +65,11 @@ func (m *Manager) SharedRoot(server, project string) string {
 
 // The root stays put until the process stops, even before it has started, so
 // files opened together do not each start their own.
-func (m *Manager) shareProjectLocked(server, project string) string {
+func (m *Manager) shareProjectLocked(server, project string, isProject bool) string {
 	if m.failedLocked(server, m.sharedRoots[server]) {
 		m.forgetSharedRootLocked(server)
 	}
-	if !slices.Contains(m.projects[server], project) {
+	if isProject && !slices.Contains(m.projects[server], project) {
 		m.projects[server] = append(m.projects[server], project)
 	}
 	if m.sharedRoots[server] == "" {
@@ -102,6 +103,32 @@ func (m *Manager) foldersFor(server, root string) []string {
 	return union(m.folders, m.projects[server])
 }
 
+// startFolders returns the folders a new server is told about. A server reads
+// everything in them, so the directory of a file outside any project is left out.
+func (m *Manager) startFolders(server, root string) []string {
+	if folders := m.foldersFor(server, root); len(folders) > 0 {
+		return folders
+	}
+	if m.isProject(server, root) {
+		return []string{root}
+	}
+	return nil
+}
+
+func (m *Manager) isProject(server, dir string) bool {
+	m.mu.Lock()
+	cfg, open := m.config.Servers[server], slices.Contains(m.folders, dir)
+	m.mu.Unlock()
+	if open {
+		return true
+	}
+	markers := cfg.RootMarkers
+	if markers == nil {
+		markers = m.markerHints(cfg)
+	}
+	return dir != "" && FindRoot(dir, markers) == filepath.Clean(dir)
+}
+
 func union(a, b []string) []string {
 	all := slices.Clone(a)
 	for _, path := range b {
@@ -125,6 +152,9 @@ func (m *Manager) syncFolders(client *Client, server, root string) {
 }
 
 func workspaceFoldersOf(paths []string) []WorkspaceFolder {
+	if len(paths) == 0 {
+		return nil
+	}
 	folders := make([]WorkspaceFolder, len(paths))
 	for i, path := range paths {
 		folders[i] = WorkspaceFolder{URI: FileURI(path), Name: filepath.Base(path)}
