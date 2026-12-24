@@ -152,11 +152,11 @@ type LSPSettings struct {
 	NotifyMissingServer *bool                      `json:"notifyMissingServer,omitempty"`
 	NotifyAvailability  *bool                      `json:"notifyAvailability,omitempty"`
 
-	ShareServerAcrossFolders *bool `json:"shareServerAcrossFolders,omitempty"`
+	ShareServers *bool `json:"shareServers,omitempty"`
 }
 
-func (l LSPSettings) IsServerSharedAcrossFolders() bool {
-	return l.ShareServerAcrossFolders == nil || *l.ShareServerAcrossFolders
+func (l LSPSettings) ShouldShareServers() bool {
+	return l.ShareServers == nil || *l.ShareServers
 }
 
 func (l LSPSettings) ShouldNotifyAvailability() bool {

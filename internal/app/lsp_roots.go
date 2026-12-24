@@ -48,15 +48,16 @@ func (a *App) lspWorkDirForServer(path, serverKey string) string {
 
 func (a *App) resolveLSPRoot(path, serverKey, workDir string) string {
 	cfg := a.LspManager.ServerConfig(serverKey)
-	markers := cfg.RootMarkers
-	if markers == nil && a.Workspace.Primary() == "" {
-		markers = langtools.RootMarkerHints(cfg)
-	}
-	if root := lsp.FindRoot(filepath.Dir(path), markers); root != "" {
+	if root := lsp.FindRoot(filepath.Dir(path), cfg.RootMarkers); root != "" {
 		return root
 	}
+	if cfg.RootMarkers == nil && a.Workspace.Primary() == "" {
+		if root := lsp.FindRoot(filepath.Dir(path), langtools.RootMarkerHints(cfg)); root != "" {
+			workDir = root
+		}
+	}
 	a.LspManager.SetFolders(a.Workspace.Paths())
-	if root := a.LspManager.SharedRoot(serverKey); root != "" {
+	if root := a.LspManager.SharedRoot(serverKey, workDir); root != "" {
 		return root
 	}
 	return workDir

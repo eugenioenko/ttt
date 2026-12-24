@@ -47,7 +47,7 @@ func TestSharedServerFollowsFolders(t *testing.T) {
 	}
 	start := func() *Client {
 		t.Helper()
-		client, err := m.ClientForLanguage("fake", m.SharedRoot("fake"))
+		client, err := m.ClientForLanguage("fake", m.SharedRoot("fake", ""))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -68,14 +68,14 @@ func TestSharedServerFollowsFolders(t *testing.T) {
 	}
 
 	m.Stop("fake")
-	if got := m.SharedRoot("fake"); got != two {
+	if got := m.SharedRoot("fake", ""); got != two {
 		t.Fatalf("root after restart = %q, want the first open folder %q", got, two)
 	}
 
 	start()
 	want("init", two, three)
 	m.SetFolders([]string{one})
-	if got := m.SharedRoot("fake"); got != one {
+	if got := m.SharedRoot("fake", ""); got != one {
 		t.Fatalf("root = %q, want the newly opened folder %q", got, one)
 	}
 	if start() == client {
@@ -88,13 +88,13 @@ func TestFolderChangesOnlyReachServersThatAsked(t *testing.T) {
 	m, next := folderManager(t, "folders-silent")
 	one, two := t.TempDir(), t.TempDir()
 	m.SetFolders([]string{one})
-	client, err := m.ClientForLanguage("fake", m.SharedRoot("fake"))
+	client, err := m.ClientForLanguage("fake", m.SharedRoot("fake", ""))
 	if err != nil {
 		t.Fatal(err)
 	}
 	next()
 	m.SetFolders([]string{one, two})
-	if again, err := m.ClientForLanguage("fake", m.SharedRoot("fake")); err != nil || again != client {
+	if again, err := m.ClientForLanguage("fake", m.SharedRoot("fake", "")); err != nil || again != client {
 		t.Fatalf("client = %p, %v, want %p", again, err, client)
 	}
 	got, _ := client.answer("workspace/workspaceFolders", nil)
@@ -103,7 +103,7 @@ func TestFolderChangesOnlyReachServersThatAsked(t *testing.T) {
 	}
 	m.Stop("fake")
 	time.Sleep(20 * time.Millisecond)
-	if _, err := m.ClientForLanguage("fake", m.SharedRoot("fake")); err != nil {
+	if _, err := m.ClientForLanguage("fake", m.SharedRoot("fake", "")); err != nil {
 		t.Fatal(err)
 	}
 	if e := next(); !strings.HasPrefix(e, "init ") {
@@ -114,13 +114,13 @@ func TestFolderChangesOnlyReachServersThatAsked(t *testing.T) {
 func TestServersThatDoNotShareFolders(t *testing.T) {
 	off := false
 	for name, cfg := range map[string]*config.LSPSettings{
-		"setting off": {ShareServerAcrossFolders: &off, Servers: map[string]config.LSPServerConfig{"s": {Command: []string{"x"}}}},
+		"setting off": {ShareServers: &off, Servers: map[string]config.LSPServerConfig{"s": {Command: []string{"x"}}}},
 		"rootMarkers": {Servers: map[string]config.LSPServerConfig{"s": {Command: []string{"x"}, RootMarkers: []string{"m"}}}},
 		"roslyn":      {Servers: map[string]config.LSPServerConfig{"s": {Command: []string{"roslyn-language-server"}}}},
 	} {
 		m := NewManager(cfg)
 		m.SetFolders([]string{"/one", "/two"})
-		if got := m.SharedRoot("s"); got != "" {
+		if got := m.SharedRoot("s", "/one"); got != "" {
 			t.Errorf("%s: shared root = %q, want none", name, got)
 		}
 	}
@@ -139,7 +139,7 @@ func TestFolderChangesReachServersThatRegisterLater(t *testing.T) {
 	m, next := folderManager(t, "folders-silent")
 	one, two, three := t.TempDir(), t.TempDir(), t.TempDir()
 	m.SetFolders([]string{one})
-	client, err := m.ClientForLanguage("fake", m.SharedRoot("fake"))
+	client, err := m.ClientForLanguage("fake", m.SharedRoot("fake", ""))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +164,7 @@ func TestFolderChangesKeepTheNewestList(t *testing.T) {
 	m, _ := folderManager(t, "ok")
 	one, two, three := t.TempDir(), t.TempDir(), t.TempDir()
 	m.SetFolders([]string{one})
-	client, err := m.ClientForLanguage("fake", m.SharedRoot("fake"))
+	client, err := m.ClientForLanguage("fake", m.SharedRoot("fake", ""))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,5 +185,54 @@ func TestFolderChangesKeepTheNewestList(t *testing.T) {
 	time.Sleep(20 * time.Millisecond)
 	if got := client.currentWorkspaceFolders(); !slices.Equal(got, want) {
 		t.Fatalf("an older list replaced the newest: %v", got)
+	}
+}
+
+func TestSharedServerFollowsProjectsOfOpenedFiles(t *testing.T) {
+	m, next := folderManager(t, "folders")
+	one, two, three := t.TempDir(), t.TempDir(), t.TempDir()
+	open := func(project, wantRoot string) *Client {
+		t.Helper()
+		root := m.SharedRoot("fake", project)
+		if root != wantRoot {
+			t.Fatalf("root = %q, want %q", root, wantRoot)
+		}
+		client, err := m.ClientForLanguage("fake", root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return client
+	}
+
+	if root := m.SharedRoot("fake", one); root != one {
+		t.Fatalf("root = %q, want %q", root, one)
+	}
+	client := open(two, one)
+	if got := next(); got != "init "+FileURI(one)+","+FileURI(two) {
+		t.Fatalf("server got %q", got)
+	}
+	if open(three, one) != client || open(two, one) != client {
+		t.Fatal("a file from another project started a second server")
+	}
+	if got := next(); got != "added "+FileURI(three) {
+		t.Fatalf("server got %q", got)
+	}
+
+	if !m.StopIdle("fake", one, func() bool { return true }) {
+		t.Fatal("idle server was not stopped")
+	}
+	open(three, three)
+	if got := next(); got != "init "+FileURI(three) {
+		t.Fatalf("server started after an idle stop got %q", got)
+	}
+	m.Stop("fake")
+	open(two, two)
+	if got := next(); got != "init "+FileURI(two) {
+		t.Fatalf("server started after a stop got %q", got)
+	}
+
+	m.SetFolders([]string{one})
+	if root := m.SharedRoot("fake", two); root != one {
+		t.Fatalf("root = %q, want the opened folder %q", root, one)
 	}
 }

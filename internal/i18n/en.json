@@ -1217,7 +1217,7 @@
   "settings.sendNextTerminalKey": "Send next key to terminal",
   "settings.setShortcut": "Set shortcut",
   "settings.settingsApplied": "Settings applied",
-  "settings.shareServerAcrossFolders": "Share servers across folders",
+  "settings.shareServers": "Share language servers",
   "settings.shell": "Shell",
   "settings.shellIntegration": "Shell integration",
   "settings.shortcutModifier": "Shortcut modifier",

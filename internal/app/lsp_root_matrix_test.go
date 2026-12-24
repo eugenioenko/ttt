@@ -28,9 +28,15 @@ func TestLSPRootMatrix(t *testing.T) {
 		markers        roots
 	}{
 		{"files from two projects", nil, []string{"mono/a/src", "mono/b/src"},
-			roots{"mono/a", "mono/b"}, roots{"mono/a", "mono/b"}, roots{"mono/a", "mono/b"}},
+			roots{"mono/a", "mono/a"}, roots{"mono/a", "mono/b"}, roots{"mono/a", "mono/b"}},
 		{"files from unrelated projects", nil, []string{"mono/a/src", "other"},
-			roots{"mono/a", "other"}, roots{"mono/a", "other"}, roots{"mono/a", "other"}},
+			roots{"mono/a", "mono/a"}, roots{"mono/a", "other"}, roots{"mono/a", "other"}},
+		{"files from one project", nil, []string{"mono/a/src", "mono/a"},
+			roots{"mono/a", "mono/a"}, roots{"mono/a", "mono/a"}, roots{"mono/a", "mono/a"}},
+		{"files with and without a project", nil, []string{"loose", "mono/a/src"},
+			roots{"loose", "loose"}, roots{"loose", "mono/a"}, roots{"loose", "mono/a"}},
+		{"files without a project", nil, []string{"loose", "loose/sub"},
+			roots{"loose", "loose"}, roots{"loose", "loose/sub"}, roots{"loose", "loose/sub"}},
 		{"file without a project", nil, []string{"loose"},
 			roots{"loose"}, roots{"loose"}, roots{"loose"}},
 		{"one project", []string{"mono/a"}, []string{"mono/a", "mono/a/src"},
@@ -54,7 +60,7 @@ func TestLSPRootMatrix(t *testing.T) {
 	}
 	for _, lang := range languages {
 		dir := t.TempDir()
-		for _, d := range []string{"mono/a/src", "mono/b/src", "other", "loose"} {
+		for _, d := range []string{"mono/a/src", "mono/b/src", "other", "loose/sub"} {
 			requireNoError(t, os.MkdirAll(filepath.Join(dir, d), 0o755))
 		}
 		for _, d := range []string{"mono/a", "mono/b", "other"} {
@@ -64,7 +70,7 @@ func TestLSPRootMatrix(t *testing.T) {
 			// "rootMarkers": [] only turns off the lookup for files without a folder.
 			noLookup := tt.shared
 			if len(tt.folders) == 0 {
-				noLookup = tt.files
+				noLookup = slices.Repeat(roots{tt.files[0]}, len(tt.files))
 			}
 			for _, mode := range []struct {
 				name    string
@@ -87,7 +93,7 @@ func TestLSPRootMatrix(t *testing.T) {
 					a := &App{
 						Workspace: workspace.New(folders),
 						LspManager: lsp.NewManager(&config.LSPSettings{
-							ShareServerAcrossFolders: mode.share,
+							ShareServers: mode.share,
 							Servers: map[string]config.LSPServerConfig{
 								lang.name: {Command: []string{lang.command}, RootMarkers: mode.markers},
 							},

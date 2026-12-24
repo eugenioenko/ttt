@@ -19,6 +19,7 @@ func (m *Manager) SetFolders(folders []string) {
 	// its folders stays open.
 	if !slices.ContainsFunc(folders, func(f string) bool { return slices.Contains(m.folders, f) }) {
 		clear(m.sharedRoots)
+		clear(m.projects)
 	}
 	m.folders = slices.Clone(folders)
 	roots := make(map[string]string)
@@ -38,37 +39,58 @@ func (m *Manager) SetFolders(folders []string) {
 }
 
 // SharedRoot returns the directory of the one process that serves every open
-// folder, or "" when server runs one process per folder or project.
-func (m *Manager) SharedRoot(server string) string {
+// folder, or "" when server runs one process per folder or project. With no
+// folder open, the projects of the opened files take the folders' place.
+func (m *Manager) SharedRoot(server, project string) string {
 	server = strings.ToLower(server)
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if len(m.folders) == 0 || !m.sharesFoldersLocked(server) {
+	if !m.sharesFoldersLocked(server) {
 		return ""
+	}
+	if len(m.folders) == 0 {
+		return m.shareProjectLocked(server, project)
 	}
 	if root := m.sharedRoots[server]; root != "" && m.servers[clientKey(server, root)] != nil {
 		return root
-	}
-	if m.sharedRoots == nil {
-		m.sharedRoots = make(map[string]string)
 	}
 	m.sharedRoots[server] = m.folders[0]
 	return m.folders[0]
 }
 
+// The root stays put until the process stops, even before it has started, so
+// files opened together do not each start their own.
+func (m *Manager) shareProjectLocked(server, project string) string {
+	if !slices.Contains(m.projects[server], project) {
+		m.projects[server] = append(m.projects[server], project)
+	}
+	if m.sharedRoots[server] == "" {
+		m.sharedRoots[server] = project
+	}
+	return m.sharedRoots[server]
+}
+
+func (m *Manager) forgetSharedRootLocked(server string) {
+	delete(m.sharedRoots, server)
+	delete(m.projects, server)
+}
+
 func (m *Manager) sharesFoldersLocked(server string) bool {
 	cfg, ok := m.config.Servers[server]
 	// Roslyn opens the one solution it finds under its root.
-	return ok && m.config.IsServerSharedAcrossFolders() && len(cfg.RootMarkers) == 0 && !isRoslynServer(server, cfg.Command)
+	return ok && m.config.ShouldShareServers() && len(cfg.RootMarkers) == 0 && !isRoslynServer(server, cfg.Command)
 }
 
 func (m *Manager) foldersFor(server, root string) []string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if len(m.folders) > 0 && m.sharedRoots[server] == root && m.sharesFoldersLocked(server) {
-		return slices.Clone(m.folders)
+	if m.sharedRoots[server] != root || !m.sharesFoldersLocked(server) {
+		return nil
 	}
-	return nil
+	if len(m.folders) == 0 {
+		return slices.Clone(m.projects[server])
+	}
+	return slices.Clone(m.folders)
 }
 
 func (m *Manager) syncFolders(client *Client, server, root string) {

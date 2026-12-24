@@ -504,22 +504,22 @@ With semantic highlighting on, the Output panel lists the types a server announc
 
 ### Project roots: the `rootMarkers` field
 
-With folders open, one server handles all of them, so it sees unsaved changes in every folder. References and renames across folders also depend on how the projects are set up: Go, for example, needs a `go.work` that lists both modules. The server starts in the first folder. A server with `rootMarkers` in your settings runs one process per project instead.
+One server per language handles everything you have open, whether you open folders or single files, so it sees unsaved changes in all of it. References and renames across folders also depend on how the projects are set up: Go, for example, needs a `go.work` that lists both modules. The server starts in the first folder, or in the project of the first file. A server with `rootMarkers` in your settings runs one process per project instead.
 
-| Open | Default | `lsp.shareServerAcrossFolders: false` | `rootMarkers` set |
+| Open | Default | `lsp.shareServers: false` | `rootMarkers` set |
 | --- | --- | --- | --- |
 | One folder, any number of projects | 1 server | 1 server | 1 per project |
 | Several folders | 1 server | 1 per folder | 1 per project |
-| Files without a folder | 1 per project | 1 per project | 1 per project |
+| Files without a folder | 1 server | 1 per project | 1 per project |
 
-Set `lsp.shareServerAcrossFolders` to `false`, or turn off **Settings → LSP → Share servers across folders**, when a server handles several folders badly or to keep unrelated projects apart. Two cases to know:
+Set `lsp.shareServers` to `false`, or turn off **Settings → LSP → Share language servers**, when a server handles several folders badly or to keep unrelated projects apart. Two cases to know:
 
-- **TypeScript:** the first folder decides the TypeScript version for all of them. If your folders use different versions, or only a later folder has TypeScript installed, turn sharing off.
-- **Python:** Pyright analyzes each folder on its own, so changes and renames in one folder do not reach the others.
+- **TypeScript:** the first folder or project decides the TypeScript version for all of them. If yours use different versions, or only a later one has TypeScript installed, turn sharing off.
+- **Python:** Pyright analyzes each folder or project on its own, so changes and renames in one do not reach the others.
 
 The Roslyn C# server opens one solution, so it always gets its own process per folder.
 
-When you open a file without a folder, TTT searches upward from it for these project markers and starts the server in the directory it finds. Set `"rootMarkers": []` to turn this off for a server.
+When you open a file without a folder, TTT searches upward from it for these project markers and uses the directory it finds as the project. Set `"rootMarkers": []` to turn this off for a server.
 
 | Executable | Markers in priority order |
 | --- | --- |
@@ -773,7 +773,7 @@ All LSP settings are nested under `lsp.*` in `settings.json`. Autocomplete setti
 | `lsp.hoverDelay` | number | `500` | Delay in milliseconds before showing hover info |
 | `lsp.inlayHints` | boolean or null | `null` | Global override for inlay hints. `true` or `false` overrides per-server and per-language settings; omitted or `null` uses those settings, with hints off when none enable them. See [Inlay hints](#inlay-hints). |
 | `lsp.semanticTokens` | boolean | `false` | Color identifiers from the language server's semantic tokens. A `false` value sends no requests and clears tokens already shown. See [Semantic tokens](#semantic-tokens). |
-| `lsp.shareServerAcrossFolders` | boolean | `true` | Use one language server for all open folders. `false` starts one per folder. Servers with `rootMarkers` start one per project either way. See [Project roots](#project-roots-the-rootmarkers-field). |
+| `lsp.shareServers` | boolean | `true` | Use one language server for all open folders and files. `false` starts one per folder, or one per project for files opened without a folder. Servers with `rootMarkers` start one per project either way. See [Project roots](#project-roots-the-rootmarkers-field). |
 | `lsp.saveOnRename` | boolean | `false` | Auto-save files affected by a rename |
 | `lsp.codeActionsOnSave` | string[] | `[]` | Code actions to run before each save |
 | `lsp.notifyAvailability` | boolean | `true` | Suggest setting up a language server when one is available |
