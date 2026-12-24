@@ -12,6 +12,16 @@ import (
 	"github.com/eugenioenko/ttt/v2/internal/config"
 )
 
+func markProjects(t *testing.T, m *Manager, dirs ...string) {
+	t.Helper()
+	m.markerHints = func(config.LSPServerConfig) []string { return []string{"project"} }
+	for _, dir := range dirs {
+		if err := os.WriteFile(filepath.Join(dir, "project"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func folderManager(t *testing.T, mode string) (*Manager, func() string) {
 	t.Helper()
 	m := fakeServerManager(t, mode)
@@ -189,6 +199,7 @@ func TestFolderChangesKeepTheNewestList(t *testing.T) {
 func TestSharedServerFollowsProjectsOfOpenedFiles(t *testing.T) {
 	m, next := folderManager(t, "folders")
 	one, two, three := t.TempDir(), t.TempDir(), t.TempDir()
+	markProjects(t, m, one, two, three)
 	open := func(project, wantRoot string) *Client {
 		t.Helper()
 		root := m.SharedRoot("fake", project)
@@ -264,6 +275,7 @@ func TestSharedServerSurvivesSwitchingBetweenFilesAndFolders(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			m := fakeServerManager(t, "ok")
 			t.Cleanup(m.Shutdown)
+			markProjects(t, m, a, b)
 			var first, last *Client
 			for _, s := range tt.steps {
 				m.SetFolders(s.folders)
@@ -291,6 +303,7 @@ func TestSharedServerSurvivesSwitchingBetweenFilesAndFolders(t *testing.T) {
 func TestSharedRootIsKeptWhileItsServerIsStillStarting(t *testing.T) {
 	m := NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{"s": {Command: []string{"x"}}}})
 	one, two := t.TempDir(), t.TempDir()
+	markProjects(t, m, one, two)
 	m.SharedRoot("s", one)
 	m.SharedRoot("s", two)
 	m.SetFolders([]string{two})
@@ -318,5 +331,41 @@ func TestFailedSharedServerIsNotKept(t *testing.T) {
 	m.SetFolders([]string{three})
 	if got := m.SharedRoot("s", three); got != three {
 		t.Fatalf("root for a new folder = %q, want %q", got, three)
+	}
+}
+
+func TestServerIsNotToldAboutTheDirectoryOfAFileOutsideAnyProject(t *testing.T) {
+	for _, share := range []bool{true, false} {
+		m, next := folderManager(t, "folders")
+		m.config.ShareServers = &share
+		script, project, folder := t.TempDir(), t.TempDir(), t.TempDir()
+		markProjects(t, m, project)
+		open := func(dir string) {
+			t.Helper()
+			root := m.SharedRoot("fake", dir)
+			if root == "" {
+				root = dir
+			}
+			if _, err := m.ClientForLanguage("fake", root); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want := func(event string) {
+			t.Helper()
+			if got := next(); got != event {
+				t.Fatalf("share %v: server got %q, want %q", share, got, event)
+			}
+		}
+		added := "added "
+		if !share {
+			added = "init "
+		}
+		open(script)
+		want("init")
+		open(project)
+		want(added + FileURI(project))
+		m.SetFolders([]string{folder})
+		open(folder)
+		want(added + FileURI(folder))
 	}
 }
