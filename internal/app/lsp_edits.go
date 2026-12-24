@@ -159,7 +159,15 @@ func (a *App) applyRuneTextEdits(edits []lsp.TextEdit, cursor *lsp.Position) {
 	// is a single change, not one per edited range (#876).
 	if editor.Undo != nil {
 		editor.Undo.BeginTransaction()
-		defer editor.Undo.EndTransaction()
+		// The final command can be an import above the completed word.
+		var after *undo.EditPosition
+		if cursor != nil {
+			after = &undo.EditPosition{Cursor: undo.CursorPos{Line: cursor.Line, Col: cursor.Character}}
+			if editor.Selection != nil {
+				after.Selection = *editor.Selection
+			}
+		}
+		defer editor.Undo.EndTransactionAt(after)
 	}
 	for _, edit := range edits {
 		sl, sc := edit.Range.Start.Line, edit.Range.Start.Character
