@@ -34,6 +34,9 @@ func (a *App) syncLSPReload(path, lang string, previous, lines []string) {
 
 func (a *App) NotifyLSPOpen(path, lang string, lines []string) {
 	a.syncLSPDocuments(path, lang, lines, "didOpen")
+	if a.codeLenses.enabled() {
+		a.codeLenses.schedule(path, lang, "", true)
+	}
 }
 
 // The returned channel tracks only the primary. Each provider has its own send queue.
