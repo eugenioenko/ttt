@@ -4,6 +4,8 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -378,6 +380,43 @@ func TestCompletionEditWithAdditionalAutoImport(t *testing.T) {
 	}
 	if line, col := a.EditorGroup.ActiveCursor(); line != 3 || col != 22 {
 		t.Fatalf("cursor = %d:%d, want 3:22", line, col)
+	}
+}
+
+func TestCompletionIndentsLaterLines(t *testing.T) {
+	tests := []struct {
+		name, line, text string
+		tabs             bool
+		mode             int
+		want             []string
+	}{
+		{"nested", "    def s", "def s(self):\n    return 1", false, 0, []string{"    def s(self):", "        return 1"}},
+		{"tab indentation", "\ts", "s() {\n\treturn\n}", true, 0, []string{"\ts() {", "\t\treturn", "\t}"}},
+		{"tabs become spaces", "    s", "s() {\n\treturn\n}", false, 0, []string{"    s() {", "        return", "    }"}},
+		{"blank line stays empty", "    s", "s\n\nt", false, 0, []string{"    s", "", "    t"}},
+		{"server indents itself", "    s", "s\n      t", false, lsp.InsertTextModeAsIs, []string{"    s", "      t"}},
+		{"top level", "s", "s\n    t", false, 0, []string{"s", "    t"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a := completionTestApp(t, "a.py", tt.line)
+			a.EditorGroup.Editor.UseTabs, a.EditorGroup.Editor.TabSize = tt.tabs, 4
+			col := len([]rune(tt.line))
+			moveCursor(a, 0, col)
+			item := LspToUICompletions([]lsp.CompletionItem{{Label: "s", InsertTextMode: tt.mode}}, nil)[0]
+			start := len(tt.line) - len(strings.TrimLeft(tt.line, " \t"))
+			a.insertCompletion(item, &lsp.TextEdit{
+				Range:   lsp.Range{Start: lsp.Position{Character: start}, End: lsp.Position{Character: col}},
+				NewText: tt.text,
+			})
+			if got := a.EditorGroup.ActiveBuffer().Lines; !slices.Equal(got, append(slices.Clone(tt.want), "")) {
+				t.Fatalf("lines = %q, want %q", got, tt.want)
+			}
+			last := len(tt.want) - 1
+			if line, c := a.EditorGroup.ActiveCursor(); line != last || c != len([]rune(tt.want[last])) {
+				t.Fatalf("cursor = %d:%d, want the end of the last line", line, c)
+			}
+		})
 	}
 }
 

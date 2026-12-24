@@ -150,7 +150,7 @@ func (e *EditorPaneWidget) multiExecRune(r rune) {
 // character is applied across cursors.
 func (e *EditorPaneWidget) multiExecTab() {
 	e.normalizeMultiCursors()
-	indent := e.indentUnit()
+	indent := e.IndentUnit()
 	n := len([]rune(indent))
 	var cmds []undo.EditCommand
 	for i := len(e.Multi.Cursors) - 1; i >= 0; i-- {

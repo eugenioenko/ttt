@@ -192,7 +192,7 @@ func (e *EditorPaneWidget) handleKey(kev *tcell.EventKey) EventResult {
 			e.multiExecTab()
 			break
 		}
-		indent := e.indentUnit()
+		indent := e.IndentUnit()
 		if startLine, endLine, ok := e.selectedLineRange(); ok {
 			var cmds []undo.EditCommand
 			for line := startLine; line <= endLine; line++ {
@@ -261,7 +261,7 @@ func (e *EditorPaneWidget) execEnter() {
 		}
 		extraIndent := indentOpeners[charBefore]
 		if extraIndent {
-			newIndent += e.indentUnit()
+			newIndent += e.IndentUnit()
 		}
 		if len(newIndent) > 0 {
 			indentCmd := &undo.InsertStringCommand{Line: e.Cursor.Line, Col: 0, Text: newIndent}

@@ -651,6 +651,7 @@ type CompletionItem struct {
 	Detail              string              `json:"detail,omitempty"`
 	InsertText          string              `json:"insertText,omitempty"`
 	InsertTextFormat    int                 `json:"insertTextFormat,omitempty"`
+	InsertTextMode      int                 `json:"insertTextMode,omitempty"`
 	FilterText          string              `json:"filterText,omitempty"`
 	SortText            string              `json:"sortText,omitempty"`
 	TextEdit            *CompletionTextEdit `json:"textEdit,omitempty"`

@@ -405,6 +405,10 @@ func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit
 		return false
 	}
 
+	if !exactRange && item.InsertTextMode != lsp.InsertTextModeAsIs {
+		text = indentCompletion(text, editor.Buf.Lines[startLine], editor.IndentUnit())
+	}
+
 	var snippet lsp.SnippetExpansion
 	if item.InsertTextFormat == lsp.InsertTextFormatSnippet {
 		snippet = lsp.ExpandSnippet(text)
@@ -469,6 +473,21 @@ func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit
 	}
 	a.applyRuneTextEdits(append(edits, additional...), &cursor)
 	return true
+}
+
+// indentCompletion gives the later lines of a completion the indentation of the
+// line it is inserted on. Servers leave that to the editor.
+func indentCompletion(text, line, unit string) string {
+	lines := strings.Split(text, "\n")
+	indent := line[:len(line)-len(strings.TrimLeft(line, " \t"))]
+	for i, l := range lines[1:] {
+		if strings.TrimSpace(l) == "" {
+			continue
+		}
+		body := strings.TrimLeft(l, "\t")
+		lines[i+1] = indent + strings.Repeat(unit, len(l)-len(body)) + body
+	}
+	return strings.Join(lines, "\n")
 }
 
 // snippetPosition converts a rune offset in a snippet expansion to an absolute

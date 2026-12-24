@@ -92,6 +92,7 @@ type CompletionItem struct {
 	Detail           string
 	InsertText       string
 	InsertTextFormat int
+	InsertTextMode   int
 	FilterText       string
 	FilterPrefix     string
 	FilterPrefixOpt  bool
