@@ -167,6 +167,16 @@ func TestExpandSnippetVariableTransforms(t *testing.T) {
 			src:  `${TM_FILENAME/./X/g}`,
 			text: `XXXXXXX`,
 		},
+		{
+			name: "empty value is passed through transform",
+			src:  `${TM_SELECTED_TEXT/(.*)/empty-$1/}`,
+			text: `empty-`,
+		},
+		{
+			name: "empty transform result stays empty",
+			src:  `${TM_SELECTED_TEXT/a/replacement/}`,
+			text: ``,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

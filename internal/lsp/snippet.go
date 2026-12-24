@@ -309,9 +309,6 @@ func (p *snippetParser) bracedPlaceholder(start int) ([]rune, []SnippetStop, boo
 		if !known {
 			return []rune(name), []SnippetStop{{Index: unknownVariableStop, Length: len([]rune(name))}}, true
 		}
-		if value == "" {
-			return nil, nil, true
-		}
 		return []rune(tr.apply(value)), nil, true
 	default:
 		p.i = start
