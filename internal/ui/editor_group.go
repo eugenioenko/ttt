@@ -250,6 +250,7 @@ func NewEditorGroupWidget(borders *term.BorderSet, tabSize int, lineNumbers bool
 		}
 	}
 	editor.mergeTextEdit = g.mergeTextEdit
+	editor.snippetStacks = g.snippetStacksForBuffer
 	editor.OnGutterClick = func(line int) bool {
 		return g.OnGutterClick != nil && g.OnGutterClick(g.ActiveFilePath(), line)
 	}

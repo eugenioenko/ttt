@@ -8,6 +8,29 @@ import (
 	"github.com/eugenioenko/ttt/v2/internal/core/selection"
 )
 
+func (g *EditorGroupWidget) snippetStacksForBuffer(buf *buffer.Buffer) []*snippetStack {
+	var stacks []*snippetStack
+	seen := map[*snippetStack]bool{}
+	add := func(s *snippetStack) {
+		if s == nil || seen[s] {
+			return
+		}
+		seen[s] = true
+		stacks = append(stacks, s)
+	}
+	for _, group := range g.relatedGroups() {
+		if group.Editor != nil && group.Editor.Buf == buf {
+			add(group.Editor.snippets)
+		}
+		for i := range group.tabs {
+			if group.tabs[i].Buf == buf {
+				add(group.tabs[i].snippets)
+			}
+		}
+	}
+	return stacks
+}
+
 func (g *EditorGroupWidget) relatedGroups() []*EditorGroupWidget {
 	if g.RelatedGroups != nil {
 		return g.RelatedGroups()

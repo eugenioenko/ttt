@@ -236,6 +236,48 @@ func TestSnippetMirrorBeforeCursorRemapsCursor(t *testing.T) {
 	}
 }
 
+func TestSnippetTransformsSessionInOtherSharedGroup(t *testing.T) {
+	left, right := sharedTestGroups(t)
+	buf := left.ActiveBuffer()
+	buf.Lines = []string{"foo = foo"}
+	left.Editor.Cursor.Line, left.Editor.Cursor.Col = 0, 0
+	left.Editor.Selection.Clear()
+	left.Editor.StartSnippet([]SnippetStop{
+		{Index: 1, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 3},
+		{Index: 1, StartLine: 0, StartCol: 6, EndLine: 0, EndCol: 9},
+	})
+
+	right.Editor.Cursor.Line, right.Editor.Cursor.Col = 0, 0
+	right.Editor.Selection.Clear()
+	right.Editor.ExecCommand(&undo.InsertStringCommand{Line: 0, Col: 0, Text: "pre "})
+
+	s := left.activeTab().snippets.top
+	if s == nil || len(s.stops) != 2 {
+		t.Fatalf("session = %#v, want two stops", s)
+	}
+	if got := s.stops[0]; got.start.Line != 0 || got.start.Col != 4 || got.end.Col != 7 {
+		t.Fatalf("first stop = %+v, want {0 4}..{0 7}", got)
+	}
+	if got := s.stops[1]; got.start.Col != 10 || got.end.Col != 13 {
+		t.Fatalf("second stop = %+v, want {0 10}..{0 13}", got)
+	}
+}
+
+func TestExternalUnmappedEditInvalidatesSharedSnippet(t *testing.T) {
+	left, right := sharedTestGroups(t)
+	buf := left.ActiveBuffer()
+	buf.Lines = []string{"foo"}
+	left.Editor.StartSnippet([]SnippetStop{
+		{Index: 1, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 3},
+	})
+
+	right.Editor.ExecCommand(&undo.JoinLineCommand{Line: 0})
+
+	if left.activeTab().snippets.top != nil {
+		t.Fatal("unmapped external edit did not invalidate the shared snippet session")
+	}
+}
+
 func TestNestedSnippetResumesParent(t *testing.T) {
 	e := newSnippetTestEditor("outer inner tail")
 	e.StartSnippet([]SnippetStop{

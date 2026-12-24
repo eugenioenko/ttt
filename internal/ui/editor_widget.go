@@ -80,6 +80,7 @@ type EditorPaneWidget struct {
 	Diagnostics                      []Diagnostic
 	Folds                            *fold.State
 	snippets                         *snippetStack
+	snippetStacks                    func(*buffer.Buffer) []*snippetStack
 	OnChange                         func()
 	bufferDirty                      bool
 	Multi                            *multicursor.MultiCursor

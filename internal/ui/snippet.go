@@ -97,12 +97,12 @@ func snippetMove(p, start, end, inserted selection.Position, isEnd bool) selecti
 	return start
 }
 
-func (s *snippetSession) transform(start, end, inserted selection.Position) {
+func (s *snippetSession) transform(start, end, inserted selection.Position, growActive bool) {
 	for i := range s.stops {
 		st := &s.stops[i]
 		prevStart := st.start
 		st.start = snippetMove(st.start, start, end, inserted, false)
-		if st.index == s.current && prevStart == start {
+		if growActive && st.index == s.current && prevStart == start {
 			st.start = prevStart
 		}
 		st.end = snippetMove(st.end, start, end, inserted, true)
@@ -350,12 +350,6 @@ func (e *EditorPaneWidget) cursorInSnippet(s *snippetSession) bool {
 	return !snippetPosLess(cursor, start) && !snippetPosLess(end, cursor)
 }
 
-func (e *EditorPaneWidget) clearSnippets() {
-	if e.snippets != nil {
-		e.snippets.top = nil
-	}
-}
-
 // SyncSnippets updates mirrored placeholders after edits and ends a snippet
 // when the cursor has left it.
 func (e *EditorPaneWidget) SyncSnippets() {
@@ -483,18 +477,46 @@ func (e *EditorPaneWidget) remapAfterSnippetReplace(start, end selection.Positio
 
 // transformSnippetsFor moves every active placeholder across one edit.
 func (e *EditorPaneWidget) transformSnippetsFor(cmd undo.EditCommand) {
-	s := e.snippetTop()
-	if s == nil {
+	stacks := e.allSnippetStacks()
+	if len(stacks) == 0 {
 		return
 	}
 	start, end, inserted, ok := snippetEditSpan(cmd, e.Buf)
 	if !ok {
-		e.clearSnippets()
+		for _, stack := range stacks {
+			if stack.top != nil && stack.top.buf == e.Buf {
+				stack.top = nil
+			}
+		}
 		return
 	}
-	for cur := s; cur != nil; cur = cur.parent {
-		cur.transform(start, end, inserted)
+	for _, stack := range stacks {
+		growActive := stack == e.snippets
+		for cur := stack.top; cur != nil; cur = cur.parent {
+			if cur.buf == e.Buf {
+				cur.transform(start, end, inserted, growActive)
+			}
+		}
 	}
+}
+
+func (e *EditorPaneWidget) allSnippetStacks() []*snippetStack {
+	var stacks []*snippetStack
+	seen := map[*snippetStack]bool{}
+	add := func(s *snippetStack) {
+		if s == nil || seen[s] {
+			return
+		}
+		seen[s] = true
+		stacks = append(stacks, s)
+	}
+	add(e.snippets)
+	if e.snippetStacks != nil {
+		for _, s := range e.snippetStacks(e.Buf) {
+			add(s)
+		}
+	}
+	return stacks
 }
 
 func snippetEditSpan(cmd undo.EditCommand, buf *buffer.Buffer) (start, end, inserted selection.Position, ok bool) {
