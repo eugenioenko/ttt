@@ -109,3 +109,21 @@ func TestHoverContextDeferredComment(t *testing.T) {
 		t.Fatal("expected comment after highlighting settled")
 	}
 }
+
+func TestInCommentAtTypedCharacter(t *testing.T) {
+	for _, tc := range []struct{ file, text string }{
+		{"main.lua", "-- string.upp"},
+		{"style.css", ".box { /* background-c"},
+		{"style.scss", "/* first\n  日本 color"},
+	} {
+		t.Run(tc.file, func(t *testing.T) {
+			h := New(tc.file)
+			t.Cleanup(h.Close)
+			b := &buffer.Buffer{Lines: strings.Split(tc.text, "\n")}
+			line := len(b.Lines) - 1
+			if !h.InComment(b, line, len([]rune(b.Lines[line]))-1) {
+				t.Fatal("last typed character should be in a comment")
+			}
+		})
+	}
+}

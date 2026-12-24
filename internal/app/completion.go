@@ -148,6 +148,9 @@ func (a *App) HandleAutocompleteTrigger() {
 	if prefix := a.currentPrefix(); len(prefix) >= 1 || isTrigger || a.currentPathCompletionTarget().buf != nil {
 		path, lang := a.editorPathLang()
 		line, col := a.EditorGroup.ActiveCursor()
+		if e := a.EditorGroup.Editor; e != nil && e.Buf != nil && e.Highlighter.InComment(e.Buf, line, col-1) {
+			return
+		}
 		a.RequestCompletions(path, lang, line, col, triggerChar)
 	}
 }
