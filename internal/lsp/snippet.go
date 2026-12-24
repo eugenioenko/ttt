@@ -455,7 +455,11 @@ func expandTransformFormat(format []rune, value string, loc []int) string {
 			for j < len(format) && isDigit(format[j]) {
 				j++
 			}
-			n, _ := strconv.Atoi(string(format[i+1 : j]))
+			n, err := strconv.Atoi(string(format[i+1 : j]))
+			if err != nil {
+				i = j - 1
+				continue
+			}
 			b.WriteString(transformGroup(value, loc, n))
 			i = j - 1
 			continue
@@ -486,7 +490,10 @@ func expandTransformBraced(value string, loc []int, inner string) string {
 	if digits == 0 {
 		return ""
 	}
-	n, _ := strconv.Atoi(inner[:digits])
+	n, err := strconv.Atoi(inner[:digits])
+	if err != nil {
+		return ""
+	}
 	group := transformGroup(value, loc, n)
 	rest := inner[digits:]
 	if rest == "" {
@@ -511,10 +518,14 @@ func expandTransformBraced(value string, loc []int, inner string) string {
 }
 
 func transformGroup(value string, loc []int, n int) string {
-	if n < 0 || 2*n+1 >= len(loc) || loc[2*n] < 0 {
+	if n < 0 || n >= len(loc)/2 {
 		return ""
 	}
-	return value[loc[2*n]:loc[2*n+1]]
+	start, end := loc[2*n], loc[2*n+1]
+	if start < 0 {
+		return ""
+	}
+	return value[start:end]
 }
 
 func (p *snippetParser) bracedNumber(start int) ([]rune, []SnippetStop, bool) {

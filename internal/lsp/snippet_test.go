@@ -173,6 +173,16 @@ func TestExpandSnippetVariableTransforms(t *testing.T) {
 			text: `MAIN`,
 		},
 		{
+			name: "overflowing unbraced capture number is ignored",
+			src:  `${TM_CURRENT_WORD/(.*)/$999999999999999999999999999999999999/}`,
+			text: ``,
+		},
+		{
+			name: "overflowing braced capture number is ignored",
+			src:  `${TM_CURRENT_WORD/(.*)/${999999999999999999999999999999999999}/}`,
+			text: ``,
+		},
+		{
 			name: "empty value is passed through transform",
 			src:  `${TM_SELECTED_TEXT/(.*)/empty-$1/}`,
 			text: `empty-`,
