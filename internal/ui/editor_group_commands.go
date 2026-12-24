@@ -90,7 +90,7 @@ func (g *EditorGroupWidget) Redo() {
 }
 
 func (g *EditorGroupWidget) EndSnippet() bool {
-	if g.Editor == nil {
+	if g.Editor == nil || !g.IsEditorActive() {
 		return false
 	}
 	return g.Editor.EndSnippet()
