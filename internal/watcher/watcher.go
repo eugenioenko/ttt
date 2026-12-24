@@ -102,16 +102,18 @@ func (w *Watcher) Sync(paths []string) {
 		}
 	}
 	for key, orig := range want {
-		if _, ok := w.files[key]; ok {
-			continue
-		}
 		if w.missing[key] {
+			if _, tracked := w.files[key]; tracked {
+				continue
+			}
 			if _, err := os.Stat(key); os.IsNotExist(err) {
 				continue
 			}
 			delete(w.missing, key)
 		}
-		w.trackLocked(key, orig)
+		if _, ok := w.files[key]; !ok {
+			w.trackLocked(key, orig)
+		}
 	}
 	for key := range w.missing {
 		if _, ok := want[key]; !ok {
@@ -120,16 +122,16 @@ func (w *Watcher) Sync(paths []string) {
 	}
 }
 
-// WasMissing reports the last state delivered to onEvent. A stat at save
-// time can already see a file whose create event has not arrived yet.
-func (w *Watcher) WasMissing(path string) bool {
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return false
+// FileState reports what was known before the current event. Stat can
+// already see a replacement whose create event hasn't arrived yet.
+func (w *Watcher) FileState(abs string) (tracked, missing bool) {
+	if w == nil {
+		return false, false
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.missing[abs]
+	_, tracked = w.files[abs]
+	return tracked, w.missing[abs]
 }
 
 // UnwatchMissing suppresses re-registration by Sync until the file exists again
@@ -243,13 +245,22 @@ func (w *Watcher) run() {
 			if ev.Op == fsnotify.Chmod {
 				continue
 			}
+			key := filepath.Clean(ev.Name)
+			op := ev.Op
+			if op&(fsnotify.Remove|fsnotify.Rename) != 0 {
+				// Windows reports atomic replacement as Remove then Create.
+				if tracked, _ := w.FileState(key); tracked {
+					if _, err := os.Lstat(key); err == nil {
+						ev.Op = fsnotify.Write
+					}
+				}
+			}
 			if w.onEvent != nil {
 				w.onEvent(ev)
 			}
-			key := filepath.Clean(ev.Name)
 			w.handle(key, ev.Op)
 			// A write to an existing file can't change a directory listing.
-			if ev.Op&(fsnotify.Create|fsnotify.Remove|fsnotify.Rename) != 0 {
+			if op&(fsnotify.Create|fsnotify.Remove|fsnotify.Rename) != 0 {
 				w.handleDir(key)
 			}
 		case _, ok := <-w.fsw.Errors:
@@ -267,11 +278,7 @@ func (w *Watcher) handle(key string, op fsnotify.Op) {
 		w.mu.Unlock()
 		return
 	}
-	if op&(fsnotify.Remove|fsnotify.Rename) != 0 {
-		w.missing[key] = true
-	} else {
-		delete(w.missing, key)
-	}
+	w.missing[key] = op&(fsnotify.Remove|fsnotify.Rename) != 0
 	if w.onChange == nil {
 		w.mu.Unlock()
 		return

@@ -371,7 +371,7 @@ func (a *App) completeFileDelete(path string, useTrash bool, reload func(), err 
 		a.StatusError(message)
 		return
 	}
-	a.notifyLSPFileChange(path, lsp.FileDeleted)
+	a.notifyLSPFileChange(path, deletionType(path))
 	a.invalidateRepositoryPath(path, RepositoryWorktree)
 	reload()
 	message := i18n.Format("files.deletedPermanently", i18n.Args{"name": name})

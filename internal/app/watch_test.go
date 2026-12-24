@@ -36,9 +36,24 @@ func TestWatchedFileSaveBeforeCreateDelivery(t *testing.T) {
 			}
 			return true
 		})
-		if a.creationType(file) != lsp.FileCreated {
-			t.Fatal("replacement marker outlived the save")
+		if got := a.creationType(file); got != want {
+			t.Fatalf("delayed event for %s = %d, want %d", file, got, want)
 		}
+	}
+	w.UnwatchMissing(existing)
+	if a.creationType(existing) != lsp.FileCreated {
+		t.Fatal("a later recreation was treated as a replacement")
+	}
+}
+
+func TestWatchedFileTrashCompletion(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "note.go")
+	if deletionType(path) != lsp.FileDeleted {
+		t.Fatal("missing file was not reported as deleted")
+	}
+	requireNoError(t, os.WriteFile(path, nil, 0600))
+	if deletionType(path) != lsp.FileChanged {
+		t.Fatal("trash completion masked a replacement")
 	}
 }
 

@@ -25,8 +25,10 @@ type ExplorerDirChangedResult struct {
 	Dir string
 }
 
-// Watcher callbacks run off the main loop. Only the LSP queue can be
-// updated directly; buffer and explorer changes go through the event loop.
+// StartWatcher creates the file watcher. The callbacks run on the watcher's
+// goroutine. Only the LSP queue is updated directly. Buffer and explorer
+// changes go through the main loop. a.Screen is read at call time so it can be
+// wired up after Init.
 func (a *App) StartWatcher() {
 	w, err := watcher.New(
 		func(path string) {
@@ -59,10 +61,21 @@ func (a *App) notifyLSPWatchEvent(ev fsnotify.Event) {
 }
 
 func (a *App) creationType(path string) lsp.FileChangeType {
-	if replacing := a.replacingFile.Load(); replacing != nil && *replacing == cleanAbsolutePath(path) {
+	abs := cleanAbsolutePath(path)
+	tracked, missing := a.Watcher.FileState(abs)
+	replacing := a.replacingFile.Load()
+	if (tracked && !missing) || (replacing != nil && *replacing == abs) {
 		return lsp.FileChanged
 	}
 	return lsp.FileCreated
+}
+
+func deletionType(path string) lsp.FileChangeType {
+	// A replacement can appear before the UI receives the trash completion.
+	if _, err := os.Lstat(path); err == nil {
+		return lsp.FileChanged
+	}
+	return lsp.FileDeleted
 }
 
 func (a *App) notifyLSPFileChange(path string, kind lsp.FileChangeType) {
@@ -76,12 +89,12 @@ func (a *App) saveAndNotify(path string, save func() bool) bool {
 		return save()
 	}
 	kind := lsp.FileChanged
-	if _, err := os.Stat(path); os.IsNotExist(err) || (a.Watcher != nil && a.Watcher.WasMissing(path)) {
+	abs := cleanAbsolutePath(path)
+	_, missing := a.Watcher.FileState(abs)
+	if _, err := os.Stat(path); os.IsNotExist(err) || missing {
 		kind = lsp.FileCreated
 	} else {
-		// Saves run serially on the UI thread. An atomic replacement can
-		// arrive as a create before the successful save is reported.
-		abs := cleanAbsolutePath(path)
+		// Save As can replace a path before the watcher tracks it.
 		a.replacingFile.Store(&abs)
 		defer a.replacingFile.Store(nil)
 	}
