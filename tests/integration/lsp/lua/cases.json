@@ -1,0 +1,34 @@
+[
+  {
+    "check": "diagnostic",
+    "file": "test.lua",
+    "at": "9:8",
+    "expect": "Undefined global"
+  },
+  {
+    "check": "hover",
+    "file": "test.lua",
+    "at": "8:8",
+    "expect": "function add(left: number"
+  },
+  {
+    "check": "completion",
+    "file": "test.lua",
+    "at": "8:17",
+    "type": "\nstring.form",
+    "expect": "format("
+  },
+  {
+    "check": "signature",
+    "file": "test.lua",
+    "at": "8:17",
+    "type": "\nadd(",
+    "expect": "left: number"
+  },
+  {
+    "check": "definition",
+    "file": "test.lua",
+    "at": "8:8",
+    "expect": "4:16"
+  }
+]

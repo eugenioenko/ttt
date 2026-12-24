@@ -1,7 +1,10 @@
 package markdown
 
 import (
+	"bufio"
+	"bytes"
 	"fmt"
+	"html"
 	"slices"
 	"strings"
 
@@ -12,8 +15,8 @@ import (
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
 	east "github.com/yuin/goldmark/extension/ast"
+	goldmarkhtml "github.com/yuin/goldmark/renderer/html"
 	gmtext "github.com/yuin/goldmark/text"
-	"github.com/yuin/goldmark/util"
 )
 
 type LineKind int
@@ -462,11 +465,10 @@ func (r *renderer) walkInline(n ast.Node, style term.Style, segs *inlineLines) {
 	for child := n.FirstChild(); child != nil; child = child.NextSibling() {
 		switch c := child.(type) {
 		case *ast.Text:
-			value := c.Value(r.src)
+			txt := string(c.Value(r.src))
 			if !c.IsRaw() {
-				value = util.UnescapePunctuations(value)
+				txt = decodeText(c.Value(r.src))
 			}
-			txt := string(value)
 			if txt != "" {
 				segs.add(Span{Text: txt, Style: style})
 			}
@@ -545,4 +547,14 @@ func highlightToLine(text string, spans []highlight.Span) Line {
 		result = append(result, Span{Text: string(runes[pos:]), Style: term.StyleHoverCode})
 	}
 	return Line{Spans: result}
+}
+
+// decodeText resolves backslash escapes and entities in one pass, so that an
+// escaped entity such as \&lt; stays as written.
+func decodeText(src []byte) string {
+	var buf bytes.Buffer
+	w := bufio.NewWriter(&buf)
+	goldmarkhtml.DefaultWriter.Write(w, src)
+	_ = w.Flush()
+	return html.UnescapeString(buf.String())
 }

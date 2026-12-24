@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "vitest run",
+    "test:lsp": "vitest run --config vitest.lsp.config.js --reporter=verbose",
     "test:watch": "vitest",
     "test:stress": "for i in $(seq 1 10); do echo \"--- Run $i/10 ---\" && vitest run || exit 1; done"
   },

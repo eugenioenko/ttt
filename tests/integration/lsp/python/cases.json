@@ -1,0 +1,34 @@
+[
+  {
+    "check": "diagnostic",
+    "file": "test.py",
+    "at": "2:12",
+    "expect": "Operator \"+\" not supported"
+  },
+  {
+    "check": "hover",
+    "file": "test.py",
+    "at": "4:10",
+    "expect": "(function)"
+  },
+  {
+    "check": "completion",
+    "file": "test.py",
+    "at": "5:9",
+    "type": "\nenume",
+    "expect": "enumerate"
+  },
+  {
+    "check": "signature",
+    "file": "test.py",
+    "at": "5:9",
+    "type": "\nisinstance(",
+    "expect": "class_or_tuple"
+  },
+  {
+    "check": "definition",
+    "file": "test.py",
+    "at": "4:10",
+    "expect": "1:5"
+  }
+]

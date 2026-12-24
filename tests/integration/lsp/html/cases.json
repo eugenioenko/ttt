@@ -1,0 +1,15 @@
+[
+  {
+    "check": "hover",
+    "file": "test.html",
+    "at": "9:6",
+    "expect": "represents a paragraph"
+  },
+  {
+    "check": "completion",
+    "file": "test.html",
+    "at": "9:23",
+    "type": "\n<sp",
+    "expect": "span"
+  }
+]

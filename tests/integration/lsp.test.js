@@ -1,218 +1,236 @@
-import { describe, it, expect, afterEach, beforeEach } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   cpSync,
+  existsSync,
+  mkdirSync,
   readFileSync,
   readdirSync,
-  unlinkSync,
-  existsSync,
 } from "node:fs";
-import { execFileSync } from "node:child_process";
-import { resolve, dirname } from "node:path";
+import { execFileSync, spawn } from "node:child_process";
+import { createServer } from "node:net";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import * as tui from "./tui.js";
-import { createTempDir, cleanupDir } from "./helpers.js";
+import { setTimeout as sleep } from "node:timers/promises";
+import { cleanupDir, createTempDir } from "./helpers.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const LSP_DIR = resolve(__dirname, "lsp");
-const LOG_FILE = resolve(
-  process.env.HOME || process.env.USERPROFILE,
-  ".config",
-  "ttt",
-  "ttt.log"
-);
+const BINARY = resolve(__dirname, "../../bin/ttt");
+const TIMEOUT_MS = Number(process.env.LSP_TIMEOUT_MS ?? 60000);
+const only = process.env.LSP_LANGUAGE;
 
-function sleep(ms) {
-  execFileSync("sleep", [String(ms / 1000)]);
+const languages = readdirSync(LSP_DIR)
+  .filter((name) => existsSync(join(LSP_DIR, name, "cases.json")))
+  .filter((name) => !only || only === "all" || name === only);
+
+if (languages.length === 0) throw new Error(`no LSP cases for ${only}`);
+
+function readJSON(...path) {
+  return JSON.parse(readFileSync(join(...path), "utf8"));
 }
 
-function waitForLog(pattern, timeoutMs = 10000) {
-  const re = new RegExp(pattern);
-  const start = Date.now();
-  while (Date.now() - start < timeoutMs) {
-    if (existsSync(LOG_FILE)) {
-      const log = readFileSync(LOG_FILE, "utf8");
-      if (re.test(log)) return log;
-    }
-    sleep(200);
+function missingServers(language) {
+  const { lsp } = readJSON(LSP_DIR, language, "settings.json");
+  return Object.values(lsp.servers)
+    .map((server) => server.command[0])
+    .filter((command) => {
+      try {
+        execFileSync("which", [command], { stdio: "ignore" });
+        return false;
+      } catch {
+        return true;
+      }
+    });
+}
+
+function allocatePort() {
+  return new Promise((resolvePort, reject) => {
+    const server = createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address();
+      server.close((err) => (err ? reject(err) : resolvePort(port)));
+    });
+  });
+}
+
+class Editor {
+  static async open(language, file, at) {
+    const editor = new Editor();
+    editor.dir = createTempDir();
+    editor.config = createTempDir();
+    cpSync(join(LSP_DIR, language), editor.dir, { recursive: true });
+    mkdirSync(editor.config, { recursive: true });
+    cpSync(
+      join(LSP_DIR, language, "settings.json"),
+      join(editor.config, "settings.json"),
+    );
+    editor.port = await allocatePort();
+    editor.process = spawn(
+      BINARY,
+      [
+        ...["--debug", "--listen", "--size", "120x40"],
+        ...["--exec", `wait ${TIMEOUT_MS * 2}; quit`],
+        ...[editor.dir, `${join(editor.dir, file)}:${at}`],
+      ],
+      {
+        env: {
+          ...process.env,
+          TTT_CONFIG_DIR: editor.config,
+          TTT_LISTEN_PORT: String(editor.port),
+        },
+        stdio: "ignore",
+      },
+    );
+    await editor.until(() => editor.run("wait 0"), "ttt did not start");
+    return editor;
   }
-  return existsSync(LOG_FILE) ? readFileSync(LOG_FILE, "utf8") : "";
-}
 
-function navigateTo(pos) {
-  const [line, col] = pos.split(":").map(Number);
-  tui.press("ctrl+g");
-  tui.waitStable();
-  tui.type(String(line));
-  tui.press("enter");
-  tui.waitStable();
-  tui.press("home");
-  for (let i = 0; i < col; i++) {
-    tui.press("arrow_right");
-  }
-}
-
-function lspServerAvailable(fixtureDir) {
-  const settings = JSON.parse(
-    readFileSync(resolve(fixtureDir, "settings.json"), "utf8")
-  );
-  for (const server of Object.values(settings.lsp.servers)) {
+  async run(script) {
     try {
-      execFileSync("which", [server.command[0]], { stdio: "ignore" });
+      const response = await fetch(`http://127.0.0.1:${this.port}/exec`, {
+        method: "POST",
+        body: script,
+        signal: AbortSignal.timeout(20000),
+      });
+      return response.ok;
     } catch {
       return false;
     }
   }
-  return true;
-}
 
-const SKIP_LANGUAGES = ["svelte"];
+  async state() {
+    const path = join(this.config, "state.json");
+    expect(await this.run(`debug ${path}`)).toBe(true);
+    return readJSON(path);
+  }
 
-const languages = readdirSync(LSP_DIR, { withFileTypes: true })
-  .filter((d) => d.isDirectory())
-  .filter((d) => !SKIP_LANGUAGES.includes(d.name))
-  .filter((d) => existsSync(resolve(LSP_DIR, d.name, "spec.json")))
-  .map((d) => d.name);
+  async screen() {
+    const path = join(this.config, "screen.txt");
+    expect(await this.run(`screenshot ${path}`)).toBe(true);
+    return readFileSync(path, "utf8");
+  }
 
-function prepareFixture(fixtureDir) {
-  const dir = createTempDir();
-  cpSync(fixtureDir, dir, { recursive: true });
-  const files = readdirSync(dir).filter(
-    (file) => !["spec.json", "settings.json", "install.sh"].includes(file)
-  );
-  return {
-    configFile: resolve(fixtureDir, "settings.json"),
-    dir,
-    testFile: resolve(
-      dir,
-      files.find((file) => file.startsWith("test."))
-    ),
-  };
-}
-
-describe("lsp", { retry: 2 }, () => {
-  let dir;
-
-  beforeEach(() => {
-    if (existsSync(LOG_FILE)) unlinkSync(LOG_FILE);
-  });
-
-  afterEach(() => {
-    tui.kill();
-    if (dir) cleanupDir(dir);
-    dir = null;
-  });
-
-  for (const lang of languages) {
-    const fixtureDir = resolve(LSP_DIR, lang);
-    const spec = JSON.parse(
-      readFileSync(resolve(fixtureDir, "spec.json"), "utf8")
+  async shows(text) {
+    const found = await this.run(
+      `wait-for ${JSON.stringify(text)} timeout=2000`,
     );
-    const available = lspServerAvailable(fixtureDir);
+    if (!found) this.lastScreen = await this.screen();
+    return found;
+  }
 
-    describe(lang, () => {
-      const testFn = available ? it : it.skip;
+  async type(text) {
+    for (const [i, line] of text.split("\n").entries()) {
+      if (i > 0) expect(await this.run("key enter")).toBe(true);
+      if (line) {
+        expect(await this.run(`type "${line}"`)).toBe(true);
+      }
+    }
+  }
 
-      testFn("diagnostics", () => {
-        const prepared = prepareFixture(fixtureDir);
-        dir = prepared.dir;
-        const { configFile, testFile } = prepared;
+  // Servers answer with nothing while they load the project, so a request is
+  // repeated until its result appears.
+  async until(attempt, failure) {
+    const deadline = Date.now() + TIMEOUT_MS;
+    while (Date.now() < deadline) {
+      if (await attempt()) return;
+      await sleep(250);
+    }
+    const log = join(this.config, "ttt.log");
+    const tail = existsSync(log)
+      ? readFileSync(log, "utf8").split("\n").slice(-30).join("\n")
+      : "";
+    throw new Error(`${failure}\n${this.lastScreen ?? ""}\n${tail}`);
+  }
 
-        tui.start("--config", configFile, testFile);
-        tui.waitFor(spec.waitFor);
-        waitForLog("lsp initialized", 20000);
+  async close() {
+    if (this.process.exitCode === null) {
+      const exited = new Promise((done) => this.process.once("exit", done));
+      await this.run("quit");
+      const forced = setTimeout(() => this.process.kill("SIGKILL"), 5000);
+      await exited;
+      clearTimeout(forced);
+    }
+    cleanupDir(this.dir);
+    cleanupDir(this.config);
+  }
+}
 
-        const log = waitForLog(spec.diagnostic, 20000);
-        tui.press("ctrl+q");
+async function showOnRequest(editor, command, expected) {
+  await editor.until(async () => {
+    await editor.run(`exec "${command}"`);
+    if (await editor.shows(expected)) return true;
+    await editor.run("key escape");
+    return false;
+  }, `${command} never showed: ${expected}`);
+}
 
-        expect(log).toContain("lsp starting server");
-        expect(log).toMatch(new RegExp(spec.diagnostic));
-      });
+async function typeUntilShown(editor, character, expected) {
+  await editor.until(async () => {
+    await editor.type(character);
+    if (await editor.shows(expected)) return true;
+    await editor.run("key escape; key backspace");
+    return false;
+  }, `typing never showed: ${expected}`);
+}
 
-      if (spec.hover) {
-        testFn("hover", () => {
-          const prepared = prepareFixture(fixtureDir);
-          dir = prepared.dir;
-          const { configFile, testFile } = prepared;
+const checks = {
+  diagnostic: (editor, { expect }) =>
+    showOnRequest(editor, "Show Hover", expect),
 
-          tui.start("--config", configFile, testFile);
-          tui.waitFor(spec.waitFor);
-          waitForLog("lsp initialized", 20000);
-          waitForLog(spec.diagnostic, 20000);
+  hover: (editor, { expect }) => showOnRequest(editor, "Show Hover", expect),
 
-          navigateTo(spec.hover.goto);
-          tui.waitStable();
-          tui.pressChord("ctrl+k", "i");
+  async completion(editor, { type, expect: expected }) {
+    await editor.type(type.slice(0, -1));
+    await typeUntilShown(editor, type.at(-1), expected);
+  },
 
-          const log = waitForLog(spec.hover.log, 20000);
-          tui.press("ctrl+q");
+  async signature(editor, { type, expect: expected }) {
+    await editor.type(type.slice(0, -1));
+    await editor.run("key escape");
+    await typeUntilShown(editor, type.at(-1), expected);
+  },
 
-          expect(log).toMatch(new RegExp(spec.hover.log));
+  async definition(editor, { expect: expected }) {
+    await editor.until(async () => {
+      await editor.run('exec "Go to Definition"');
+      await sleep(500);
+      const { cursor } = await editor.state();
+      return `${cursor.line + 1}:${cursor.col + 1}` === expected;
+    }, `Go to Definition never reached ${expected}`);
+  },
+};
+
+describe("real language servers", () => {
+  let editor;
+
+  afterEach(async () => {
+    await editor?.close();
+    editor = null;
+  });
+
+  for (const language of languages) {
+    describe(language, () => {
+      const missing = missingServers(language);
+      if (missing.length > 0 && only) {
+        it("has its language server installed", () => {
+          throw new Error(`missing ${missing.join(", ")}`);
         });
+        return;
       }
 
-      if (spec.completion) {
-        testFn("completion", () => {
-          const prepared = prepareFixture(fixtureDir);
-          dir = prepared.dir;
-          const { configFile, testFile } = prepared;
-
-          tui.start("--config", configFile, testFile);
-          tui.waitFor(spec.waitFor);
-          waitForLog("lsp initialized", 20000);
-          waitForLog(spec.diagnostic, 20000);
-
-          navigateTo(spec.completion.goto);
-          tui.waitStable();
-          tui.type(spec.completion.type);
-
-          const log = waitForLog(spec.completion.log, 20000);
-          tui.press("escape");
-          tui.press("ctrl+q");
-          sleep(200);
-          tui.press("arrow_right");
-          tui.press("enter");
-
-          expect(log).toMatch(new RegExp(spec.completion.log));
-        });
-      }
-
-      if (spec.signatureHelp) {
-        testFn("signature help", () => {
-          const prepared = prepareFixture(fixtureDir);
-          dir = prepared.dir;
-          const { configFile, testFile } = prepared;
-
-          tui.start("--config", configFile, testFile);
-          tui.waitFor(spec.waitFor);
-          waitForLog("lsp initialized", 20000);
-          waitForLog(spec.diagnostic, 20000);
-
-          navigateTo(spec.signatureHelp.goto);
-          tui.waitStable();
-
-          // Type text that triggers signature help, splitting before the
-          // trigger character so autocomplete from '.' doesn't race with input.
-          const text = spec.signatureHelp.type;
-          const parenIdx = text.lastIndexOf("(");
-          if (parenIdx > 0) {
-            tui.type(text.substring(0, parenIdx));
-            tui.waitStable();
-            tui.press("escape");
-            tui.waitStable();
-            tui.type(text.substring(parenIdx));
-          } else {
-            tui.type(text);
-          }
-
-          const log = waitForLog(spec.signatureHelp.log, 20000);
-          tui.press("escape");
-          tui.press("ctrl+q");
-          sleep(200);
-          tui.press("arrow_right");
-          tui.press("enter");
-
-          expect(log).toMatch(new RegExp(spec.signatureHelp.log));
-        });
+      for (const testCase of readJSON(LSP_DIR, language, "cases.json")) {
+        it.skipIf(missing.length > 0)(
+          `${testCase.check}: ${testCase.expect}`,
+          { timeout: TIMEOUT_MS * 2 },
+          async () => {
+            editor = await Editor.open(language, testCase.file, testCase.at);
+            if (testCase.check !== "definition") {
+              expect(await editor.screen()).not.toContain(testCase.expect);
+            }
+            await checks[testCase.check](editor, testCase);
+          },
+        );
       }
     });
   }

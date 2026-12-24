@@ -1,0 +1,28 @@
+[
+  {
+    "check": "diagnostic",
+    "file": "test.json",
+    "at": "5:4",
+    "expect": "Expected comma"
+  },
+  {
+    "check": "hover",
+    "file": "hover.json",
+    "at": "3:4",
+    "expect": "descriptive title"
+  },
+  {
+    "check": "completion",
+    "file": "completion.json",
+    "at": "2:55",
+    "type": ",\n\"addit",
+    "expect": "additionalProperties"
+  },
+  {
+    "check": "completion",
+    "file": "completion.json",
+    "at": "2:55",
+    "type": ",\n\"type\": \"arr",
+    "expect": "\"array\""
+  }
+]

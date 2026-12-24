@@ -569,3 +569,25 @@ func TestInitializeRejectsMalformedCapabilitiesContainer(t *testing.T) {
 		}
 	}
 }
+
+func TestHoverResultContents(t *testing.T) {
+	for _, tt := range []struct{ name, contents, want string }{
+		{"markup", `{"kind":"markdown","value":"**text**"}`, "**text**"},
+		{"string", `"text"`, "text"},
+		{"code", `{"language":"go","value":"func f()"}`, "```go\nfunc f()\n```"},
+		{"list of strings", `["one","two"]`, "one\n\ntwo"},
+		{"list with code and an empty entry", `[{"language":"go","value":"func f()"},"","doc"]`, "```go\nfunc f()\n```\n\ndoc"},
+		{"empty list", `[]`, ""},
+		{"null", `null`, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var hover HoverResult
+			if err := json.Unmarshal([]byte(`{"contents":`+tt.contents+`}`), &hover); err != nil {
+				t.Fatal(err)
+			}
+			if hover.Contents.Value != tt.want {
+				t.Fatalf("hover = %q, want %q", hover.Contents.Value, tt.want)
+			}
+		})
+	}
+}

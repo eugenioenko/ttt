@@ -1,0 +1,27 @@
+[
+  {
+    "check": "diagnostic",
+    "file": "main.tf",
+    "at": "10:16",
+    "expect": "Required attribute"
+  },
+  {
+    "check": "hover",
+    "file": "main.tf",
+    "at": "2:4",
+    "expect": "Type constraint"
+  },
+  {
+    "check": "completion",
+    "file": "main.tf",
+    "at": "3:24",
+    "type": "\ndescr",
+    "expect": "description"
+  },
+  {
+    "check": "definition",
+    "file": "main.tf",
+    "at": "7:16",
+    "expect": "1:1"
+  }
+]

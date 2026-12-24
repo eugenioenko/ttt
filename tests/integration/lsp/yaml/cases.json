@@ -1,0 +1,21 @@
+[
+  {
+    "check": "diagnostic",
+    "file": "test.yaml",
+    "at": "3:8",
+    "expect": "Expected \"integer\""
+  },
+  {
+    "check": "hover",
+    "file": "test.yaml",
+    "at": "2:2",
+    "expect": "The displayed title"
+  },
+  {
+    "check": "completion",
+    "file": "test.yaml",
+    "at": "2:9",
+    "type": "\ntimeo",
+    "expect": "timeout"
+  }
+]

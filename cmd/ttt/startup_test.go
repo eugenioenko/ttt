@@ -150,11 +150,11 @@ func TestReuseWindowForwardsTargetsAndPreservesPipedStdin(t *testing.T) {
 		return nil
 	}
 	receiver, receiverExited, receiverPID := startCLI(t, dir, nil, "--listen")
-	waitForCLI(t, receiver, receiverExited, func() bool { return post("wait 0") == nil })
-	sockets, err := filepath.Glob(filepath.Join(dir, "ttt-*", "*.sock"))
-	if err != nil || len(sockets) != 1 {
-		t.Fatalf("receiver sockets = %v, error = %v, want one socket", sockets, err)
-	}
+	var sockets []string
+	waitForCLI(t, receiver, receiverExited, func() bool {
+		sockets, _ = filepath.Glob(filepath.Join(dir, "ttt-*", "*.sock"))
+		return len(sockets) == 1 && post("wait 0") == nil
+	})
 	childTemp := t.TempDir()
 	// ConPTY may report exit before the PTY read loop has consumed the final output.
 	stderrPath := filepath.Join(t.TempDir(), "forwarded-stderr.txt")

@@ -94,16 +94,16 @@ type CompletionItem struct {
 	InsertTextFormat int
 	FilterText       string
 	FilterPrefix     string
+	FilterPrefixOpt  bool
 	SortText         string
 	Kind             CompletionKind
 	AdditionalEdits  []AdditionalEdit
 }
 
 func FilterCompletions(items []CompletionItem, prefix string) []CompletionItem {
-	lowerPrefix := strings.ToLower(prefix)
 	filtered := make([]CompletionItem, 0, len(items))
 	for _, it := range items {
-		if strings.HasPrefix(strings.ToLower(completionFilterText(it)), strings.ToLower(it.FilterPrefix)+lowerPrefix) {
+		if completionMatches(strings.ToLower(completionFilterText(it)), strings.ToLower(it.FilterPrefix), strings.ToLower(prefix), it.FilterPrefixOpt) {
 			filtered = append(filtered, it)
 		}
 	}
@@ -111,6 +111,10 @@ func FilterCompletions(items []CompletionItem, prefix string) []CompletionItem {
 		return completionLess(filtered[i], filtered[j], prefix)
 	})
 	return filtered
+}
+
+func completionMatches(text, fixed, typed string, fixedOptional bool) bool {
+	return strings.HasPrefix(text, fixed+typed) || fixedOptional && strings.HasPrefix(text, typed)
 }
 
 func completionFilterText(it CompletionItem) string {
@@ -140,8 +144,8 @@ func completionLess(a, b CompletionItem, prefix string) bool {
 		return ka < kb
 	}
 	if prefix != "" {
-		ca := strings.HasPrefix(completionFilterText(a), a.FilterPrefix+prefix)
-		cb := strings.HasPrefix(completionFilterText(b), b.FilterPrefix+prefix)
+		ca := completionMatches(completionFilterText(a), a.FilterPrefix, prefix, a.FilterPrefixOpt)
+		cb := completionMatches(completionFilterText(b), b.FilterPrefix, prefix, b.FilterPrefixOpt)
 		if ca != cb {
 			return ca
 		}

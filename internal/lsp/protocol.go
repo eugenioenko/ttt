@@ -1,6 +1,7 @@
 package lsp
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -115,6 +116,9 @@ type LocationClientCapabilities struct {
 }
 
 type TextDocumentClientCapabilities struct {
+	Hover              *HoverClientCapabilities              `json:"hover,omitempty"`
+	SignatureHelp      *SignatureHelpClientCapabilities      `json:"signatureHelp,omitempty"`
+	References         *ReferenceClientCapabilities          `json:"references,omitempty"`
 	Definition         LocationClientCapabilities            `json:"definition"`
 	Implementation     LocationClientCapabilities            `json:"implementation"`
 	TypeDefinition     LocationClientCapabilities            `json:"typeDefinition"`
@@ -127,6 +131,24 @@ type TextDocumentClientCapabilities struct {
 	SemanticTokens     *SemanticTokensClientCapabilities     `json:"semanticTokens,omitempty"`
 	CodeLens           *CodeLensClientCapabilities           `json:"codeLens,omitempty"`
 }
+
+type HoverClientCapabilities struct {
+	ContentFormat []string `json:"contentFormat,omitempty"`
+}
+
+type SignatureHelpClientCapabilities struct {
+	SignatureInformation SignatureInformationClientCapabilities `json:"signatureInformation"`
+}
+
+type SignatureInformationClientCapabilities struct {
+	ParameterInformation ParameterInformationClientCapabilities `json:"parameterInformation"`
+}
+
+type ParameterInformationClientCapabilities struct {
+	LabelOffsetSupport bool `json:"labelOffsetSupport"`
+}
+
+type ReferenceClientCapabilities struct{}
 
 // SemanticTokensClientCapabilities advertises full-document semantic tokens in
 // the relative format. ttt draws each token as one run of characters on one
@@ -794,6 +816,42 @@ type SymbolInformation struct {
 type HoverResult struct {
 	Contents MarkupContent `json:"contents"`
 	Range    *Range        `json:"range,omitempty"`
+}
+
+func (h *HoverResult) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		Contents json.RawMessage `json:"contents"`
+		Range    *Range          `json:"range"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	h.Range = raw.Range
+	parts := []json.RawMessage{raw.Contents}
+	if bytes.HasPrefix(raw.Contents, []byte("[")) {
+		if err := json.Unmarshal(raw.Contents, &parts); err != nil {
+			return err
+		}
+	}
+	var texts []string
+	for _, part := range parts {
+		if len(part) == 0 {
+			continue
+		}
+		var content struct{ Language string }
+		_ = json.Unmarshal(part, &content)
+		if err := json.Unmarshal(part, &h.Contents); err != nil {
+			return err
+		}
+		if text := h.Contents.Value; text != "" {
+			if content.Language != "" {
+				text = "```" + content.Language + "\n" + text + "\n```"
+			}
+			texts = append(texts, text)
+		}
+	}
+	h.Contents.Value = strings.Join(texts, "\n\n")
+	return nil
 }
 
 type MarkupContent struct {

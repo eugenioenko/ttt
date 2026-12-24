@@ -3,7 +3,10 @@
   "lsp": {
     "servers": {
       "css": {
-        "command": ["vscode-css-language-server", "--stdio"],
+        "command": [
+          "vscode-css-language-server",
+          "--stdio"
+        ],
         "languages": {
           ".css": "css",
           ".scss": "scss",

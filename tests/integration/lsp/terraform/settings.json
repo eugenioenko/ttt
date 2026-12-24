@@ -1,0 +1,16 @@
+{
+  "debugMode": true,
+  "lsp": {
+    "servers": {
+      "terraform": {
+        "command": [
+          "terraform-ls",
+          "serve"
+        ],
+        "languages": {
+          ".tf": "terraform"
+        }
+      }
+    }
+  }
+}

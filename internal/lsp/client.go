@@ -48,6 +48,7 @@ type Client struct {
 	references         bool
 	documentSymbols    bool
 	completionProvider *CompletionOptions
+	completionRejected atomic.Bool
 	signatureHelp      *SignatureHelpOptions
 	diagnosticProvider *DiagnosticOptions
 	inlayHints         bool
@@ -409,6 +410,13 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 		InitializationOptions: c.initializationOptions,
 		Capabilities: ClientCapabilities{
 			TextDocument: &TextDocumentClientCapabilities{
+				Hover: &HoverClientCapabilities{ContentFormat: []string{"markdown", "plaintext"}},
+				SignatureHelp: &SignatureHelpClientCapabilities{
+					SignatureInformation: SignatureInformationClientCapabilities{
+						ParameterInformation: ParameterInformationClientCapabilities{LabelOffsetSupport: true},
+					},
+				},
+				References:     &ReferenceClientCapabilities{},
 				Definition:     LocationClientCapabilities{LinkSupport: true},
 				Implementation: LocationClientCapabilities{LinkSupport: true},
 				TypeDefinition: LocationClientCapabilities{LinkSupport: true},
@@ -541,8 +549,11 @@ func (c *Client) DidClose(uri string) error {
 	})
 }
 
-func (c *Client) SupportsCompletion() bool {
-	return c.completionProvider != nil
+// AcceptsCompletion is true until the server rejects a request. The HTML, CSS
+// and JSON servers answer but do not advertise completion to a client without
+// snippet support.
+func (c *Client) AcceptsCompletion() bool {
+	return !c.completionRejected.Load()
 }
 
 func (c *Client) CompletionTriggerCharacters() []string {
@@ -762,6 +773,10 @@ func (c *Client) Completion(ctx context.Context, uri string, line, col int, trig
 		Position:     Position{Line: line, Character: col},
 		Context:      trigger,
 	})
+	if rpcErr := (*jsonrpc.Error)(nil); errors.As(err, &rpcErr) && rpcErr.Code == jsonrpc.CodeMethodNotFound {
+		c.completionRejected.Store(true)
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}

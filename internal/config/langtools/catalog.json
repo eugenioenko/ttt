@@ -27,7 +27,8 @@
         "command": ["vscode-css-language-server", "--stdio"],
         "initializationOptions": {"provideFormatter": true},
         "languages": {".css": "css", ".scss": "scss", ".less": "less"}
-      }
+      },
+      "defaultSettings": {"css": {}, "scss": {}, "less": {}}
     },
     "dart": {
       "label": "Dart",

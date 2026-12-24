@@ -1,3 +1,4 @@
 #!/bin/bash
 set -e
-go install golang.org/x/tools/gopls@latest
+# The latest gopls can need a newer Go than the one ttt is built with.
+GOTOOLCHAIN=auto go install golang.org/x/tools/gopls@latest

@@ -514,7 +514,7 @@ With semantic highlighting on, the Output panel lists the types a server announc
 
 ### Project roots: the `rootMarkers` field
 
-One server per language handles everything you have open, whether you open folders or single files, so it sees unsaved changes in all of it. References and renames across folders also depend on how the projects are set up: Go, for example, needs a `go.work` that lists both modules. The server starts in the first folder, or in the project of the first file. A server with a non-empty `rootMarkers` in your settings runs one process per project instead.
+One server per language handles everything you have open, whether you open folders or single files, so it sees unsaved changes in all of it. References and renames across folders also depend on how the projects are set up: Go, for example, needs a `go.work` that lists both modules. The server starts in the first folder, or in the project of the first file, and stays the same when you switch folders. It stops 5 minutes after its last file closes, or when you restart it. A server with a non-empty `rootMarkers` in your settings runs one process per project instead.
 
 | Open | Default | `lsp.shareServers: false` | Non-empty `rootMarkers` |
 | --- | --- | --- | --- |
@@ -524,7 +524,7 @@ One server per language handles everything you have open, whether you open folde
 
 Set `lsp.shareServers` to `false`, or turn off **Settings → LSP → Share language servers**, when a server handles several folders badly or to keep unrelated projects apart. Two cases to know:
 
-- **TypeScript:** the first folder or project decides the TypeScript version for all of them. If yours use different versions, or only a later one has TypeScript installed, turn sharing off.
+- **TypeScript:** the first folder or project decides the TypeScript version for all of them. If yours use different versions, or only a later one has TypeScript installed, turn sharing off. After switching to a project with another version, restarting the server is enough.
 - **Python:** Pyright analyzes each folder or project on its own, so changes and renames in one do not reach the others.
 
 The Roslyn C# server opens one solution, so it always gets its own process per folder.
@@ -611,6 +611,8 @@ This turns on parameter-name inlay hints in `typescript-language-server`, which 
 ```
 
 A `workspace/configuration` request for a section such as `typescript.inlayHints` is answered with that part of `settings`; a section that is not configured is answered with `null`, so the server keeps its own default. Both fields are read when the server starts. After editing `settings.json`, save the file and run **Reload Settings** to apply it and restart affected servers. Saving the file alone does not apply the changes.
+
+`vscode-css-language-server` stops reporting errors when a section is `null`, so without `settings` it gets an empty `css`, `scss` and `less` section. If you write your own `settings` for it, include all three.
 
 The server is started lazily on first use. It shuts down when the editor exits, or five minutes after the last open file it handles in its folder or project closes, which also clears its diagnostics. A server can keep a different grace period with the `idleTimeout` field in milliseconds under `lsp.servers.<name>`, following the same pattern as `initializationTimeout`. Initialization runs in the background without blocking typing. While a server is starting, save-time LSP formatting and code actions are skipped. A failed server stays failed until you explicitly restart it, so each keystroke does not trigger another startup attempt. Run **LSP: Server Restart** from the command palette to restart the server for the current file, for example after it hangs or after installing a dependency it caches. Its diagnostics are cleared and every open file it handles is reopened in the new server.
 
