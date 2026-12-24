@@ -418,44 +418,78 @@ func (e *EditorPaneWidget) syncSnippets() {
 }
 
 func (e *EditorPaneWidget) syncSnippetSession(s *snippetSession) {
-	changed := -1
-	for i := range s.stops {
-		txt := snippetRangeText(e.Buf.Lines, s.stops[i].start, s.stops[i].end)
-		if txt != s.texts[i] {
-			if changed >= 0 {
+	resolved := make(map[int]bool)
+	for {
+		var changed []int
+		for i := range s.stops {
+			if resolved[s.stops[i].index] {
+				continue
+			}
+			if snippetRangeText(e.Buf.Lines, s.stops[i].start, s.stops[i].end) != s.texts[i] {
+				changed = append(changed, i)
+			}
+		}
+		if len(changed) == 0 {
+			return
+		}
+		primary := changed[0]
+		if len(changed) > 1 {
+			primary = -1
+			for _, candidate := range changed {
+				contained := true
+				for _, other := range changed {
+					if candidate == other {
+						continue
+					}
+					if !snippetStopContains(s.stops[other], s.stops[candidate]) {
+						contained = false
+						break
+					}
+				}
+				if contained {
+					primary = candidate
+					break
+				}
+			}
+			if primary < 0 {
 				return
 			}
-			changed = i
 		}
+
+		idx := s.stops[primary].index
+		newText := snippetRangeText(e.Buf.Lines, s.stops[primary].start, s.stops[primary].end)
+		var others []int
+		for i := range s.stops {
+			if i != primary && s.stops[i].index == idx {
+				others = append(others, i)
+			}
+		}
+		// Apply later occurrences first so earlier ranges stay valid.
+		slices.SortFunc(others, func(a, b int) int {
+			if snippetPosLess(s.stops[a].start, s.stops[b].start) {
+				return 1
+			}
+			if snippetPosLess(s.stops[b].start, s.stops[a].start) {
+				return -1
+			}
+			return 0
+		})
+		for _, i := range others {
+			st := s.stops[i]
+			if snippetRangeText(e.Buf.Lines, st.start, st.end) == newText {
+				continue
+			}
+			e.replaceSnippetRange(st.start, st.end, newText)
+		}
+		resolved[idx] = true
 	}
-	if changed < 0 {
-		return
+}
+
+func snippetStopContains(outer, inner snippetStop) bool {
+	if snippetPosLess(inner.start, outer.start) || snippetPosLess(outer.end, inner.end) {
+		return false
 	}
-	idx := s.stops[changed].index
-	newText := snippetRangeText(e.Buf.Lines, s.stops[changed].start, s.stops[changed].end)
-	var others []int
-	for i := range s.stops {
-		if i != changed && s.stops[i].index == idx {
-			others = append(others, i)
-		}
-	}
-	// Apply later occurrences first so earlier ranges stay valid.
-	slices.SortFunc(others, func(a, b int) int {
-		if snippetPosLess(s.stops[a].start, s.stops[b].start) {
-			return 1
-		}
-		if snippetPosLess(s.stops[b].start, s.stops[a].start) {
-			return -1
-		}
-		return 0
-	})
-	for _, i := range others {
-		st := s.stops[i]
-		if snippetRangeText(e.Buf.Lines, st.start, st.end) == newText {
-			continue
-		}
-		e.replaceSnippetRange(st.start, st.end, newText)
-	}
+	return outer.start != inner.start || outer.end != inner.end
 }
 
 func (e *EditorPaneWidget) replaceSnippetRange(start, end selection.Position, text string) {

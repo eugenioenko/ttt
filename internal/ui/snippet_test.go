@@ -96,6 +96,22 @@ func TestSnippetRepeatedPlaceholderMirrorsAndUndoesTogether(t *testing.T) {
 	}
 }
 
+func TestSnippetNestedEditResolvesEnclosingMirror(t *testing.T) {
+	e := newSnippetTestEditor("foo bar foo bar")
+	e.StartSnippet([]SnippetStop{
+		{Index: 1, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 7},
+		{Index: 2, StartLine: 0, StartCol: 4, EndLine: 0, EndCol: 7},
+		{Index: 1, StartLine: 0, StartCol: 8, EndLine: 0, EndCol: 15},
+		{Index: 0, StartLine: 0, StartCol: 15, EndLine: 0, EndCol: 15},
+	})
+	e.Selection.Start(0, 4)
+	e.Cursor.Line, e.Cursor.Col = 0, 7
+	e.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "z", 0))
+	if got := e.Buf.Lines[0]; got != "foo z foo z" {
+		t.Fatalf("buffer = %q, want %q", got, "foo z foo z")
+	}
+}
+
 func TestSnippetTypingGrowsActivePlaceholderAndMovesFinalStop(t *testing.T) {
 	tests := []struct {
 		name  string
