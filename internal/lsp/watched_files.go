@@ -73,7 +73,7 @@ func (f fileWatcher) matches(path, rel string, kind FileChangeType) bool {
 	return doublestar.MatchUnvalidated(f.pattern, filepath.ToSlash(rel))
 }
 
-func IgnoredWatchPath(rel string) bool {
+func ignoredWatchPath(rel string) bool {
 	for part := range strings.SplitSeq(filepath.ToSlash(rel), "/") {
 		if part == ".git" || part == ".jj" || part == "node_modules" {
 			return true
@@ -85,7 +85,7 @@ func IgnoredWatchPath(rel string) bool {
 func matchesFileWatchers(watchers []fileWatcher, roots []string, path string, kind FileChangeType) bool {
 	for _, root := range roots {
 		rel, err := filepath.Rel(root, path)
-		if err != nil || !filepath.IsLocal(rel) || IgnoredWatchPath(rel) {
+		if err != nil || !filepath.IsLocal(rel) || ignoredWatchPath(rel) {
 			continue
 		}
 		for _, w := range watchers {
@@ -98,87 +98,6 @@ func matchesFileWatchers(watchers []fileWatcher, roots []string, path string, ki
 }
 
 func (m *Manager) NotifyFileChange(path string, kind FileChangeType) {
-	m.queueFileChange(path, kind, false)
-}
-
-func (m *Manager) NotifyFileOperation(path string, kind FileChangeType) {
-	m.queueFileChange(path, kind, true)
-}
-
-// A creation already seen before starting the save cannot have come
-// from this save's atomic rename, even if the file exists now.
-func (m *Manager) BeforeFileSave(path string) {
-	abs, err := filepath.Abs(path)
-	if err != nil || path == "" {
-		return
-	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	for _, start := range m.servers {
-		if c := start.client; c != nil {
-			c.foldersMu.Lock()
-			if file := c.pendingFiles.changes[abs]; file.tentative {
-				file.tentative = false
-				c.pendingFiles.changes[abs] = file
-			}
-			c.foldersMu.Unlock()
-		}
-	}
-}
-
-func fileWatchRoots(root string, folders []WorkspaceFolder) []string {
-	if len(folders) == 0 {
-		return []string{root}
-	}
-	roots := make([]string, len(folders))
-	for i, f := range folders {
-		roots[i] = URIToPath(f.URI)
-	}
-	return roots
-}
-
-func (m *Manager) FileWatchRoots() []string {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	var roots []string
-	for key, start := range m.servers {
-		if c := start.client; c != nil {
-			c.foldersMu.Lock()
-			watching, folders := len(c.fileRegistrations) != 0, c.workspaceFolders
-			c.foldersMu.Unlock()
-			if watching {
-				_, root, _ := strings.Cut(key, "\x00")
-				roots = append(roots, fileWatchRoots(root, folders)...)
-			}
-		}
-	}
-	return roots
-}
-
-type fileScan struct {
-	root    string
-	changes map[string]FileChangeType
-}
-
-// BeginFileScan records entry changes from both the editor and existing
-// watches until the returned function is called, even across batch flushes.
-func (m *Manager) BeginFileScan(root string) func() map[string]FileChangeType {
-	scan := &fileScan{root: root, changes: make(map[string]FileChangeType)}
-	m.mu.Lock()
-	if m.fileScans == nil {
-		m.fileScans = make(map[*fileScan]struct{})
-	}
-	m.fileScans[scan] = struct{}{}
-	m.mu.Unlock()
-	return func() map[string]FileChangeType {
-		m.mu.Lock()
-		defer m.mu.Unlock()
-		delete(m.fileScans, scan)
-		return scan.changes
-	}
-}
-
-func (m *Manager) queueFileChange(path string, kind FileChangeType, fromEditor bool) {
 	if path == "" {
 		return
 	}
@@ -188,15 +107,8 @@ func (m *Manager) queueFileChange(path string, kind FileChangeType, fromEditor b
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if kind != FileChanged {
-		for scan := range m.fileScans {
-			if rel, err := filepath.Rel(scan.root, abs); err == nil && filepath.IsLocal(rel) && !IgnoredWatchPath(rel) {
-				scan.changes[abs] = kind
-			}
-		}
-	}
 	for key, start := range m.servers {
-		if c := start.client; c != nil && c.queueFileChange(abs, kind, fromEditor) {
+		if c := start.client; c != nil && c.queueFileChange(abs, kind) {
 			// A fixed window also flushes when a checkout never goes quiet.
 			time.AfterFunc(150*time.Millisecond, func() { m.flushFileChanges(key, c) })
 		}
@@ -210,10 +122,9 @@ type fileBatch struct {
 
 type pendingFile struct {
 	created, deleted bool
-	tentative        bool
 }
 
-func (c *Client) queueFileChange(path string, kind FileChangeType, fromEditor bool) bool {
+func (c *Client) queueFileChange(path string, kind FileChangeType) bool {
 	c.foldersMu.Lock()
 	defer c.foldersMu.Unlock()
 	if len(c.fileRegistrations) == 0 {
@@ -228,13 +139,6 @@ func (c *Client) queueFileChange(path string, kind FileChangeType, fromEditor bo
 	if !seen {
 		b.paths = append(b.paths, path)
 		file.created = kind == FileCreated
-		file.tentative = file.created && !fromEditor
-	}
-	// An atomic replacement can look like a create before the editor
-	// reports that it saved an existing file.
-	if file.tentative && (fromEditor || kind == FileDeleted) {
-		file.created = kind != FileChanged
-		file.tentative = false
 	}
 	file.deleted = kind == FileDeleted
 	b.changes[path] = file
@@ -254,7 +158,13 @@ func (m *Manager) flushFileChanges(key string, c *Client) {
 	c.foldersMu.Unlock()
 
 	server, root, _ := strings.Cut(key, "\x00")
-	roots := fileWatchRoots(root, folders)
+	var roots []string
+	for _, f := range folders {
+		roots = append(roots, URIToPath(f.URI))
+	}
+	if len(roots) == 0 {
+		roots = []string{root}
+	}
 	var params DidChangeWatchedFilesParams
 	for _, path := range pending.paths {
 		file := pending.changes[path]

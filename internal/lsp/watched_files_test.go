@@ -38,121 +38,63 @@ func wantFileChanges(t *testing.T, server *jsonrpc.Codec, want ...FileEvent) {
 }
 
 func TestWatchedFilesRegistrationAndBatching(t *testing.T) {
-	dir := t.TempDir()
-	one, two := filepath.Join(dir, "one"), filepath.Join(dir, "two")
+	one, two := t.TempDir(), t.TempDir()
 	m := NewManager(&config.LSPSettings{})
 	m.Excludes = func(server, path string) bool {
 		return server == "go" && filepath.Base(path) == "ignored.go"
 	}
-	client, server, _ := initializeWith(t, `{}`)
+	client, shared, _ := initializeWith(t, `{}`)
+	other, single, _ := initializeWith(t, `{}`)
 	m.servers[clientKey("go", one)] = &serverStart{client: client}
-	if roots := m.FileWatchRoots(); len(roots) != 0 {
-		t.Fatalf("unexpected roots before registration: %v", roots)
-	}
+	m.servers[clientKey("other", two)] = &serverStart{client: other}
 	m.NotifyFileChange(filepath.Join(one, "early.go"), FileCreated)
-	watchRequest(t, server, "client/registerCapability", fmt.Sprintf(`{"registrations":[
+	watchRequest(t, shared, "client/registerCapability", fmt.Sprintf(`{"registrations":[
 		{"id":"sources","method":"workspace/didChangeWatchedFiles","registerOptions":{"watchers":[
-			{"globPattern":"**/*.{go,mod}"},
-			{"globPattern":"**/*.new","kind":1},
+			{"globPattern":"**/*.{go,mod}"}, {"globPattern":"**/*.new","kind":1},
 			{"globPattern":{"baseUri":%q,"pattern":"**/*.go"},"kind":2}
 		]}},
 		{"id":"configs","method":"workspace/didChangeWatchedFiles","registerOptions":{"watchers":[
 			{"globPattern":{"baseUri":{"uri":%q,"name":"second"},"pattern":"*.json"},"kind":4}
 		]}}
 	]}`, FileURI(two), FileURI(two)))
+	watchRequest(t, single, "client/registerCapability", `{"registrations":[
+		{"id":"sources","method":"workspace/didChangeWatchedFiles","registerOptions":{"watchers":[{"globPattern":"**/*.go","kind":2}]}}
+	]}`)
 	if err := client.setWorkspaceFolders([]string{one, two}); err != nil {
 		t.Fatal(err)
 	}
-	if roots := m.FileWatchRoots(); !slices.Equal(roots, []string{one, two}) {
-		t.Fatalf("watched roots = %v", roots)
-	}
-	a, b, c := filepath.Join(one, "go.mod"), filepath.Join(two, "lib", "a b.go"), filepath.Join(two, "old.json")
-	m.NotifyFileChange(a, FileCreated)
-	m.NotifyFileChange(a, FileChanged)
-	m.BeforeFileSave(b)
-	m.NotifyFileChange(b, FileCreated)
-	m.NotifyFileOperation(b, FileChanged)
-	m.NotifyFileChange(b, FileCreated)
-	m.NotifyFileChange(b, FileChanged)
-	m.NotifyFileChange(b, FileChanged)
-	m.NotifyFileChange(c, FileDeleted)
-	fresh := filepath.Join(one, "created.new")
-	m.NotifyFileOperation(fresh, FileCreated)
+
+	// The two servers share an ID, but have different roots and watch kinds.
+	mod, src, cfg := filepath.Join(one, "go.mod"), filepath.Join(two, "lib", "a b.go"), filepath.Join(two, "old.json")
+	m.NotifyFileChange(mod, FileCreated)
+	m.NotifyFileChange(mod, FileChanged)
+	m.NotifyFileChange(src, FileDeleted)
+	m.NotifyFileChange(src, FileCreated)
+	m.NotifyFileChange(src, FileChanged)
+	m.NotifyFileChange(cfg, FileDeleted)
+	fresh, tmp := filepath.Join(one, "created.new"), filepath.Join(one, "tmp.go")
 	m.NotifyFileChange(fresh, FileCreated)
-	m.NotifyFileOperation(fresh, FileChanged)
-	temporary := filepath.Join(one, "temporary.go")
-	m.NotifyFileOperation(temporary, FileCreated)
-	m.NotifyFileOperation(temporary, FileDeleted)
-	removed := filepath.Join(one, "removed.go")
-	m.NotifyFileChange(removed, FileCreated)
-	m.NotifyFileChange(removed, FileDeleted)
-	generated := filepath.Join(one, "generated.new")
-	m.NotifyFileChange(generated, FileCreated)
-	m.NotifyFileChange(generated, FileDeleted)
-	m.NotifyFileChange(generated, FileCreated)
-	m.NotifyFileOperation(generated, FileChanged)
-	external := filepath.Join(one, "external.new")
-	m.NotifyFileChange(external, FileCreated)
-	m.NotifyFileChange(external, FileChanged)
-	m.BeforeFileSave(external)
-	m.NotifyFileOperation(external, FileChanged)
-	atomic := filepath.Join(one, "existing.new")
-	m.BeforeFileSave(atomic)
-	m.NotifyFileChange(atomic, FileCreated)
-	m.NotifyFileOperation(atomic, FileChanged)
-	delayed := filepath.Join(one, "delayed.new")
-	m.NotifyFileChange(delayed, FileCreated)
-	m.NotifyFileOperation(delayed, FileCreated)
-	old := filepath.Join(one, "src", "deep", "x.go")
-	mid := filepath.Join(one, "mid", "deep", "x.go")
-	m.NotifyFileOperation(old, FileDeleted)
-	m.NotifyFileOperation(mid, FileCreated)
-	m.NotifyFileOperation(mid, FileDeleted)
-	m.NotifyFileOperation(filepath.Join(one, "node_modules", "deep", "x.go"), FileCreated)
-	m.NotifyFileChange(filepath.Join(one, "other.json"), FileDeleted)
-	m.NotifyFileChange(filepath.Join(two, "new.json"), FileCreated)
-	m.NotifyFileChange(filepath.Join(two, "other.json"), FileChanged)
-	m.NotifyFileChange(filepath.Join(two, "lib", "other.json"), FileDeleted)
-	for _, rel := range []string{"ignored.go", ".git/config.go", "src/node_modules/x.go", "lib.ts", "../one-more/x.go"} {
+	m.NotifyFileChange(fresh, FileDeleted)
+	m.NotifyFileChange(fresh, FileCreated)
+	m.NotifyFileChange(fresh, FileChanged)
+	m.NotifyFileChange(filepath.Join(one, "existing.new"), FileChanged)
+	m.NotifyFileChange(tmp, FileCreated)
+	m.NotifyFileChange(tmp, FileDeleted)
+	for _, rel := range []string{"ignored.go", ".git/config.go", "src/node_modules/x.go", "lib.ts", "../outside.go"} {
 		m.NotifyFileChange(filepath.Join(one, rel), FileChanged)
 	}
-	wantFileChanges(t, server, FileEvent{FileURI(a), 1}, FileEvent{FileURI(b), 2}, FileEvent{FileURI(c), 3},
-		FileEvent{FileURI(fresh), 1}, FileEvent{FileURI(generated), 1}, FileEvent{FileURI(external), 1},
-		FileEvent{FileURI(delayed), 1}, FileEvent{FileURI(old), 3})
+	m.NotifyFileChange(filepath.Join(one, "other.json"), FileDeleted)
+	m.NotifyFileChange(filepath.Join(two, "new.json"), FileCreated)
+	m.NotifyFileChange(filepath.Join(two, "lib", "other.json"), FileDeleted)
+	wantFileChanges(t, shared, FileEvent{FileURI(mod), FileCreated}, FileEvent{FileURI(src), FileChanged},
+		FileEvent{FileURI(cfg), FileDeleted}, FileEvent{FileURI(fresh), FileCreated})
+	wantFileChanges(t, single, FileEvent{FileURI(src), FileChanged})
 
-	watchRequest(t, server, "client/unregisterCapability", `{"unregisterations":[{"id":"sources","method":"workspace/didChangeWatchedFiles"}]}`)
-	m.NotifyFileChange(b, FileChanged)
-	m.NotifyFileChange(c, FileDeleted)
-	wantFileChanges(t, server, FileEvent{FileURI(c), 3})
-}
-
-func TestWatchedFilesStayWithTheirServer(t *testing.T) {
-	one, two := t.TempDir(), t.TempDir()
-	m := NewManager(&config.LSPSettings{})
-	register := func(root, watcher string) *jsonrpc.Codec {
-		c, s, _ := initializeWith(t, `{}`)
-		m.servers[clientKey("fake", root)] = &serverStart{client: c}
-		watchRequest(t, s, "client/registerCapability", fmt.Sprintf(`{"registrations":[
-			{"id":"same","method":"workspace/didChangeWatchedFiles","registerOptions":{"watchers":[%s]}}
-		]}`, watcher))
-		return s
-	}
-	a := register(one, `{"globPattern":"**/*.go","kind":2}`)
-	b := register(two, fmt.Sprintf(`{"globPattern":{"baseUri":%q,"pattern":"src/*.go"}}`, FileURI(two)))
-	x, y := filepath.Join(one, "src", "x.go"), filepath.Join(two, "src", "y.go")
-	m.NotifyFileChange(x, FileDeleted)
-	m.NotifyFileChange(x, FileCreated)
-	replaced := filepath.Join(one, "replaced.go")
-	m.NotifyFileOperation(replaced, FileDeleted)
-	m.NotifyFileOperation(replaced, FileCreated)
-	m.NotifyFileChange(replaced, FileChanged)
-	m.NotifyFileChange(y, FileCreated)
-	m.NotifyFileOperation(y, FileCreated)
-	m.NotifyFileOperation(y, FileDeleted)
-	m.NotifyFileOperation(y, FileCreated)
-	m.NotifyFileChange(filepath.Join(two, "extra.go"), FileChanged)
-	wantFileChanges(t, a, FileEvent{FileURI(x), FileChanged}, FileEvent{FileURI(replaced), FileChanged})
-	wantFileChanges(t, b, FileEvent{FileURI(y), FileCreated})
+	watchRequest(t, shared, "client/unregisterCapability", `{"unregisterations":[{"id":"sources","method":"workspace/didChangeWatchedFiles"}]}`)
+	m.NotifyFileChange(src, FileChanged)
+	m.NotifyFileChange(cfg, FileDeleted)
+	wantFileChanges(t, shared, FileEvent{FileURI(cfg), FileDeleted})
+	wantFileChanges(t, single, FileEvent{FileURI(src), FileChanged})
 }
 
 func TestWatchedFilePatterns(t *testing.T) {

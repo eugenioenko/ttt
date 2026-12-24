@@ -36,7 +36,7 @@ func TestCopyTreeRejectsUnsupportedEntry(t *testing.T) {
 	}
 	dst := filepath.Join(dir, "folder copy")
 
-	err := copyTree(src, dst, nil)
+	err := copyTree(src, dst)
 	var unsupported unsupportedFileTypeError
 	if !errors.As(err, &unsupported) || unsupported.path != pipe {
 		t.Fatalf("error = %v, want unsupported type for %q", err, pipe)

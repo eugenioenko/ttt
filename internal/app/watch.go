@@ -48,23 +48,48 @@ func (a *App) StartWatcher() {
 }
 
 func (a *App) notifyLSPWatchEvent(ev fsnotify.Event) {
-	if a.LspManager == nil {
-		return
-	}
 	switch {
 	case ev.Op&(fsnotify.Remove|fsnotify.Rename) != 0:
-		a.LspManager.NotifyFileChange(ev.Name, lsp.FileDeleted)
+		a.notifyLSPFileChange(ev.Name, lsp.FileDeleted)
 	case ev.Has(fsnotify.Create):
-		a.LspManager.NotifyFileChange(ev.Name, lsp.FileCreated)
+		a.notifyLSPFileChange(ev.Name, a.creationType(ev.Name))
 	case ev.Has(fsnotify.Write):
-		a.LspManager.NotifyFileChange(ev.Name, lsp.FileChanged)
+		a.notifyLSPFileChange(ev.Name, lsp.FileChanged)
 	}
+}
+
+func (a *App) creationType(path string) lsp.FileChangeType {
+	if replacing := a.replacingFile.Load(); replacing != nil && *replacing == cleanAbsolutePath(path) {
+		return lsp.FileChanged
+	}
+	return lsp.FileCreated
 }
 
 func (a *App) notifyLSPFileChange(path string, kind lsp.FileChangeType) {
 	if a.LspManager != nil {
-		a.LspManager.NotifyFileOperation(path, kind)
+		a.LspManager.NotifyFileChange(path, kind)
 	}
+}
+
+func (a *App) saveAndNotify(path string, save func() bool) bool {
+	if a.LspManager == nil || path == "" {
+		return save()
+	}
+	kind := lsp.FileChanged
+	if _, err := os.Stat(path); os.IsNotExist(err) || (a.Watcher != nil && a.Watcher.WasMissing(path)) {
+		kind = lsp.FileCreated
+	} else {
+		// Saves run serially on the UI thread. An atomic replacement can
+		// arrive as a create before the successful save is reported.
+		abs := cleanAbsolutePath(path)
+		a.replacingFile.Store(&abs)
+		defer a.replacingFile.Store(nil)
+	}
+	if !save() {
+		return false
+	}
+	a.notifyLSPFileChange(path, kind)
+	return true
 }
 
 // SyncWatched points the watcher at the currently open files and the

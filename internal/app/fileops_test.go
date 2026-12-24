@@ -6,13 +6,11 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"testing"
 	"time"
 
 	"github.com/eugenioenko/ttt/v2/internal/config"
 	"github.com/eugenioenko/ttt/v2/internal/i18n"
-	"github.com/eugenioenko/ttt/v2/internal/lsp"
 	"github.com/eugenioenko/ttt/v2/internal/ui"
 	"github.com/eugenioenko/ttt/v2/internal/widgets"
 )
@@ -221,69 +219,6 @@ func TestNextDuplicatePath(t *testing.T) {
 	}
 }
 
-func TestFileDescendants(t *testing.T) {
-	dir := t.TempDir()
-	child := filepath.Join(dir, "nested", "known.go")
-	for _, file := range []string{child, filepath.Join(dir, "nested", "node_modules", "ignored.go"), filepath.Join(dir, ".git", "index")} {
-		requireNoError(t, os.MkdirAll(filepath.Dir(file), 0700))
-		requireNoError(t, os.WriteFile(file, nil, 0600))
-	}
-	info, err := os.Lstat(dir)
-	requireNoError(t, err)
-	got, err := fileDescendants(t.Context(), dir, info)
-	requireNoError(t, err)
-	if !slices.Equal(got, []string{child}) {
-		t.Fatalf("descendants = %v, want [%s]", got, child)
-	}
-	if _, err := fileDescendants(t.Context(), filepath.Dir(child), info); !os.IsNotExist(err) {
-		t.Fatalf("different directory accepted: %v", err)
-	}
-}
-
-func TestFileDescendantsAcrossRenames(t *testing.T) {
-	root := t.TempDir()
-	src := filepath.Join(root, "src")
-	requireNoError(t, os.MkdirAll(filepath.Join(src, "deep"), 0700))
-	requireNoError(t, os.WriteFile(filepath.Join(src, "deep", "x.go"), nil, 0600))
-	a := &App{LspManager: lsp.NewManager(&config.LSPSettings{})}
-	posted := make(chan func(), 1)
-	a.tasks.post = func(fn func()) error { posted <- fn; return nil }
-	for _, name := range []string{"node_modules", "dst"} {
-		dst := filepath.Join(root, name)
-		info, err := os.Lstat(src)
-		requireNoError(t, err)
-		var deleted []string
-		a.beforeRename(src, info, func(files []string) {
-			requireNoError(t, os.Rename(src, dst))
-			deleted = files
-		})
-		late := filepath.Join(src, "deep", "late.go")
-		want := []string{filepath.Join(src, "deep", "x.go")}
-		select {
-		case apply := <-posted:
-			if _, err := os.Lstat(dst); !os.IsNotExist(err) {
-				t.Fatal("destination visible before the source snapshot was delivered")
-			}
-			if name == "node_modules" {
-				requireNoError(t, os.WriteFile(late, nil, 0600))
-				a.notifyLSPFileChange(late, lsp.FileCreated)
-				want = append(want, late)
-			} else {
-				requireNoError(t, os.Remove(late))
-				a.LspManager.NotifyFileChange(late, lsp.FileDeleted)
-			}
-			a.LspManager.NotifyFileChange(filepath.Join(root, "unrelated.go"), lsp.FileCreated)
-			apply()
-		case <-time.After(time.Second):
-			t.Fatal("rename did not post completion")
-		}
-		if !slices.Equal(deleted, want) {
-			t.Fatalf("old paths = %v, want %v", deleted, want)
-		}
-		src = dst
-	}
-}
-
 func TestCopyTreeRecursive(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "folder")
@@ -308,16 +243,8 @@ func TestCopyTreeRecursive(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var copied []string
-	if err := copyTree(src, dst, func(file string) { copied = append(copied, file) }); err != nil {
+	if err := copyTree(src, dst); err != nil {
 		t.Fatal(err)
-	}
-	wantFiles := []string{
-		filepath.Join(dst, "link.txt"), filepath.Join(dst, "nested", "child.txt"),
-		filepath.Join(dst, "nested", "deep", "leaf.txt"), filepath.Join(dst, "top.txt"),
-	}
-	if !slices.Equal(copied, wantFiles) {
-		t.Fatalf("copied paths = %v, want %v", copied, wantFiles)
 	}
 	for rel, want := range map[string]string{
 		"top.txt":              "top",
@@ -397,7 +324,7 @@ func TestCopyTreeReadOnlySourceDirectory(t *testing.T) {
 		_ = os.Chmod(dst, 0o700)
 	})
 
-	if err := copyTree(src, dst, nil); err != nil {
+	if err := copyTree(src, dst); err != nil {
 		t.Fatal(err)
 	}
 	if data, err := os.ReadFile(filepath.Join(dst, "child.txt")); err != nil || string(data) != "child" {

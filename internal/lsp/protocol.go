@@ -99,14 +99,14 @@ type ClientCapabilities struct {
 }
 
 type WorkspaceClientCapabilities struct {
-	WorkspaceFolders      bool                                       `json:"workspaceFolders,omitempty"`
-	DidChangeWatchedFiles *DidChangeWatchedFilesClientCapabilities   `json:"didChangeWatchedFiles,omitempty"`
-	ApplyEdit             bool                                       `json:"applyEdit,omitempty"`
-	Configuration         bool                                       `json:"configuration,omitempty"`
-	ExecuteCommand        *ExecuteCommandClientCapabilities          `json:"executeCommand,omitempty"`
-	Diagnostics           *DiagnosticWorkspaceClientCapabilities     `json:"diagnostics,omitempty"`
-	InlayHint             *InlayHintWorkspaceClientCapabilities      `json:"inlayHint,omitempty"`
-	SemanticTokens        *SemanticTokensWorkspaceClientCapabilities `json:"semanticTokens,omitempty"`
+	WorkspaceFolders bool                                       `json:"workspaceFolders,omitempty"`
+	WatchedFiles     *DidChangeWatchedFilesClientCapabilities   `json:"didChangeWatchedFiles,omitempty"`
+	ApplyEdit        bool                                       `json:"applyEdit,omitempty"`
+	Configuration    bool                                       `json:"configuration,omitempty"`
+	ExecuteCommand   *ExecuteCommandClientCapabilities          `json:"executeCommand,omitempty"`
+	Diagnostics      *DiagnosticWorkspaceClientCapabilities     `json:"diagnostics,omitempty"`
+	InlayHint        *InlayHintWorkspaceClientCapabilities      `json:"inlayHint,omitempty"`
+	SemanticTokens   *SemanticTokensWorkspaceClientCapabilities `json:"semanticTokens,omitempty"`
 }
 
 type DidChangeWatchedFilesClientCapabilities struct {

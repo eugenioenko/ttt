@@ -69,6 +69,7 @@ type App struct {
 
 	Workspace           *workspace.Workspace
 	lspExclusions       atomic.Pointer[lspExclusions]
+	replacingFile       atomic.Pointer[string]
 	Watcher             *watcher.Watcher
 	Explorer            *NavigationPanel
 	ExplorerContextNode *widgets.TreeNode

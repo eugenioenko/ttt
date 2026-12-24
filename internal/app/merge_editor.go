@@ -167,8 +167,7 @@ func (a *App) completeMerge() {
 			return
 		}
 		a.checkSaveFile(func() {
-			kind := a.saveChangeType(path)
-			if !stillCurrent() || !g.SaveMergeResult(buf.SaveLines) {
+			if !stillCurrent() || !a.saveAndNotify(path, func() bool { return g.SaveMergeResult(buf.SaveLines) }) {
 				return
 			}
 			saved, err := os.Stat(path)
@@ -177,7 +176,7 @@ func (a *App) completeMerge() {
 				return
 			}
 			_, lang := a.editorPathLang()
-			a.afterFileSave(path, lang, kind)
+			a.afterFileSave(path, lang)
 			a.mergeCompletion.Schedule(func(ctx context.Context) (mergeStageTarget, error) {
 				return target, target.stageSaved(ctx, identity, path, saved)
 			}, func(_ mergeStageTarget, err error) {

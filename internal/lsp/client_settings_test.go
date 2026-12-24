@@ -229,7 +229,7 @@ func TestInitializeWorkspaceFolders(t *testing.T) {
 	if p.Capabilities.Workspace == nil || !p.Capabilities.Workspace.WorkspaceFolders {
 		t.Fatal("workspaceFolders capability missing")
 	}
-	w := p.Capabilities.Workspace.DidChangeWatchedFiles
+	w := p.Capabilities.Workspace.WatchedFiles
 	if w == nil || !w.DynamicRegistration || !w.RelativePatternSupport {
 		t.Fatalf("workspace.didChangeWatchedFiles = %+v", w)
 	}

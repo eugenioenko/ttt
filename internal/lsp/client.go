@@ -441,18 +441,18 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 			},
 			Workspace: &WorkspaceClientCapabilities{
 				WorkspaceFolders: true,
-				DidChangeWatchedFiles: &DidChangeWatchedFilesClientCapabilities{
-					DynamicRegistration:    true,
-					RelativePatternSupport: true,
-				},
-				ApplyEdit:     true,
-				Configuration: true,
+				ApplyEdit:        true,
+				Configuration:    true,
 				ExecuteCommand: &ExecuteCommandClientCapabilities{
 					DynamicRegistration: false,
 				},
 				Diagnostics:    &DiagnosticWorkspaceClientCapabilities{RefreshSupport: true},
 				InlayHint:      &InlayHintWorkspaceClientCapabilities{RefreshSupport: true},
 				SemanticTokens: &SemanticTokensWorkspaceClientCapabilities{RefreshSupport: true},
+				WatchedFiles: &DidChangeWatchedFilesClientCapabilities{
+					DynamicRegistration:    true,
+					RelativePatternSupport: true,
+				},
 			},
 		},
 	})

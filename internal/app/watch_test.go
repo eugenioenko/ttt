@@ -25,12 +25,20 @@ func TestWatchedFileSaveBeforeCreateDelivery(t *testing.T) {
 	requireNoError(t, err)
 	defer func() { _ = w.Close() }()
 	defer close(deliver)
-	a := &App{Watcher: w}
+	a := &App{Watcher: w, LspManager: lsp.NewManager(&config.LSPSettings{})}
 	w.Sync([]string{fresh, existing})
 	requireNoError(t, os.WriteFile(fresh, nil, 0600))
 	w.Sync([]string{fresh, existing})
-	if a.saveChangeType(fresh) != lsp.FileCreated || a.saveChangeType(existing) != lsp.FileChanged {
-		t.Fatal("lost the pre-save state while the create event was pending")
+	for file, want := range map[string]lsp.FileChangeType{fresh: lsp.FileCreated, existing: lsp.FileChanged} {
+		a.saveAndNotify(file, func() bool {
+			if got := a.creationType(file); got != want {
+				t.Fatalf("event for %s during save = %d, want %d", file, got, want)
+			}
+			return true
+		})
+		if a.creationType(file) != lsp.FileCreated {
+			t.Fatal("replacement marker outlived the save")
+		}
 	}
 }
 

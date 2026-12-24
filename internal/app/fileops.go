@@ -9,7 +9,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 
 	"github.com/eugenioenko/ttt/v2/internal/asynctask"
@@ -71,101 +70,15 @@ func (a *App) FileOpNewFolder(path string, reload func()) {
 	})
 }
 
-func (a *App) watchedDirectory(path, other string) os.FileInfo {
-	if a.LspManager == nil {
-		return nil
-	}
-	for _, root := range a.LspManager.FileWatchRoots() {
-		visible := func(name string) bool {
-			rel, err := filepath.Rel(root, cleanAbsolutePath(name))
-			return err == nil && filepath.IsLocal(rel) && !lsp.IgnoredWatchPath(rel)
-		}
-		if visible(path) || visible(other) || pathWithin(path, root) || pathWithin(other, root) {
-			if info, err := os.Lstat(path); err == nil && info.IsDir() {
-				return info
-			}
-			break
-		}
-	}
-	return nil
-}
-
-func fileDescendants(ctx context.Context, path string, dir os.FileInfo) ([]string, error) {
-	if dir == nil {
-		return nil, ctx.Err()
-	}
-	var files []string
-	_ = filepath.WalkDir(path, func(child string, entry os.DirEntry, err error) error {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		if err != nil || child == path {
-			return nil
-		}
-		if entry.IsDir() {
-			if lsp.IgnoredWatchPath(entry.Name()) {
-				return filepath.SkipDir
-			}
-		} else {
-			files = append(files, child)
-		}
-		return nil
-	})
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	return files, checkDirectory(path, dir)
-}
-
-// Never remove or rename a different directory that replaced the
-// confirmed one while the snapshot was being collected.
-func checkDirectory(path string, dir os.FileInfo) error {
-	now, err := os.Lstat(path)
-	if err == nil && !os.SameFile(dir, now) {
-		return os.ErrNotExist
-	}
-	return err
-}
-
-func (a *App) beforeRename(path string, dir os.FileInfo, rename func([]string)) {
-	if dir == nil {
-		rename(nil)
-		return
-	}
-	// Once the destination is visible it can immediately be moved or
-	// deleted again. Capture the old paths before publishing the rename.
-	endScan := a.LspManager.BeginFileScan(path)
-	task := NewTask[[]string](a, asynctask.TaskOptions{})
-	task.Schedule(func(ctx context.Context) ([]string, error) {
-		return fileDescendants(ctx, path, dir)
-	}, func(files []string, err error) {
-		defer a.releaseTask(task)
-		if err == nil {
-			err = checkDirectory(path, dir)
-		}
-		changes := endScan()
-		if err != nil {
-			a.StatusError(i18n.Format("status.error", i18n.Args{"error": err.Error()}))
-			return
-		}
-		if len(changes) != 0 {
-			files = slices.DeleteFunc(files, func(file string) bool { return changes[file] != 0 })
-			for name, kind := range changes {
-				if kind == lsp.FileCreated {
-					files = append(files, name)
-				}
-			}
-		}
-		rename(files)
-	})
-}
-
 func (a *App) FileOpRename(path string, reload func()) {
 	if path == "" {
 		return
 	}
-	source := cleanAbsolutePath(path)
-	rename := func(newName, newPath string, files []string) {
+	a.ShowInputDialog(i18n.Text("general.rename"), i18n.Text("general.newName"), filepath.Base(path), func(newName string) {
+		newPath := filepath.Join(filepath.Dir(path), newName)
+		if newPath == path {
+			return
+		}
 		if newInfo, err := os.Stat(newPath); err == nil {
 			oldInfo, oldErr := os.Stat(path)
 			if oldErr != nil || !os.SameFile(newInfo, oldInfo) {
@@ -179,10 +92,6 @@ func (a *App) FileOpRename(path string, reload func()) {
 		}
 		a.notifyLSPFileChange(path, lsp.FileDeleted)
 		a.notifyLSPFileChange(newPath, lsp.FileCreated)
-		for _, child := range files {
-			a.notifyLSPFileChange(child, lsp.FileDeleted)
-			a.notifyLSPFileChange(newPath+strings.TrimPrefix(child, source), lsp.FileCreated)
-		}
 		a.invalidateRepositoryPath(path, RepositoryWorktree)
 		a.invalidateRepositoryPath(newPath, RepositoryWorktree)
 		for _, group := range a.editorGroups() {
@@ -190,15 +99,6 @@ func (a *App) FileOpRename(path string, reload func()) {
 		}
 		a.renameHistoryPath(path, newPath)
 		reload()
-	}
-	a.ShowInputDialog(i18n.Text("general.rename"), i18n.Text("general.newName"), filepath.Base(path), func(newName string) {
-		newPath := filepath.Join(filepath.Dir(path), newName)
-		if newPath == path {
-			return
-		}
-		a.beforeRename(source, a.watchedDirectory(path, newPath), func(files []string) {
-			rename(newName, newPath, files)
-		})
 	})
 }
 
@@ -220,13 +120,8 @@ func (a *App) FileOpDuplicate(path string, reload func()) {
 		a.StatusError(i18n.Format("status.error", i18n.Args{"error": err.Error()}))
 		return
 	}
-	created := []string{newPath}
 	if info.IsDir() {
-		var record func(string)
-		if a.watchedDirectory(path, newPath) != nil {
-			record = func(file string) { created = append(created, file) }
-		}
-		err = copyTree(path, newPath, record)
+		err = copyTree(path, newPath)
 	} else {
 		err = copyRegularFile(path, newPath, info.Mode())
 	}
@@ -234,9 +129,7 @@ func (a *App) FileOpDuplicate(path string, reload func()) {
 		a.StatusError(fileOpDuplicateMessage(err))
 		return
 	}
-	for _, file := range created {
-		a.notifyLSPFileChange(file, lsp.FileCreated)
-	}
+	a.notifyLSPFileChange(newPath, lsp.FileCreated)
 	a.invalidateRepositoryPath(newPath, RepositoryWorktree)
 	reload()
 	a.StatusNotify(i18n.Format("files.duplicated", i18n.Args{"name": filepath.Base(newPath)}))
@@ -280,7 +173,7 @@ func flattenJoinedErrors(err error) []error {
 // copyTree duplicates a directory recursively. Symlinks are recreated as
 // symlinks rather than followed, so a link cannot pull files from outside the
 // source tree into the duplicate.
-func copyTree(src, dst string, onCopy func(string)) (err error) {
+func copyTree(src, dst string) (err error) {
 	info, err := os.Lstat(src)
 	if err != nil {
 		return err
@@ -323,10 +216,9 @@ func copyTree(src, dst string, onCopy func(string)) (err error) {
 				return err
 			}
 		case entry.IsDir():
-			if err := copyTree(srcPath, dstPath, onCopy); err != nil {
+			if err := copyTree(srcPath, dstPath); err != nil {
 				return err
 			}
-			continue
 		case entry.Type().IsRegular():
 			info, err := entry.Info()
 			if err != nil {
@@ -337,9 +229,6 @@ func copyTree(src, dst string, onCopy func(string)) (err error) {
 			}
 		default:
 			return unsupportedFileTypeError{path: srcPath}
-		}
-		if onCopy != nil {
-			onCopy(dstPath)
 		}
 	}
 	if err := os.Chmod(dst, info.Mode().Perm()); err != nil {
@@ -455,30 +344,24 @@ func (a *App) confirmFileDelete(path string, reload func(), moveToTrash func(con
 }
 
 func (a *App) startFileDelete(path string, useTrash bool, reload func(), moveToTrash func(context.Context, string) error) {
-	dir := a.watchedDirectory(path, "")
 	if !useTrash {
 		// RemoveAll cannot be cancelled; finish before the event loop can quit.
-		children, err := fileDescendants(context.Background(), path, dir)
-		if err == nil {
-			err = os.RemoveAll(path)
-		}
-		a.completeFileDelete(path, children, false, reload, err)
+		a.completeFileDelete(path, false, reload, os.RemoveAll(path))
 		return
 	}
-	task := NewTask[[]string](a, asynctask.TaskOptions{})
-	task.Schedule(func(ctx context.Context) ([]string, error) {
-		children, err := fileDescendants(ctx, path, dir)
-		if err != nil {
-			return nil, err
+	task := NewTask[struct{}](a, asynctask.TaskOptions{})
+	task.Schedule(func(ctx context.Context) (struct{}, error) {
+		if err := ctx.Err(); err != nil {
+			return struct{}{}, err
 		}
-		return children, moveToTrash(ctx, path)
-	}, func(children []string, err error) {
+		return struct{}{}, moveToTrash(ctx, path)
+	}, func(_ struct{}, err error) {
 		defer a.releaseTask(task)
-		a.completeFileDelete(path, children, useTrash, reload, err)
+		a.completeFileDelete(path, useTrash, reload, err)
 	})
 }
 
-func (a *App) completeFileDelete(path string, children []string, useTrash bool, reload func(), err error) {
+func (a *App) completeFileDelete(path string, useTrash bool, reload func(), err error) {
 	name := filepath.Base(path)
 	if err != nil {
 		message := i18n.Format("status.error", i18n.Args{"error": err.Error()})
@@ -489,9 +372,6 @@ func (a *App) completeFileDelete(path string, children []string, useTrash bool, 
 		return
 	}
 	a.notifyLSPFileChange(path, lsp.FileDeleted)
-	for _, child := range children {
-		a.notifyLSPFileChange(child, lsp.FileDeleted)
-	}
 	a.invalidateRepositoryPath(path, RepositoryWorktree)
 	reload()
 	message := i18n.Format("files.deletedPermanently", i18n.Args{"name": name})

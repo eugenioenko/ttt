@@ -298,8 +298,7 @@ func (a *App) saveFileAs(path string, onSaved func()) {
 	if oldPath != "" && lsp.FileURI(oldPath) == lsp.FileURI(path) {
 		path = oldPath
 	}
-	kind := a.saveChangeType(path)
-	if a.EditorGroup.SaveAs(path) {
+	if a.saveAndNotify(path, func() bool { return a.EditorGroup.SaveAs(path) }) {
 		if oldPath == "" {
 			a.trackEditorChange()
 		} else {
@@ -313,7 +312,7 @@ func (a *App) saveFileAs(path string, onSaved func()) {
 		if len(targets) > 0 || (ok && a.lspDocs.target(path, server).doc != nil) {
 			a.NotifyLSPChange(path, lang, a.EditorGroup.ActiveBuffer().Lines)
 		}
-		a.afterFileSave(path, lang, kind)
+		a.afterFileSave(path, lang)
 		if onSaved != nil {
 			onSaved()
 		}
@@ -453,33 +452,21 @@ func changedDuringSave(path string, before os.FileInfo) bool {
 	return before == nil || !os.SameFile(before, now) || before.Size() != now.Size() || !before.ModTime().Equal(now.ModTime())
 }
 
-func (a *App) saveChangeType(path string) lsp.FileChangeType {
-	if _, err := os.Stat(path); os.IsNotExist(err) || (a.Watcher != nil && a.Watcher.WasMissing(path)) {
-		return lsp.FileCreated
-	}
-	if a.LspManager != nil {
-		a.LspManager.BeforeFileSave(path)
-	}
-	return lsp.FileChanged
-}
-
 func (a *App) writeActiveFile(onSaved func(), offerSaveAs bool) {
-	kind := a.saveChangeType(a.EditorGroup.ActiveFilePath())
-	if !a.EditorGroup.Save() {
+	if !a.saveAndNotify(a.EditorGroup.ActiveFilePath(), a.EditorGroup.Save) {
 		if offerSaveAs || a.EditorGroup.IsActiveVirtual() {
 			a.showSaveFileAs(onSaved)
 		}
 		return
 	}
 	path, lang := a.editorPathLang()
-	a.afterFileSave(path, lang, kind)
+	a.afterFileSave(path, lang)
 	if onSaved != nil {
 		onSaved()
 	}
 }
 
-func (a *App) afterFileSave(path, lang string, kind lsp.FileChangeType) {
-	a.notifyLSPFileChange(path, kind)
+func (a *App) afterFileSave(path, lang string) {
 	a.saveDebugSource(path, a.editorBufferForPath(path))
 	if filepath.Base(path) == "launch.json" {
 		a.refreshDebugConfiguration()
