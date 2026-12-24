@@ -167,7 +167,8 @@ func workspaceFoldersOf(paths []string) []WorkspaceFolder {
 func (c *Client) setWorkspaceFolders(paths []string) error {
 	next := workspaceFoldersOf(paths)
 	without := func(from, remove []WorkspaceFolder) []WorkspaceFolder {
-		return slices.DeleteFunc(slices.Clone(from), func(f WorkspaceFolder) bool { return slices.Contains(remove, f) })
+		// Never nil: servers drop the whole event when a list is null.
+		return slices.DeleteFunc(append([]WorkspaceFolder{}, from...), func(f WorkspaceFolder) bool { return slices.Contains(remove, f) })
 	}
 	c.foldersMu.Lock()
 	event := WorkspaceFoldersChangeEvent{Added: without(next, c.workspaceFolders), Removed: without(c.workspaceFolders, next)}

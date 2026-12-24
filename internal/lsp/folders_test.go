@@ -369,3 +369,20 @@ func TestServerIsNotToldAboutTheDirectoryOfAFileOutsideAnyProject(t *testing.T) 
 		want(added + FileURI(folder))
 	}
 }
+
+func TestFirstFolderIsAnnouncedWithoutNullLists(t *testing.T) {
+	client, server, _ := initializeWith(t, `{"workspace":{"workspaceFolders":{"changeNotifications":true}}}`)
+	client.workspaceFolders = nil
+	client.folderSyncMu.Lock()
+	defer client.folderSyncMu.Unlock()
+	sent := make(chan error, 1)
+	go func() { sent <- client.setWorkspaceFolders([]string{"/project"}) }()
+	msg := receiveWithin(t, server)
+	if err := <-sent; err != nil {
+		t.Fatal(err)
+	}
+	want := `{"event":{"added":[{"uri":"` + FileURI("/project") + `","name":"project"}],"removed":[]}}`
+	if msg.Method != "workspace/didChangeWorkspaceFolders" || string(msg.Params) != want {
+		t.Fatalf("got %s %s, want %s", msg.Method, msg.Params, want)
+	}
+}
