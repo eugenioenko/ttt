@@ -19,6 +19,7 @@ type completionState struct {
 	pathDelay *asynctask.Task[struct{}]
 	pathPopup *pathCompletionTarget
 	target    completionTarget
+	typed     completionTarget
 	lines     []string
 	col       int
 	debounce  *asynctask.Task[struct{}]
@@ -79,6 +80,26 @@ type completionTarget struct {
 func (a *App) currentCompletionTarget() completionTarget {
 	line, start, _ := a.identStart()
 	return completionTarget{buf: a.EditorGroup.ActiveBuffer(), line: line, start: start}
+}
+
+// suggestAfterEdit suggests only for typing. Backspace keeps suggestions going
+// in the word just typed, so correcting a typo brings them back. Undo, rename,
+// format and the like must not open a list that takes the next Enter or Tab.
+func (a *App) suggestAfterEdit(kind ui.EditKind) {
+	target := a.currentCompletionTarget()
+	switch {
+	case kind == ui.EditTyped:
+		a.completion.typed = target
+	case a.IsAutocompleteActive() || kind == ui.EditBackspace && a.completion.typed == target:
+	default:
+		a.completion.typed = completionTarget{}
+		a.completion.cancelResolve()
+		if a.completion.debounce != nil {
+			a.completion.debounce.Stop()
+		}
+		return
+	}
+	a.ScheduleAutocomplete()
 }
 
 // ScheduleAutocomplete runs auto-suggest once typing pauses, if the cursor is
@@ -294,6 +315,7 @@ func (s *completionState) shutdown() {
 // again instead of breaking the line, and Escape did not stick.
 func (a *App) CloseAutocomplete() {
 	a.DismissAutocomplete()
+	a.completion.typed = completionTarget{}
 	if a.completion.debounce != nil {
 		a.completion.debounce.Stop()
 	}
