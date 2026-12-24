@@ -182,6 +182,36 @@ func TestSnippetEndsWhenCursorLeaves(t *testing.T) {
 	}
 }
 
+func TestNestedSnippetMirrorsOuterPlaceholder(t *testing.T) {
+	e := newSnippetTestEditor("foo = foo")
+	e.StartSnippet([]SnippetStop{
+		{Index: 1, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 3},
+		{Index: 1, StartLine: 0, StartCol: 6, EndLine: 0, EndCol: 9},
+	})
+	e.Selection.Start(0, 0)
+	e.Cursor.Line, e.Cursor.Col = 0, 3
+	e.StartSnippet([]SnippetStop{
+		{Index: 1, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 3},
+	})
+	e.Selection.Start(0, 0)
+	e.Cursor.Line, e.Cursor.Col = 0, 3
+	e.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "x", 0))
+	if got := e.Buf.Lines[0]; got != "x = x" {
+		t.Fatalf("buffer = %q, want %q", got, "x = x")
+	}
+	pressSnippetKey(e, tcell.KeyTab)
+	if e.SnippetActive() {
+		t.Fatal("nested snippet did not finish")
+	}
+	if got := e.Buf.Lines[0]; got != "x = x" {
+		t.Fatalf("buffer after finish = %q, want %q", got, "x = x")
+	}
+	e.Undo.Undo(e.Buf)
+	if got := e.Buf.Lines[0]; got != "foo = foo" {
+		t.Fatalf("one undo = %q, want %q", got, "foo = foo")
+	}
+}
+
 func TestNestedSnippetResumesParent(t *testing.T) {
 	e := newSnippetTestEditor("outer inner tail")
 	e.StartSnippet([]SnippetStop{
