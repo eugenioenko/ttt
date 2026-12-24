@@ -420,6 +420,16 @@ func TestCompletionIndentsLaterLines(t *testing.T) {
 	}
 }
 
+func TestCompletionIndentStopsAtTheCursor(t *testing.T) {
+	a := completionTestApp(t, "a.py", "    tail")
+	moveCursor(a, 0, 2)
+	a.insertCompletion(ui.CompletionItem{InsertText: "x\ny"}, nil)
+	want := []string{"  x", "  y  tail", ""}
+	if got := a.EditorGroup.ActiveBuffer().Lines; !slices.Equal(got, want) {
+		t.Fatalf("lines = %q, want %q", got, want)
+	}
+}
+
 func TestCompletionDefersPluginUntilAcceptedEdit(t *testing.T) {
 	a := prepareListenTestApp(t)
 	dir := t.TempDir()

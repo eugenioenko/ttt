@@ -406,7 +406,9 @@ func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit
 	}
 
 	if !exactRange && item.InsertTextMode != lsp.InsertTextModeAsIs {
-		text = indentCompletion(text, editor.Buf.Lines[startLine], editor.IndentUnit())
+		before := []rune(editor.Buf.Lines[startLine])
+		before = before[:min(startCol, len(before))]
+		text = indentCompletion(text, string(before), editor.IndentUnit())
 	}
 
 	var snippet lsp.SnippetExpansion
@@ -476,10 +478,10 @@ func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit
 }
 
 // indentCompletion gives the later lines of a completion the indentation of the
-// line it is inserted on. Servers leave that to the editor.
-func indentCompletion(text, line, unit string) string {
+// line it is inserted on, up to where it starts. Servers leave that to the editor.
+func indentCompletion(text, before, unit string) string {
 	lines := strings.Split(text, "\n")
-	indent := line[:len(line)-len(strings.TrimLeft(line, " \t"))]
+	indent := before[:len(before)-len(strings.TrimLeft(before, " \t"))]
 	for i, l := range lines[1:] {
 		if strings.TrimSpace(l) == "" {
 			continue
