@@ -60,6 +60,9 @@ func (a *App) TriggerAutocomplete() {
 		a.CloseAutocomplete()
 		return
 	}
+	if a.completion.debounce != nil {
+		a.completion.debounce.Stop()
+	}
 	path, lang := a.editorPathLang()
 	if a.currentPathCompletionTarget().buf != nil {
 		line, col := a.EditorGroup.ActiveCursor()
