@@ -690,7 +690,7 @@ func (e *EditorPaneWidget) resolveTabSize() int {
 	return 4
 }
 
-func (e *EditorPaneWidget) indentUnit() string {
+func (e *EditorPaneWidget) IndentUnit() string {
 	if e.UseTabs {
 		return "\t"
 	}
