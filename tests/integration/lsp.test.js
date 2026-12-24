@@ -192,7 +192,10 @@ const checks = {
     await editor.until(async () => {
       await editor.run("key ctrl+s");
       const saved = readFileSync(join(editor.dir, file), "utf8");
-      return saved.includes(expected) && saved.includes(accept);
+      return (
+        saved.includes(expected) &&
+        saved.replace(expected, "").includes(accept)
+      );
     }, `accepting ${accept} never added: ${expected}`);
   },
 
