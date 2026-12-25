@@ -429,14 +429,32 @@ func (e *EditorPaneWidget) syncSnippets() {
 	if e.snippetTop() == nil || e.Buf == nil || e.snippets.version == e.Buf.Version() {
 		return
 	}
-	for s := e.snippetTop(); s != nil; s = s.parent {
-		if !s.rangesValid(e.Buf.Lines) {
+	e.syncSnippetStack(e.snippets)
+}
+
+func (e *EditorPaneWidget) syncSnippetStack(stack *snippetStack) {
+	if stack == nil || stack.top == nil || stack.top.buf != e.Buf || stack.version == e.Buf.Version() {
+		return
+	}
+	for s := stack.top; s != nil; s = s.parent {
+		if s.buf != e.Buf || !s.rangesValid(e.Buf.Lines) {
 			continue
 		}
 		e.syncSnippetSession(s)
 		s.refreshTexts(e.Buf.Lines)
 	}
-	e.snippets.version = e.Buf.Version()
+	stack.version = e.Buf.Version()
+}
+
+// syncSnippetStacksForBuffer flushes deferred mirror edits for every snippet
+// view of the buffer before a new edit starts.
+func (e *EditorPaneWidget) syncSnippetStacksForBuffer() {
+	if e.Buf == nil {
+		return
+	}
+	for _, stack := range e.allSnippetStacks() {
+		e.syncSnippetStack(stack)
+	}
 }
 
 func (e *EditorPaneWidget) syncSnippetSession(s *snippetSession) {

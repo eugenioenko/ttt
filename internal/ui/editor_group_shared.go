@@ -235,6 +235,10 @@ func (g *EditorGroupWidget) syncDocumentViews(source *editorTab) {
 		return
 	}
 	source.rememberView()
+	if g.Editor != nil && g.Editor.Buf == source.Buf {
+		g.Editor.syncSnippetStacksForBuffer()
+		source.rememberView()
+	}
 	for _, peer := range g.relatedGroups() {
 		if peer == g {
 			continue

@@ -461,6 +461,7 @@ func (e *EditorPaneWidget) DiagnosticAt(line, col int) *Diagnostic {
 }
 
 func (e *EditorPaneWidget) exec(cmd undo.EditCommand) {
+	e.syncSnippetStacksForBuffer()
 	version, prevLines := e.Buf.Version(), len(e.Buf.Lines)
 	e.applyAutoClosingEdit(cmd)
 	if undo.IsNoop(cmd) {

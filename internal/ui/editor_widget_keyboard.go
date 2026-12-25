@@ -201,7 +201,7 @@ func (e *EditorPaneWidget) handleKey(kev *tcell.EventKey) EventResult {
 		if e.SnippetActive() && e.snippetNext() {
 			break
 		}
-		indent := e.indentUnit()
+		indent := e.IndentUnit()
 		if startLine, endLine, ok := e.selectedLineRange(); ok {
 			var cmds []undo.EditCommand
 			for line := startLine; line <= endLine; line++ {

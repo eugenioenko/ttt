@@ -404,6 +404,34 @@ func TestUndoRedoClearsPeerSnippetStacks(t *testing.T) {
 	}
 }
 
+func TestSnippetDeferredPeerMirrorStaysOutOfNextUndoEntry(t *testing.T) {
+	left, right := sharedTestGroups(t)
+	buf := left.ActiveBuffer()
+	buf.Lines = []string{".foo = foo"}
+	left.Editor.StartSnippet([]SnippetStop{
+		{Index: 1, StartLine: 0, StartCol: 1, EndLine: 0, EndCol: 4},
+		{Index: 1, StartLine: 0, StartCol: 7, EndLine: 0, EndCol: 10},
+	})
+
+	right.Editor.Selection.Start(0, 1)
+	right.Editor.Cursor.Line, right.Editor.Cursor.Col = 0, 4
+	right.Editor.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "x", 0))
+	right.SyncDocumentViews()
+	if got := buf.Lines[0]; got != ".x = x" {
+		t.Fatalf("buffer = %q, want %q", got, ".x = x")
+	}
+	right.Editor.Selection.Clear()
+	right.Editor.Cursor.Line, right.Editor.Cursor.Col = 0, 0
+	right.Editor.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "p", 0))
+	if got := buf.Lines[0]; got != "p.x = x" {
+		t.Fatalf("buffer = %q, want %q", got, "p.x = x")
+	}
+	right.Undo()
+	if got := buf.Lines[0]; got != ".x = x" {
+		t.Fatalf("buffer after undo = %q, want %q", got, ".x = x")
+	}
+}
+
 func TestExternalUnmappedEditInvalidatesSharedSnippet(t *testing.T) {
 	left, right := sharedTestGroups(t)
 	buf := left.ActiveBuffer()
