@@ -222,6 +222,11 @@ func TestExpandSnippetVariableTransforms(t *testing.T) {
 			text: `MAIN`,
 		},
 		{
+			name: "conditional branch keeps dollar-prefixed text literal",
+			src:  `${TM_CURRENT_WORD/(main)/${1:?price $10:no}/}`,
+			text: `price $10`,
+		},
+		{
 			name: "conditional else on unmatched regex",
 			src:  `${TM_CURRENT_WORD/missing/${1:-fallback}/}`,
 			text: `fallback`,

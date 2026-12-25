@@ -566,29 +566,76 @@ func expandTransformBraced(value string, loc []int, inner string) string {
 	switch rest[1] {
 	case '+':
 		if group != "" {
-			return expandTransformFormat([]rune(rest[2:]), value, loc)
+			return expandTransformLiteral([]rune(rest[2:]), value, loc)
 		}
 		return ""
 	case '?':
 		ifText, elseText, hasElse := splitTransformCondition(rest[2:])
 		if group != "" {
-			return expandTransformFormat([]rune(ifText), value, loc)
+			return expandTransformLiteral([]rune(ifText), value, loc)
 		}
 		if hasElse {
-			return expandTransformFormat([]rune(elseText), value, loc)
+			return expandTransformLiteral([]rune(elseText), value, loc)
 		}
 		return ""
 	case '-':
 		if group == "" {
-			return expandTransformFormat([]rune(rest[2:]), value, loc)
+			return expandTransformLiteral([]rune(rest[2:]), value, loc)
 		}
 		return group
 	default:
 		if group == "" {
-			return expandTransformFormat([]rune(rest[1:]), value, loc)
+			return expandTransformLiteral([]rune(rest[1:]), value, loc)
 		}
 		return group
 	}
+}
+
+func expandTransformLiteral(format []rune, value string, loc []int) string {
+	var b strings.Builder
+	for i := 0; i < len(format); i++ {
+		r := format[i]
+		if r == '\\' && i+1 < len(format) {
+			i++
+			b.WriteRune(format[i])
+			continue
+		}
+		if r != '$' {
+			b.WriteRune(r)
+			continue
+		}
+		if i+1 >= len(format) {
+			b.WriteRune('$')
+			continue
+		}
+		next := format[i+1]
+		if next == '$' {
+			b.WriteRune('$')
+			i++
+			continue
+		}
+		if next == '{' {
+			j := transformFormatEnd(format, i+2)
+			if j >= 0 {
+				inner := string(format[i+2 : j])
+				if transformBracedIsFormat(inner) {
+					b.WriteString(expandTransformBraced(value, loc, inner))
+					i = j
+					continue
+				}
+			}
+		}
+		b.WriteRune('$')
+	}
+	return b.String()
+}
+
+func transformBracedIsFormat(inner string) bool {
+	digits := 0
+	for digits < len(inner) && isDigit(rune(inner[digits])) {
+		digits++
+	}
+	return digits > 0 && digits < len(inner) && inner[digits] == ':'
 }
 
 func transformFormatEnd(format []rune, start int) int {
