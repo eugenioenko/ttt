@@ -538,3 +538,50 @@ func TestSearchFilterToggleAndPerFileReplaceFollowIconModeAndOverrides(t *testin
 		}
 	})
 }
+
+func TestSearchGlobsRelativeToEachWorkspaceFolder(t *testing.T) {
+	if _, err := exec.LookPath("rg"); err != nil {
+		t.Skip("ripgrep not installed")
+	}
+	t.Setenv("RIPGREP_CONFIG_PATH", "")
+	dirs := []string{t.TempDir(), t.TempDir(), t.TempDir()}
+	for _, root := range dirs[1:] {
+		for _, sub := range []string{"vendor", "src"} {
+			dir := filepath.Join(root, sub)
+			if err := os.Mkdir(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("needle\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, include := range []bool{false, true} {
+		s := NewSearchWidget()
+		s.SetWorkDirs(dirs)
+		seedInputText(s.Input, "needle")
+		if include {
+			seedInputText(s.Include, "src/**")
+		} else {
+			seedInputText(s.Exclude, "vendor/**")
+		}
+		s.PostBatch = s.ApplyBatch
+		s.streamSearch(t.Context(), s.searchGen)
+		if s.Error != "" || len(s.Groups) != 2 {
+			t.Errorf("include=%t: got %d groups, error %q", include, len(s.Groups), s.Error)
+			continue
+		}
+		var req SearchReplaceRequest
+		s.OnReplaceRequest = func(r SearchReplaceRequest) { req = r }
+		s.ReplaceAllFiles()
+		found, err := search.FindAllMatches(t.Context(), req.Options, req.Paths)
+		if err != nil || len(found) != 2 {
+			t.Fatalf("replacement scan = %v, %v", found, err)
+		}
+		for _, group := range s.Groups {
+			if group.RelPath != filepath.Join("src", "a.txt") || !filepath.IsAbs(group.FilePath) || len(found[group.FilePath]) != 1 {
+				t.Errorf("unexpected result %q (%q)", group.FilePath, group.RelPath)
+			}
+		}
+	}
+}

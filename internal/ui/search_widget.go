@@ -382,19 +382,40 @@ func (s *SearchWidget) streamFiles(ctx context.Context, gen uint64, groups *[]Se
 		return
 	}
 
-	dirs := s.WorkDirs
-	args := search.BaseArgs(s.searchOptions(), true)
-	args = append(args, dirs...)
+	opts := s.searchOptions()
+	args := search.BaseArgs(opts, true)
+	var failure string
+	if strings.Contains(opts.Include, "/") || strings.Contains(opts.Exclude, "/") {
+		// A slash anchors a ripgrep glob to its working directory.
+		for _, dir := range s.WorkDirs {
+			root, err := filepath.Abs(dir)
+			if err != nil {
+				failure = rgFailure(err)
+				break
+			}
+			cmd := exec.CommandContext(ctx, "rg", append(args, root)...)
+			cmd.Dir = root
+			failure = s.streamCommand(gen, groups, cmd, []string{root})
+			if failure != "" || ctx.Err() != nil {
+				break
+			}
+		}
+	} else {
+		cmd := exec.CommandContext(ctx, "rg", append(args, s.WorkDirs...)...)
+		failure = s.streamCommand(gen, groups, cmd, s.WorkDirs)
+	}
+	if ctx.Err() == nil {
+		s.sendBatch(&SearchBatch{Gen: gen, Groups: *groups, Done: true, Error: failure})
+	}
+}
 
-	cmd := exec.CommandContext(ctx, "rg", args...)
+func (s *SearchWidget) streamCommand(gen uint64, groups *[]SearchFileGroup, cmd *exec.Cmd, dirs []string) string {
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		s.sendBatch(&SearchBatch{Gen: gen, Groups: *groups, Done: true, Error: i18n.Format("search.failed", i18n.Args{"error": err.Error()})})
-		return
+		return rgFailure(err)
 	}
 	if err := cmd.Start(); err != nil {
-		s.sendBatch(&SearchBatch{Gen: gen, Groups: *groups, Done: true, Error: i18n.Format("search.failed", i18n.Args{"error": err.Error()})})
-		return
+		return rgFailure(err)
 	}
 
 	groupMap := map[string]int{}
@@ -482,16 +503,10 @@ func (s *SearchWidget) streamFiles(ctx context.Context, gen uint64, groups *[]Se
 		_ = cmd.Process.Kill()
 	}
 	waitErr := cmd.Wait()
-	if ctx.Err() != nil {
-		return
-	}
 	if readErr != nil {
-		waitErr = readErr
+		return rgFailure(readErr)
 	}
-
-	snapshot := make([]SearchFileGroup, len(*groups))
-	copy(snapshot, *groups)
-	s.sendBatch(&SearchBatch{Gen: gen, Groups: snapshot, Done: true, Error: rgFailure(waitErr)})
+	return rgFailure(waitErr)
 }
 
 // rgFailure reports a message for a ripgrep run that failed. Exit code 1 means
