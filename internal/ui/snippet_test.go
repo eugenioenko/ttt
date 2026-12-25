@@ -382,6 +382,23 @@ func TestSnippetTransformsSessionInOtherSharedGroup(t *testing.T) {
 	}
 }
 
+func TestPluginEditSynchronizesPeerSnippetMirror(t *testing.T) {
+	left, right := sharedTestGroups(t)
+	buf := left.ActiveBuffer()
+	buf.Lines = []string{"foo = foo"}
+	right.Editor.StartSnippet([]SnippetStop{
+		{Index: 1, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 3},
+		{Index: 1, StartLine: 0, StartCol: 6, EndLine: 0, EndCol: 9},
+	})
+	if !left.Editor.ApplyPluginEdit(&undo.InsertStringCommand{Line: 0, Col: 1, Text: "x"}) {
+		t.Fatal("plugin edit did not change the buffer")
+	}
+	left.Editor.SyncPendingSnippets()
+	if got := buf.Lines[0]; got != "fxoo = fxoo" {
+		t.Fatalf("buffer = %q, want %q; peer=%+v", got, "fxoo = fxoo", right.Editor.snippets.top)
+	}
+}
+
 func TestSnippetPeerRangeKeepsReplacementAndShiftsEarlierEdits(t *testing.T) {
 	tests := []struct {
 		name       string

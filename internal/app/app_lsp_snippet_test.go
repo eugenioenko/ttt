@@ -6,6 +6,7 @@ import (
 
 	"github.com/gdamore/tcell/v3"
 
+	"github.com/eugenioenko/ttt/v2/internal/core/undo"
 	"github.com/eugenioenko/ttt/v2/internal/lsp"
 	"github.com/eugenioenko/ttt/v2/internal/ui"
 )
@@ -189,6 +190,99 @@ func TestPluginEditsTransformSnippetStops(t *testing.T) {
 				t.Fatalf("buffer = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestPluginEditsSynchronizePeerSnippetsBeforeCallbacks(t *testing.T) {
+	tests := []struct {
+		name string
+		edit func(*PluginEditorAPI)
+		want string
+	}{
+		{
+			name: "insert",
+			edit: func(api *PluginEditorAPI) { api.Insert(0, 1, "x") },
+			want: "fxoo = fxoo",
+		},
+		{
+			name: "replace",
+			edit: func(api *PluginEditorAPI) { api.Replace(0, 0, 0, 3, "bar") },
+			want: "bar = bar",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a := completionTestApp(t, "a.go", "foo = foo\n")
+			first := a.EditorGroup
+			a.SplitEditor()
+			peer := a.EditorGroup
+			if first == peer {
+				t.Fatal("split editor was not created")
+			}
+			groups := a.editorGroups()
+			for _, group := range groups {
+				group.RelatedGroups = func() []*ui.EditorGroupWidget { return groups }
+			}
+			if err := peer.OpenFile(first.ActiveFilePath()); err != nil {
+				t.Fatal(err)
+			}
+			if first.ActiveBuffer() != peer.ActiveBuffer() {
+				t.Fatal("split editors do not share the test buffer")
+			}
+			peer.Editor.StartSnippet([]ui.SnippetStop{
+				{Index: 1, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 3},
+				{Index: 1, StartLine: 0, StartCol: 6, EndLine: 0, EndCol: 9},
+			})
+			if !peer.Editor.SnippetActive() {
+				t.Fatal("peer snippet did not start")
+			}
+			a.activateEditorGroup(first)
+			if !peer.Editor.SnippetActive() {
+				t.Fatal("peer snippet ended when switching editor groups")
+			}
+
+			callbackSawSync := false
+			first.Editor.OnChange = func() {
+				callbackSawSync = strings.TrimSuffix(strings.Join(first.ActiveBuffer().Lines, "\n"), "\n") == tt.want
+			}
+			tt.edit(NewPluginEditorAPI(a))
+
+			got := strings.TrimSuffix(strings.Join(first.ActiveBuffer().Lines, "\n"), "\n")
+			if got != tt.want {
+				t.Fatalf("buffer = %q, want %q", got, tt.want)
+			}
+			if !callbackSawSync {
+				t.Fatal("OnChange ran before peer placeholder synchronization")
+			}
+		})
+	}
+}
+
+func TestPluginSetLineCapturesEndpointAfterPeerSnippetSync(t *testing.T) {
+	a := completionTestApp(t, "a.go", "foo = foo\n")
+	first := a.EditorGroup
+	a.SplitEditor()
+	peer := a.EditorGroup
+	groups := a.editorGroups()
+	for _, group := range groups {
+		group.RelatedGroups = func() []*ui.EditorGroupWidget { return groups }
+	}
+	if err := peer.OpenFile(first.ActiveFilePath()); err != nil {
+		t.Fatal(err)
+	}
+	peer.Editor.StartSnippet([]ui.SnippetStop{
+		{Index: 1, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 3},
+		{Index: 1, StartLine: 0, StartCol: 6, EndLine: 0, EndCol: 9},
+	})
+	if !peer.Editor.ApplyPluginEdit(&undo.InsertStringCommand{Line: 0, Col: 1, Text: "x"}) {
+		t.Fatal("setup edit did not change the buffer")
+	}
+	a.activateEditorGroup(first)
+
+	NewPluginEditorAPI(a).SetLine(0, "bar")
+
+	if got := strings.TrimSuffix(strings.Join(first.ActiveBuffer().Lines, "\n"), "\n"); got != "bar" {
+		t.Fatalf("buffer = %q, want %q", got, "bar")
 	}
 }
 

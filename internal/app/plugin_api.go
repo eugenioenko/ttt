@@ -170,11 +170,23 @@ func (e *PluginEditorAPI) SetLine(line int, text string) {
 	if ed == nil || ed.Buf == nil || ed.Undo == nil {
 		return
 	}
+	e.syncPendingSnippetPeers(ed)
 	if line < 0 || line >= len(ed.Buf.Lines) {
 		return
 	}
 	runes := []rune(ed.Buf.Lines[line])
 	e.Replace(line, 0, line, len(runes), text)
+}
+
+func (e *PluginEditorAPI) syncPendingSnippetPeers(ed *ui.EditorPaneWidget) {
+	if ed == nil || ed.Buf == nil {
+		return
+	}
+	for _, group := range e.app.editorGroups() {
+		if group.Editor != nil && group.ActiveBuffer() == ed.Buf {
+			group.Editor.SyncPendingSnippets()
+		}
+	}
 }
 
 func (e *PluginEditorAPI) Insert(line, col int, text string) {
@@ -186,7 +198,7 @@ func (e *PluginEditorAPI) Insert(line, col int, text string) {
 	if ed == nil || ed.Buf == nil || ed.Undo == nil {
 		return
 	}
-	ed.SyncPendingSnippets()
+	e.syncPendingSnippetPeers(ed)
 	if line < 0 || line >= len(ed.Buf.Lines) || col < 0 {
 		return
 	}
@@ -208,6 +220,7 @@ func (e *PluginEditorAPI) Insert(line, col int, text string) {
 	if changed {
 		ed.MarkBufferDirty()
 	}
+	e.syncPendingSnippetPeers(ed)
 	ed.FlushOnChange()
 }
 
@@ -217,7 +230,7 @@ func (e *PluginEditorAPI) Replace(startLine, startCol, endLine, endCol int, text
 	if ed == nil || ed.Buf == nil || ed.Undo == nil {
 		return
 	}
-	ed.SyncPendingSnippets()
+	e.syncPendingSnippetPeers(ed)
 	if startLine < 0 || startLine >= len(ed.Buf.Lines) || endLine < startLine || startCol < 0 || endCol < 0 {
 		return
 	}
@@ -232,6 +245,7 @@ func (e *PluginEditorAPI) Replace(startLine, startCol, endLine, endCol int, text
 	if delCmd.ComputeDeleted(ed.Buf) == text {
 		return
 	}
+	ed.BeginAtomicSnippetEdit()
 	changed := ed.ApplyPluginEdit(delCmd)
 
 	if text == "" {
@@ -239,6 +253,8 @@ func (e *PluginEditorAPI) Replace(startLine, startCol, endLine, endCol int, text
 		if changed {
 			ed.MarkBufferDirty()
 		}
+		ed.EndAtomicSnippetEdit()
+		e.syncPendingSnippetPeers(ed)
 		ed.FlushOnChange()
 		return
 	}
@@ -260,6 +276,8 @@ func (e *PluginEditorAPI) Replace(startLine, startCol, endLine, endCol int, text
 	if changed {
 		ed.MarkBufferDirty()
 	}
+	ed.EndAtomicSnippetEdit()
+	ed.SyncPendingSnippets()
 	ed.FlushOnChange()
 }
 
