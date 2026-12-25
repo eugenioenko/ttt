@@ -40,3 +40,23 @@ func TestCrashWindowSurvivesSecondAttempt(t *testing.T) {
 		t.Fatalf("new window = %+v, timers = %v", got, delays)
 	}
 }
+
+func TestCrashRetryDiscardsSupersededServer(t *testing.T) {
+	prev := lspCrashAfterFunc
+	t.Cleanup(func() { lspCrashAfterFunc = prev })
+	lspCrashAfterFunc = func(time.Duration, func()) {}
+	a := &App{}
+	pin := lspPin{server: "fake", root: "root"}
+	a.lspDocs.docs = map[lspDocumentKey]*lspDocument{{path: "file", server: pin.server}: {root: pin.root}}
+	stillCrashed := true
+	a.handleLSPRootCrashed(&LSPRootCrashed{Server: pin.server, Root: pin.root, StillCrashed: func() bool { return stillCrashed }})
+	retry := a.lspCrashRetries[pin]
+	if !retry.pending {
+		t.Fatal("missing crash retry")
+	}
+	stillCrashed = false
+	a.handleLSPCrashRetry(&LSPCrashRetry{Server: pin.server, Root: pin.root, Generation: retry.generation})
+	if _, ok := a.lspCrashRetries[pin]; ok || a.lspDocs.isRestarting(pin.server) {
+		t.Fatal("superseded crash restarted the replacement or retained its retry")
+	}
+}

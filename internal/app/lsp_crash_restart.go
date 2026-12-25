@@ -24,6 +24,7 @@ type lspCrashRetry struct {
 	generation       uint64
 	windowGeneration uint64
 	windowExpired    bool
+	stillCrashed     func() bool
 }
 
 type LSPRootCrashed struct {
@@ -61,7 +62,10 @@ func (a *App) handleLSPRootCrashed(ev *LSPRootCrashed) {
 	}
 	retry := a.lspCrashRetries[pin]
 	if retry.pending {
-		return
+		if retry.stillCrashed() {
+			return
+		}
+		retry = lspCrashRetry{}
 	}
 	if retry.attempts >= lspCrashMaxRestarts {
 		a.StatusWarn(i18n.Format("status.languageServerCrashedTooOften", i18n.Args{"server": ev.Server, "command": i18n.Text("command.lSPServerRestart")}))
@@ -77,6 +81,7 @@ func (a *App) handleLSPRootCrashed(ev *LSPRootCrashed) {
 	a.lspCrashGenerations[pin]++
 	retry.pending = true
 	retry.generation = a.lspCrashGenerations[pin]
+	retry.stillCrashed = ev.StillCrashed
 	if retry.attempts == 1 {
 		retry.windowGeneration = retry.generation
 	}
@@ -98,7 +103,12 @@ func (a *App) handleLSPCrashRetry(ev *LSPCrashRetry) {
 	if !ok || !retry.pending || retry.generation != ev.Generation {
 		return
 	}
+	if !retry.stillCrashed() {
+		delete(a.lspCrashRetries, pin)
+		return
+	}
 	retry.pending = false
+	retry.stillCrashed = nil
 	if retry.windowExpired {
 		delete(a.lspCrashRetries, pin)
 	} else {
