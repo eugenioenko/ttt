@@ -513,12 +513,17 @@ func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit
 			Index: stop.Index, StartLine: sl, StartCol: sc, EndLine: el, EndCol: ec,
 		})
 	}
+	editedBuf := editor.Buf
 	if len(snippetStops) > 0 {
 		editor.SetPendingSnippetStops(snippetStops)
 	}
 	// An import inserted where the word starts belongs before it.
 	a.applyRuneTextEdits(append(additional, edits...), &cursor)
-	editor.StartPendingSnippet()
+	if editor.Buf != editedBuf {
+		editor.SetPendingSnippetStops(nil)
+	} else {
+		editor.StartPendingSnippet()
+	}
 	return true
 }
 

@@ -142,6 +142,38 @@ func TestAcceptedSnippetTabMovesBetweenPlaceholders(t *testing.T) {
 	}
 }
 
+func TestAcceptedSnippetStaysOnEditedBufferAfterTabSwitch(t *testing.T) {
+	a := completionTestApp(t, "a.go", "\n")
+	editor := a.EditorGroup.Editor
+	origTab := a.EditorGroup.ActiveTabIndex()
+	origBuf := editor.Buf
+	switched := false
+	editor.OnChange = func() {
+		if !switched {
+			switched = true
+			a.EditorGroup.NewFile()
+		}
+	}
+
+	a.insertCompletion(ui.CompletionItem{
+		Label:            "call",
+		InsertText:       "call(${1:a})$0",
+		InsertTextFormat: lsp.InsertTextFormatSnippet,
+	}, nil)
+
+	if !switched || editor.Buf == origBuf {
+		t.Fatal("completion did not switch tabs during the change listener")
+	}
+	if editor.SnippetActive() {
+		t.Fatal("snippet session started on the new buffer")
+	}
+	a.EditorGroup.SwitchTab(origTab)
+	editor.StartPendingSnippet()
+	if editor.SnippetActive() {
+		t.Fatal("pending snippet stops were not cleared after the switch")
+	}
+}
+
 func TestNestedSnippetStopsFollowParentMirror(t *testing.T) {
 	a := completionTestApp(t, "a.go", "\n")
 	editor := a.EditorGroup.Editor
