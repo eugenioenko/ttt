@@ -440,8 +440,8 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 		_ = screen.PostEvent(tcell.NewEventInterrupt(&LSPRootStopped{Server: server, Root: root}))
 	}
 
-	lspManager.OnRootCrashed = func(server, root string, client *lsp.Client) {
-		_ = screen.PostEvent(tcell.NewEventInterrupt(&LSPRootCrashed{Server: server, Root: root, Client: client}))
+	lspManager.OnRootCrashed = func(server, root string, stillCrashed func() bool) {
+		_ = screen.PostEvent(tcell.NewEventInterrupt(&LSPRootCrashed{Server: server, Root: root, StillCrashed: stillCrashed}))
 	}
 
 	lspManager.OnDiagnosticRefresh = func(server string) {

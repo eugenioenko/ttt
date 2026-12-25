@@ -3,8 +3,6 @@ package app
 import (
 	"time"
 
-	"github.com/eugenioenko/ttt/v2/internal/lsp"
-
 	"github.com/eugenioenko/ttt/v2/internal/i18n"
 	"github.com/gdamore/tcell/v3"
 )
@@ -21,15 +19,16 @@ var lspCrashRestartDelays = [...]time.Duration{time.Second, 5 * time.Second, 15 
 var lspCrashAfterFunc = func(d time.Duration, f func()) { time.AfterFunc(d, f) }
 
 type lspCrashRetry struct {
-	attempts      uint8
-	pending       bool
-	generation    uint64
-	windowExpired bool
+	attempts         uint8
+	pending          bool
+	generation       uint64
+	windowGeneration uint64
+	windowExpired    bool
 }
 
 type LSPRootCrashed struct {
 	Server, Root string
-	Client       *lsp.Client
+	StillCrashed func() bool
 }
 
 type LSPCrashRetry struct {
@@ -51,7 +50,7 @@ func (a *App) cancelLSPCrashRetries(server string) {
 }
 
 func (a *App) handleLSPRootCrashed(ev *LSPRootCrashed) {
-	if ev.Client != nil && a.LspManager.IsCurrentClient(ev.Server, ev.Root, ev.Client) {
+	if a.lspDocs.isRestarting(ev.Server) || !ev.StillCrashed() {
 		return
 	}
 	a.handleLSPRootStopped(&LSPRootStopped{Server: ev.Server, Root: ev.Root})
@@ -78,6 +77,9 @@ func (a *App) handleLSPRootCrashed(ev *LSPRootCrashed) {
 	a.lspCrashGenerations[pin]++
 	retry.pending = true
 	retry.generation = a.lspCrashGenerations[pin]
+	if retry.attempts == 1 {
+		retry.windowGeneration = retry.generation
+	}
 	a.lspCrashRetries[pin] = retry
 	generation := retry.generation
 	lspCrashAfterFunc(lspCrashRestartDelays[retry.attempts-1], func() {
@@ -112,7 +114,7 @@ func (a *App) handleLSPCrashRetry(ev *LSPCrashRetry) {
 func (a *App) handleLSPCrashRetryWindowExpired(ev *LSPCrashRetryWindowExpired) {
 	pin := lspPin{server: ev.Server, root: ev.Root}
 	retry, ok := a.lspCrashRetries[pin]
-	if ok && retry.generation == ev.Generation {
+	if ok && retry.windowGeneration == ev.Generation {
 		if retry.pending {
 			retry.windowExpired = true
 			a.lspCrashRetries[pin] = retry

@@ -259,9 +259,13 @@ func TestServerMessagesFollowTheDocumentLanguage(t *testing.T) {
 func TestReadyRootCrashNotifiesCrashCallback(t *testing.T) {
 	m := fakeServerManager(t, "ok")
 	t.Cleanup(m.Shutdown)
-	crashed := make(chan string, 1)
-	m.OnRootCrashed = func(server, root string, _ *Client) { crashed <- root }
 	dir := t.TempDir()
+	crashed := make(chan func() bool, 1)
+	m.OnRootCrashed = func(server, root string, stillCrashed func() bool) {
+		if root == dir {
+			crashed <- stillCrashed
+		}
+	}
 	c, err := m.ClientForLanguage("fake", dir)
 	if err != nil {
 		t.Fatal(err)
@@ -270,9 +274,16 @@ func TestReadyRootCrashNotifiesCrashCallback(t *testing.T) {
 		t.Fatal(err)
 	}
 	select {
-	case got := <-crashed:
-		if got != dir {
-			t.Fatalf("crashed root = %s, want %s", got, dir)
+	case stillCrashed := <-crashed:
+		if !stillCrashed() {
+			t.Fatal("current crash was discarded")
+		}
+		m.Stop("fake")
+		if _, err := m.ClientForLanguage("fake", dir); err != nil {
+			t.Fatal(err)
+		}
+		if stillCrashed() {
+			t.Fatal("old crash matched the replacement server")
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("missing ready-root crash notification")

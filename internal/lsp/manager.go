@@ -69,7 +69,7 @@ type Manager struct {
 	OnStateChange func()
 	OnRootFailed  func(server, root string)
 	// OnRootCrashed fires when a ready server exits without ttt asking it to.
-	OnRootCrashed func(server, root string, client *Client)
+	OnRootCrashed func(server, root string, stillCrashed func() bool)
 
 	// LanguageOf names the language of a file no document lookup has named
 	// yet. Called from client goroutines; must be goroutine-safe.
@@ -266,9 +266,7 @@ func (m *Manager) startClient(ctx context.Context, server, key, lang, workDir st
 	slog.Info("lsp starting server", "language", lang, "root", workDir, "command", serverCfg.Command)
 	m.log(server, "info", "starting "+strings.Join(serverCfg.Command, " "))
 
-	var client *Client
-	var err error
-	client, err = NewClient(serverCfg.Command, workDir, ClientHooks{
+	client, err := NewClient(serverCfg.Command, workDir, ClientHooks{
 		OnLog: func(level, message string) { m.log(server, level, message) },
 		OnExit: func() {
 			if m.forget(key, start) {
@@ -276,7 +274,11 @@ func (m *Manager) startClient(ctx context.Context, server, key, lang, workDir st
 					m.OnRootFailed(server, workDir)
 				}
 				if m.OnRootCrashed != nil {
-					m.OnRootCrashed(server, workDir, client)
+					m.OnRootCrashed(server, workDir, func() bool {
+						m.mu.Lock()
+						defer m.mu.Unlock()
+						return !m.closed && m.servers[key] == start
+					})
 				}
 			}
 		},
