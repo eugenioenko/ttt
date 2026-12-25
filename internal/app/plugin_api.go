@@ -170,36 +170,55 @@ func (e *PluginEditorAPI) SetLine(line int, text string) {
 	if ed == nil || ed.Buf == nil || ed.Undo == nil {
 		return
 	}
-	e.syncPendingSnippetPeers(ed)
+	changed := e.syncPendingSnippetPeers(ed)
+	if changed {
+		ed.MarkBufferDirty()
+	}
 	if line < 0 || line >= len(ed.Buf.Lines) {
+		flushPendingSnippetChanges(ed, changed)
 		return
 	}
 	runes := []rune(ed.Buf.Lines[line])
 	e.Replace(line, 0, line, len(runes), text)
+	if changed {
+		ed.FlushOnChange()
+	}
 }
 
-func (e *PluginEditorAPI) syncPendingSnippetPeers(ed *ui.EditorPaneWidget) {
+func (e *PluginEditorAPI) syncPendingSnippetPeers(ed *ui.EditorPaneWidget) bool {
 	if ed == nil || ed.Buf == nil {
-		return
+		return false
 	}
+	version := ed.Buf.Version()
 	for _, group := range e.app.editorGroups() {
 		if group.Editor != nil && group.ActiveBuffer() == ed.Buf {
 			group.Editor.SyncPendingSnippets()
 		}
 	}
+	return ed.Buf.Version() != version
+}
+
+func flushPendingSnippetChanges(ed *ui.EditorPaneWidget, changed bool) {
+	if !changed {
+		return
+	}
+	ed.MarkBufferDirty()
+	ed.FlushOnChange()
 }
 
 func (e *PluginEditorAPI) Insert(line, col int, text string) {
 	e.app.completion.flushAccepted()
-	if text == "" {
-		return
-	}
 	ed := e.group().Editor
 	if ed == nil || ed.Buf == nil || ed.Undo == nil {
 		return
 	}
-	e.syncPendingSnippetPeers(ed)
+	changed := e.syncPendingSnippetPeers(ed)
+	if text == "" {
+		flushPendingSnippetChanges(ed, changed)
+		return
+	}
 	if line < 0 || line >= len(ed.Buf.Lines) || col < 0 {
+		flushPendingSnippetChanges(ed, changed)
 		return
 	}
 	runes := []rune(ed.Buf.Lines[line])
@@ -207,20 +226,25 @@ func (e *PluginEditorAPI) Insert(line, col int, text string) {
 		col = len(runes)
 	}
 
-	var changed bool
 	if !strings.Contains(text, "\n") {
 		cmd := &undo.InsertStringCommand{Line: line, Col: col, Text: text}
-		changed = ed.ApplyPluginEdit(cmd)
+		if ed.ApplyPluginEdit(cmd) {
+			changed = true
+		}
 		ed.Undo.Push(cmd)
 	} else {
 		cmd := &undo.PasteCommand{Line: line, Col: col, Text: text, Suffix: string(runes[col:])}
-		changed = ed.ApplyPluginEdit(cmd)
+		if ed.ApplyPluginEdit(cmd) {
+			changed = true
+		}
 		ed.Undo.Push(cmd)
+	}
+	if e.syncPendingSnippetPeers(ed) {
+		changed = true
 	}
 	if changed {
 		ed.MarkBufferDirty()
 	}
-	e.syncPendingSnippetPeers(ed)
 	ed.FlushOnChange()
 }
 
@@ -230,11 +254,13 @@ func (e *PluginEditorAPI) Replace(startLine, startCol, endLine, endCol int, text
 	if ed == nil || ed.Buf == nil || ed.Undo == nil {
 		return
 	}
-	e.syncPendingSnippetPeers(ed)
+	changed := e.syncPendingSnippetPeers(ed)
 	if startLine < 0 || startLine >= len(ed.Buf.Lines) || endLine < startLine || startCol < 0 || endCol < 0 {
+		flushPendingSnippetChanges(ed, changed)
 		return
 	}
 	if startLine == endLine && endCol < startCol {
+		flushPendingSnippetChanges(ed, changed)
 		return
 	}
 
@@ -243,18 +269,23 @@ func (e *PluginEditorAPI) Replace(startLine, startCol, endLine, endCol int, text
 		EndLine: endLine, EndCol: endCol,
 	}
 	if delCmd.ComputeDeleted(ed.Buf) == text {
+		flushPendingSnippetChanges(ed, changed)
 		return
 	}
 	ed.BeginAtomicSnippetEdit()
-	changed := ed.ApplyPluginEdit(delCmd)
+	if ed.ApplyPluginEdit(delCmd) {
+		changed = true
+	}
 
 	if text == "" {
 		ed.Undo.Push(delCmd)
+		ed.EndAtomicSnippetEdit()
+		if e.syncPendingSnippetPeers(ed) {
+			changed = true
+		}
 		if changed {
 			ed.MarkBufferDirty()
 		}
-		ed.EndAtomicSnippetEdit()
-		e.syncPendingSnippetPeers(ed)
 		ed.FlushOnChange()
 		return
 	}
@@ -277,7 +308,12 @@ func (e *PluginEditorAPI) Replace(startLine, startCol, endLine, endCol int, text
 		ed.MarkBufferDirty()
 	}
 	ed.EndAtomicSnippetEdit()
-	ed.SyncPendingSnippets()
+	if e.syncPendingSnippetPeers(ed) {
+		changed = true
+	}
+	if changed {
+		ed.MarkBufferDirty()
+	}
 	ed.FlushOnChange()
 }
 
