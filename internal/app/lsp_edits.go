@@ -154,6 +154,7 @@ func (a *App) applyRuneTextEdits(edits []lsp.TextEdit, cursor *lsp.Position) {
 	editor := a.EditorGroup.Editor
 	sortTextEdits(edits)
 	reverseSamePositionTextEdits(edits)
+	editor.BeginAtomicSnippetEdit()
 
 	// One undo step for the whole batch: a rename, a format or a code action
 	// is a single change, not one per edited range (#876).
@@ -185,6 +186,7 @@ func (a *App) applyRuneTextEdits(edits []lsp.TextEdit, cursor *lsp.Position) {
 			})
 		}
 	}
+	editor.EndAtomicSnippetEdit()
 	if cursor != nil {
 		editor.Cursor.Line, editor.Cursor.Col = cursor.Line, cursor.Character
 		a.EditorGroup.ScrollToCursor()

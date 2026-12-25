@@ -457,6 +457,25 @@ func (e *EditorPaneWidget) syncSnippetStacksForBuffer() {
 	}
 }
 
+// SyncPendingSnippets flushes pending mirror edits before a caller captures
+// positions from the buffer.
+func (e *EditorPaneWidget) SyncPendingSnippets() {
+	e.syncSnippetStacksForBuffer()
+}
+
+// BeginAtomicSnippetEdit synchronizes pending mirrors, then keeps edits in the
+// group from synchronizing the buffer between their commands.
+func (e *EditorPaneWidget) BeginAtomicSnippetEdit() {
+	e.syncSnippetStacksForBuffer()
+	e.atomicSnippetEdits++
+}
+
+func (e *EditorPaneWidget) EndAtomicSnippetEdit() {
+	if e.atomicSnippetEdits > 0 {
+		e.atomicSnippetEdits--
+	}
+}
+
 func (e *EditorPaneWidget) syncSnippetSession(s *snippetSession) {
 	if !s.rangesValid(e.Buf.Lines) {
 		return

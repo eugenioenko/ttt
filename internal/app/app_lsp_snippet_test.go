@@ -142,6 +142,27 @@ func TestAcceptedSnippetTabMovesBetweenPlaceholders(t *testing.T) {
 	}
 }
 
+func TestCompletionReplacementAtSecondSnippetOccurrenceUpdatesMirror(t *testing.T) {
+	a := completionTestApp(t, "a.go", "foo = foo tail\n")
+	editor := a.EditorGroup.Editor
+	editor.StartSnippet([]ui.SnippetStop{
+		{Index: 1, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 3},
+		{Index: 1, StartLine: 0, StartCol: 6, EndLine: 0, EndCol: 9},
+	})
+	editor.Cursor.Line, editor.Cursor.Col = 0, 9
+	editor.Selection.Clear()
+
+	a.insertCompletion(ui.CompletionItem{
+		Label:            "x",
+		InsertText:       "x",
+		InsertTextFormat: lsp.InsertTextFormatPlainText,
+	}, nil)
+
+	if got := editor.Buf.Lines[0]; got != "x = x tail" {
+		t.Fatalf("buffer = %q, want %q", got, "x = x tail")
+	}
+}
+
 func TestAcceptedSnippetStaysOnEditedBufferAfterTabSwitch(t *testing.T) {
 	a := completionTestApp(t, "a.go", "\n")
 	editor := a.EditorGroup.Editor

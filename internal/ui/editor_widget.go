@@ -82,6 +82,7 @@ type EditorPaneWidget struct {
 	snippets                         *snippetStack
 	snippetStacks                    func(*buffer.Buffer) []*snippetStack
 	pendingSnippetStops              []SnippetStop
+	atomicSnippetEdits               int
 	OnChange                         func()
 	Edit                             EditKind
 	bufferDirty                      bool
@@ -461,6 +462,9 @@ func (e *EditorPaneWidget) DiagnosticAt(line, col int) *Diagnostic {
 }
 
 func (e *EditorPaneWidget) exec(cmd undo.EditCommand) {
+	if e.atomicSnippetEdits == 0 {
+		e.syncSnippetStacksForBuffer()
+	}
 	version, prevLines := e.Buf.Version(), len(e.Buf.Lines)
 	e.applyAutoClosingEdit(cmd)
 	if undo.IsNoop(cmd) {

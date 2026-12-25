@@ -348,6 +348,7 @@ func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit
 		return false
 	}
 	editor := a.EditorGroup.Editor
+	editor.SyncPendingSnippets()
 
 	if textEdit != nil && (textEdit.Range.Start.Line < 0 || textEdit.Range.End.Line < 0) {
 		return false
