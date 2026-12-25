@@ -82,6 +82,9 @@ type EditorPaneWidget struct {
 	snippets                         *snippetStack
 	snippetStacks                    func(*buffer.Buffer) []*snippetStack
 	pendingSnippetStops              []SnippetStop
+	pendingSnippetBuf                *buffer.Buffer
+	pendingSnippetRemap              bool
+	snippetReplacingRange            bool
 	atomicSnippetEdits               int
 	OnChange                         func()
 	Edit                             EditKind
@@ -560,9 +563,12 @@ func (e *EditorPaneWidget) FlushOnChange() {
 		if e.Highlighter != nil {
 			e.Highlighter.SyncBuffer(e.Buf)
 		}
+		prevRemap := e.pendingSnippetRemap
+		e.pendingSnippetRemap = e.pendingSnippetBuf == e.Buf && len(e.pendingSnippetStops) > 0
 		if e.OnChange != nil {
 			e.OnChange()
 		}
+		e.pendingSnippetRemap = prevRemap
 	}
 }
 

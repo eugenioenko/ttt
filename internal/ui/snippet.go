@@ -305,13 +305,21 @@ func (e *EditorPaneWidget) StartSnippet(stops []SnippetStop) {
 // SetPendingSnippetStops records stops for a snippet that will start after
 // edits that may mirror parent placeholders.
 func (e *EditorPaneWidget) SetPendingSnippetStops(stops []SnippetStop) {
+	if len(stops) == 0 {
+		e.pendingSnippetStops = nil
+		e.pendingSnippetBuf = nil
+		return
+	}
 	e.pendingSnippetStops = slices.Clone(stops)
+	e.pendingSnippetBuf = e.Buf
 }
 
 // StartPendingSnippet registers the pending stops after mirror edits moved them.
 func (e *EditorPaneWidget) StartPendingSnippet() {
 	stops := e.pendingSnippetStops
 	e.pendingSnippetStops = nil
+	e.pendingSnippetBuf = nil
+	e.pendingSnippetRemap = false
 	if len(stops) > 0 {
 		e.StartSnippet(stops)
 	}
@@ -574,6 +582,8 @@ func snippetSameRange(a, b snippetStop) bool {
 func (e *EditorPaneWidget) replaceSnippetRange(start, end selection.Position, text string) {
 	e.markSnippetReplaceTargets(start, end)
 	defer e.clearSnippetReplaceTargets()
+	e.snippetReplacingRange = true
+	defer func() { e.snippetReplacingRange = false }()
 	if snippetPosLess(start, end) {
 		del := &undo.DeleteSelectionCommand{
 			StartLine: start.Line, StartCol: start.Col,
@@ -607,6 +617,21 @@ func (e *EditorPaneWidget) replaceSnippetRange(start, end selection.Position, te
 		}
 	}
 	e.remapAfterSnippetReplace(start, end, text)
+}
+
+func (e *EditorPaneWidget) remapPendingSnippetStops(start, end, inserted selection.Position) {
+	for i := range e.pendingSnippetStops {
+		st := &e.pendingSnippetStops[i]
+		startPos := selection.Position{Line: st.StartLine, Col: st.StartCol}
+		endPos := selection.Position{Line: st.EndLine, Col: st.EndCol}
+		startPos = snippetMove(startPos, start, end, inserted, false)
+		endPos = snippetMove(endPos, start, end, inserted, true)
+		if snippetPosLess(endPos, startPos) {
+			endPos = startPos
+		}
+		st.StartLine, st.StartCol = startPos.Line, startPos.Col
+		st.EndLine, st.EndCol = endPos.Line, endPos.Col
+	}
 }
 
 func (e *EditorPaneWidget) markSnippetReplaceTargets(start, end selection.Position) {
@@ -690,11 +715,14 @@ func (e *EditorPaneWidget) remapAfterSnippetReplace(start, end selection.Positio
 
 // transformSnippetsFor moves every active placeholder across one edit.
 func (e *EditorPaneWidget) transformSnippetsFor(cmd undo.EditCommand) {
+	start, end, inserted, ok := snippetEditSpan(cmd, e.Buf)
+	if ok && e.pendingSnippetRemap && e.pendingSnippetBuf == e.Buf && !e.snippetReplacingRange {
+		e.remapPendingSnippetStops(start, end, inserted)
+	}
 	stacks := e.allSnippetStacks()
 	if len(stacks) == 0 {
 		return
 	}
-	start, end, inserted, ok := snippetEditSpan(cmd, e.Buf)
 	if !ok {
 		for _, stack := range stacks {
 			if stack.top != nil && stack.top.buf == e.Buf {

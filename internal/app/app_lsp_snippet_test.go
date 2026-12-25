@@ -203,6 +203,27 @@ func TestCompletionReplacementAtSecondSnippetOccurrenceUpdatesMirror(t *testing.
 	}
 }
 
+func TestCompletionSnippetStopsFollowOnChangeEdits(t *testing.T) {
+	a := completionTestApp(t, "a.go", "\n")
+	editor := a.EditorGroup.Editor
+	api := NewPluginEditorAPI(a)
+	editor.OnChange = func() { api.Insert(0, 0, "x") }
+
+	a.insertCompletion(ui.CompletionItem{
+		Label:            "call",
+		InsertText:       "call(${1:a}, ${2:b})$0",
+		InsertTextFormat: lsp.InsertTextFormatSnippet,
+	}, nil)
+
+	if got := editor.Buf.Lines[0]; got != "xcall(a, b)" {
+		t.Fatalf("buffer = %q", got)
+	}
+	editor.HandleEvent(tcell.NewEventKey(tcell.KeyTab, "", 0))
+	if !editor.Selection.Active || editor.Selection.Anchor.Col != 9 || editor.Cursor.Col != 10 {
+		t.Fatalf("after tab cursor/selection = %+v/%+v", editor.Cursor, editor.Selection)
+	}
+}
+
 func TestAcceptedSnippetStaysOnEditedBufferAfterTabSwitch(t *testing.T) {
 	a := completionTestApp(t, "a.go", "\n")
 	editor := a.EditorGroup.Editor
