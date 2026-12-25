@@ -86,8 +86,9 @@ func ExpandSnippet(src string, ctx SnippetContext) SnippetExpansion {
 
 type parsedStop struct {
 	SnippetStop
-	id     int
-	owners []int
+	id      int
+	owners  []int
+	defined bool
 }
 
 const unknownVariableStop = -1
@@ -121,7 +122,7 @@ func assignUnknownVariableStops(stops []parsedStop) []parsedStop {
 func fillMirroredStops(text []rune, stops []parsedStop) []rune {
 	primaryStops := make(map[int]parsedStop)
 	for _, st := range stops {
-		if st.Index <= 0 || st.Length == 0 {
+		if st.Index <= 0 || !st.defined {
 			continue
 		}
 		if _, ok := primaryStops[st.Index]; ok {
@@ -148,7 +149,7 @@ func fillMirroredStops(text []rune, stops []parsedStop) []rune {
 		value := append([]rune(nil), text[st.Offset:end]...)
 		var mirrors []parsedStop
 		for _, mirror := range stops {
-			if mirror.Index <= 0 || mirror.Index == index || mirror.Length != 0 {
+			if mirror.Index <= 0 || mirror.Index == index || mirror.defined {
 				continue
 			}
 			if !slices.Contains(mirror.owners, st.id) {
@@ -156,8 +157,12 @@ func fillMirroredStops(text []rune, stops []parsedStop) []rune {
 			}
 			mirrors = append(mirrors, mirror)
 		}
-		for _, mirror := range slices.Backward(mirrors) {
-			childValue := []rune(primaryValue(mirror.Index))
+		childValues := make([]string, len(mirrors))
+		for i, mirror := range mirrors {
+			childValues[i] = primaryValue(mirror.Index)
+		}
+		for i, mirror := range slices.Backward(mirrors) {
+			childValue := []rune(childValues[i])
 			at := mirror.Offset - st.Offset
 			if at < 0 || at > len(value) {
 				continue
@@ -177,7 +182,7 @@ func fillMirroredStops(text []rune, stops []parsedStop) []rune {
 	}
 	for i := range stops {
 		st := &stops[i]
-		if st.Index <= 0 || st.Length != 0 {
+		if st.Index <= 0 || st.defined {
 			continue
 		}
 		value, ok := primary[st.Index]
@@ -197,7 +202,7 @@ func fillMirroredStops(text []rune, stops []parsedStop) []rune {
 			if j == i {
 				continue
 			}
-			if stops[j].Length > 0 && stops[j].Index != st.Index &&
+			if stops[j].defined && stops[j].Index != st.Index &&
 				slices.Contains(st.owners, stops[j].id) {
 				stops[j].Length += len(insert)
 				continue
@@ -292,6 +297,7 @@ func (p *snippetParser) placeholder() ([]rune, []parsedStop, bool) {
 	value, known := p.variable(name)
 	if !known {
 		st := p.newStop(SnippetStop{Index: unknownVariableStop, Length: len([]rune(name))})
+		st.defined = true
 		return []rune(name), []parsedStop{st}, true
 	}
 	return []rune(value), nil, true
@@ -321,6 +327,7 @@ func (p *snippetParser) bracedPlaceholder(start int) ([]rune, []parsedStop, bool
 		value, known := p.variable(name)
 		if !known {
 			st := p.newStop(SnippetStop{Index: unknownVariableStop, Length: len([]rune(name))})
+			st.defined = true
 			return []rune(name), []parsedStop{st}, true
 		}
 		return []rune(value), nil, true
@@ -345,6 +352,7 @@ func (p *snippetParser) bracedPlaceholder(start int) ([]rune, []parsedStop, bool
 		value, known := p.variable(name)
 		if !known {
 			st := p.newStop(SnippetStop{Index: unknownVariableStop, Length: len([]rune(name))})
+			st.defined = true
 			return []rune(name), []parsedStop{st}, true
 		}
 		return []rune(tr.apply(value)), nil, true
@@ -719,6 +727,7 @@ func (p *snippetParser) bracedNumber(start int) ([]rune, []parsedStop, bool) {
 		}
 		p.i++ // '}'
 		owner := p.newStop(SnippetStop{Index: index, Length: len(text)})
+		owner.defined = true
 		stops := make([]parsedStop, 0, 1+len(childStops))
 		stops = append(stops, owner)
 		stops = append(stops, p.adoptStops(owner, childStops)...)
@@ -839,6 +848,7 @@ func (p *snippetParser) choice(start, index int) ([]rune, []parsedStop, bool) {
 			p.i += 2
 			text := firstChoice(raw)
 			st := p.newStop(SnippetStop{Index: index, Length: len(text)})
+			st.defined = true
 			return text, []parsedStop{st}, true
 		}
 		p.i++

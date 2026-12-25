@@ -63,6 +63,18 @@ func TestExpandSnippet(t *testing.T) {
 			stops: []SnippetStop{{Index: 1, Length: 3}, {Index: 1, Offset: 4, Length: 3}},
 		},
 		{
+			name:  "empty definition grows from child mirror",
+			src:   `${1:$2} ${2:foo} $1`,
+			text:  `foo foo foo`,
+			stops: []SnippetStop{{Index: 1, Length: 3}, {Index: 2, Length: 3}, {Index: 2, Offset: 4, Length: 3}, {Index: 1, Offset: 8, Length: 3}},
+		},
+		{
+			name:  "nested empty definitions grow from child mirror",
+			src:   `${1:${2:$3}} ${3:foo} $1 $2`,
+			text:  `foo foo foo foo`,
+			stops: []SnippetStop{{Index: 1, Length: 3}, {Index: 2, Length: 3}, {Index: 3, Length: 3}, {Index: 3, Offset: 4, Length: 3}, {Index: 1, Offset: 8, Length: 3}, {Index: 2, Offset: 12, Length: 3}},
+		},
+		{
 			name:  "bare mirror shifts later stops",
 			src:   `${1:foo} $1 $2`,
 			text:  `foo foo `,
