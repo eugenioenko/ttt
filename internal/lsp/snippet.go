@@ -614,28 +614,9 @@ func expandTransformLiteral(format []rune, value string, loc []int) string {
 			i++
 			continue
 		}
-		if next == '{' {
-			j := transformFormatEnd(format, i+2)
-			if j >= 0 {
-				inner := string(format[i+2 : j])
-				if transformBracedIsFormat(inner) {
-					b.WriteString(expandTransformBraced(value, loc, inner))
-					i = j
-					continue
-				}
-			}
-		}
 		b.WriteRune('$')
 	}
 	return b.String()
-}
-
-func transformBracedIsFormat(inner string) bool {
-	digits := 0
-	for digits < len(inner) && isDigit(rune(inner[digits])) {
-		digits++
-	}
-	return digits > 0 && digits < len(inner) && inner[digits] == ':'
 }
 
 func transformFormatEnd(format []rune, start int) int {

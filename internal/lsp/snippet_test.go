@@ -217,9 +217,9 @@ func TestExpandSnippetVariableTransforms(t *testing.T) {
 			text: `fallback`,
 		},
 		{
-			name: "conditional nested format in branch",
+			name: "conditional branch keeps formatted capture-like text literal",
 			src:  `${TM_CURRENT_WORD/(main)/${1:?${1:/upcase}:no}/}`,
-			text: `MAIN`,
+			text: `${1:/upcase}`,
 		},
 		{
 			name: "conditional branch keeps dollar-prefixed text literal",
