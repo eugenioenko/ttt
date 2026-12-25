@@ -329,6 +329,18 @@ func (fm *FocusManager) Focused() Widget {
 
 func (fm *FocusManager) LastEventTarget() Widget { return fm.lastEventTarget }
 
+// FocusedPath returns the widget path from the root to the focused widget.
+func (fm *FocusManager) FocusedPath() []Widget {
+	if fm.root == nil || fm.focused < 0 || fm.focused >= len(fm.items) {
+		return nil
+	}
+	path := make([]Widget, 0, 4)
+	if !collectWidgetPath(fm.root, fm.items[fm.focused], &path) {
+		return nil
+	}
+	return path
+}
+
 func (fm *FocusManager) HandleEvent(ev tcell.Event) EventResult {
 	fm.lastEventTarget = nil
 	if len(fm.items) == 0 {
