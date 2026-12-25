@@ -186,6 +186,7 @@ func (e *PluginEditorAPI) Insert(line, col int, text string) {
 	if ed == nil || ed.Buf == nil || ed.Undo == nil {
 		return
 	}
+	ed.SyncPendingSnippets()
 	if line < 0 || line >= len(ed.Buf.Lines) || col < 0 {
 		return
 	}
@@ -216,6 +217,7 @@ func (e *PluginEditorAPI) Replace(startLine, startCol, endLine, endCol int, text
 	if ed == nil || ed.Buf == nil || ed.Undo == nil {
 		return
 	}
+	ed.SyncPendingSnippets()
 	if startLine < 0 || startLine >= len(ed.Buf.Lines) || endLine < startLine || startCol < 0 || endCol < 0 {
 		return
 	}
