@@ -264,6 +264,13 @@ func (e *PluginEditorAPI) Replace(startLine, startCol, endLine, endCol int, text
 		return
 	}
 
+	preserveSelection := false
+	if ed.Selection != nil && ed.Selection.Active && ed.Cursor != nil {
+		selectedStart, selectedEnd := ed.Selection.Range(ed.Cursor.Line, ed.Cursor.Col)
+		preserveSelection = selectedStart.Line == startLine && selectedStart.Col == startCol &&
+			selectedEnd.Line == endLine && selectedEnd.Col == endCol
+	}
+
 	delCmd := &undo.DeleteSelectionCommand{
 		StartLine: startLine, StartCol: startCol,
 		EndLine: endLine, EndCol: endCol,
@@ -300,6 +307,9 @@ func (e *PluginEditorAPI) Replace(startLine, startCol, endLine, endCol int, text
 	}
 	if ed.ApplyPluginEdit(insertCmd) {
 		changed = true
+	}
+	if preserveSelection {
+		ed.Selection.Start(startLine, col)
 	}
 
 	batch := &undo.BatchCommand{Commands: []undo.EditCommand{delCmd, insertCmd}}

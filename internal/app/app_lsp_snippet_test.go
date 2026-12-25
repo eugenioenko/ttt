@@ -193,6 +193,28 @@ func TestPluginEditsTransformSnippetStops(t *testing.T) {
 	}
 }
 
+func TestPluginReplaceKeepsSelectionOverReplacement(t *testing.T) {
+	a := completionTestApp(t, "a.go", "\n")
+	editor := a.EditorGroup.Editor
+	a.insertCompletion(ui.CompletionItem{
+		Label:            "pair",
+		InsertText:       "${1:foo} = $1",
+		InsertTextFormat: lsp.InsertTextFormatSnippet,
+	}, nil)
+
+	NewPluginEditorAPI(a).Replace(0, 0, 0, 3, "bar")
+	if !editor.Selection.Active || editor.Selection.Anchor.Line != 0 || editor.Selection.Anchor.Col != 0 ||
+		editor.Cursor.Line != 0 || editor.Cursor.Col != 3 {
+		t.Fatalf("selection after replacement = %+v, cursor = %+v, want range 0:0..0:3",
+			editor.Selection, editor.Cursor)
+	}
+
+	editor.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "x", tcell.ModNone))
+	if got := strings.TrimSuffix(strings.Join(editor.Buf.Lines, "\n"), "\n"); got != "x = x" {
+		t.Fatalf("buffer after typing over replacement = %q, want %q", got, "x = x")
+	}
+}
+
 func TestPluginEditsSynchronizePeerSnippetsBeforeCallbacks(t *testing.T) {
 	tests := []struct {
 		name string
