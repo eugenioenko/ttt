@@ -215,6 +215,67 @@ func TestPluginReplaceKeepsSelectionOverReplacement(t *testing.T) {
 	}
 }
 
+func TestPluginReplaceKeepsSelectionOverReplacementWithoutSnippet(t *testing.T) {
+	tests := []struct {
+		name        string
+		source      string
+		startLine   int
+		startCol    int
+		endLine     int
+		endCol      int
+		replacement string
+		wantLine    int
+		wantCol     int
+		wantText    string
+	}{
+		{
+			name:        "single line",
+			source:      "foo\n",
+			startLine:   0,
+			startCol:    1,
+			endLine:     0,
+			endCol:      3,
+			replacement: "bar",
+			wantLine:    0,
+			wantCol:     4,
+			wantText:    "fx\n",
+		},
+		{
+			name:        "multiline",
+			source:      "foo\nqux\n",
+			startLine:   0,
+			startCol:    0,
+			endLine:     1,
+			endCol:      3,
+			replacement: "a\nwide",
+			wantLine:    1,
+			wantCol:     4,
+			wantText:    "x\n",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a := completionTestApp(t, "a.go", tt.source)
+			editor := a.EditorGroup.Editor
+			api := NewPluginEditorAPI(a)
+			api.SetSelection(tt.startLine, tt.startCol, tt.endLine, tt.endCol)
+
+			api.Replace(tt.startLine, tt.startCol, tt.endLine, tt.endCol, tt.replacement)
+
+			if !editor.Selection.Active || editor.Selection.Anchor.Line != tt.startLine ||
+				editor.Selection.Anchor.Col != tt.startCol ||
+				editor.Cursor.Line != tt.wantLine || editor.Cursor.Col != tt.wantCol {
+				t.Fatalf("selection after replacement = %+v, cursor = %+v, want anchor %d:%d and cursor %d:%d",
+					editor.Selection, editor.Cursor, tt.startLine, tt.startCol, tt.wantLine, tt.wantCol)
+			}
+			editor.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "x", tcell.ModNone))
+			if got := strings.Join(editor.Buf.Lines, "\n"); got != tt.wantText {
+				t.Fatalf("buffer after typing over replacement = %q, want %q", got, tt.wantText)
+			}
+		})
+	}
+}
+
 func TestPluginEditsSynchronizePeerSnippetsBeforeCallbacks(t *testing.T) {
 	tests := []struct {
 		name string

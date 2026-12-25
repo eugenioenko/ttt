@@ -310,6 +310,15 @@ func (e *PluginEditorAPI) Replace(startLine, startCol, endLine, endCol int, text
 	}
 	if preserveSelection {
 		ed.Selection.Start(startLine, col)
+		if !ed.SnippetActive() {
+			parts := strings.Split(text, "\n")
+			ed.ResetCursorGoal()
+			ed.Cursor.Line = startLine + len(parts) - 1
+			ed.Cursor.Col = len([]rune(parts[len(parts)-1]))
+			if len(parts) == 1 {
+				ed.Cursor.Col += col
+			}
+		}
 	}
 
 	batch := &undo.BatchCommand{Commands: []undo.EditCommand{delCmd, insertCmd}}
