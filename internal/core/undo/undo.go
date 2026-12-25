@@ -68,7 +68,29 @@ func (s *UndoStack) EndTransaction() {
 	cmds := make([]EditCommand, len(s.undo)-idx)
 	copy(cmds, s.undo[idx:])
 	s.undo = s.undo[:idx]
-	s.undo = append(s.undo, &BatchCommand{Commands: cmds})
+	batch := &BatchCommand{Commands: cmds}
+	if pos := finalExplicitAfter(cmds[len(cmds)-1]); pos != nil {
+		batch.After = pos
+	}
+	s.undo = append(s.undo, batch)
+}
+
+// finalExplicitAfter returns the explicit After state of the last nested
+// entry, or nil when none was recorded.
+func finalExplicitAfter(cmd EditCommand) *EditPosition {
+	for {
+		batch, ok := cmd.(*BatchCommand)
+		if !ok {
+			return nil
+		}
+		if batch.After != nil {
+			return batch.After
+		}
+		if len(batch.Commands) == 0 {
+			return nil
+		}
+		cmd = batch.Commands[len(batch.Commands)-1]
+	}
 }
 
 func (s *UndoStack) MarkSaved() {

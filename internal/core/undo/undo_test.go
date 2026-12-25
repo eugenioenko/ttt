@@ -2,6 +2,7 @@ package undo
 
 import (
 	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/core/selection"
 	"strings"
 	"testing"
 )
@@ -911,6 +912,54 @@ func TestTransactionGroupsMultipleEdits(t *testing.T) {
 	s.Redo(b)
 	if b.Lines[0] != "hello there" {
 		t.Errorf("expected 'hello there' after redo, got '%s'", b.Lines[0])
+	}
+}
+
+func TestTransactionCarriesFinalNestedAfter(t *testing.T) {
+	b := &buffer.Buffer{Lines: []string{"hello"}}
+	s := &UndoStack{}
+
+	s.BeginTransaction()
+	s.BeginTransaction()
+	for i, r := range "ab" {
+		ins := &InsertRuneCommand{Line: 0, Col: 5 + i, Rune: r}
+		ins.Apply(b)
+		s.Push(ins)
+	}
+	wantSel := selection.Selection{Active: true, Anchor: selection.Position{Line: 0, Col: 2}}
+	s.SetTopAfter(EditPosition{Cursor: CursorPos{Line: 0, Col: 7}, Selection: wantSel})
+	s.EndTransaction()
+	s.EndTransaction()
+
+	s.Undo(b)
+	if b.Lines[0] != "hello" {
+		t.Fatalf("expected 'hello' after undo, got '%s'", b.Lines[0])
+	}
+	pos, sel := s.RedoWithSelection(b)
+	if pos == nil || pos.Line != 0 || pos.Col != 7 {
+		t.Fatalf("expected redo cursor (0,7), got %+v", pos)
+	}
+	if sel != wantSel {
+		t.Errorf("expected redo selection %+v, got %+v", wantSel, sel)
+	}
+}
+
+func TestTransactionFallsBackWithoutExplicitAfter(t *testing.T) {
+	b := &buffer.Buffer{Lines: []string{"hello"}}
+	s := &UndoStack{}
+
+	s.BeginTransaction()
+	s.BeginTransaction()
+	ins := &InsertStringCommand{Line: 0, Col: 5, Text: "!"}
+	ins.Apply(b)
+	s.Push(ins)
+	s.EndTransaction()
+	s.EndTransaction()
+
+	s.Undo(b)
+	pos := s.Redo(b)
+	if pos == nil || pos.Line != 0 || pos.Col != 6 {
+		t.Fatalf("expected fallback redo cursor (0,6), got %+v", pos)
 	}
 }
 
