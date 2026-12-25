@@ -466,7 +466,8 @@ func (e *EditorPaneWidget) syncSnippetSession(s *snippetSession) {
 					if candidate == other {
 						continue
 					}
-					if !snippetStopContains(s.stops[other], s.stops[candidate]) {
+					if !snippetStopContains(s.stops[other], s.stops[candidate]) &&
+						!snippetSameRange(s.stops[other], s.stops[candidate]) {
 						contained = false
 						break
 					}
@@ -515,6 +516,10 @@ func snippetStopContains(outer, inner snippetStop) bool {
 		return false
 	}
 	return outer.start != inner.start || outer.end != inner.end
+}
+
+func snippetSameRange(a, b snippetStop) bool {
+	return a.start == b.start && a.end == b.end
 }
 
 func (e *EditorPaneWidget) replaceSnippetRange(start, end selection.Position, text string) {
