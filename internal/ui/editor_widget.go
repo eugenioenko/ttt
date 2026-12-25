@@ -521,16 +521,26 @@ func (e *EditorPaneWidget) refreshFolds() {
 func (e *EditorPaneWidget) ExecCommand(cmd undo.EditCommand) { e.exec(cmd) }
 
 // ApplyPluginEdit moves active snippet stops across a plugin edit before it
-// changes the buffer.
-func (e *EditorPaneWidget) ApplyPluginEdit(cmd undo.EditCommand) {
+// changes the buffer. It reports whether the buffer changed.
+func (e *EditorPaneWidget) ApplyPluginEdit(cmd undo.EditCommand) bool {
 	if batch, ok := cmd.(*undo.BatchCommand); ok {
+		changed := false
 		for _, child := range batch.Commands {
-			e.ApplyPluginEdit(child)
+			if e.ApplyPluginEdit(child) {
+				changed = true
+			}
 		}
-		return
+		return changed
 	}
+	version := e.Buf.Version()
 	e.transformSnippetsFor(cmd)
 	cmd.Apply(e.Buf)
+	return e.Buf.Version() != version
+}
+
+// MarkBufferDirty marks the editor buffer for a change notification.
+func (e *EditorPaneWidget) MarkBufferDirty() {
+	e.bufferDirty = true
 }
 
 func (e *EditorPaneWidget) undoSelectionPosition() *undo.EditPosition {

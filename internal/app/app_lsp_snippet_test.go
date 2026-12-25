@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/gdamore/tcell/v3"
@@ -154,9 +155,19 @@ func TestPluginEditsTransformSnippetStops(t *testing.T) {
 			want: "xfoo = xfoo",
 		},
 		{
+			name: "insert multiline",
+			edit: func(a *App) { NewPluginEditorAPI(a).Insert(0, 1, "x\ny") },
+			want: "fx\nyoo = fx\nyoo",
+		},
+		{
 			name: "replace",
 			edit: func(a *App) { NewPluginEditorAPI(a).Replace(0, 0, 0, 3, "bar") },
 			want: "bar = bar",
+		},
+		{
+			name: "replace delete only",
+			edit: func(a *App) { NewPluginEditorAPI(a).Replace(0, 0, 0, 3, "") },
+			want: " = ",
 		},
 	}
 	for _, tt := range tests {
@@ -173,9 +184,8 @@ func TestPluginEditsTransformSnippetStops(t *testing.T) {
 			}
 
 			tt.edit(a)
-			editor.SyncPendingSnippets()
 
-			if got := editor.Buf.Lines[0]; got != tt.want {
+			if got := strings.TrimSuffix(strings.Join(editor.Buf.Lines, "\n"), "\n"); got != tt.want {
 				t.Fatalf("buffer = %q, want %q", got, tt.want)
 			}
 		})
@@ -207,7 +217,14 @@ func TestCompletionSnippetStopsFollowOnChangeEdits(t *testing.T) {
 	a := completionTestApp(t, "a.go", "\n")
 	editor := a.EditorGroup.Editor
 	api := NewPluginEditorAPI(a)
-	editor.OnChange = func() { api.Insert(0, 0, "x") }
+	edited := false
+	editor.OnChange = func() {
+		if edited {
+			return
+		}
+		edited = true
+		api.Insert(0, 0, "x")
+	}
 
 	a.insertCompletion(ui.CompletionItem{
 		Label:            "call",
