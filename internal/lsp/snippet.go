@@ -449,6 +449,9 @@ func (t snippetTransform) apply(value string) string {
 		matches = [][]int{loc}
 	}
 	if len(matches) == 0 {
+		if transformFormatHasElse(t.format) {
+			return expandTransformFormat(t.format, value, nil)
+		}
 		return value
 	}
 	var b strings.Builder
@@ -503,11 +506,8 @@ func expandTransformFormat(format []rune, value string, loc []int) string {
 			continue
 		}
 		if next == '{' {
-			j := i + 2
-			for j < len(format) && format[j] != '}' {
-				j++
-			}
-			if j >= len(format) {
+			j := transformFormatEnd(format, i+2)
+			if j < 0 {
 				b.WriteRune('$')
 				continue
 			}
@@ -537,22 +537,156 @@ func expandTransformBraced(value string, loc []int, inner string) string {
 	if rest == "" {
 		return group
 	}
-	if !strings.HasPrefix(rest, ":/") {
+	if after, ok := strings.CutPrefix(rest, ":/"); ok {
+		switch after {
+		case "upcase":
+			return strings.ToUpper(group)
+		case "downcase":
+			return strings.ToLower(group)
+		case "capitalize":
+			if group == "" {
+				return group
+			}
+			runes := []rune(group)
+			return strings.ToUpper(string(runes[0])) + strings.ToLower(string(runes[1:]))
+		}
 		return group
 	}
-	switch strings.TrimPrefix(rest, ":/") {
-	case "upcase":
-		return strings.ToUpper(group)
-	case "downcase":
-		return strings.ToLower(group)
-	case "capitalize":
-		if group == "" {
-			return group
-		}
-		runes := []rune(group)
-		return strings.ToUpper(string(runes[0])) + strings.ToLower(string(runes[1:]))
+	if len(rest) < 2 || !strings.HasPrefix(rest, ":") {
+		return group
 	}
-	return group
+	switch rest[1] {
+	case '+':
+		if group != "" {
+			return expandTransformFormat([]rune(rest[2:]), value, loc)
+		}
+		return ""
+	case '?':
+		ifText, elseText, hasElse := splitTransformCondition(rest[2:])
+		if group != "" {
+			return expandTransformFormat([]rune(ifText), value, loc)
+		}
+		if hasElse {
+			return expandTransformFormat([]rune(elseText), value, loc)
+		}
+		return ""
+	case '-':
+		if group == "" {
+			return expandTransformFormat([]rune(rest[2:]), value, loc)
+		}
+		return group
+	default:
+		if group == "" {
+			return expandTransformFormat([]rune(rest[1:]), value, loc)
+		}
+		return group
+	}
+}
+
+func transformFormatEnd(format []rune, start int) int {
+	depth := 1
+	for j := start; j < len(format); j++ {
+		if format[j] == '\\' && j+1 < len(format) {
+			j++
+			continue
+		}
+		if format[j] == '$' && j+1 < len(format) && format[j+1] == '{' {
+			depth++
+			j++
+			continue
+		}
+		if format[j] == '}' {
+			depth--
+			if depth == 0 {
+				return j
+			}
+		}
+	}
+	return -1
+}
+
+func splitTransformCondition(s string) (string, string, bool) {
+	depth := 0
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+1 < len(s) {
+			i++
+			continue
+		}
+		if s[i] == '$' && i+1 < len(s) && s[i+1] == '{' {
+			depth++
+			i++
+			continue
+		}
+		if s[i] == '}' && depth > 0 {
+			depth--
+			continue
+		}
+		if s[i] == ':' && depth == 0 {
+			return s[:i], s[i+1:], true
+		}
+	}
+	return s, "", false
+}
+
+func transformFormatHasElse(format []rune) bool {
+	for i := 0; i < len(format); i++ {
+		if format[i] == '\\' && i+1 < len(format) {
+			i++
+			continue
+		}
+		if format[i] != '$' || i+1 >= len(format) || format[i+1] != '{' {
+			continue
+		}
+		depth := 1
+		j := i + 2
+		for j < len(format) && depth > 0 {
+			if format[j] == '\\' && j+1 < len(format) {
+				j += 2
+				continue
+			}
+			if format[j] == '$' && j+1 < len(format) && format[j+1] == '{' {
+				depth++
+				j += 2
+				continue
+			}
+			if format[j] == '}' {
+				depth--
+				if depth == 0 {
+					break
+				}
+			}
+			j++
+		}
+		if depth == 0 {
+			if transformBracedHasElse(string(format[i+2 : j])) {
+				return true
+			}
+			i = j
+		}
+	}
+	return false
+}
+
+func transformBracedHasElse(inner string) bool {
+	digits := 0
+	for digits < len(inner) && isDigit(rune(inner[digits])) {
+		digits++
+	}
+	if digits == 0 {
+		return false
+	}
+	rest := inner[digits:]
+	if strings.HasPrefix(rest, ":/") || strings.HasPrefix(rest, ":+") {
+		return false
+	}
+	if strings.HasPrefix(rest, ":?") {
+		_, elseText, ok := splitTransformCondition(rest[2:])
+		return ok && elseText != ""
+	}
+	if strings.HasPrefix(rest, ":-") {
+		return rest[2:] != ""
+	}
+	return strings.HasPrefix(rest, ":") && rest[1:] != ""
 }
 
 func transformGroup(value string, loc []int, n int) string {

@@ -170,6 +170,51 @@ func TestExpandSnippetVariableTransforms(t *testing.T) {
 			stops: []SnippetStop{{Index: 2, Offset: 7}},
 		},
 		{
+			name: "conditional if capture",
+			src:  `${TM_CURRENT_WORD/(main)/${1:+yes}/}`,
+			text: `yes`,
+		},
+		{
+			name: "conditional if missing capture",
+			src:  `${TM_CURRENT_WORD/(main)(x)?/${2:+yes}/}`,
+			text: ``,
+		},
+		{
+			name: "conditional if else capture",
+			src:  `${TM_CURRENT_WORD/(main)/${1:?yes:no}/}`,
+			text: `yes`,
+		},
+		{
+			name: "conditional if else missing capture",
+			src:  `${TM_CURRENT_WORD/(main)(x)?/${2:?yes:no}/}`,
+			text: `no`,
+		},
+		{
+			name: "conditional else keeps capture",
+			src:  `${TM_CURRENT_WORD/(main)/${1:-fallback}/}`,
+			text: `main`,
+		},
+		{
+			name: "conditional else replaces missing capture",
+			src:  `${TM_CURRENT_WORD/(main)(x)?/${2:-fallback}/}`,
+			text: `fallback`,
+		},
+		{
+			name: "conditional default replaces missing capture",
+			src:  `${TM_CURRENT_WORD/(main)(x)?/${2:fallback}/}`,
+			text: `fallback`,
+		},
+		{
+			name: "conditional nested format in branch",
+			src:  `${TM_CURRENT_WORD/(main)/${1:?${1:/upcase}:no}/}`,
+			text: `MAIN`,
+		},
+		{
+			name: "conditional else on unmatched regex",
+			src:  `${TM_CURRENT_WORD/missing/${1:-fallback}/}`,
+			text: `fallback`,
+		},
+		{
 			name: "global option replaces every match",
 			src:  `${TM_FILENAME/./X/g}`,
 			text: `XXXXXXX`,
