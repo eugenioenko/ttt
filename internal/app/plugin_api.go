@@ -179,6 +179,9 @@ func (e *PluginEditorAPI) SetLine(line int, text string) {
 
 func (e *PluginEditorAPI) Insert(line, col int, text string) {
 	e.app.completion.flushAccepted()
+	if text == "" {
+		return
+	}
 	ed := e.group().Editor
 	if ed == nil || ed.Buf == nil || ed.Undo == nil {
 		return

@@ -103,22 +103,26 @@ func (s *snippetSession) transform(start, end, inserted selection.Position, grow
 		keepStops := make([]snippetStop, 0, len(s.stops))
 		keepTexts := make([]string, 0, len(s.texts))
 		for i, st := range s.stops {
-			remove := !st.preserveRange && i < len(s.texts) && s.texts[i] != "" &&
+			remove := st.index != s.current && !st.preserveRange && i < len(s.texts) && s.texts[i] != "" &&
 				!snippetPosLess(st.start, start) && !snippetPosLess(end, st.end)
 			if remove {
 				remove = false
 				for j, enclosing := range s.stops {
-					if i == j || snippetPosLess(st.start, enclosing.start) ||
-						snippetPosLess(enclosing.end, st.end) {
+					if i == j {
 						continue
 					}
-					if enclosing.start != st.start || enclosing.end != st.end {
-						remove = j < len(s.texts) && s.texts[j] != "" &&
-							!snippetPosLess(enclosing.start, start) &&
-							!snippetPosLess(end, enclosing.end)
-						if remove {
-							break
-						}
+					strictlyEnclosed := !snippetPosLess(st.start, enclosing.start) &&
+						!snippetPosLess(enclosing.end, st.end) &&
+						(enclosing.start != st.start || enclosing.end != st.end)
+					equalNested := snippetSameRange(st, enclosing) && enclosing.index < st.index
+					if !strictlyEnclosed && !equalNested {
+						continue
+					}
+					remove = j < len(s.texts) && s.texts[j] != "" &&
+						!snippetPosLess(enclosing.start, start) &&
+						!snippetPosLess(end, enclosing.end)
+					if remove {
+						break
 					}
 				}
 			}
@@ -620,12 +624,20 @@ func (e *EditorPaneWidget) replaceSnippetRange(start, end selection.Position, te
 }
 
 func (e *EditorPaneWidget) remapPendingSnippetStops(start, end, inserted selection.Position) {
+	mapPos := func(p selection.Position, isEnd bool) selection.Position {
+		return snippetMove(p, start, end, inserted, isEnd)
+	}
+	if e.Cursor != nil {
+		cursor := mapPos(selection.Position{Line: e.Cursor.Line, Col: e.Cursor.Col}, e.Selection != nil && e.Selection.Active)
+		e.Cursor.Line, e.Cursor.Col = cursor.Line, cursor.Col
+	}
+	if e.Selection != nil && e.Selection.Active {
+		e.Selection.Anchor = mapPos(e.Selection.Anchor, false)
+	}
 	for i := range e.pendingSnippetStops {
 		st := &e.pendingSnippetStops[i]
-		startPos := selection.Position{Line: st.StartLine, Col: st.StartCol}
-		endPos := selection.Position{Line: st.EndLine, Col: st.EndCol}
-		startPos = snippetMove(startPos, start, end, inserted, false)
-		endPos = snippetMove(endPos, start, end, inserted, true)
+		startPos := mapPos(selection.Position{Line: st.StartLine, Col: st.StartCol}, false)
+		endPos := mapPos(selection.Position{Line: st.EndLine, Col: st.EndCol}, true)
 		if snippetPosLess(endPos, startPos) {
 			endPos = startPos
 		}

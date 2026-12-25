@@ -235,6 +235,9 @@ func TestCompletionSnippetStopsFollowOnChangeEdits(t *testing.T) {
 	if got := editor.Buf.Lines[0]; got != "xcall(a, b)" {
 		t.Fatalf("buffer = %q", got)
 	}
+	if !editor.Selection.Active || editor.Selection.Anchor.Col != 6 || editor.Cursor.Col != 7 {
+		t.Fatalf("before tab cursor/selection = %+v/%+v", editor.Cursor, editor.Selection)
+	}
 	editor.HandleEvent(tcell.NewEventKey(tcell.KeyTab, "", 0))
 	if !editor.Selection.Active || editor.Selection.Anchor.Col != 9 || editor.Cursor.Col != 10 {
 		t.Fatalf("after tab cursor/selection = %+v/%+v", editor.Cursor, editor.Selection)

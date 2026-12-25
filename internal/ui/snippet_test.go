@@ -229,6 +229,38 @@ func TestSnippetReplacingEnclosingPlaceholderDropsCoveredNestedStop(t *testing.T
 	}
 }
 
+func TestSnippetEqualRangeStopRemovalUsesPlaceholderIdentity(t *testing.T) {
+	tests := []struct {
+		name        string
+		current     int
+		wantIndexes []int
+	}{
+		{name: "replacing parent removes child", current: 1, wantIndexes: []int{1}},
+		{name: "editing child preserves parent", current: 2, wantIndexes: []int{1, 2}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := &snippetSession{
+				current: tt.current,
+				stops: []snippetStop{
+					{index: 1, start: selection.Position{}, end: selection.Position{Col: 3}},
+					{index: 2, start: selection.Position{}, end: selection.Position{Col: 3}},
+				},
+				texts: []string{"foo", "foo"},
+			}
+			s.transform(selection.Position{}, selection.Position{Col: 3}, selection.Position{Col: 1}, true)
+			if len(s.stops) != len(tt.wantIndexes) || len(s.texts) != len(tt.wantIndexes) {
+				t.Fatalf("stops/texts = %#v/%#v, want indexes %v", s.stops, s.texts, tt.wantIndexes)
+			}
+			for i, want := range tt.wantIndexes {
+				if s.stops[i].index != want || s.texts[i] != "foo" {
+					t.Fatalf("stop/text %d = %#v/%q, want index %d and original text", i, s.stops[i], s.texts[i], want)
+				}
+			}
+		})
+	}
+}
+
 func TestSnippetFollowsEditBeforeIt(t *testing.T) {
 	e := newSnippetTestEditor("x = y")
 	e.StartSnippet([]SnippetStop{
