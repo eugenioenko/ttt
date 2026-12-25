@@ -198,8 +198,7 @@ func fillMirroredStops(text []rune, stops []parsedStop) []rune {
 				continue
 			}
 			if stops[j].Length > 0 && stops[j].Index != st.Index &&
-				(stops[j].Offset < at || (stops[j].Offset == at && j < i)) &&
-				at <= stops[j].Offset+stops[j].Length {
+				slices.Contains(st.owners, stops[j].id) {
 				stops[j].Length += len(insert)
 				continue
 			}

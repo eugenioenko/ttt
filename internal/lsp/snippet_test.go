@@ -51,6 +51,12 @@ func TestExpandSnippet(t *testing.T) {
 			stops: []SnippetStop{{Index: 1, Length: 7}, {Index: 2, Length: 3}, {Index: 2, Offset: 4, Length: 3}, {Index: 3, Offset: 7, Length: 3}},
 		},
 		{
+			name:  "mirror does not grow preceding sibling placeholder",
+			src:   `${1:foo}${2:bar}$1`,
+			text:  `foobarfoo`,
+			stops: []SnippetStop{{Index: 1, Length: 3}, {Index: 2, Offset: 3, Length: 3}, {Index: 1, Offset: 6, Length: 3}},
+		},
+		{
 			name:  "bare mirror copies primary",
 			src:   `${1:foo} $1`,
 			text:  `foo foo`,
