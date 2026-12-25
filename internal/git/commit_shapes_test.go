@@ -172,3 +172,26 @@ func TestCommitLogUnbornAndNonRepo(t *testing.T) {
 		t.Fatal("non-repository log unexpectedly succeeded")
 	}
 }
+
+func TestCommitFileDiffIgnoresUserDiffSettings(t *testing.T) {
+	dir := t.TempDir()
+	commitShapeGit(t, dir, "init", "-q")
+	commitShapeWrite(t, filepath.Join(dir, ".gitattributes"), []byte("*.txt diff=custom\n"))
+	commitShapeGit(t, dir, "config", "diff.custom.textconv", "echo converted")
+	commitShapeGit(t, dir, "config", "diff.submodule", "log")
+	t.Setenv("GIT_EXTERNAL_DIFF", "echo external")
+	for _, digit := range []string{"1", "2"} {
+		text := "text " + digit
+		submodule := strings.Repeat(digit, 40)
+		commitShapeWrite(t, filepath.Join(dir, "file.txt"), []byte(text+"\n"))
+		commitShapeGit(t, dir, "add", ".gitattributes", "file.txt")
+		commitShapeGit(t, dir, "update-index", "--add", "--cacheinfo", "160000,"+submodule+",sub")
+		commitShapeGit(t, dir, "commit", "-qm", text)
+		for path, added := range map[string]string{"file.txt": text, "sub": "Subproject commit " + submodule} {
+			patch, err := CommitFileDiff(dir, "HEAD", FileStatus{Path: path})
+			if err != nil || !strings.Contains(patch, "\n+"+added+"\n") {
+				t.Errorf("commit %s diff for %s = %q, %v", digit, path, patch, err)
+			}
+		}
+	}
+}
