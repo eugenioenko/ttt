@@ -409,7 +409,7 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 					CompletionItem: &CompletionItemClientCapabilities{
 						SnippetSupport: true,
 						ResolveSupport: &CompletionItemResolveSupport{
-							Properties: []string{"additionalTextEdits"},
+							Properties: []string{"additionalTextEdits", "documentation"},
 						},
 					},
 				},
@@ -541,6 +541,8 @@ func (c *Client) CompletionTriggerCharacters() []string {
 	}
 	return c.completionProvider.TriggerCharacters
 }
+
+func (c *Client) SupportsSignatureHelp() bool { return c.signatureHelp != nil }
 
 func (c *Client) TriggersSignatureHelp(ch string, active bool) bool {
 	opts := c.signatureHelp

@@ -90,6 +90,7 @@ func LspToUICompletions(items []lsp.CompletionItem, lines []string) []ui.Complet
 			Detail:           item.Detail,
 			InsertText:       item.InsertText,
 			InsertTextFormat: item.InsertTextFormat,
+			InsertTextMode:   item.InsertTextMode,
 			FilterText:       item.FilterText,
 			SortText:         item.SortText,
 			Kind:             lspKindToUI(item.Kind),

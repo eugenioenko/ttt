@@ -120,6 +120,7 @@ func (e *EditorPaneWidget) handleKey(kev *tcell.EventKey) EventResult {
 		} else {
 			e.execBackspace()
 		}
+		e.Edit = EditBackspace
 	case tcell.KeyDelete:
 		if e.ReadOnly {
 			return EventConsumed
@@ -144,6 +145,7 @@ func (e *EditorPaneWidget) handleKey(kev *tcell.EventKey) EventResult {
 			} else {
 				e.execRune(r)
 			}
+			e.Edit = EditTyped
 		}
 	case tcell.KeyBacktab:
 		if e.ReadOnly {
@@ -273,7 +275,7 @@ func (e *EditorPaneWidget) execEnter() {
 		}
 		extraIndent := indentOpeners[charBefore]
 		if extraIndent {
-			newIndent += e.indentUnit()
+			newIndent += e.IndentUnit()
 		}
 		if len(newIndent) > 0 {
 			indentCmd := &undo.InsertStringCommand{Line: e.Cursor.Line, Col: 0, Text: newIndent}

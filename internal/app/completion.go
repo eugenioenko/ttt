@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/eugenioenko/ttt/v2/internal/asynctask"
@@ -19,6 +20,7 @@ type completionState struct {
 	pathDelay *asynctask.Task[struct{}]
 	pathPopup *pathCompletionTarget
 	target    completionTarget
+	typed     completionTarget
 	lines     []string
 	col       int
 	debounce  *asynctask.Task[struct{}]
@@ -28,6 +30,8 @@ type completionState struct {
 	fallback  func()
 	callbacks []func()
 	signature *asynctask.Task[*SignatureHelpResult]
+
+	signatureDelay *asynctask.Task[struct{}]
 }
 
 type completionReply struct {
@@ -39,8 +43,8 @@ type completionReply struct {
 
 // A server may replace more than the current identifier, e.g. all of "bg-r" for
 // a Tailwind class or the opening quote of a JSON key. Keep the fixed part when
-// filtering as we type. It is optional for the primary, whose items can match
-// the identifier alone.
+// filtering as we type. When it is only punctuation it is optional for the
+// primary, whose items can match the identifier alone.
 func (r completionReply) setFilterPrefixes(target completionTarget, wireCol int, optional bool) {
 	if target.line < 0 || target.line >= len(r.lines) || target.start <= 0 {
 		return
@@ -64,7 +68,8 @@ func (r completionReply) setFilterPrefixes(target completionTarget, wireCol int,
 			col := min(lsp.UTF16ToRune(line, start), target.start)
 			prefixes[start] = string(runes[col:target.start])
 		}
-		r.items[i].FilterPrefix, r.items[i].FilterPrefixOpt = prefixes[start], optional
+		r.items[i].FilterPrefix = prefixes[start]
+		r.items[i].FilterPrefixOpt = optional && !strings.ContainsFunc(prefixes[start], isIdentRune)
 	}
 }
 
@@ -79,6 +84,26 @@ type completionTarget struct {
 func (a *App) currentCompletionTarget() completionTarget {
 	line, start, _ := a.identStart()
 	return completionTarget{buf: a.EditorGroup.ActiveBuffer(), line: line, start: start}
+}
+
+// suggestAfterEdit suggests only for typing. Backspace keeps suggestions going
+// in the word just typed, so correcting a typo brings them back. Undo, rename,
+// format and the like must not open a list that takes the next Enter or Tab.
+func (a *App) suggestAfterEdit(kind ui.EditKind) {
+	target := a.currentCompletionTarget()
+	switch {
+	case kind == ui.EditTyped:
+		a.completion.typed = target
+	case kind == ui.EditBackspace && (a.IsAutocompleteActive() || a.completion.typed == target):
+	default:
+		a.completion.typed = completionTarget{}
+		a.completion.cancelResolve()
+		if a.completion.debounce != nil {
+			a.completion.debounce.Stop()
+		}
+		return
+	}
+	a.ScheduleAutocomplete()
 }
 
 // ScheduleAutocomplete runs auto-suggest once typing pauses, if the cursor is
@@ -294,6 +319,7 @@ func (s *completionState) shutdown() {
 // again instead of breaking the line, and Escape did not stick.
 func (a *App) CloseAutocomplete() {
 	a.DismissAutocomplete()
+	a.completion.typed = completionTarget{}
 	if a.completion.debounce != nil {
 		a.completion.debounce.Stop()
 	}
@@ -319,5 +345,8 @@ func (a *App) DismissSignatureHelp() {
 	a.EditorGroup.SignatureHelp = nil
 	if a.completion.signature != nil {
 		a.completion.signature.Stop()
+	}
+	if a.completion.signatureDelay != nil {
+		a.completion.signatureDelay.Stop()
 	}
 }

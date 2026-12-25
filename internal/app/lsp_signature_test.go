@@ -128,6 +128,45 @@ func TestMultiLSPSignatureHelpRestartAndEmptyReply(t *testing.T) {
 	}
 }
 
+func TestSignatureHelpFollowsTheCursorOutOfTheCall(t *testing.T) {
+	for _, tc := range []struct {
+		name, primary string
+		edit          func(a *App, typeRune func(rune))
+		open          bool
+	}{
+		{"typing outside a call", "empty", func(_ *App, typeRune func(rune)) { typeRune('x') }, false},
+		{"typing while the server fails", "error", func(_ *App, typeRune func(rune)) { typeRune('x') }, true},
+		{"typing an argument", "go", func(_ *App, typeRune func(rune)) { typeRune('x') }, true},
+		{"deleting to the start of the line", "empty", func(a *App, _ func(rune)) {
+			a.EditorGroup.Editor.ExecCommand(&undo.DeleteSelectionCommand{EndCol: 1})
+			moveCursor(a, 0, 0)
+			a.NotifyLSPChange(a.EditorGroup.ActiveFilePath(), "go", a.editorBuffer().Lines)
+			a.CheckSignatureHelpTrigger()
+		}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, typeRune, _, _ := signatureTestApp(t, tc.primary)
+			for _, d := range a.lspDocumentTargets(a.EditorGroup.ActiveFilePath(), "go") {
+				_, err := a.lspDocumentClient(t.Context(), a.LspManager, d)
+				requireNoError(t, err)
+			}
+			sim := term.NewSimScreen()
+			requireNoError(t, sim.Init())
+			t.Cleanup(sim.Fini)
+			a.initTaskDelivery(term.NewTcellScreenFrom(sim))
+			a.lspDocs.beginRestart("extra", true)
+			a.ShowSignatureHelp(&SignatureHelpResult{Label: "old(value)"})
+			tc.edit(a, typeRune)
+			for range 2 {
+				syncFailureEvent(t, sim).(*taskDelivery).run()
+			}
+			if got := a.EditorGroup.SignatureHelp != nil; got != tc.open {
+				t.Fatalf("signature help open = %v, want %v", got, tc.open)
+			}
+		})
+	}
+}
+
 func TestMultiLSPSignatureHelpPasteIntoAnotherCall(t *testing.T) {
 	for _, when := range []string{"before fallback", "before delivery"} {
 		t.Run(when, func(t *testing.T) {

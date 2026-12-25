@@ -4,6 +4,8 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -107,6 +109,60 @@ func TestAutoSuggestNeedsCursorInTypedWord(t *testing.T) {
 			fire()
 			if got := a.completion.reads[0].Pending(); got != tt.want {
 				t.Fatalf("completion requested = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestAutoSuggestOnlyWhileTyping(t *testing.T) {
+	key := func(k tcell.Key, s string) func(*App) {
+		return func(a *App) {
+			a.EditorGroup.Editor.HandleEvent(tcell.NewEventKey(k, s, tcell.ModNone))
+			a.FlushEditorOnChange()
+			a.RefreshAutocomplete()
+		}
+	}
+	typed, backspace := key(tcell.KeyRune, "x"), key(tcell.KeyBackspace2, "")
+	edit := func(a *App) {
+		a.EditorGroup.Editor.ExecCommand(&undo.InsertRuneCommand{Line: 0, Col: 0, Rune: 'z'})
+		a.FlushEditorOnChange()
+	}
+	undoEdit := func(a *App) {
+		a.EditorGroup.Undo()
+		a.FlushEditorOnChange()
+	}
+	tests := []struct {
+		name  string
+		steps []func(*App)
+		want  bool
+	}{
+		{"typing", []func(*App){typed}, true},
+		{"backspace in an existing word", []func(*App){backspace}, false},
+		{"backspace over a typo", []func(*App){typed, backspace}, true},
+		{"backspace after Escape", []func(*App){typed, (*App).CloseAutocomplete, backspace}, false},
+		{"another edit", []func(*App){edit}, false},
+		{"another edit right after typing", []func(*App){typed, edit}, false},
+		{"undo", []func(*App){typed, undoEdit}, false},
+		{"undo with the list open", []func(*App){typed, func(a *App) {
+			a.ShowAutocomplete([]ui.CompletionItem{{Label: "wordxy"}}, nil)
+			if !a.IsAutocompleteActive() {
+				t.Fatal("list did not open")
+			}
+		}, undoEdit}, false},
+		{"enter", []func(*App){typed, key(tcell.KeyEnter, "")}, false},
+		{"typing after another edit", []func(*App){edit, typed}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a := completionTestApp(t, "a.go", "word\n")
+			manualAutoSuggest(t, a)
+			a.EditorGroup.Editor.OnChange = func() { a.suggestAfterEdit(a.EditorGroup.Editor.Edit) }
+			moveCursor(a, 0, 4)
+			for _, step := range tt.steps {
+				step(a)
+			}
+			if got := a.completion.debounce.Pending(); got != tt.want {
+				t.Fatalf("suggestions scheduled = %v, want %v", got, tt.want)
 			}
 		})
 	}
@@ -378,6 +434,53 @@ func TestCompletionEditWithAdditionalAutoImport(t *testing.T) {
 	}
 	if line, col := a.EditorGroup.ActiveCursor(); line != 3 || col != 22 {
 		t.Fatalf("cursor = %d:%d, want 3:22", line, col)
+	}
+}
+
+func TestCompletionIndentsLaterLines(t *testing.T) {
+	tests := []struct {
+		name, line, text string
+		tabs             bool
+		mode             int
+		want             []string
+	}{
+		{"nested", "    def s", "def s(self):\n    return 1", false, 0, []string{"    def s(self):", "        return 1"}},
+		{"tab indentation", "\ts", "s() {\n\treturn\n}", true, 0, []string{"\ts() {", "\t\treturn", "\t}"}},
+		{"tabs become spaces", "    s", "s() {\n\treturn\n}", false, 0, []string{"    s() {", "        return", "    }"}},
+		{"blank line stays empty", "    s", "s\n\nt", false, 0, []string{"    s", "", "    t"}},
+		{"server indents itself", "    s", "s\n      t", false, lsp.InsertTextModeAsIs, []string{"    s", "      t"}},
+		{"top level", "s", "s\n    t", false, 0, []string{"s", "    t"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a := completionTestApp(t, "a.py", tt.line)
+			a.EditorGroup.Editor.UseTabs, a.EditorGroup.Editor.TabSize = tt.tabs, 4
+			col := len([]rune(tt.line))
+			moveCursor(a, 0, col)
+			item := LspToUICompletions([]lsp.CompletionItem{{Label: "s", InsertTextMode: tt.mode}}, nil)[0]
+			start := len(tt.line) - len(strings.TrimLeft(tt.line, " \t"))
+			a.insertCompletion(item, &lsp.TextEdit{
+				Range:   lsp.Range{Start: lsp.Position{Character: start}, End: lsp.Position{Character: col}},
+				NewText: tt.text,
+			})
+			if got := a.EditorGroup.ActiveBuffer().Lines; !slices.Equal(got, append(slices.Clone(tt.want), "")) {
+				t.Fatalf("lines = %q, want %q", got, tt.want)
+			}
+			last := len(tt.want) - 1
+			if line, c := a.EditorGroup.ActiveCursor(); line != last || c != len([]rune(tt.want[last])) {
+				t.Fatalf("cursor = %d:%d, want the end of the last line", line, c)
+			}
+		})
+	}
+}
+
+func TestCompletionIndentStopsAtTheCursor(t *testing.T) {
+	a := completionTestApp(t, "a.py", "    tail")
+	moveCursor(a, 0, 2)
+	a.insertCompletion(ui.CompletionItem{InsertText: "x\ny"}, nil)
+	want := []string{"  x", "  y  tail", ""}
+	if got := a.EditorGroup.ActiveBuffer().Lines; !slices.Equal(got, want) {
+		t.Fatalf("lines = %q, want %q", got, want)
 	}
 }
 

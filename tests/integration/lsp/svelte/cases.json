@@ -30,5 +30,13 @@
     "file": "test.svelte",
     "at": "5:15",
     "expect": "4:22"
+  },
+  {
+    "check": "import",
+    "file": "test.svelte",
+    "at": "5:21",
+    "type": "\nareaOfCircl",
+    "accept": "areaOfCircle",
+    "expect": "import { areaOfCircle } from \"./shapes\""
   }
 ]

@@ -30,5 +30,13 @@
     "file": "src/main.rs",
     "at": "8:21",
     "expect": "2:4"
+  },
+  {
+    "check": "import",
+    "file": "src/main.rs",
+    "at": "8:35",
+    "type": "\nHashMa",
+    "accept": "HashMap",
+    "expect": "use std::collections::HashMap;"
   }
 ]

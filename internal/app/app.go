@@ -387,7 +387,7 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 		a.NotifyLSPChange(path, lang, a.EditorGroup.Editor.Buf.Lines)
 		a.pulls.cancelBackground(path, lang)
 		a.ScheduleDiagnosticPull(false)
-		a.ScheduleAutocomplete()
+		a.suggestAfterEdit(a.EditorGroup.Editor.Edit)
 		a.CheckSignatureHelpTrigger()
 		a.inlayHints.Schedule(false)
 		a.semanticTokens.Schedule(false)

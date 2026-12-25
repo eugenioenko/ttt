@@ -185,6 +185,20 @@ const checks = {
     await typeUntilShown(editor, type.at(-1), expected);
   },
 
+  async import(editor, { file, type, accept, expect: expected }) {
+    await editor.type(type.slice(0, -1));
+    await typeUntilShown(editor, type.at(-1), accept);
+    await editor.run("key tab");
+    await editor.until(async () => {
+      await editor.run("key ctrl+s");
+      const saved = readFileSync(join(editor.dir, file), "utf8");
+      return (
+        saved.includes(expected) &&
+        saved.replace(expected, "").includes(accept)
+      );
+    }, `accepting ${accept} never added: ${expected}`);
+  },
+
   async signature(editor, { type, expect: expected }) {
     await editor.type(type.slice(0, -1));
     await editor.run("key escape");
