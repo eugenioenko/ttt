@@ -1066,6 +1066,7 @@
   "plugins.updateAll": "Update All",
   "plugins.updateFailed": "Update Failed",
   "plugins.updateFailedReason": "Could not update {name}: {reason}",
+  "plugins.updateNotInstalledFromRepo": "This plugin was not installed from a repository, so it cannot be updated automatically. Reinstall it from the Plugins panel or update its files manually.",
   "plugins.updatePlugin": "Update Plugin",
   "pr.emptyDiffFor": "Empty diff for {path}",
   "pr.fileSChanged": "{groupName} · {filesCount} file(s) changed",

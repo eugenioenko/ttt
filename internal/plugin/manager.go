@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
 	"github.com/gdamore/tcell/v3"
 	lua "github.com/yuin/gopher-lua"
 )
@@ -552,7 +553,7 @@ func (m *Manager) installFromSubdir(repoURL, repoPath string) (*Plugin, error) {
 		return nil, fmt.Errorf("plugin %q already exists", manifest.Name)
 	}
 
-	if err := copyDir(srcDir, targetDir); err != nil {
+	if err := copyDir(tmpDir, srcDir, targetDir); err != nil {
 		_ = os.RemoveAll(targetDir)
 		return nil, fmt.Errorf("copy plugin: %w", err)
 	}
@@ -571,9 +572,33 @@ func (m *Manager) installFromSubdir(repoURL, repoPath string) (*Plugin, error) {
 	}, nil
 }
 
-func copyDir(src, dst string) error {
+// copyDir copies the subtree at src out of the clone at cloneRoot. Symlink
+// targets outside the clone are rejected: materializing them would import
+// host files into the plugin directory, past its fs.read grant.
+func copyDir(cloneRoot, src, dst string) error {
+	realClone, err := filepath.EvalSymlinks(cloneRoot)
+	if err != nil {
+		realClone = cloneRoot
+	}
+	return copyDirWithin(realClone, src, src, dst)
+}
+
+func pathWithin(root, target string) bool {
+	rel, err := filepath.Rel(root, target)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+func copyDirWithin(cloneRoot, subtreeRoot, src, dst string) error {
 	if err := os.MkdirAll(dst, 0755); err != nil {
 		return err
+	}
+	subtreeReal, err := filepath.EvalSymlinks(subtreeRoot)
+	if err != nil {
+		subtreeReal = subtreeRoot
+	}
+	subtreeAbs, err := filepath.Abs(subtreeRoot)
+	if err != nil {
+		subtreeAbs = subtreeRoot
 	}
 	entries, err := os.ReadDir(src)
 	if err != nil {
@@ -582,18 +607,73 @@ func copyDir(src, dst string) error {
 	for _, e := range entries {
 		srcPath := filepath.Join(src, e.Name())
 		dstPath := filepath.Join(dst, e.Name())
-		if e.IsDir() {
-			if err := copyDir(srcPath, dstPath); err != nil {
+		info, err := os.Lstat(srcPath)
+		if err != nil {
+			return err
+		}
+		switch {
+		case info.Mode()&os.ModeSymlink != 0:
+			// Preserve the link itself: reading a directory symlink as a
+			// file fails, and dereferencing changes the plugin's layout.
+			// A link is only preserved verbatim when its text stays inside
+			// the subtree and so does its final target; anything else in
+			// the clone is materialized, since the preserved text would
+			// traverse directories that are not installed.
+			target, err := os.Readlink(srcPath)
+			if err != nil {
 				return err
 			}
-		} else {
+			resolved, resolveErr := filepath.EvalSymlinks(srcPath)
+			if resolveErr == nil && !pathWithin(cloneRoot, resolved) {
+				return fmt.Errorf("symlink %s targets outside the clone", srcPath)
+			}
+			lexical := target
+			if !filepath.IsAbs(lexical) {
+				lexical = filepath.Join(filepath.Dir(srcPath), lexical)
+			}
+			preserve := resolveErr != nil || (pathWithin(subtreeReal, resolved) && pathWithin(subtreeAbs, lexical))
+			if preserve {
+				if err := os.Symlink(target, dstPath); err != nil {
+					return err
+				}
+				continue
+			}
+			targetInfo, err := os.Stat(srcPath)
+			if err != nil {
+				return err
+			}
+			switch {
+			case targetInfo.Mode().IsRegular():
+				data, err := os.ReadFile(srcPath)
+				if err != nil {
+					return err
+				}
+				if err := os.WriteFile(dstPath, data, targetInfo.Mode().Perm()); err != nil {
+					return err
+				}
+			case targetInfo.IsDir():
+				// The materialized directory becomes its own subtree root,
+				// so links back into it stay links instead of recursing.
+				if err := copyDirWithin(cloneRoot, resolved, resolved, dstPath); err != nil {
+					return err
+				}
+			default:
+				return fmt.Errorf("copy %s: unsupported file type %s", srcPath, targetInfo.Mode().Type())
+			}
+		case info.IsDir():
+			if err := copyDirWithin(cloneRoot, subtreeRoot, srcPath, dstPath); err != nil {
+				return err
+			}
+		case info.Mode().IsRegular():
 			data, err := os.ReadFile(srcPath)
 			if err != nil {
 				return err
 			}
-			if err := os.WriteFile(dstPath, data, 0644); err != nil {
+			if err := os.WriteFile(dstPath, data, info.Mode().Perm()); err != nil {
 				return err
 			}
+		default:
+			return fmt.Errorf("copy %s: unsupported file type %s", srcPath, info.Mode().Type())
 		}
 	}
 	return nil
@@ -744,7 +824,17 @@ func (u *PluginUpdate) Fetch() error {
 		return fmt.Errorf("plugin %q not found", u.name)
 	}
 	if u.repoPath != "" {
-		return u.fetchFromSubdir()
+		return u.fetchFromClone()
+	}
+	checkout, err := isGitCheckout(u.dir)
+	if err != nil {
+		return err
+	}
+	if !checkout {
+		if u.repo == "" {
+			return errors.New(i18n.Text("plugins.updateNotInstalledFromRepo"))
+		}
+		return u.fetchFromClone()
 	}
 
 	cmd := remoteGitCommand("-C", u.dir, "pull")
@@ -763,37 +853,50 @@ func (u *PluginUpdate) Fetch() error {
 	return nil
 }
 
-func (u *PluginUpdate) fetchFromSubdir() error {
+func (u *PluginUpdate) fetchFromClone() error {
 	if u.repo == "" {
 		return fmt.Errorf("plugin %q has no repository URL", u.name)
 	}
 
-	tmpDir, err := os.MkdirTemp("", "ttt-plugin-update-*")
-	if err != nil {
-		return fmt.Errorf("create temp dir: %w", err)
-	}
-	defer func() { _ = os.RemoveAll(tmpDir) }()
-
-	cmd := remoteGitCommand("clone", "--depth", "1", u.repo, tmpDir)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("git clone failed: %s: %s", err, strings.TrimSpace(string(out)))
-	}
-
-	srcDir := filepath.Join(tmpDir, u.repoPath)
-	manifest, err := LoadManifest(srcDir)
-	if err != nil {
-		return fmt.Errorf("invalid manifest after update: %w", err)
-	}
-
-	if err := prepareLanguageSources(u.sourceDir, manifest); err != nil {
-		return fmt.Errorf("prepare language source: %w", err)
-	}
-
-	if err := replacePluginDirectory(srcDir, u.dir); err != nil {
+	var manifest Manifest
+	if err := replacePluginDirectory(u.dir, func(next string) error {
+		var err error
+		manifest, err = u.stageClone(next)
+		return err
+	}); err != nil {
 		return err
 	}
 	u.manifest = manifest
 	return nil
+}
+
+func (u *PluginUpdate) stageClone(next string) (Manifest, error) {
+	// Install root checkouts as Git created them, including modes and symlinks.
+	cloneDir := next
+	if u.repoPath != "" {
+		cloneDir = filepath.Join(filepath.Dir(next), "clone")
+	}
+	cmd := remoteGitCommand("clone", "--depth", "1", u.repo, cloneDir)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return Manifest{}, fmt.Errorf("git clone failed: %s: %s", err, strings.TrimSpace(string(out)))
+	}
+
+	srcDir := filepath.Join(cloneDir, u.repoPath)
+	manifest, err := LoadManifest(srcDir)
+	if err != nil {
+		return Manifest{}, fmt.Errorf("invalid manifest after update: %w", err)
+	}
+
+	if err := prepareLanguageSources(u.sourceDir, manifest); err != nil {
+		return Manifest{}, fmt.Errorf("prepare language source: %w", err)
+	}
+
+	if u.repoPath != "" {
+		if err := copyDir(cloneDir, srcDir, next); err != nil {
+			return Manifest{}, fmt.Errorf("stage plugin files: %w", err)
+		}
+	}
+	return manifest, nil
 }
 
 // ApplyUpdate loads the update into a new Plugin, so panels and async callbacks
