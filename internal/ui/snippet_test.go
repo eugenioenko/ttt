@@ -499,6 +499,43 @@ func TestSnippetInsertAtChildStartKeepsEnclosingStart(t *testing.T) {
 	}
 }
 
+func TestSnippetInsertAtPrecedingSiblingShiftsFollowingStop(t *testing.T) {
+	e := newSnippetTestEditor("foo")
+	e.StartSnippet([]SnippetStop{
+		{Index: 1, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 0},
+		{Index: 2, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 3},
+		{Index: 0, StartLine: 0, StartCol: 3, EndLine: 0, EndCol: 3},
+	})
+	e.ExecCommand(&undo.InsertStringCommand{Line: 0, Col: 0, Text: "X"})
+	e.SyncSnippets()
+	s := e.snippetTop()
+	if s == nil {
+		t.Fatal("snippet session ended")
+	}
+	if got := s.stops[1]; got.start.Col != 1 || got.end.Col != 4 {
+		t.Fatalf("following stop = %+v, want columns 1..4", got)
+	}
+}
+
+func TestSnippetInsertAtChildStartKeepsParentStart(t *testing.T) {
+	e := newSnippetTestEditor("foo bar")
+	e.StartSnippet([]SnippetStop{
+		{Index: 2, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 7},
+		{Index: 3, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 3},
+		{Index: 0, StartLine: 0, StartCol: 7, EndLine: 0, EndCol: 7},
+	})
+	pressSnippetKey(e, tcell.KeyTab)
+	e.ExecCommand(&undo.InsertStringCommand{Line: 0, Col: 0, Text: "X"})
+	e.SyncSnippets()
+	s := e.snippetTop()
+	if s == nil {
+		t.Fatal("snippet session ended")
+	}
+	if got := s.stops[0]; got.start.Col != 0 || got.end.Col != 8 {
+		t.Fatalf("parent stop = %+v, want columns 0..8", got)
+	}
+}
+
 func TestNestedSnippetResumesParent(t *testing.T) {
 	e := newSnippetTestEditor("outer inner tail")
 	e.StartSnippet([]SnippetStop{

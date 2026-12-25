@@ -142,7 +142,7 @@ func (s *snippetSession) transform(start, end, inserted selection.Position, grow
 		retainStart := st.preserveRange || wasDeletedPeerRange || (growActive && st.index == s.current)
 		if !retainStart && growActive && prevStart == start {
 			for j, other := range original {
-				if j != i && other.start == prevStart && snippetStopContains(*st, other) {
+				if j > i && other.start == prevStart && other.index == s.current && snippetStopContains(*st, other) {
 					retainStart = true
 					break
 				}
