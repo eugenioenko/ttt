@@ -56,16 +56,16 @@ func (a *App) handleLSPRootCrashed(ev *LSPRootCrashed) {
 	}
 	a.handleLSPRootStopped(&LSPRootStopped{Server: ev.Server, Root: ev.Root})
 	pin := lspPin{server: ev.Server, root: ev.Root}
-	if !a.lspDocs.hasOpenRootDocuments(pin) {
-		delete(a.lspCrashRetries, pin)
-		return
-	}
+	hasDocs := a.lspDocs.hasOpenRootDocuments(pin)
 	retry := a.lspCrashRetries[pin]
 	if retry.pending {
-		if retry.stillCrashed() {
+		if hasDocs && retry.stillCrashed() {
 			return
 		}
-		retry = lspCrashRetry{}
+		retry = a.clearPendingLSPCrashRetry(pin, retry)
+	}
+	if !hasDocs {
+		return
 	}
 	if retry.attempts >= lspCrashMaxRestarts {
 		a.StatusWarn(i18n.Format("status.languageServerCrashedTooOften", i18n.Args{"server": ev.Server, "command": i18n.Text("command.lSPServerRestart")}))
@@ -103,22 +103,22 @@ func (a *App) handleLSPCrashRetry(ev *LSPCrashRetry) {
 	if !ok || !retry.pending || retry.generation != ev.Generation {
 		return
 	}
-	if !retry.stillCrashed() {
+	stillCrashed := retry.stillCrashed
+	a.clearPendingLSPCrashRetry(pin, retry)
+	if stillCrashed() && a.lspDocs.hasOpenRootDocuments(pin) {
+		a.restartLSPServer(ev.Server, ev.Root, true)
+	}
+}
+
+func (a *App) clearPendingLSPCrashRetry(pin lspPin, retry lspCrashRetry) lspCrashRetry {
+	if retry.windowExpired {
 		delete(a.lspCrashRetries, pin)
-		return
+		return lspCrashRetry{}
 	}
 	retry.pending = false
 	retry.stillCrashed = nil
-	if retry.windowExpired {
-		delete(a.lspCrashRetries, pin)
-	} else {
-		a.lspCrashRetries[pin] = retry
-	}
-	if !a.lspDocs.hasOpenRootDocuments(pin) {
-		delete(a.lspCrashRetries, pin)
-		return
-	}
-	a.restartLSPServer(ev.Server, ev.Root, true)
+	a.lspCrashRetries[pin] = retry
+	return retry
 }
 
 func (a *App) handleLSPCrashRetryWindowExpired(ev *LSPCrashRetryWindowExpired) {
