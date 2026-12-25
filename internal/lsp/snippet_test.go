@@ -289,6 +289,51 @@ func TestExpandSnippetUnknownVariableStopsDoNotOverflow(t *testing.T) {
 	}
 }
 
+func TestExpandSnippetResolvesOwnedMirrors(t *testing.T) {
+	tests := []struct {
+		name string
+		src  string
+		text string
+	}{
+		{
+			name: "mirrors after nested definition are outside",
+			src:  `${1:${2:x}}$1$2`,
+			text: `xxx`,
+		},
+		{
+			name: "nested mirror resolves to outside primary",
+			src:  `${1:foo $2} ${2:bar} $1`,
+			text: `foo bar bar foo bar`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := ExpandSnippet(tt.src, SnippetContext{})
+			if got.Text != tt.text {
+				t.Fatalf("text = %q, want %q", got.Text, tt.text)
+			}
+		})
+	}
+}
+
+func TestExpandSnippetNestedMirrorsDoNotGrowExponentially(t *testing.T) {
+	const n = 12
+	var src strings.Builder
+	for i := 1; i <= n; i++ {
+		fmt.Fprintf(&src, "${%d:", i)
+	}
+	src.WriteString("x")
+	src.WriteString(strings.Repeat("}", n))
+	for i := 1; i <= n; i++ {
+		fmt.Fprintf(&src, "$%d", i)
+	}
+
+	got := ExpandSnippet(src.String(), SnippetContext{})
+	if want := strings.Repeat("x", n+1); got.Text != want {
+		t.Fatalf("text = %q, want %q", got.Text, want)
+	}
+}
+
 func TestExpandSnippetUnterminatedDefaultsTerminate(t *testing.T) {
 	var b strings.Builder
 	for i := 1; i <= 200; i++ {
