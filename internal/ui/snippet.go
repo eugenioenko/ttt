@@ -624,6 +624,20 @@ func (e *EditorPaneWidget) replaceSnippetRange(start, end selection.Position, te
 }
 
 func (e *EditorPaneWidget) remapPendingSnippetStops(start, end, inserted selection.Position) {
+	e.remapCursorSelectionForSnippetEdit(start, end, inserted)
+	for i := range e.pendingSnippetStops {
+		st := &e.pendingSnippetStops[i]
+		startPos := snippetMove(selection.Position{Line: st.StartLine, Col: st.StartCol}, start, end, inserted, false)
+		endPos := snippetMove(selection.Position{Line: st.EndLine, Col: st.EndCol}, start, end, inserted, true)
+		if snippetPosLess(endPos, startPos) {
+			endPos = startPos
+		}
+		st.StartLine, st.StartCol = startPos.Line, startPos.Col
+		st.EndLine, st.EndCol = endPos.Line, endPos.Col
+	}
+}
+
+func (e *EditorPaneWidget) remapCursorSelectionForSnippetEdit(start, end, inserted selection.Position) {
 	mapPos := func(p selection.Position, isEnd bool) selection.Position {
 		return snippetMove(p, start, end, inserted, isEnd)
 	}
@@ -633,16 +647,6 @@ func (e *EditorPaneWidget) remapPendingSnippetStops(start, end, inserted selecti
 	}
 	if e.Selection != nil && e.Selection.Active {
 		e.Selection.Anchor = mapPos(e.Selection.Anchor, false)
-	}
-	for i := range e.pendingSnippetStops {
-		st := &e.pendingSnippetStops[i]
-		startPos := mapPos(selection.Position{Line: st.StartLine, Col: st.StartCol}, false)
-		endPos := mapPos(selection.Position{Line: st.EndLine, Col: st.EndCol}, true)
-		if snippetPosLess(endPos, startPos) {
-			endPos = startPos
-		}
-		st.StartLine, st.StartCol = startPos.Line, startPos.Col
-		st.EndLine, st.EndCol = endPos.Line, endPos.Col
 	}
 }
 

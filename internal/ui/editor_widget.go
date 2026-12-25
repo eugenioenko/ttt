@@ -532,6 +532,11 @@ func (e *EditorPaneWidget) ApplyPluginEdit(cmd undo.EditCommand) bool {
 		}
 		return changed
 	}
+	start, end, inserted, validSpan := snippetEditSpan(cmd, e.Buf)
+	pendingRemap := e.pendingSnippetRemap && e.pendingSnippetBuf == e.Buf && !e.snippetReplacingRange
+	if validSpan && !pendingRemap && e.snippetTop() != nil {
+		e.remapCursorSelectionForSnippetEdit(start, end, inserted)
+	}
 	version := e.Buf.Version()
 	e.transformSnippetsFor(cmd)
 	cmd.Apply(e.Buf)

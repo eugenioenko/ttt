@@ -192,6 +192,81 @@ func TestPluginEditsTransformSnippetStops(t *testing.T) {
 	}
 }
 
+func TestPluginEditsRemapActiveSnippetSelection(t *testing.T) {
+	tests := []struct {
+		name       string
+		line       string
+		stops      []ui.SnippetStop
+		edit       func(*PluginEditorAPI)
+		wantLine   string
+		anchorLine int
+		anchorCol  int
+		cursorLine int
+		cursorCol  int
+	}{
+		{
+			name: "insert before snippet",
+			line: "foo = foo",
+			stops: []ui.SnippetStop{
+				{Index: 1, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 3},
+				{Index: 1, StartLine: 0, StartCol: 6, EndLine: 0, EndCol: 9},
+			},
+			edit:      func(api *PluginEditorAPI) { api.Insert(0, 0, "long") },
+			wantLine:  "longfoo = longfoo",
+			anchorCol: 4,
+			cursorCol: 7,
+		},
+		{
+			name: "multiline insert before snippet",
+			line: "foo = foo",
+			stops: []ui.SnippetStop{
+				{Index: 1, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 3},
+				{Index: 1, StartLine: 0, StartCol: 6, EndLine: 0, EndCol: 9},
+			},
+			edit:       func(api *PluginEditorAPI) { api.Insert(0, 0, "x\ny") },
+			wantLine:   "x\nyfoo = x\nyfoo",
+			anchorLine: 1,
+			anchorCol:  1,
+			cursorLine: 1,
+			cursorCol:  4,
+		},
+		{
+			name: "replace before snippet",
+			line: "prefixfoo = foo",
+			stops: []ui.SnippetStop{
+				{Index: 1, StartLine: 0, StartCol: 6, EndLine: 0, EndCol: 9},
+				{Index: 1, StartLine: 0, StartCol: 12, EndLine: 0, EndCol: 15},
+			},
+			edit:      func(api *PluginEditorAPI) { api.Replace(0, 0, 0, 6, "long-prefix") },
+			wantLine:  "long-prefixfoo = long-prefixfoo",
+			anchorCol: 11,
+			cursorCol: 14,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a := completionTestApp(t, "a.go", tt.line+"\n")
+			editor := a.EditorGroup.Editor
+			editor.StartSnippet(tt.stops)
+			first := tt.stops[0]
+			editor.Selection.Start(first.StartLine, first.StartCol)
+			editor.Cursor.Line, editor.Cursor.Col = first.EndLine, first.EndCol
+
+			tt.edit(NewPluginEditorAPI(a))
+
+			if got := strings.TrimSuffix(strings.Join(editor.Buf.Lines, "\n"), "\n"); got != tt.wantLine {
+				t.Fatalf("buffer = %q, want %q", got, tt.wantLine)
+			}
+			if !editor.SnippetActive() || !editor.Selection.Active ||
+				editor.Selection.Anchor.Line != tt.anchorLine || editor.Selection.Anchor.Col != tt.anchorCol ||
+				editor.Cursor.Line != tt.cursorLine || editor.Cursor.Col != tt.cursorCol {
+				t.Fatalf("snippet/cursor/selection = %v/%+v/%+v, want active/cursor %d:%d/anchor %d:%d",
+					editor.SnippetActive(), editor.Cursor, editor.Selection, tt.cursorLine, tt.cursorCol, tt.anchorLine, tt.anchorCol)
+			}
+		})
+	}
+}
+
 func TestCompletionReplacementAtSecondSnippetOccurrenceUpdatesMirror(t *testing.T) {
 	a := completionTestApp(t, "a.go", "foo = foo tail\n")
 	editor := a.EditorGroup.Editor
