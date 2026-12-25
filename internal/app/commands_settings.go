@@ -146,6 +146,7 @@ func (a *App) ApplySettings(s config.Settings) {
 		a.language.updates.Stop()
 	}
 	*a.Settings = s
+	a.syncThemeWatch()
 	if v := a.settingsView; v != nil {
 		for _, syncBool := range v.syncBools {
 			syncBool()
@@ -300,49 +301,58 @@ func (a *App) ApplySettings(s config.Settings) {
 		a.Symbols.SetIcons(s.Appearance.Icons)
 	}
 
-	// An empty theme name means the built-in default, and must still be applied —
-	// otherwise switching back to it leaves the previous theme's colors on screen.
-	var themeBorders *term.BorderSet
-	if a.Screen != nil {
-		theme, ok := config.DefaultTheme(), s.Theme == ""
-		if !ok {
-			loaded, err := config.LoadTheme(s.Theme)
-			theme, ok = loaded, err == nil
-		}
-		if ok {
-			ApplyThemeStyles(a.Screen, theme, WithTransparentBackground(s.Editor.TransparentBackground), WithEditorSelectionStyle(s.Editor.SelectionStyle), WithPluginSelectionStyle(s.Plugins.SelectionStyle))
+	_ = a.ApplyTheme(prev.Theme)
+}
+
+func (a *App) ApplyTheme(previousTheme string) error {
+	s := a.Settings
+	var theme config.ThemeConfig
+	var err error
+	switch {
+	case s.Theme == "":
+		theme = config.DefaultTheme()
+	case s.Theme == a.themeWatchName && a.themeWatchPath != "":
+		// A missing external override must not silently switch to an embedded theme.
+		theme, err = config.LoadExternalTheme(a.themeWatchPath)
+	default:
+		theme, err = config.LoadTheme(s.Theme)
+	}
+
+	if err == nil {
+		if a.Palette != nil {
 			*a.Palette = BuildTerminalPalette(theme, WithTransparentBackground(s.Editor.TransparentBackground), WithTerminalSelectionStyle(s.Terminal.SelectionStyle))
-			borders := BuildBorderSet(theme.Borders)
-			*a.Borders = borders
-			themeBorders = &borders
+		}
+		if a.Screen != nil {
+			ApplyThemeStyles(a.Screen, theme, WithTransparentBackground(s.Editor.TransparentBackground), WithEditorSelectionStyle(s.Editor.SelectionStyle), WithPluginSelectionStyle(s.Plugins.SelectionStyle))
 			if a.Renderer != nil {
 				a.Renderer.Clear()
 			}
 			a.invalidateImageLayer()
-			// Semantic token colors are resolved against the theme when they
-			// are applied, so the tokens on screen must be recomputed. The name
-			// alone is not enough: a theme file can change under the same name.
-			themeChanged := s.Theme != prev.Theme || !reflect.DeepEqual(theme, a.appliedTheme)
-			a.appliedTheme = theme
-			if themeChanged {
+			// A file can change colors without changing the theme name.
+			if s.Theme != previousTheme || !reflect.DeepEqual(theme, a.appliedTheme) {
 				a.semanticTokens.ClearAll()
 				a.semanticTokens.RefreshAll()
 			}
 		}
-	} else if a.Palette != nil {
-		theme, ok := config.DefaultTheme(), s.Theme == ""
-		if !ok {
-			loaded, err := config.LoadTheme(s.Theme)
-			theme, ok = loaded, err == nil
-		}
-		if ok {
-			*a.Palette = BuildTerminalPalette(theme, WithTransparentBackground(s.Editor.TransparentBackground), WithTerminalSelectionStyle(s.Terminal.SelectionStyle))
-		}
+		a.appliedTheme = theme
 	}
+	// Settings can override the last good theme's borders even if loading failed.
+	borders := BuildBorderSet(a.appliedTheme.Borders)
+	a.applyBorderStyle(&borders)
+	return err
+}
 
-	// Overrides what the theme resolved, so it must run last and unconditionally.
-	// Passing the borders just built avoids reloading the theme from disk.
-	a.applyBorderStyle(themeBorders)
+func (a *App) ReloadActiveTheme() {
+	a.syncThemeWatch()
+	a.reloadActiveTheme(true)
+}
+
+func (a *App) reloadActiveTheme(notify bool) {
+	if err := a.ApplyTheme(a.Settings.Theme); err != nil {
+		a.StatusWarn(i18n.Format("theme.loadFailed", i18n.Args{"error": err.Error()}))
+	} else if notify {
+		a.StatusNotify(i18n.Text("status.themeReloaded"))
+	}
 }
 
 func registerSettingsCommands(app *App) {
@@ -352,6 +362,11 @@ func registerSettingsCommands(app *App) {
 	reg.Register(command.Command{
 		ID: "settings.reload", Title: i18n.Text("command.reloadSettings"),
 		Handler: app.ReloadSettings,
+	})
+
+	reg.Register(command.Command{
+		ID: "theme.reload", Title: i18n.Text("command.reloadTheme"),
+		Handler: app.ReloadActiveTheme,
 	})
 }
 

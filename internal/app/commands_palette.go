@@ -128,7 +128,9 @@ func (a *App) ShowThemePicker() {
 				return
 			}
 			applyTheme(theme)
+			a.appliedTheme = theme
 			a.Settings.Theme = name
+			a.syncThemeWatch()
 			a.persistSettings()
 		},
 		OnDismiss: func() {

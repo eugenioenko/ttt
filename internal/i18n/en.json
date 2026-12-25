@@ -331,6 +331,7 @@
   "command.pluginsUpdate": "Plugins: Update",
   "command.reloadFileFromDisk": "Reload File from Disk",
   "command.reloadSettings": "Reload Settings",
+  "command.reloadTheme": "Theme: Reload Active Theme",
   "command.removeFolder": "Remove Folder",
   "command.renameSymbol": "Rename Symbol",
   "command.reverseLines": "Reverse Lines",
@@ -1242,6 +1243,7 @@
   "settings.tabStyle": "Tab style",
   "settings.terminal": "Terminal",
   "settings.theme": "Theme",
+  "settings.themeAutoReload": "Automatically reload theme",
   "settings.transparentBackground": "Transparent background",
   "settings.tree": "Tree",
   "settings.trimTrailingWhitespace": "Trim trailing whitespace",
@@ -1375,6 +1377,7 @@
   "status.screenshotError": "Screenshot error: {error}",
   "status.screenshotSaved": "Screenshot saved: {path}",
   "status.settingsReloaded": "Settings reloaded",
+  "status.themeReloaded": "Theme reloaded",
   "status.shaCopiedToClipboard": "Commit SHA copied to clipboard",
   "status.skippedUnsavedOrChangedSinceTheSearch": "{msg}; skipped {items} (unsaved or changed since the search)",
   "status.sourceControlWarning": "Source control reported a warning for {repository}. See Output.",
@@ -1470,5 +1473,6 @@
   "borderAnimation.rgb": "I need to think in RGB",
   "borderAnimation.start": "&Think",
   "borderAnimation.text": "I need to think extra hard",
-  "borderAnimation.turnOff": "&Enough thinking"
+  "borderAnimation.turnOff": "&Enough thinking",
+  "theme.loadFailed": "Could not load theme: {error}"
 }
