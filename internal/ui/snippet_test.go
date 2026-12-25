@@ -397,6 +397,20 @@ func TestPluginEditSynchronizesPeerSnippetMirror(t *testing.T) {
 	if got := buf.Lines[0]; got != "fxoo = fxoo" {
 		t.Fatalf("buffer = %q, want %q; peer=%+v", got, "fxoo = fxoo", right.Editor.snippets.top)
 	}
+	peer := right.Editor.snippets.top
+	if peer == nil {
+		t.Fatal("peer snippet session ended after mirror synchronization")
+	}
+	if !peer.rangesValid(buf.Lines) {
+		t.Fatal("peer snippet ranges are invalid after mirror synchronization")
+	}
+	wantStops := []snippetStop{
+		{index: 1, start: selection.Position{Line: 0, Col: 0}, end: selection.Position{Line: 0, Col: 4}},
+		{index: 1, start: selection.Position{Line: 0, Col: 7}, end: selection.Position{Line: 0, Col: 11}},
+	}
+	if len(peer.stops) != len(wantStops) || peer.stops[0] != wantStops[0] || peer.stops[1] != wantStops[1] {
+		t.Fatalf("peer stops = %+v, want %+v", peer.stops, wantStops)
+	}
 }
 
 func TestSnippetPeerRangeKeepsReplacementAndShiftsEarlierEdits(t *testing.T) {
