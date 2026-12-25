@@ -1,6 +1,7 @@
 package lsp
 
 import (
+	"math"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -88,13 +89,21 @@ func assignUnknownVariableStops(stops []SnippetStop) []SnippetStop {
 			maxIndex = st.Index
 		}
 	}
-	for i := range stops {
-		if stops[i].Index == unknownVariableStop {
-			maxIndex++
-			stops[i].Index = maxIndex
+	out := stops[:0]
+	for _, st := range stops {
+		if st.Index != unknownVariableStop {
+			out = append(out, st)
+			continue
 		}
+		if maxIndex == math.MaxInt {
+			// No larger stop index is available; keep the variable name as text.
+			continue
+		}
+		maxIndex++
+		st.Index = maxIndex
+		out = append(out, st)
 	}
-	return stops
+	return out
 }
 
 // fillMirroredStops copies each primary placeholder's text into bare mirrors

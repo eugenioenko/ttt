@@ -2,6 +2,7 @@ package lsp
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 )
@@ -252,6 +253,39 @@ func TestExpandSnippetUnknownVariablesBecomePlaceholders(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestExpandSnippetUnknownVariableStopsDoNotOverflow(t *testing.T) {
+	got := ExpandSnippet(fmt.Sprintf(`${%d:foo} $CUSTOM_NAME $0`, math.MaxInt), SnippetContext{})
+	if got.Text != "foo CUSTOM_NAME " {
+		t.Fatalf("text = %q, want %q", got.Text, "foo CUSTOM_NAME ")
+	}
+	want := []SnippetStop{{Index: math.MaxInt, Length: 3}, {Index: 0, Offset: 16}}
+	if len(got.Stops) != len(want) {
+		t.Fatalf("stops = %#v, want %#v", got.Stops, want)
+	}
+	for i := range want {
+		if got.Stops[i] != want[i] {
+			t.Fatalf("stop %d = %#v, want %#v", i, got.Stops[i], want[i])
+		}
+	}
+	if first, ok := got.FirstStop(); !ok || first.Index != math.MaxInt {
+		t.Fatalf("FirstStop() = %#v, %v; want index %d", first, ok, math.MaxInt)
+	}
+
+	got = ExpandSnippet(fmt.Sprintf(`${%d:foo} $A $B`, math.MaxInt-1), SnippetContext{})
+	if got.Text != "foo A B" {
+		t.Fatalf("text = %q, want %q", got.Text, "foo A B")
+	}
+	want = []SnippetStop{{Index: math.MaxInt - 1, Length: 3}, {Index: math.MaxInt, Offset: 4, Length: 1}}
+	if len(got.Stops) != len(want) {
+		t.Fatalf("stops = %#v, want %#v", got.Stops, want)
+	}
+	for i := range want {
+		if got.Stops[i] != want[i] {
+			t.Fatalf("stop %d = %#v, want %#v", i, got.Stops[i], want[i])
+		}
 	}
 }
 
