@@ -193,11 +193,11 @@ func (e *PluginEditorAPI) Insert(line, col int, text string) {
 
 	if !strings.Contains(text, "\n") {
 		cmd := &undo.InsertStringCommand{Line: line, Col: col, Text: text}
-		cmd.Apply(ed.Buf)
+		ed.ApplyPluginEdit(cmd)
 		ed.Undo.Push(cmd)
 	} else {
 		cmd := &undo.PasteCommand{Line: line, Col: col, Text: text, Suffix: string(runes[col:])}
-		cmd.Apply(ed.Buf)
+		ed.ApplyPluginEdit(cmd)
 		ed.Undo.Push(cmd)
 	}
 	ed.FlushOnChange()
@@ -223,7 +223,7 @@ func (e *PluginEditorAPI) Replace(startLine, startCol, endLine, endCol int, text
 	if delCmd.ComputeDeleted(ed.Buf) == text {
 		return
 	}
-	delCmd.Apply(ed.Buf)
+	ed.ApplyPluginEdit(delCmd)
 
 	if text == "" {
 		ed.Undo.Push(delCmd)
@@ -239,7 +239,7 @@ func (e *PluginEditorAPI) Replace(startLine, startCol, endLine, endCol int, text
 		suffix := string([]rune(ed.Buf.Lines[startLine])[col:])
 		insertCmd = &undo.PasteCommand{Line: startLine, Col: col, Text: text, Suffix: suffix}
 	}
-	insertCmd.Apply(ed.Buf)
+	ed.ApplyPluginEdit(insertCmd)
 
 	batch := &undo.BatchCommand{Commands: []undo.EditCommand{delCmd, insertCmd}}
 	ed.Undo.Push(batch)

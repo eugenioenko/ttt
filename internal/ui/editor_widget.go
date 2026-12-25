@@ -517,6 +517,19 @@ func (e *EditorPaneWidget) refreshFolds() {
 
 func (e *EditorPaneWidget) ExecCommand(cmd undo.EditCommand) { e.exec(cmd) }
 
+// ApplyPluginEdit moves active snippet stops across a plugin edit before it
+// changes the buffer.
+func (e *EditorPaneWidget) ApplyPluginEdit(cmd undo.EditCommand) {
+	if batch, ok := cmd.(*undo.BatchCommand); ok {
+		for _, child := range batch.Commands {
+			e.ApplyPluginEdit(child)
+		}
+		return
+	}
+	e.transformSnippetsFor(cmd)
+	cmd.Apply(e.Buf)
+}
+
 func (e *EditorPaneWidget) undoSelectionPosition() *undo.EditPosition {
 	if e.Selection == nil || !e.Selection.Active {
 		return nil

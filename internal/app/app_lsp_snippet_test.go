@@ -142,6 +142,46 @@ func TestAcceptedSnippetTabMovesBetweenPlaceholders(t *testing.T) {
 	}
 }
 
+func TestPluginEditsTransformSnippetStops(t *testing.T) {
+	tests := []struct {
+		name string
+		edit func(a *App)
+		want string
+	}{
+		{
+			name: "insert",
+			edit: func(a *App) { NewPluginEditorAPI(a).Insert(0, 0, "x") },
+			want: "xfoo = xfoo",
+		},
+		{
+			name: "replace",
+			edit: func(a *App) { NewPluginEditorAPI(a).Replace(0, 0, 0, 3, "bar") },
+			want: "bar = bar",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a := completionTestApp(t, "a.go", "\n")
+			editor := a.EditorGroup.Editor
+			a.insertCompletion(ui.CompletionItem{
+				Label:            "pair",
+				InsertText:       "${1:foo} = $1",
+				InsertTextFormat: lsp.InsertTextFormatSnippet,
+			}, nil)
+			if got := editor.Buf.Lines[0]; got != "foo = foo" {
+				t.Fatalf("buffer before edit = %q", got)
+			}
+
+			tt.edit(a)
+			editor.SyncPendingSnippets()
+
+			if got := editor.Buf.Lines[0]; got != tt.want {
+				t.Fatalf("buffer = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestCompletionReplacementAtSecondSnippetOccurrenceUpdatesMirror(t *testing.T) {
 	a := completionTestApp(t, "a.go", "foo = foo tail\n")
 	editor := a.EditorGroup.Editor
