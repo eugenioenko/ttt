@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
@@ -93,6 +94,31 @@ func TestSnippetRepeatedPlaceholderMirrorsAndUndoesTogether(t *testing.T) {
 	e.Undo.Undo(e.Buf)
 	if got := e.Buf.Lines[0]; got != "x = x" {
 		t.Fatalf("one undo = %q, want %q", got, "x = x")
+	}
+}
+
+func TestSnippetNonCurrentMirrorMultilineReplacementKeepsRange(t *testing.T) {
+	e := newSnippetTestEditor("foo = old tail")
+	e.StartSnippet([]SnippetStop{
+		{Index: 1, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 3},
+		{Index: 2, StartLine: 0, StartCol: 6, EndLine: 0, EndCol: 9},
+	})
+
+	e.replaceSnippetRange(selection.Position{Line: 0, Col: 6}, selection.Position{Line: 0, Col: 9}, "long\ntext")
+
+	if got := strings.Join(e.Buf.Lines, "\n"); got != "foo = long\ntext tail" {
+		t.Fatalf("buffer = %q", got)
+	}
+	s := e.snippetTop()
+	if s.current != 1 {
+		t.Fatalf("current = %d, want 1", s.current)
+	}
+	st := s.stops[1]
+	if st.start != (selection.Position{Line: 0, Col: 6}) || st.end != (selection.Position{Line: 1, Col: 4}) {
+		t.Fatalf("target range = %+v..%+v", st.start, st.end)
+	}
+	if got := snippetRangeText(e.Buf.Lines, st.start, st.end); got != "long\ntext" {
+		t.Fatalf("target text = %q", got)
 	}
 }
 

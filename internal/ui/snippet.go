@@ -26,8 +26,9 @@ type snippetSession struct {
 }
 
 type snippetStop struct {
-	index      int
-	start, end selection.Position
+	index         int
+	start, end    selection.Position
+	preserveRange bool
 }
 
 type snippetStack struct {
@@ -102,7 +103,7 @@ func (s *snippetSession) transform(start, end, inserted selection.Position, grow
 		keepStops := make([]snippetStop, 0, len(s.stops))
 		keepTexts := make([]string, 0, len(s.texts))
 		for i, st := range s.stops {
-			remove := i < len(s.texts) && s.texts[i] != "" &&
+			remove := !st.preserveRange && i < len(s.texts) && s.texts[i] != "" &&
 				!snippetPosLess(st.start, start) && !snippetPosLess(end, st.end)
 			if remove {
 				remove = false
@@ -138,7 +139,7 @@ func (s *snippetSession) transform(start, end, inserted selection.Position, grow
 		prevStart := st.start
 		wasDeletedPeerRange := !growActive && i < len(s.texts) && s.texts[i] != "" &&
 			st.start == st.end
-		retainStart := wasDeletedPeerRange || (growActive && st.index == s.current)
+		retainStart := st.preserveRange || wasDeletedPeerRange || (growActive && st.index == s.current)
 		if !retainStart && growActive && prevStart == start {
 			for j, other := range original {
 				if j != i && other.start == prevStart && snippetStopContains(*st, other) {
@@ -552,6 +553,7 @@ func (e *EditorPaneWidget) syncSnippetSession(s *snippetSession) {
 			if snippetRangeText(e.Buf.Lines, st.start, st.end) == newText {
 				continue
 			}
+			s.stops[i].preserveRange = true
 			e.replaceSnippetRange(st.start, st.end, newText)
 		}
 		resolved[idx] = true
@@ -570,6 +572,8 @@ func snippetSameRange(a, b snippetStop) bool {
 }
 
 func (e *EditorPaneWidget) replaceSnippetRange(start, end selection.Position, text string) {
+	e.markSnippetReplaceTargets(start, end)
+	defer e.clearSnippetReplaceTargets()
 	if snippetPosLess(start, end) {
 		del := &undo.DeleteSelectionCommand{
 			StartLine: start.Line, StartCol: start.Col,
@@ -603,6 +607,38 @@ func (e *EditorPaneWidget) replaceSnippetRange(start, end selection.Position, te
 		}
 	}
 	e.remapAfterSnippetReplace(start, end, text)
+}
+
+func (e *EditorPaneWidget) markSnippetReplaceTargets(start, end selection.Position) {
+	for _, stack := range e.allSnippetStacks() {
+		for cur := stack.top; cur != nil; cur = cur.parent {
+			for i := range cur.stops {
+				if cur.stops[i].preserveRange {
+					return
+				}
+			}
+		}
+	}
+	for _, stack := range e.allSnippetStacks() {
+		for cur := stack.top; cur != nil; cur = cur.parent {
+			for i := range cur.stops {
+				st := &cur.stops[i]
+				if st.start == start && st.end == end {
+					st.preserveRange = true
+				}
+			}
+		}
+	}
+}
+
+func (e *EditorPaneWidget) clearSnippetReplaceTargets() {
+	for _, stack := range e.allSnippetStacks() {
+		for cur := stack.top; cur != nil; cur = cur.parent {
+			for i := range cur.stops {
+				cur.stops[i].preserveRange = false
+			}
+		}
+	}
 }
 
 func (e *EditorPaneWidget) remapAfterSnippetReplace(start, end selection.Position, text string) {

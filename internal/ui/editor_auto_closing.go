@@ -181,7 +181,12 @@ func (e *EditorPaneWidget) applyAutoClosingEdit(cmd undo.EditCommand) {
 		case *undo.InsertStringCommand:
 			start = selection.Position{Line: c.Line, Col: c.Col}
 			end = start
-			inserted.Col = len([]rune(c.Text))
+			lines := strings.Split(c.Text, "\n")
+			if len(lines) == 1 {
+				inserted.Col = len([]rune(lines[0]))
+			} else {
+				inserted = selection.Position{Line: len(lines) - 1, Col: len([]rune(lines[len(lines)-1]))}
+			}
 		case *undo.DeleteRuneCommand:
 			start = selection.Position{Line: c.Line, Col: c.Col}
 			end = selection.Position{Line: c.Line, Col: c.Col + 1}
