@@ -132,13 +132,23 @@ func (s *snippetSession) transform(start, end, inserted selection.Position, grow
 		s.stops = keepStops
 		s.texts = keepTexts
 	}
+	original := append([]snippetStop(nil), s.stops...)
 	for i := range s.stops {
 		st := &s.stops[i]
 		prevStart := st.start
 		wasDeletedPeerRange := !growActive && i < len(s.texts) && s.texts[i] != "" &&
 			st.start == st.end
+		retainStart := wasDeletedPeerRange || (growActive && st.index == s.current)
+		if !retainStart && growActive && prevStart == start {
+			for j, other := range original {
+				if j != i && other.start == prevStart && snippetStopContains(*st, other) {
+					retainStart = true
+					break
+				}
+			}
+		}
 		st.start = snippetMove(st.start, start, end, inserted, false)
-		if prevStart == start && (wasDeletedPeerRange || (growActive && st.index == s.current)) {
+		if prevStart == start && retainStart {
 			st.start = prevStart
 		}
 		st.end = snippetMove(st.end, start, end, inserted, true)

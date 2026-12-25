@@ -447,6 +447,32 @@ func TestExternalUnmappedEditInvalidatesSharedSnippet(t *testing.T) {
 	}
 }
 
+func TestSnippetInsertAtChildStartKeepsEnclosingStart(t *testing.T) {
+	e := newSnippetTestEditor("foo bar / foo bar")
+	e.StartSnippet([]SnippetStop{
+		{Index: 1, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 7},
+		{Index: 2, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 3},
+		{Index: 3, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 0},
+		{Index: 1, StartLine: 0, StartCol: 10, EndLine: 0, EndCol: 17},
+	})
+	pressSnippetKey(e, tcell.KeyTab)
+	e.ExecCommand(&undo.InsertStringCommand{Line: 0, Col: 0, Text: "X"})
+	e.SyncSnippets()
+	if got := e.Buf.Lines[0]; got != "Xfoo bar / Xfoo bar" {
+		t.Fatalf("buffer = %q, want %q", got, "Xfoo bar / Xfoo bar")
+	}
+	s := e.snippetTop()
+	if s == nil {
+		t.Fatal("snippet session ended")
+	}
+	if got := s.stops[0]; got.start.Line != 0 || got.start.Col != 0 || got.end.Col != 8 {
+		t.Fatalf("parent stop = %+v, want 0..8", got)
+	}
+	if got := s.stops[2]; got.start.Col != 1 || got.end.Col != 1 {
+		t.Fatalf("sibling stop = %+v, want column 1", got)
+	}
+}
+
 func TestNestedSnippetResumesParent(t *testing.T) {
 	e := newSnippetTestEditor("outer inner tail")
 	e.StartSnippet([]SnippetStop{
