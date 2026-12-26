@@ -82,6 +82,7 @@ type EditorPaneWidget struct {
 	OnChange                         func()
 	Edit                             EditKind
 	bufferDirty                      bool
+	deferFolds                       bool
 	Multi                            *multicursor.MultiCursor
 	gutterHover                      bool
 	gutterHoverLine                  int
@@ -474,8 +475,20 @@ const asyncFoldLines = 50_000
 
 func (e *EditorPaneWidget) refreshFoldsAfterEdit(version uint64, prevLines int) {
 	if e.remapFolds(version) || len(e.Buf.Lines) != prevLines {
-		e.refreshFolds()
+		if !e.deferFolds {
+			e.refreshFolds()
+		}
 	}
+}
+
+// DeferFolds recomputes the fold ranges once after all edits made by fn.
+func (e *EditorPaneWidget) DeferFolds(fn func()) {
+	e.deferFolds = true
+	defer func() {
+		e.deferFolds = false
+		e.refreshFolds()
+	}()
+	fn()
 }
 
 func (e *EditorPaneWidget) remapFolds(version uint64) bool {
