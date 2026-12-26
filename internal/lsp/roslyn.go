@@ -38,6 +38,7 @@ const (
 	RoslynCommandCompletionComplexEdit = "roslyn.client.completionComplexEdit"
 	RoslynCommandFixAllCodeAction      = "roslyn.client.fixAllCodeAction"
 	RoslynCommandNestedCodeAction      = "roslyn.client.nestedCodeAction"
+	RoslynCommandPeekReferences        = "roslyn.client.peekReferences"
 )
 
 // RoslynCodeActionResolveData is the Data Roslyn attaches to unresolved code
@@ -70,6 +71,23 @@ func ParseRoslynCompletionComplexEdit(command Command) (edit TextEdit, snippet b
 		return TextEdit{}, false, 0, false
 	}
 	return edit, snippet, newOffset, true
+}
+
+// ParseRoslynPeekReferences returns the document URI and UTF-16 position carried
+// by a roslyn.client.peekReferences code lens command.
+func ParseRoslynPeekReferences(command Command) (string, Position, bool) {
+	if command.Command != RoslynCommandPeekReferences || len(command.Arguments) < 2 {
+		return "", Position{}, false
+	}
+	var uri string
+	if err := json.Unmarshal(command.Arguments[0], &uri); err != nil || uri == "" {
+		return "", Position{}, false
+	}
+	var pos Position
+	if err := json.Unmarshal(command.Arguments[1], &pos); err != nil || pos.Line < 0 || pos.Character < 0 {
+		return "", Position{}, false
+	}
+	return uri, pos, true
 }
 
 func isRoslynServer(serverKey string, command []string) bool {

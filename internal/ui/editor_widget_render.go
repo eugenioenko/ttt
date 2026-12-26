@@ -264,6 +264,7 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 	e.rowMap = layout.appendRows(e.rowMap[:0], e.Viewport.TopLine, e.topOffset(), h)
 	e.rowMapTop = e.Viewport.TopLine
 	e.rowMapOffset = e.topOffset()
+	e.noteHits = e.noteHits[:0]
 	decorateLinks := e.beginLinkFrame()
 	topRow := e.topRow(layout)
 	var indentGuideSpans []indentGuideBlankSpan

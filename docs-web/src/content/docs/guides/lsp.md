@@ -440,6 +440,16 @@ These settings control TTT's requests and display. The server's own hint prefere
 
 TTT requests hints for the whole document after the active file settles, so hints appear without scrolling. When the server advertises `resolveProvider`, hovering a hint shows its tooltip (or the tooltip of the label part under the pointer), resolving it on first hover when the tooltip was left out. TTT advertises `tooltip` and `label.tooltip` as resolvable, so a hint keeps its label parts and their tooltips when it is sent back to the server; a part's `location` and `command` are preserved but not used, as hints have no click target. A hint's `textEdits` are not applied, and a server asking for a refresh with `workspace/inlayHint/refresh` re-requests hints for every open file it serves.
 
+### Code lens
+
+Code lenses are **off by default**. Enable them from **Options → Code Assist → Code Lens**, use **Toggle Code Lens** in the command palette, or set `lsp.codeLens` to `true`.
+
+For servers that advertise `codeLensProvider`, TTT requests lenses for the active document after edits settle and when you switch tabs. TTT requests lenses only from the primary server for the document, so secondary servers that advertise `codeLensProvider` do not contribute lenses. To keep both servers enabled, set `order` in each entry under `lsp.servers` so the desired lens provider sorts first; lower values have higher priority.
+
+Lenses on the same line share one horizontal row above it when they fit; otherwise, they wrap onto additional rows. A single title that is too long also wraps onto additional rows rather than being skipped. Click an individual title to run its command. TTT handles `editor.action.showReferences` locally: one location becomes a jump, while multiple locations open the references panel. `roslyn.client.peekReferences` sends a `textDocument/references` request using the document and position in the lens arguments, then shows the returned locations. Other commands are sent through `workspace/executeCommand`. When the server advertises `resolveProvider`, TTT resolves lenses that arrive without a command with `codeLens/resolve` before drawing them.
+
+Commandless lenses and lenses whose line is outside the document are skipped. A server asking for a refresh with `workspace/codeLens/refresh` re-requests lenses for every open file it serves. Turning the feature off clears displayed lenses and stops new requests.
+
 ### Semantic tokens
 
 Semantic highlighting is **off by default**. Turn it on in **Settings → LSP → Semantic Highlighting** and select **Apply**, or use **Options → Code Assist → Semantic Highlighting**. The command palette also offers **Toggle Semantic Highlighting**. Changes take effect across open files without restarting.
@@ -664,6 +674,7 @@ You can also run **LSP: Show Server Log** from the command palette. It opens the
 | Server Restart | *(palette only)* | Restart the language server for the current file |
 | Show Server Log | *(palette only)* | Open the OUTPUT panel and show the server state for the current file |
 | Diagnostics | *(automatic)* | Error/warning squiggles, status bar summary, hover popup |
+| Code Lens | *(click)* | Click an action row above a line to run the server's command |
 
 ## Auto-Completion
 
@@ -774,6 +785,7 @@ All LSP settings are nested under `lsp.*` in `settings.json`. Autocomplete setti
 | `lsp.providerGracePeriod` | int | `100` | Milliseconds to wait for the primary after another server finds a navigation target. Set to `0` to use the first useful reply immediately. |
 | `lsp.hoverDelay` | number | `500` | Delay in milliseconds before showing hover info |
 | `lsp.inlayHints` | boolean or null | `null` | Global override for inlay hints. `true` or `false` overrides per-server and per-language settings; omitted or `null` uses those settings, with hints off when none enable them. See [Inlay hints](#inlay-hints). |
+| `lsp.codeLens` | boolean | `false` | Show and request code lenses from language servers. See [Code lens](#code-lens). |
 | `lsp.semanticTokens` | boolean | `false` | Color identifiers from the language server's semantic tokens. A `false` value sends no requests and clears tokens already shown. See [Semantic tokens](#semantic-tokens). |
 | `lsp.shareServers` | boolean | `true` | Use one language server for all open folders and files. `false` starts one per folder, or one per project for files opened without a folder. Servers with a non-empty `rootMarkers` start one per project either way. See [Project roots](#project-roots-the-rootmarkers-field). |
 | `lsp.saveOnRename` | boolean | `false` | Auto-save files affected by a rename |

@@ -97,21 +97,40 @@ type DiffOverlay struct {
 
 // NoteText is a note the pane wraps to its own width. Blank lines separate
 // paragraphs. Indent is in terminal columns and is dropped when it would
-// leave the note less than half the width.
+// leave the note less than half the width. Above draws the note above its
+// line instead of below it. NoFill leaves the rest of the row in the editor
+// background. NoPad drops the leading space before the text. Action, when
+// set, makes the note clickable.
 type NoteText struct {
 	Text   string
 	Indent int
 	Style  term.Style
 	// MaxWidth caps the text's width in columns; 0 uses the pane's width.
 	MaxWidth int
+	Above    bool
+	Inline   bool
+	NoFill   bool
+	NoPad    bool
+	Action   string
 }
 
 // NoteRow is one row of text drawn between buffer lines. Indent is in
-// terminal columns.
+// terminal columns. Above marks a row anchored above its line rather than
+// below the previous one; NoFill leaves trailing cells in the editor
+// background; Action is the click target of a clickable row.
 type NoteRow struct {
+	Text     string
+	Indent   int
+	Style    term.Style
+	Above    bool
+	NoFill   bool
+	Action   string
+	Segments []NoteSegment
+}
+
+type NoteSegment struct {
 	Text   string
-	Indent int
-	Style  term.Style
+	Action string
 }
 
 // ColSpan highlights the runes [Start, End) of one buffer line.
@@ -729,16 +748,46 @@ func diffGutterDigits(o *DiffOverlay) int {
 	return 0
 }
 
+type noteActionHit struct {
+	y, x1, x2 int
+	action    string
+}
+
 func (e *EditorPaneWidget) renderNoteRow(surface Surface, y, gutterW, editorW int, note NoteRow) {
-	for x := 0; x < gutterW; x++ {
+	for x := range gutterW {
 		surface.SetCell(x, y, term.Cell{Ch: ' ', Style: term.StyleLineNumber})
 	}
 	indent := min(note.Indent, editorW)
 	for x := range indent {
 		surface.SetCell(gutterW+x, y, term.Cell{Ch: ' '})
 	}
-	x := surface.DrawText(gutterW+indent, y, note.Text, gutterW+editorW, note.Style)
+	start := gutterW + indent
+	x := start
+	if len(note.Segments) > 0 {
+		for i, segment := range note.Segments {
+			if i > 0 {
+				for gap := 0; gap < 2 && x+gap < gutterW+editorW; gap++ {
+					surface.SetCell(x+gap, y, term.Cell{Ch: ' ', Style: term.StyleDefault})
+				}
+				x += 2
+			}
+			segmentStart := x
+			x = surface.DrawText(x, y, segment.Text, gutterW+editorW, note.Style)
+			if segment.Action != "" && x > segmentStart {
+				e.noteHits = append(e.noteHits, noteActionHit{y: y, x1: segmentStart, x2: x, action: segment.Action})
+			}
+		}
+	} else {
+		x = surface.DrawText(start, y, note.Text, gutterW+editorW, note.Style)
+		if note.Action != "" && x > start {
+			e.noteHits = append(e.noteHits, noteActionHit{y: y, x1: start, x2: x, action: note.Action})
+		}
+	}
+	fill := note.Style
+	if note.NoFill {
+		fill = term.StyleDefault
+	}
 	for ; x < gutterW+editorW; x++ {
-		surface.SetCell(x, y, term.Cell{Ch: ' ', Style: note.Style})
+		surface.SetCell(x, y, term.Cell{Ch: ' ', Style: fill})
 	}
 }

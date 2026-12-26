@@ -237,6 +237,12 @@ func (a *App) ApplySettings(s config.Settings) {
 		a.inlayHints.Shutdown()
 		a.inlayHints.ClearAll()
 	}
+	codeLensChanged := s.LSP.IsEnabled() != prev.LSP.IsEnabled() ||
+		s.LSP.IsCodeLensEnabled() != prev.LSP.IsCodeLensEnabled() || len(changedServers) > 0
+	if codeLensChanged {
+		a.codeLenses.Shutdown()
+		a.codeLenses.ClearAll()
+	}
 	semanticTokensChanged := s.LSP.IsSemanticTokensEnabled() != prev.LSP.IsSemanticTokensEnabled() ||
 		s.LSP.IsEnabled() != prev.LSP.IsEnabled() || len(changedServers) > 0
 	if semanticTokensChanged {
@@ -258,6 +264,9 @@ func (a *App) ApplySettings(s config.Settings) {
 	}
 	if inlayChanged {
 		a.inlayHints.Schedule(true)
+	}
+	if codeLensChanged {
+		a.codeLenses.RefreshAll()
 	}
 	if semanticTokensChanged {
 		a.semanticTokens.RefreshAll()

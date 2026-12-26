@@ -31,6 +31,13 @@ const (
 	// fakeSemanticLogEnv names a file the fake server appends each semantic
 	// tokens request's file name to.
 	fakeSemanticLogEnv = "TTT_APP_FAKE_SEMANTIC_LOG"
+	// fakeCodeLensLogEnv names a file the fake server appends code lens
+	// requests and executed commands to.
+	fakeCodeLensLogEnv = "TTT_APP_FAKE_CODE_LENS_LOG"
+	// fakeCodeLensPeekEnv adds a roslyn.client.peekReferences lens when set.
+	fakeCodeLensPeekEnv = "TTT_APP_FAKE_CODE_LENS_PEEK"
+	// fakeCodeLensShowRefsEnv adds editor.action.showReferences lenses when set.
+	fakeCodeLensShowRefsEnv = "TTT_APP_FAKE_CODE_LENS_SHOW_REFS"
 )
 
 // runFakePullServer answers each pull with one diagnostic naming the file and
@@ -129,6 +136,128 @@ func runFakePullServer(interFile bool) error {
 				"position": map[string]int{"line": 0, "character": 5},
 				"label":    "hint",
 			}}); err != nil {
+				return err
+			}
+		case "textDocument/codeLens":
+			var params lsp.CodeLensParams
+			if err := json.Unmarshal(msg.Params, &params); err != nil {
+				return err
+			}
+			if path := os.Getenv(fakeCodeLensLogEnv); path != "" {
+				f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+				if err != nil {
+					return err
+				}
+				_, err = fmt.Fprintln(f, "codeLens "+filepath.Base(params.TextDocument.URI))
+				if closeErr := f.Close(); err == nil {
+					err = closeErr
+				}
+				if err != nil {
+					return err
+				}
+			}
+			range0 := map[string]any{"start": map[string]int{"line": 0, "character": 0}, "end": map[string]int{"line": 0, "character": 0}}
+			lenses := []map[string]any{
+				{"range": range0, "command": map[string]any{"title": "Run test", "command": "test.run"}},
+				{"range": range0, "data": map[string]any{"kind": "resolve"}},
+			}
+			if os.Getenv(fakeCodeLensPeekEnv) != "" {
+				lenses = append(lenses, map[string]any{
+					"range": range0,
+					"command": map[string]any{
+						"title":     "1 reference",
+						"command":   lsp.RoslynCommandPeekReferences,
+						"arguments": []any{params.TextDocument.URI, map[string]int{"line": 0, "character": 2}},
+					},
+				})
+			}
+			if os.Getenv(fakeCodeLensShowRefsEnv) != "" {
+				loc := map[string]any{"uri": params.TextDocument.URI, "range": range0}
+				lenses = append(lenses,
+					map[string]any{
+						"range": range0,
+						"command": map[string]any{
+							"title":     "Go to declaration",
+							"command":   lsp.ShowReferencesCommand,
+							"arguments": []any{params.TextDocument.URI, map[string]int{"line": 0, "character": 0}, []any{loc}},
+						},
+					},
+					map[string]any{
+						"range": range0,
+						"command": map[string]any{
+							"title":     "2 references",
+							"command":   lsp.ShowReferencesCommand,
+							"arguments": []any{params.TextDocument.URI, map[string]int{"line": 0, "character": 0}, []any{loc, loc}},
+						},
+					},
+				)
+			}
+			if err := reply(msg.ID, lenses); err != nil {
+				return err
+			}
+		case "textDocument/references":
+			var params lsp.ReferenceParams
+			if err := json.Unmarshal(msg.Params, &params); err != nil {
+				return err
+			}
+			if path := os.Getenv(fakeCodeLensLogEnv); path != "" {
+				f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+				if err != nil {
+					return err
+				}
+				_, err = fmt.Fprintln(f, "references "+filepath.Base(params.TextDocument.URI))
+				if closeErr := f.Close(); err == nil {
+					err = closeErr
+				}
+				if err != nil {
+					return err
+				}
+			}
+			range0 := map[string]any{"start": map[string]int{"line": 0, "character": 2}, "end": map[string]int{"line": 0, "character": 5}}
+			if err := reply(msg.ID, []map[string]any{{"uri": params.TextDocument.URI, "range": range0}}); err != nil {
+				return err
+			}
+		case "codeLens/resolve":
+			var lens lsp.CodeLens
+			if err := json.Unmarshal(msg.Params, &lens); err != nil {
+				return err
+			}
+			if path := os.Getenv(fakeCodeLensLogEnv); path != "" {
+				f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+				if err != nil {
+					return err
+				}
+				_, err = fmt.Fprintln(f, "resolve")
+				if closeErr := f.Close(); err == nil {
+					err = closeErr
+				}
+				if err != nil {
+					return err
+				}
+			}
+			lens.Command = &lsp.Command{Title: "Resolved lens", Command: "test.resolved"}
+			if err := reply(msg.ID, lens); err != nil {
+				return err
+			}
+		case "workspace/executeCommand":
+			var params lsp.ExecuteCommandParams
+			if err := json.Unmarshal(msg.Params, &params); err != nil {
+				return err
+			}
+			if path := os.Getenv(fakeCodeLensLogEnv); path != "" {
+				f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+				if err != nil {
+					return err
+				}
+				_, err = fmt.Fprintln(f, "execute "+params.Command)
+				if closeErr := f.Close(); err == nil {
+					err = closeErr
+				}
+				if err != nil {
+					return err
+				}
+			}
+			if err := reply(msg.ID, nil); err != nil {
 				return err
 			}
 		case "textDocument/semanticTokens/full":

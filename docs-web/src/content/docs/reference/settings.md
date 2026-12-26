@@ -367,6 +367,7 @@ The last attempt is stored as `lastUpdateCheckAt` in `state.json`, not in `setti
 | `lsp.providerGracePeriod` | int | `100` | Milliseconds to wait for the primary after another server finds a navigation target. Set to `0` to use the first useful reply immediately. |
 | `lsp.hoverDelay` | int | `500` | Milliseconds to wait before showing hover information |
 | `lsp.inlayHints` | bool or null | `null` | Global override for inlay hints. `true` or `false` overrides per-server and per-language settings; omitted or `null` uses those settings, with hints off when none enable them. See [Inlay hints](/guides/lsp/#inlay-hints). |
+| `lsp.codeLens` | bool | `false` | Show and request code lenses from language servers. See [Code lens](/guides/lsp/#code-lens). |
 | `lsp.semanticTokens` | bool | `false` | Color identifiers from the language server's semantic tokens. `false` sends no semantic token requests and clears the tokens already shown. See [Semantic tokens](/guides/lsp/#semantic-tokens). |
 | `lsp.shareServers` | bool | `true` | Use one language server for all open folders and files. `false` starts one per folder, or one per project for files opened without a folder. Servers with a non-empty `rootMarkers` start one per project either way ([Project roots](/guides/lsp/#project-roots-the-rootmarkers-field)) |
 | `lsp.saveOnRename` | bool | `false` | Auto-save files affected by a rename operation |

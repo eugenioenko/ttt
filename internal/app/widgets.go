@@ -400,6 +400,7 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	app.setExplorerSearchDebounce(cfg.Settings.Search.Debounce)
 	app.pulls = newDiagnosticPulls(app)
 	app.inlayHints = newInlayHintOwner(app)
+	app.codeLenses = newCodeLensOwner(app)
 	app.semanticTokens = newSemanticTokenOwner(app)
 	editorGroup.OnFileReload = app.syncLSPReload
 	app.Repository = NewRepositoryState(changes, ws.Paths())
@@ -420,6 +421,7 @@ func BuildAppFromConfig(cfg *config.AppConfig, borders *term.BorderSet, ws *work
 	app.EditorGroup.OnOpenURL = OpenURL
 	app.EditorGroup.OnOpenFileLink = app.openFileLink
 	app.EditorGroup.OnLinkHover = app.Root.TrackEditorLinkHover
+	app.EditorGroup.OnNoteAction = app.runCodeLensAction
 	app.EditorGroup.ResolveFileLinks = app.resolveEditorFileLinks
 	app.applyIcons(cfg.Settings.Appearance)
 	app.applySidebarTabStyle(cfg.Settings.Sidebar.TabStyle)

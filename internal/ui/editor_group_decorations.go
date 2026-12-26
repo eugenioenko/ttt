@@ -18,6 +18,10 @@ const SemanticTokensSource = "lsp:semanticTokens"
 // EndCol (exclusive) on EndLine, or with Foreground it overrides the text
 // color of that range instead of its background. With Note it draws the note
 // under StartLine instead, wrapped to the pane and indented like the line.
+// NoteAbove draws it above StartLine, NoteNoFill leaves the rest of the row
+// in the editor background instead of the note style, NoteNoPad drops the
+// leading space before the note, and NoteAction makes it clickable: clicking
+// it calls the editor group's OnNoteAction with the action string.
 // With GhostText it previews an insertion instead: at StartCol when GhostAtCol
 // is set, else at the end of StartLine. Lines past the end of the file are
 // ignored, and a line can carry several ghost texts.
@@ -27,6 +31,11 @@ type Decoration struct {
 	Text                bool
 	Foreground          bool
 	Note                string
+	NoteAbove           bool
+	NoteInline          bool
+	NoteNoFill          bool
+	NoteNoPad           bool
+	NoteAction          string
 	GhostText           string
 	GhostAtCol          bool
 	// GhostNoExtent clips the preview at the pane edge instead of widening
@@ -144,6 +153,11 @@ func decorationOverlay(decos []Decoration, lines []string, tabSize int) *DiffOve
 				Indent:   leadingIndent(lines[d.StartLine], tabSize),
 				Style:    d.Style,
 				MaxWidth: noteMaxWidth,
+				Above:    d.NoteAbove,
+				Inline:   d.NoteInline,
+				NoFill:   d.NoteNoFill,
+				NoPad:    d.NoteNoPad,
+				Action:   d.NoteAction,
 			})
 			continue
 		}
