@@ -393,7 +393,7 @@ func (fm *FocusManager) HandleEvent(ev tcell.Event) EventResult {
 		var hit int
 		if tev.Buttons()&tcell.Button1 != 0 {
 			hit = fm.innermostVisibleHit(mx, my)
-			if hit >= 0 {
+			if hit >= 0 && hit != fm.focused {
 				fm.setFocus(hit)
 			}
 		} else {
