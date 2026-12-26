@@ -3,6 +3,9 @@ package app
 import (
 	"testing"
 	"time"
+
+	"github.com/eugenioenko/ttt/v2/internal/term"
+	"github.com/gdamore/tcell/v3"
 )
 
 func TestCrashWindowSurvivesSecondAttempt(t *testing.T) {
@@ -56,12 +59,19 @@ func TestSupersededCrashRetryBudget(t *testing.T) {
 			prev := lspCrashAfterFunc
 			t.Cleanup(func() { lspCrashAfterFunc = prev })
 			var delays []time.Duration
-			lspCrashAfterFunc = func(d time.Duration, _ func()) {
+			var fireRetry func()
+			lspCrashAfterFunc = func(d time.Duration, fire func()) {
 				if d != lspCrashWindow {
 					delays = append(delays, d)
+					fireRetry = fire
 				}
 			}
-			a := &App{}
+			sim := term.NewSimScreen()
+			if err := sim.Init(); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(sim.Fini)
+			a := &App{Screen: term.NewTcellScreenFrom(sim)}
 			pin := lspPin{server: "fake", root: "root"}
 			a.lspDocs.docs = map[lspDocumentKey]*lspDocument{{path: "file", server: pin.server}: {root: pin.root}}
 			current := true
@@ -71,7 +81,20 @@ func TestSupersededCrashRetryBudget(t *testing.T) {
 				a.handleLSPCrashRetryWindowExpired(&LSPCrashRetryWindowExpired{Server: pin.server, Root: pin.root, Generation: old.windowGeneration})
 			}
 			current = false
-			timer := &LSPCrashRetry{Server: pin.server, Root: pin.root, Generation: old.generation}
+			if fireRetry == nil {
+				t.Fatal("no retry timer scheduled")
+			}
+			fireRetry()
+			event := a.Screen.TryPollEvent()
+			interrupt, ok := event.(*tcell.EventInterrupt)
+			if !ok {
+				t.Fatalf("retry timer posted %T, want interrupt", event)
+			}
+			timer, ok := interrupt.Data().(*LSPCrashRetry)
+			want := LSPCrashRetry{Server: pin.server, Root: pin.root, Generation: old.generation}
+			if !ok || timer == nil || *timer != want {
+				t.Fatalf("retry payload = %#v, want %+v", interrupt.Data(), want)
+			}
 			if tc.timerFirst {
 				a.handleLSPCrashRetry(timer)
 			}
