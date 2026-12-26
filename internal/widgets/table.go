@@ -136,7 +136,7 @@ func (t *TableWidget) ContentHeight() int {
 	}
 	return h
 }
-func (t *TableWidget) Focusable() bool    { return true }
+func (t *TableWidget) Focusable() bool { return true }
 func (t *TableWidget) SetFocused(f bool) {
 	t.focused = f
 	if !f {
