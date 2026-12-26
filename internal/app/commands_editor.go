@@ -241,6 +241,10 @@ func (a *App) showSaveFileAs(onSaved func()) {
 			)
 			return
 		}
+		if initial != "" && samePath(initial, path) {
+			a.checkSaveFile(func() { a.saveFileAs(path, onSaved) })
+			return
+		}
 		a.saveFileAs(path, onSaved)
 	})
 }
