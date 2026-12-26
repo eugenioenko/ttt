@@ -416,6 +416,7 @@ func (c *languageToolsContent) HandleEvent(ev tcell.Event) widgets.EventResult {
 		}
 		mx, my := e.Position()
 		if result, ok := c.sel.Track(e, c.GetRect(), widgets.OwnsDragAt(c.W, mx, my)); ok {
+			c.table.CancelPendingClick()
 			return result
 		}
 		result := c.WidgetAdapter.HandleEvent(ev)
@@ -463,12 +464,14 @@ func (c *languageToolsContent) SelectAllText() {
 func (c *languageToolsContent) SetFocused(focused bool) {
 	if !focused {
 		c.sel.Release()
+		c.table.CancelPendingClick()
 	}
 	c.WidgetAdapter.SetFocused(focused)
 }
 
 func (c *languageToolsContent) CancelPointerCapture() bool {
 	canceled := c.sel.Release()
+	c.table.CancelPendingClick()
 	return c.WidgetAdapter.CancelPointerCapture() || canceled
 }
 

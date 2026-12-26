@@ -78,17 +78,21 @@ type TableConfig struct {
 
 type TableWidget struct {
 	BaseWidget
-	Config    TableConfig
-	selected  int
-	scrollTop int
-	lastSel   int
-	focused   bool
-	pressed   bool
-	clickRow  int
-	clickCol  int
-	clickAt   int64
-	cellSel   tableCellSelection
-	now       func() time.Time
+	Config            TableConfig
+	selected          int
+	scrollTop         int
+	lastSel           int
+	focused           bool
+	pressed           bool
+	pendingClick      bool
+	pendingSelectCell bool
+	pendingRow        int
+	pendingCol        int
+	clickRow          int
+	clickCol          int
+	clickAt           int64
+	cellSel           tableCellSelection
+	now               func() time.Time
 
 	scrollbar                 scrollbar
 	hbar                      horizontalScrollbar
@@ -599,6 +603,14 @@ func (t *TableWidget) HandleEvent(ev tcell.Event) EventResult {
 	return EventIgnored
 }
 
+// CancelPendingClick drops a left press without invoking OnCellClick, for a
+// press that became a drag in an enclosing text selection.
+func (t *TableWidget) CancelPendingClick() {
+	t.pressed = false
+	t.pendingClick = false
+	t.pendingSelectCell = false
+}
+
 func (t *TableWidget) CancelPointerCapture() bool {
 	canceled := t.scrollbar.cancel()
 	if t.hbar.cancel() {
@@ -671,6 +683,27 @@ func (t *TableWidget) handleMouse(ev *tcell.EventMouse) EventResult {
 	mx, my := ev.Position()
 	r := t.rect
 
+	if btn == tcell.ButtonNone && t.pendingClick {
+		row, col, selectCell := t.pendingRow, t.pendingCol, t.pendingSelectCell
+		t.pendingClick = false
+		t.pendingSelectCell = false
+		if mx >= r.X && mx < r.X+r.W && my >= r.Y && my < r.Y+r.H {
+			headerH := 2
+			localY := my - r.Y
+			idx := t.scrollTop + (localY - headerH)
+			ox, _ := t.contentOrigin()
+			if localY >= headerH && idx == row && t.columnAt(mx-ox) == col {
+				if t.Config.OnCellClick != nil {
+					t.Config.OnCellClick(idx, col)
+				}
+				if selectCell {
+					t.selectCell(idx, col)
+				}
+			}
+		}
+		return EventConsumed
+	}
+
 	if mx < r.X || mx >= r.X+r.W || my < r.Y || my >= r.Y+r.H {
 		return EventIgnored
 	}
@@ -740,19 +773,23 @@ func (t *TableWidget) handleMouse(ev *tcell.EventMouse) EventResult {
 			return EventConsumed
 		}
 		t.ClearCellSelection()
+		t.pendingClick = false
+		t.pendingSelectCell = false
 		if span, ok := t.actionAt(mx - ox); ok {
 			t.clickAt = 0
 			t.runAction(span, idx, mx-(t.lineX(mx-ox)-span.x), my+1)
 			return EventConsumed
 		}
 		col := t.columnAt(mx - ox)
-		if col >= 0 && t.Config.OnCellClick != nil {
-			t.Config.OnCellClick(idx, col)
-		}
 		now := t.clock().UnixMilli()
-		if col >= 0 && idx == t.clickRow && col == t.clickCol && now-t.clickAt < tableDoubleClickMs {
+		doubleClick := col >= 0 && idx == t.clickRow && col == t.clickCol && now-t.clickAt < tableDoubleClickMs
+		if col >= 0 {
+			t.pendingClick = true
+			t.pendingRow, t.pendingCol = idx, col
+			t.pendingSelectCell = doubleClick
+		}
+		if doubleClick {
 			t.clickAt = 0
-			t.selectCell(idx, col)
 		} else {
 			t.clickRow, t.clickCol, t.clickAt = idx, col, now
 		}
