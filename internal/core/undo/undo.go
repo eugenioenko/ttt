@@ -40,10 +40,10 @@ func (s *UndoStack) BeginTransaction() {
 }
 
 func (s *UndoStack) EndTransaction() {
-	s.EndTransactionAt(nil)
+	s.EndTransactionAt(nil, nil)
 }
 
-func (s *UndoStack) EndTransactionAt(after *EditPosition) {
+func (s *UndoStack) EndTransactionAt(before, after *EditPosition) {
 	if s.transactionDepth == 0 {
 		return
 	}
@@ -71,7 +71,7 @@ func (s *UndoStack) EndTransactionAt(after *EditPosition) {
 	cmds := make([]EditCommand, len(s.undo)-idx)
 	copy(cmds, s.undo[idx:])
 	s.undo = s.undo[:idx]
-	s.undo = append(s.undo, &BatchCommand{Commands: cmds, After: after})
+	s.undo = append(s.undo, &BatchCommand{Commands: cmds, Before: before, After: after})
 }
 
 func (s *UndoStack) MarkSaved() {

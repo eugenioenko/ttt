@@ -271,21 +271,26 @@ func TestCompletionTriggersAreTheServersOwn(t *testing.T) {
 
 func TestCompletionEditCoversCharactersTypedAfterTheRequest(t *testing.T) {
 	tests := []struct {
-		name, line string
-		cursor     int
-		start, end int
-		want       string
-		wantCol    int
+		name, requested, line string
+		cursor                int
+		start, end            int
+		want                  string
+		wantCol               int
 	}{
-		{"typed past the requested word", "x := str", 8, 5, 7, "x := string", 11},
-		{"range already reaches the cursor", "x := str", 8, 5, 8, "x := string", 11},
-		{"replace range past the cursor", "x := strz", 8, 5, 9, "x := string", 11},
-		{"not an identifier after the range", "x := st)", 8, 5, 7, "x := string)", 11},
+		{"typed past the requested word", "x := st", "x := str", 8, 5, 7, "x := string", 11},
+		{"range already reaches the cursor", "", "x := str", 8, 5, 8, "x := string", 11},
+		{"replace range past the cursor", "", "x := strz", 8, 5, 9, "x := string", 11},
+		{"erased part of the requested word", "f(valu)", "f(val)", 5, 2, 6, "f(string)", 8},
+		{"erased, with a range past the cursor", "f(valuable)", "f(valable)", 5, 2, 10, "f(string)", 8},
+		{"not an identifier after the range", "", "x := st)", 8, 5, 7, "x := string)", 11},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			a := completionTestApp(t, "a.go", tt.line+"\n")
 			moveCursor(a, 0, tt.cursor)
+			if tt.requested != "" {
+				a.completion.lines = []string{tt.requested, ""}
+			}
 			a.insertCompletion(ui.CompletionItem{Label: "string"}, &lsp.TextEdit{
 				Range: lsp.Range{
 					Start: lsp.Position{Line: 0, Character: tt.start},
