@@ -98,6 +98,8 @@ func (a *WidgetAdapter) Inner() widgets.Widget { return a.W }
 
 func (a *WidgetAdapter) FocusedWidget() widgets.Widget { return a.focus.Focused() }
 
+func (a *WidgetAdapter) FocusWidget(w widgets.Widget) bool { return a.focus.Focus(w) }
+
 func (a *WidgetAdapter) Focusable() bool { return true }
 
 func (a *WidgetAdapter) SetFocused(focused bool) {
@@ -176,9 +178,11 @@ func (a *WidgetAdapter) CursorPosition() (int, int, bool) {
 
 func (a *WidgetAdapter) HandleEvent(ev tcell.Event) EventResult {
 	if tev, ok := ev.(*tcell.EventMouse); ok && a.capturedWidget != nil {
-		result := a.capturedWidget.HandleEvent(ev)
+		captured := a.capturedWidget
+		result := captured.HandleEvent(ev)
 		if tev.Buttons() == tcell.ButtonNone {
 			a.capturedWidget = nil
+			a.focus.CompletePointerRelease(captured)
 		}
 		return result
 	}
@@ -191,6 +195,11 @@ func (a *WidgetAdapter) HandleEvent(ev tcell.Event) EventResult {
 				a.captureWidget(w)
 			}
 			return result
+		}
+		if tev.Buttons()&(tcell.WheelUp|tcell.WheelDown|tcell.WheelLeft|tcell.WheelRight) != 0 {
+			if result := a.W.HandleEvent(ev); result != EventIgnored {
+				return result
+			}
 		}
 	}
 	if result := a.focus.HandleEvent(ev); result != EventIgnored {

@@ -489,6 +489,61 @@ func TestSettingsMouseScrollLines(t *testing.T) {
 	}
 }
 
+func clickRowLabel(t *testing.T, h *testHarness, label string) {
+	t.Helper()
+	for y, line := range strings.Split(h.screenText(), "\n") {
+		if strings.Contains(line, label) {
+			x := runeIndex(line, label)
+			h.click(x+1, y)
+			return
+		}
+	}
+	t.Fatalf("row label %q not found:\n%s", label, h.screenText())
+}
+
+func TestSettingsRowLabelClicksAndInitialKeyboardFocus(t *testing.T) {
+	h := newTestHarness(t, 120, 30)
+	h.exec("settings.openUI")
+
+	// The form opens with focus on the first control, not on the scroll view.
+	h.pressRune(' ')
+	if !rowHas(h, "Restore workspace tabs", checkedBox) {
+		t.Fatalf("Space did not toggle the focused first setting:\n%s", h.screenText())
+	}
+
+	// Clicking the row's label toggles its checkbox like clicking the box.
+	clickRowLabel(t, h, "Reopen panel on startup")
+	if !rowHas(h, "Reopen panel on startup", checkedBox) {
+		t.Fatalf("clicking the setting label did not toggle its checkbox:\n%s", h.screenText())
+	}
+}
+
+func TestSettingsRowLabelClickFocusesTextInput(t *testing.T) {
+	h := openSettings(t)
+
+	clickRowLabel(t, h, "Tab size")
+	h.pressRune('9')
+	if !rowHas(h, "Tab size", "❯ 49") {
+		t.Fatalf("clicking the Tab size label did not focus its input:\n%s", h.screenText())
+	}
+}
+
+func TestSettingsToolingRowClickTogglesAndApplies(t *testing.T) {
+	h := newTestHarness(t, 120, 30)
+	h.exec("settings.openUI")
+	clickRowControl(t, h, "Tooling", "Tooling")
+
+	clickRowLabel(t, h, "Language server")
+	if !rowHas(h, "Bash", "☑") {
+		t.Fatalf("clicking the language row did not check its box:\n%s", h.screenText())
+	}
+
+	clickRowControl(t, h, "Apply", "Apply")
+	if _, ok := h.app.Settings.LSP.Servers["bash"]; !ok {
+		t.Fatalf("Apply did not save the checked language:\n%s", h.screenText())
+	}
+}
+
 func TestSettingsLSPTab(t *testing.T) {
 	h := openSettings(t)
 	clickRowControl(t, h, "LSP", "LSP")

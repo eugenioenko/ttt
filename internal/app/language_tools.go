@@ -19,10 +19,7 @@ import (
 	"github.com/gdamore/tcell/v3"
 )
 
-const (
-	languageToolsTabID       = "language-tools"
-	languageToolsCheckColumn = 0
-)
+const languageToolsTabID = "language-tools"
 
 // languageToolsView is shared by the Language Tools tab and the Settings tab;
 // settings returns the copy each one edits.
@@ -62,6 +59,7 @@ func (a *App) newLanguageToolsView(settings func() *config.Settings, changed fun
 		OnCommand:   func(_ string, row int) { v.toggle(row) },
 		OnActivate:  v.toggle,
 		OnCellClick: v.cellClicked,
+		RowClick:    true,
 		EmptyText:   i18n.Text("languageTools.empty"),
 	})
 	v.table.Box.PaddingLeft = 1
@@ -109,11 +107,11 @@ func (v *languageToolsView) columns() []widgets.TableColumn {
 	status := i18n.Text("languageTools.status")
 	return []widgets.TableColumn{
 		{Width: 1, Clickable: true},
-		{Label: language, MinWidth: languageW},
-		{Label: kind, Width: widest(kind, i18n.Text("languageTools.languageServer"), i18n.Text("languageTools.debugger"), i18n.Text("languageTools.formatter"))},
-		{Label: tool, MinWidth: toolW},
+		{Label: language, MinWidth: languageW, Clickable: true},
+		{Label: kind, Width: widest(kind, i18n.Text("languageTools.languageServer"), i18n.Text("languageTools.debugger"), i18n.Text("languageTools.formatter")), Clickable: true},
+		{Label: tool, MinWidth: toolW, Clickable: true},
 		// One extra column keeps the longest status off the scrollbar.
-		{Label: status, Width: 1 + widest(status, toolStatusText(toolChecking), toolStatusText(toolFound), toolStatusText(toolMissing), i18n.Text("languageTools.available"))},
+		{Label: status, Width: 1 + widest(status, toolStatusText(toolChecking), toolStatusText(toolFound), toolStatusText(toolMissing), i18n.Text("languageTools.available")), Clickable: true},
 	}
 }
 
@@ -159,10 +157,8 @@ func (v *languageToolsView) close() {
 	v.detected = nil
 }
 
-func (v *languageToolsView) cellClicked(row, col int) {
-	if col == languageToolsCheckColumn {
-		v.toggle(row)
-	}
+func (v *languageToolsView) cellClicked(row, _ int) {
+	v.toggle(row)
 }
 
 func (v *languageToolsView) toggle(row int) {
@@ -421,6 +417,11 @@ func (c *languageToolsContent) HandleEvent(ev tcell.Event) widgets.EventResult {
 		}
 		mx, my := e.Position()
 		if result, ok := c.sel.Track(e, c.GetRect(), widgets.OwnsDragAt(c.W, mx, my)); ok {
+			if e.Buttons()&tcell.Button1 != 0 {
+				c.table.CancelPendingClick()
+			} else {
+				c.table.ReleasePointer()
+			}
 			return result
 		}
 		result := c.WidgetAdapter.HandleEvent(ev)
@@ -468,12 +469,14 @@ func (c *languageToolsContent) SelectAllText() {
 func (c *languageToolsContent) SetFocused(focused bool) {
 	if !focused {
 		c.sel.Release()
+		c.table.CancelPendingClick()
 	}
 	c.WidgetAdapter.SetFocused(focused)
 }
 
 func (c *languageToolsContent) CancelPointerCapture() bool {
 	canceled := c.sel.Release()
+	c.table.CancelPendingClick()
 	return c.WidgetAdapter.CancelPointerCapture() || canceled
 }
 

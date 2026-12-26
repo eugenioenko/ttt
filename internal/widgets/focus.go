@@ -10,6 +10,8 @@ type FocusManager struct {
 	active          bool
 	root            Widget
 	lastEventTarget Widget
+	pointerPressed  bool
+	pointerTarget   Widget
 	// OnFocusChange is called after focus moves (e.g. to scroll the widget into view).
 	OnFocusChange func(w FocusableWidget)
 }
@@ -214,6 +216,12 @@ func (fm *FocusManager) firstVisibleHit(mx, my int) int {
 func (fm *FocusManager) Focus(w Widget) bool {
 	for i, item := range fm.items {
 		if Widget(item) == w {
+			if i == fm.focused && fm.active {
+				if fm.OnFocusChange != nil {
+					fm.OnFocusChange(item)
+				}
+				return true
+			}
 			fm.setFocus(i)
 			return true
 		}
@@ -222,6 +230,9 @@ func (fm *FocusManager) Focus(w Widget) bool {
 }
 
 func (fm *FocusManager) setFocus(idx int) {
+	if idx == fm.focused && fm.active {
+		return
+	}
 	if fm.focused >= 0 && fm.focused < len(fm.items) {
 		fm.items[fm.focused].SetFocused(false)
 	}
@@ -380,6 +391,12 @@ func (fm *FocusManager) HandleEvent(ev tcell.Event) EventResult {
 			return fw.HandleEvent(ev)
 		}
 	case *tcell.EventMouse:
+		if tev.Buttons()&tcell.Button1 != 0 && !fm.pointerPressed {
+			fm.pointerPressed = true
+			defer func() { fm.pointerTarget = fm.lastEventTarget }()
+		} else if tev.Buttons() == tcell.ButtonNone && fm.pointerPressed {
+			defer func() { fm.CompletePointerRelease(fm.lastEventTarget) }()
+		}
 		if focused := fm.Focused(); focused != nil {
 			if owner, ok := focused.(PointerCaptureOwner); ok && owner.OwnsPointerCapture() {
 				fm.lastEventTarget = focused
@@ -390,8 +407,10 @@ func (fm *FocusManager) HandleEvent(ev tcell.Event) EventResult {
 		var hit int
 		if tev.Buttons()&tcell.Button1 != 0 {
 			hit = fm.innermostVisibleHit(mx, my)
-			if hit >= 0 {
+			if hit >= 0 && hit != fm.focused {
 				fm.setFocus(hit)
+			} else if hit >= 0 && fm.OnFocusChange != nil {
+				fm.OnFocusChange(fm.items[hit])
 			}
 		} else {
 			hit = fm.firstVisibleHit(mx, my)
@@ -402,4 +421,17 @@ func (fm *FocusManager) HandleEvent(ev tcell.Event) EventResult {
 		}
 	}
 	return EventIgnored
+}
+
+// CompletePointerRelease finishes a press when its release was handled outside
+// the focus manager, such as by a widget holding adapter-level pointer capture.
+func (fm *FocusManager) CompletePointerRelease(target Widget) {
+	pressedTarget := fm.pointerTarget
+	fm.pointerPressed = false
+	fm.pointerTarget = nil
+	if pressedTarget != nil && pressedTarget != target {
+		if handler, ok := pressedTarget.(PointerReleaseHandler); ok {
+			handler.ReleasePointer()
+		}
+	}
 }

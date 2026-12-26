@@ -33,10 +33,14 @@ func TestAboutCreditsScrollToLastName(t *testing.T) {
 
 	x, y := -1, -1
 	for row, line := range strings.Split(h.screenText(), "\n") {
-		if col := displayColumnOf(line, first); col >= 0 {
+		if strings.Contains(line, first) && strings.Contains(line, "·") {
+			col := displayColumnOf(line, first)
 			x, y = col, row
 			break
 		}
+	}
+	if x < 0 {
+		t.Fatal("could not find the first contributor in the credits list")
 	}
 	for range len(names) {
 		h.app.Root.HandleEvent(tcell.NewEventMouse(x, y, tcell.WheelDown, 0))

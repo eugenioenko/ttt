@@ -1,6 +1,8 @@
 package widgets
 
 import (
+	"slices"
+
 	"github.com/eugenioenko/ttt/v2/internal/term"
 	"github.com/gdamore/tcell/v3"
 )
@@ -192,6 +194,9 @@ func (sv *ScrollViewWidget) HandleEvent(ev tcell.Event) EventResult {
 	case *tcell.EventMouse:
 		btn := e.Buttons()
 		mx, my := e.Position()
+		if btn&(tcell.WheelUp|tcell.WheelDown|tcell.WheelLeft|tcell.WheelRight) != 0 && !sv.viewportContains(mx, my) {
+			return EventIgnored
+		}
 
 		sideways := HorizontalWheelMod(e.Modifiers())
 		if btn&tcell.WheelLeft != 0 || (btn&tcell.WheelUp != 0 && sideways) {
@@ -317,11 +322,24 @@ func (sv *ScrollViewWidget) scrollHRight(amount int) {
 }
 
 func (sv *ScrollViewWidget) Focusable() bool {
-	if fw, ok := sv.Child.(FocusableWidget); ok && fw.Focusable() {
+	if sv.Child != nil && hasFocusableChild(sv.Child) {
 		return false
 	}
 	return true
 }
+
+func hasFocusableChild(w Widget) bool {
+	if fw, ok := w.(FocusableWidget); ok && fw.Focusable() {
+		return true
+	}
+	if cw, ok := w.(ContainerWidget); ok {
+		if slices.ContainsFunc(cw.WidgetChildren(), hasFocusableChild) {
+			return true
+		}
+	}
+	return false
+}
+
 func (sv *ScrollViewWidget) SetFocused(focused bool) { sv.focused = focused }
 func (sv *ScrollViewWidget) IsFocused() bool         { return sv.focused }
 
