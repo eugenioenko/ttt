@@ -79,7 +79,7 @@ func TestLSPFormattingProducesTheServersText(t *testing.T) {
 		}
 		original := text(60)
 		runes := []rune(original)
-		cuts := make([]int, 2*(1+rnd.Intn(4)))
+		cuts := make([]int, 2+rnd.Intn(7))
 		for i := range cuts {
 			cuts[i] = rnd.Intn(len(runes) + 1)
 		}
@@ -87,7 +87,10 @@ func TestLSPFormattingProducesTheServersText(t *testing.T) {
 		cuts = slices.Compact(cuts)
 		var edits []lsp.TextEdit
 		want, last := "", 0
-		for i := 0; i+1 < len(cuts); i += 2 {
+		for i := 0; i+1 < len(cuts); i++ {
+			if rnd.Intn(3) == 0 {
+				continue
+			}
 			added := text(20)
 			position := func(at int) lsp.Position {
 				before := string(runes[:at])
@@ -104,6 +107,17 @@ func TestLSPFormattingProducesTheServersText(t *testing.T) {
 		a.applyLSPFormatting(edits)
 		if got := strings.Join(e.Buf.Lines, "\n"); got != want {
 			t.Fatalf("seed %d: %q with %+v gave %q, want %q", seed, original, edits, got, want)
+		}
+	}
+}
+
+func TestLSPFormattingKeepsTheOrderOfTouchingEdits(t *testing.T) {
+	replace, insert := rangeEdit(0, 0, 0, 1, "ac"), rangeEdit(0, 1, 0, 1, "X")
+	for _, edits := range [][]lsp.TextEdit{{replace, insert}, {insert, replace}} {
+		a := formatterTestApp(t, "ab\n")
+		a.applyLSPFormatting(edits)
+		if got := a.EditorGroup.Editor.Buf.Lines[0]; got != "acXb" {
+			t.Errorf("got %q, want %q", got, "acXb")
 		}
 	}
 }

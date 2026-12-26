@@ -1,9 +1,11 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/eugenioenko/ttt/v2/internal/core/undo"
@@ -128,8 +130,13 @@ func (a *App) applyLSPFormatting(edits []lsp.TextEdit) {
 	ctx, cancel := context.WithTimeout(context.Background(), minimalEditsTimeout)
 	defer cancel()
 	buf := a.EditorGroup.Editor.Buf
+	edits = runeTextEdits(buf.Lines, edits)
+	// Small edits from touching ranges can share a position, where order counts.
+	slices.SortStableFunc(edits, func(a, b lsp.TextEdit) int {
+		return cmp.Or(cmp.Compare(a.Range.Start.Line, b.Range.Start.Line), cmp.Compare(a.Range.Start.Character, b.Range.Start.Character))
+	})
 	var minimal []lsp.TextEdit
-	for _, edit := range runeTextEdits(buf.Lines, edits) {
+	for _, edit := range edits {
 		start, end := edit.Range.Start, edit.Range.End
 		del := undo.DeleteSelectionCommand{StartLine: start.Line, StartCol: start.Character, EndLine: end.Line, EndCol: end.Character}
 		removed := del.ComputeDeleted(buf)
