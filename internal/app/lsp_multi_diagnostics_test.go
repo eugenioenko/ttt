@@ -200,3 +200,25 @@ func TestMultiLSPStopCancelsOnlyItsOwnPulls(t *testing.T) {
 		}
 	}
 }
+
+func TestEnablingLSPPullsDiagnostics(t *testing.T) {
+	config.OverrideConfigDir = t.TempDir()
+	t.Cleanup(func() { config.OverrideConfigDir = "" })
+	a, active, background := multiDiagnosticApp(t)
+	drain := queueTaskDelivery(t, a)
+	count := func(path string) int {
+		return len(a.EditorGroup.DiagnosticsForSource(lspPullDiagnosticsSource("lint"), path))
+	}
+	a.ScheduleDiagnosticPull(true)
+	drain()
+	a.ToggleLSP()
+	drain()
+	if count(active) != 0 || count(background) != 0 {
+		t.Fatal("diagnostics remain after disabling LSP")
+	}
+	a.ToggleLSP()
+	drain()
+	if count(active) != 1 || count(background) != 1 {
+		t.Fatalf("diagnostics after enabling LSP: active %d, background %d, want 1 each", count(active), count(background))
+	}
+}
