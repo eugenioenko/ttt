@@ -423,6 +423,29 @@ func TestTableRowClickIncludesColumnGaps(t *testing.T) {
 	}
 }
 
+func TestTableCanceledRowClickStaysCanceledUntilRelease(t *testing.T) {
+	row := -1
+	tbl := NewTableWidget(TableConfig{
+		Columns:     []TableColumn{{Label: "A", Width: 3, Clickable: true}, {Label: "B", Width: 5, Clickable: true}},
+		Rows:        [][]string{{"a0", "b0"}},
+		RowClick:    true,
+		OnCellClick: func(r, _ int) { row = r },
+	})
+	renderWidget(tbl, 0, 0, 20, 10)
+	tbl.HandleEvent(tcell.NewEventMouse(3, 2, tcell.Button1, tcell.ModNone))
+	tbl.CancelPendingClick()
+	tbl.HandleEvent(tcell.NewEventMouse(4, 2, tcell.Button1, tcell.ModNone))
+	tbl.HandleEvent(tcell.NewEventMouse(4, 2, tcell.ButtonNone, tcell.ModNone))
+	if row != -1 {
+		t.Fatalf("canceled gap gesture reported row %d", row)
+	}
+	tbl.HandleEvent(tcell.NewEventMouse(3, 2, tcell.Button1, tcell.ModNone))
+	tbl.HandleEvent(tcell.NewEventMouse(3, 2, tcell.ButtonNone, tcell.ModNone))
+	if row != 0 {
+		t.Fatalf("gap click after release reported row %d, want 0", row)
+	}
+}
+
 func TestTablePendingClickRequiresSameRowContent(t *testing.T) {
 	row, col := -1, -1
 	tbl := NewTableWidget(TableConfig{

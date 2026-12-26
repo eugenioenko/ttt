@@ -417,7 +417,11 @@ func (c *languageToolsContent) HandleEvent(ev tcell.Event) widgets.EventResult {
 		}
 		mx, my := e.Position()
 		if result, ok := c.sel.Track(e, c.GetRect(), widgets.OwnsDragAt(c.W, mx, my)); ok {
-			c.table.CancelPendingClick()
+			if e.Buttons()&tcell.Button1 != 0 {
+				c.table.CancelPendingClick()
+			} else {
+				c.table.ReleasePointer()
+			}
 			return result
 		}
 		result := c.WidgetAdapter.HandleEvent(ev)

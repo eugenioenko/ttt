@@ -87,6 +87,7 @@ type TableWidget struct {
 	lastSel           int
 	focused           bool
 	pressed           bool
+	pressCanceled     bool
 	pendingClick      bool
 	pendingSelectCell bool
 	pendingRowOnly    bool
@@ -637,6 +638,9 @@ func (t *TableWidget) HandleEvent(ev tcell.Event) EventResult {
 // CancelPendingClick drops a left press without invoking OnCellClick, for a
 // press that became a drag in an enclosing text selection.
 func (t *TableWidget) CancelPendingClick() {
+	if t.pressed {
+		t.pressCanceled = true
+	}
 	t.pressed = false
 	t.pendingClick = false
 	t.pendingSelectCell = false
@@ -644,6 +648,13 @@ func (t *TableWidget) CancelPendingClick() {
 	t.pendingCells = nil
 	t.clickAt = 0
 	t.clickRow, t.clickCol = -1, -1
+}
+
+// ReleasePointer ends a press whose release an enclosing selection consumed.
+func (t *TableWidget) ReleasePointer() {
+	t.CancelPendingClick()
+	t.pressCanceled = false
+	t.pressed = false
 }
 
 func (t *TableWidget) CancelPointerCapture() bool {
@@ -713,8 +724,20 @@ func (t *TableWidget) notifyPointerCaptureInvalidated(invalidated bool) {
 
 func (t *TableWidget) handleMouse(ev *tcell.EventMouse) EventResult {
 	btn := ev.Buttons()
-	fresh := btn&tcell.Button1 != 0 && !t.pressed
-	t.pressed = btn&tcell.Button1 != 0
+	left := btn&tcell.Button1 != 0
+	if t.pressCanceled {
+		if left {
+			t.pressed = true
+			return EventConsumed
+		}
+		t.pressCanceled = false
+		if btn == tcell.ButtonNone {
+			t.pressed = false
+			return EventConsumed
+		}
+	}
+	fresh := left && !t.pressed
+	t.pressed = left
 	mx, my := ev.Position()
 	r := t.rect
 
