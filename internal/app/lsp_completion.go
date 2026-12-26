@@ -461,7 +461,7 @@ func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit
 	sortTextEdits(additional)
 	orderedAdditional := slices.Clone(additional)
 	reverseSamePositionTextEdits(orderedAdditional)
-	cursor := positionAfterEdits(lsp.Position{Line: startLine, Character: startCol}, editor.Buf.Lines, orderedAdditional)
+	cursor := positionAfterEdits(lsp.Position{Line: startLine, Character: startCol}, orderedAdditional)
 	if editor.Selection != nil {
 		editor.Selection.Clear()
 	}

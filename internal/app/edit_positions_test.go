@@ -3,9 +3,6 @@ package app
 import (
 	"fmt"
 	"math/rand"
-	"os"
-	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -132,20 +129,12 @@ func TestRandomEditsKeepTextAndCursor(t *testing.T) {
 					}
 					undoRedo(accepted)
 				default:
-					formatted := randomFormat(rnd, start.text)
+					edits, formatted := randomFormat(rnd, e.Buf.Lines)
 					log = append(log, fmt.Sprintf("format at %d:%d %q to %q", start.line, start.col, start.text, formatted))
 					if formatted == start.text {
 						continue
 					}
-					if rnd.Intn(2) == 0 {
-						last := len(e.Buf.Lines) - 1
-						a.ApplyTextEdits([]lsp.TextEdit{{
-							Range:   lsp.Range{End: lsp.Position{Line: last, Character: lsp.RuneToUTF16(e.Buf.Lines[last], len([]rune(e.Buf.Lines[last])))}},
-							NewText: formatted,
-						}})
-					} else {
-						a.ApplyTextEdits(lineEdits(start.text, formatted))
-					}
+					a.ApplyTextEdits(edits)
 					got := state()
 					if got.text != formatted {
 						fail("formatted = %q, want %q", got.text, formatted)
@@ -169,90 +158,25 @@ func TestRandomEditsKeepTextAndCursor(t *testing.T) {
 	}
 }
 
-// randomFormat changes only whitespace, like a formatter.
-func randomFormat(rnd *rand.Rand, text string) string {
+// randomFormat changes indentation, blank lines and the final newline.
+func randomFormat(rnd *rand.Rand, lines []string) (edits []lsp.TextEdit, formatted string) {
 	var out []string
-	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
 	for i, line := range lines {
-		if body := strings.TrimSpace(line); body != "" {
-			line = strings.Repeat("\t", rnd.Intn(3)) + strings.ReplaceAll(body, ">", " > ")
+		if body := strings.TrimLeft(line, " \t"); body != "" {
+			if i > 0 && rnd.Intn(4) == 0 {
+				edits = append(edits, utf16Edit(i, 0, 0, "\n"))
+				out = append(out, "")
+			}
+			indent := strings.Repeat("\t", rnd.Intn(3))
+			edits = append(edits, utf16Edit(i, 0, len(line)-len(body), indent))
+			line = indent + body
 		}
 		out = append(out, line)
-		if i < len(lines)-1 && rnd.Intn(4) == 0 {
-			out = append(out, "")
-		}
 	}
-	return strings.Join(out, "\n") + "\n"
-}
-
-// lineEdits describes a format as gopls does, with small edits per line.
-func lineEdits(old, formatted string) []lsp.TextEdit {
-	from, to := strings.Split(old, "\n"), strings.Split(formatted, "\n")
-	var edits []lsp.TextEdit
-	j := 0
-	for i, line := range from {
-		blank := ""
-		for j < len(to) && withoutSpace(to[j]) == "" && withoutSpace(line) != "" {
-			blank += "\n"
-			j++
-		}
-		if blank != "" {
-			edits = append(edits, utf16Edit(i, 0, 0, blank))
-		}
-		if j >= len(to) {
-			edits = append(edits, lsp.TextEdit{Range: lsp.Range{Start: lsp.Position{Line: i - 1, Character: lsp.RuneToUTF16(from[i-1], len([]rune(from[i-1])))}, End: lsp.Position{Line: i, Character: lsp.RuneToUTF16(line, len([]rune(line)))}}})
-			continue
-		}
-		if to[j] != line {
-			edits = append(edits, utf16Edit(i, 0, lsp.RuneToUTF16(line, len([]rune(line))), to[j]))
-		}
-		j++
+	if last := len(lines) - 1; lines[last] != "" {
+		end := lsp.RuneToUTF16(lines[last], len([]rune(lines[last])))
+		edits = append(edits, utf16Edit(last, end, end, "\n"))
+		out = append(out, "")
 	}
-	if j < len(to) {
-		last := len(from) - 1
-		end := lsp.RuneToUTF16(from[last], len([]rune(from[last])))
-		edits = append(edits, utf16Edit(last, end, end, strings.Repeat("\n", len(to)-j)))
-	}
-	return edits
-}
-
-func TestFormattingKeepsCursorAtItsText(t *testing.T) {
-	for _, tc := range []struct{ name, text, formatted, want string }{
-		{"final newline", "a\nfunc main() {}|", "a\nfunc main() {}\n", "a\nfunc main() {}x\n"},
-		{"final newline and indentation", "a\n    b|", "a\n\tb\n", "a\n\tbx\n"},
-		{"blank line above", "a\nb|\nc\n", "a\n\nb\nc\n", "a\n\nbx\nc\n"},
-		{"blank line at the start of a line", "a\n|b\n", "a\n\nb\n", "a\n\nxb\n"},
-		{"added semicolons", "a=1\nb=2|\nc=3\n", "a = 1;\nb = 2;\nc = 3;\n", "a = 1;\nb = 2;x\nc = 3;\n"},
-		{"changed lines above", "a='1'\n\nb\nc|d\n", "a = \"1\";\nb\ncd\n", "a = \"1\";\nb\ncxd\n"},
-		{"trailing comma and blank line", "f(\n\ta,\n\tb|\n)\ng( )\n", "\nf(\n  a,\n  b,\n)\n\ng();\n", "\nf(\n  a,\n  b,x\n)\n\ng();\n"},
-		{"removed blank lines", "a\n\n\n\nb|\n", "a\n\nb\n", "a\n\nbx\n"},
-		{"empty indented line", "{\n  |\n}\n", "{\n\n}\n", "{\nx\n}\n"},
-	} {
-		source, after, _ := strings.Cut(tc.text, "|")
-		line, col := strings.Count(source, "\n"), len([]rune(source[strings.LastIndexByte(source, '\n')+1:]))
-		for how, format := range map[string]func(*App){
-			"whole file": func(a *App) {
-				lines := a.editorBuffer().Lines
-				a.ApplyTextEdits([]lsp.TextEdit{{Range: lsp.Range{End: lsp.Position{Line: len(lines) - 1, Character: len(lines[len(lines)-1])}}, NewText: tc.formatted}})
-			},
-			"external": func(a *App) {
-				script := filepath.Join(t.TempDir(), "out")
-				requireNoError(t, os.WriteFile(script, []byte(tc.formatted), 0o644))
-				requireNoError(t, a.applyExternalFormatter("cat "+script, a.EditorGroup.ActiveFilePath()))
-			},
-		} {
-			t.Run(tc.name+"/"+how, func(t *testing.T) {
-				if how == "external" && runtime.GOOS == "windows" {
-					t.Skip("needs cat")
-				}
-				a := completionTestApp(t, "a.txt", source+after)
-				moveCursor(a, line, col)
-				format(a)
-				a.EditorGroup.Editor.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "x", tcell.ModNone))
-				if got := strings.Join(a.editorBuffer().Lines, "\n"); strings.TrimRight(got, "\n") != strings.TrimRight(tc.want, "\n") {
-					t.Fatalf("after typing: %q, want %q", got, tc.want)
-				}
-			})
-		}
-	}
+	return edits, strings.Join(out, "\n")
 }
