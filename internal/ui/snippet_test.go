@@ -3,6 +3,7 @@ package ui
 import (
 	"testing"
 
+	"github.com/eugenioenko/ttt/v2/internal/config"
 	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
 	"github.com/eugenioenko/ttt/v2/internal/core/cursor"
 	"github.com/eugenioenko/ttt/v2/internal/core/selection"
@@ -78,21 +79,48 @@ func TestSnippetEndsAtZeroAndAfterLast(t *testing.T) {
 	}
 }
 
-func TestSnippetRepeatedPlaceholderMirrorsAndUndoesTogether(t *testing.T) {
-	e := newSnippetTestEditor("x = x")
+func TestSnippetEndFollowsTextTypedBeforeIt(t *testing.T) {
+	e := newSnippetTestEditor("name")
 	e.StartSnippet([]SnippetStop{
-		{Index: 1, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 1},
-		{Index: 1, StartLine: 0, StartCol: 4, EndLine: 0, EndCol: 5},
+		{Index: 1, StartLine: 0, StartCol: 0, EndLine: 0, EndCol: 4},
+		{Index: 0, StartLine: 0, StartCol: 4, EndLine: 0, EndCol: 4},
 	})
 	e.Selection.Start(0, 0)
-	e.Cursor.Line, e.Cursor.Col = 0, 1
-	e.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "y", 0))
-	if got := e.Buf.Lines[0]; got != "y = y" {
-		t.Fatalf("mirrored buffer = %q, want %q", got, "y = y")
+	e.Cursor.Line, e.Cursor.Col = 0, 4
+	for _, r := range "xy" {
+		e.HandleEvent(tcell.NewEventKey(tcell.KeyRune, string(r), 0))
 	}
-	e.Undo.Undo(e.Buf)
-	if got := e.Buf.Lines[0]; got != "x = x" {
-		t.Fatalf("one undo = %q, want %q", got, "x = x")
+	pressSnippetKey(e, tcell.KeyTab)
+	if e.Buf.Lines[0] != "xy" || e.Cursor.Col != 2 || e.SnippetActive() {
+		t.Fatalf("buffer = %q cursor = %+v active = %v", e.Buf.Lines[0], e.Cursor, e.SnippetActive())
+	}
+}
+
+func TestSnippetSurvivesSurroundingAPlaceholder(t *testing.T) {
+	e := newSnippetTestEditor("fn(a, b)")
+	e.AutoSurround = config.DefaultSettings().Editor.AutoSurround
+	e.StartSnippet([]SnippetStop{
+		{Index: 1, StartLine: 0, StartCol: 3, EndLine: 0, EndCol: 4},
+		{Index: 2, StartLine: 0, StartCol: 6, EndLine: 0, EndCol: 7},
+	})
+	e.Selection.Start(0, 3)
+	e.Cursor.Line, e.Cursor.Col = 0, 4
+	e.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "(", 0))
+	pressSnippetKey(e, tcell.KeyTab)
+	if e.Buf.Lines[0] != "fn((a), b)" || e.Cursor.Col != 9 || e.Selection.Anchor.Col != 8 {
+		t.Fatalf("buffer = %q cursor = %+v selection = %+v", e.Buf.Lines[0], e.Cursor, e.Selection)
+	}
+}
+
+func TestSnippetEndsWhenBufferChangesElsewhere(t *testing.T) {
+	e := newSnippetTestEditor("fn(a, b)")
+	e.StartSnippet([]SnippetStop{
+		{Index: 1, StartLine: 0, StartCol: 3, EndLine: 0, EndCol: 4},
+		{Index: 2, StartLine: 0, StartCol: 6, EndLine: 0, EndCol: 7},
+	})
+	(&undo.InsertStringCommand{Line: 0, Col: 0, Text: "x = "}).Apply(e.Buf)
+	if e.SnippetActive() {
+		t.Fatal("snippet kept stale positions after an edit made elsewhere")
 	}
 }
 

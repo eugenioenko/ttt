@@ -96,12 +96,6 @@ func (g *EditorGroupWidget) EndSnippet() bool {
 	return g.Editor.EndSnippet()
 }
 
-func (g *EditorGroupWidget) SyncSnippet() {
-	if g.Editor != nil {
-		g.Editor.SyncSnippets()
-	}
-}
-
 func (g *EditorGroupWidget) SelectAll() {
 	if sel := g.ActiveTextSelection(); sel != nil {
 		sel.SelectAllText()

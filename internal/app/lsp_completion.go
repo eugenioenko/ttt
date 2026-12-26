@@ -456,6 +456,10 @@ func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit
 		a.setCursorFromUTF16Offset(newOffset)
 	}
 	if len(snippetStops) > 0 {
+		if !slices.ContainsFunc(snippetStops, func(s ui.SnippetStop) bool { return s.Index == 0 }) {
+			line, col := snippetPosition(text, stopOrigin.Line, stopOrigin.Character, len([]rune(text)))
+			snippetStops = append(snippetStops, ui.SnippetStop{StartLine: line, StartCol: col, EndLine: line, EndCol: col})
+		}
 		editor.StartSnippet(snippetStops)
 	}
 	return true

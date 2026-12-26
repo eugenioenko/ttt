@@ -126,7 +126,7 @@ func TestAcceptedSnippetTabMovesBetweenPlaceholders(t *testing.T) {
 	editor := a.EditorGroup.Editor
 	a.insertCompletion(ui.CompletionItem{
 		Label:            "call",
-		InsertText:       "call(${1:a}, ${2:b})$0",
+		InsertText:       "call(${1:a}, ${2:b})",
 		InsertTextFormat: lsp.InsertTextFormatSnippet,
 	}, nil)
 	if got := editor.Buf.Lines[0]; got != "call(a, b)" {
@@ -163,7 +163,7 @@ func TestNestedSnippetCompletionInsidePlaceholder(t *testing.T) {
 		t.Fatalf("after inner tab cursor/selection = %+v/%+v", editor.Cursor, editor.Selection)
 	}
 	editor.HandleEvent(tcell.NewEventKey(tcell.KeyTab, "", 0))
-	if editor.SnippetActive() || editor.Cursor.Col != 20 {
+	if editor.SnippetActive() || editor.Cursor.Col != 21 {
 		t.Fatalf("after inner finish active=%v cursor=%+v", editor.SnippetActive(), editor.Cursor)
 	}
 }

@@ -20,7 +20,6 @@ type SnippetStop struct {
 type snippetSession struct {
 	buf     *buffer.Buffer
 	stops   []snippetStop
-	texts   []string
 	current int
 	parent  *snippetSession
 }
@@ -37,33 +36,6 @@ type snippetStack struct {
 
 func snippetPosLess(a, b selection.Position) bool {
 	return a.Line < b.Line || (a.Line == b.Line && a.Col < b.Col)
-}
-
-func snippetRangeText(lines []string, start, end selection.Position) string {
-	if start.Line < 0 || end.Line < 0 || start.Line >= len(lines) || end.Line >= len(lines) || snippetPosLess(end, start) {
-		return ""
-	}
-	if start.Line == end.Line {
-		runes := []rune(lines[start.Line])
-		sc, ec := min(max(start.Col, 0), len(runes)), min(max(end.Col, 0), len(runes))
-		if ec < sc {
-			ec = sc
-		}
-		return string(runes[sc:ec])
-	}
-	var b strings.Builder
-	startRunes := []rune(lines[start.Line])
-	sc := min(max(start.Col, 0), len(startRunes))
-	b.WriteString(string(startRunes[sc:]))
-	for line := start.Line + 1; line < end.Line; line++ {
-		b.WriteByte('\n')
-		b.WriteString(lines[line])
-	}
-	b.WriteByte('\n')
-	endRunes := []rune(lines[end.Line])
-	ec := min(max(end.Col, 0), len(endRunes))
-	b.WriteString(string(endRunes[:ec]))
-	return b.String()
 }
 
 // snippetMove maps one endpoint across an edit that replaced [start, end) with
@@ -98,20 +70,17 @@ func snippetMove(p, start, end, inserted selection.Position, isEnd bool) selecti
 }
 
 func (s *snippetSession) transform(start, end, inserted selection.Position) {
+	current := slices.IndexFunc(s.stops, func(st snippetStop) bool { return st.index == s.current })
 	for i := range s.stops {
 		st := &s.stops[i]
-		st.start = snippetMove(st.start, start, end, inserted, false)
+		// A stop touching the end of the one being typed in must move along,
+		// or Tab would go back to before the typed text.
+		follows := i > current && start == end && st.start == start
+		st.start = snippetMove(st.start, start, end, inserted, follows)
 		st.end = snippetMove(st.end, start, end, inserted, true)
 		if snippetPosLess(st.end, st.start) {
 			st.end = st.start
 		}
-	}
-}
-
-func (s *snippetSession) refreshTexts(lines []string) {
-	s.texts = make([]string, len(s.stops))
-	for i, st := range s.stops {
-		s.texts[i] = snippetRangeText(lines, st.start, st.end)
 	}
 }
 
@@ -183,7 +152,7 @@ func (e *EditorPaneWidget) snippetTop() *snippetSession {
 		return nil
 	}
 	s := e.snippets.top
-	if s != nil && s.buf != e.Buf {
+	if s != nil && (s.buf != e.Buf || e.snippets.version != e.Buf.Version()) {
 		e.snippets.top = nil
 		return nil
 	}
@@ -214,11 +183,7 @@ func (e *EditorPaneWidget) StartSnippet(stops []SnippetStop) {
 	if e.snippets == nil {
 		e.snippets = &snippetStack{}
 	}
-	parent := e.snippets.top
-	if parent != nil && parent.buf != e.Buf {
-		parent = nil
-	}
-	s := &snippetSession{buf: e.Buf, parent: parent}
+	s := &snippetSession{buf: e.Buf, parent: e.snippetTop()}
 	for _, st := range stops {
 		s.stops = append(s.stops, snippetStop{
 			index: st.Index,
@@ -229,7 +194,6 @@ func (e *EditorPaneWidget) StartSnippet(stops []SnippetStop) {
 			s.current = st.Index
 		}
 	}
-	s.refreshTexts(e.Buf.Lines)
 	e.snippets.top = s
 	e.snippets.version = e.Buf.Version()
 }
@@ -326,17 +290,10 @@ func (e *EditorPaneWidget) completeSnippet() {
 	}
 }
 
-func (e *EditorPaneWidget) validateSnippet() {
-	for {
-		s := e.snippetTop()
-		if s == nil {
-			return
-		}
-		if e.cursorInSnippet(s) {
-			return
-		}
+// SyncSnippets ends a snippet when the cursor has left it.
+func (e *EditorPaneWidget) SyncSnippets() {
+	for s := e.snippetTop(); s != nil && !e.cursorInSnippet(s); s = e.snippetTop() {
 		e.snippets.top = s.parent
-		// The cursor left an inner snippet but may still be in its parent.
 	}
 }
 
@@ -346,125 +303,30 @@ func (e *EditorPaneWidget) cursorInSnippet(s *snippetSession) bool {
 	return !snippetPosLess(cursor, start) && !snippetPosLess(end, cursor)
 }
 
-func (e *EditorPaneWidget) clearSnippets() {
-	if e.snippets != nil {
-		e.snippets.top = nil
-	}
-}
-
-func (e *EditorPaneWidget) refreshSnippetTexts() {
-	if e.snippetTop() == nil {
+// applyEdit applies cmd to the buffer and moves every active placeholder
+// across it.
+func (e *EditorPaneWidget) applyEdit(cmd undo.EditCommand) {
+	s := e.snippetTop()
+	if s == nil {
+		cmd.Apply(e.Buf)
 		return
 	}
-	for s := e.snippetTop(); s != nil; s = s.parent {
-		s.refreshTexts(e.Buf.Lines)
+	if !s.follow(cmd, e.Buf) {
+		e.snippets.top = nil
 	}
+	cmd.Apply(e.Buf)
 	e.snippets.version = e.Buf.Version()
 }
 
-// SyncSnippets updates mirrored placeholders after edits and ends a snippet
-// when the cursor has left it.
-func (e *EditorPaneWidget) SyncSnippets() {
-	e.syncSnippets()
-	e.validateSnippet()
-}
-
-func (e *EditorPaneWidget) syncSnippets() {
-	s := e.snippetTop()
-	if s == nil || e.Buf == nil || e.snippets.version == e.Buf.Version() {
-		return
-	}
-	changed := -1
-	for i := range s.stops {
-		txt := snippetRangeText(e.Buf.Lines, s.stops[i].start, s.stops[i].end)
-		if txt != s.texts[i] {
-			if changed >= 0 {
-				changed = -2
-				break
-			}
-			changed = i
-		}
-	}
-	if changed >= 0 {
-		idx := s.stops[changed].index
-		newText := snippetRangeText(e.Buf.Lines, s.stops[changed].start, s.stops[changed].end)
-		var others []int
-		for i := range s.stops {
-			if i != changed && s.stops[i].index == idx {
-				others = append(others, i)
-			}
-		}
-		// Apply later occurrences first so earlier ranges stay valid.
-		slices.SortFunc(others, func(a, b int) int {
-			if snippetPosLess(s.stops[a].start, s.stops[b].start) {
-				return 1
-			}
-			if snippetPosLess(s.stops[b].start, s.stops[a].start) {
-				return -1
-			}
-			return 0
-		})
-		for _, i := range others {
-			st := s.stops[i]
-			if snippetRangeText(e.Buf.Lines, st.start, st.end) == newText {
-				continue
-			}
-			e.replaceSnippetRange(st.start, st.end, newText)
-		}
-	}
-	e.refreshSnippetTexts()
-}
-
-func (e *EditorPaneWidget) replaceSnippetRange(start, end selection.Position, text string) {
-	if snippetPosLess(start, end) {
-		del := &undo.DeleteSelectionCommand{
-			StartLine: start.Line, StartCol: start.Col,
-			EndLine: end.Line, EndCol: end.Col,
-		}
-		e.applyAutoClosingEdit(del)
-		if e.Undo != nil {
-			e.Undo.AppendToTop(del)
-		}
-	}
-	if text == "" {
-		return
-	}
-	lines := strings.Split(text, "\n")
-	if len(lines) == 1 {
-		cmd := &undo.InsertStringCommand{Line: start.Line, Col: start.Col, Text: lines[0]}
-		e.applyAutoClosingEdit(cmd)
-		if e.Undo != nil {
-			e.Undo.AppendToTop(cmd)
-		}
-		return
-	}
-	suffix := ""
-	if start.Line >= 0 && start.Line < len(e.Buf.Lines) {
-		runes := []rune(e.Buf.Lines[start.Line])
-		col := min(max(start.Col, 0), len(runes))
-		suffix = string(runes[col:])
-	}
-	cmd := &undo.PasteCommand{Line: start.Line, Col: start.Col, Text: text, Suffix: suffix}
-	e.applyAutoClosingEdit(cmd)
-	if e.Undo != nil {
-		e.Undo.AppendToTop(cmd)
-	}
-}
-
-// transformSnippetsFor moves every active placeholder across one edit.
-func (e *EditorPaneWidget) transformSnippetsFor(cmd undo.EditCommand) {
-	s := e.snippetTop()
-	if s == nil {
-		return
-	}
-	start, end, inserted, ok := snippetEditSpan(cmd, e.Buf)
+func (s *snippetSession) follow(cmd undo.EditCommand, buf *buffer.Buffer) bool {
+	start, end, inserted, ok := snippetEditSpan(cmd, buf)
 	if !ok {
-		e.clearSnippets()
-		return
+		return false
 	}
 	for cur := s; cur != nil; cur = cur.parent {
 		cur.transform(start, end, inserted)
 	}
+	return true
 }
 
 func snippetEditSpan(cmd undo.EditCommand, buf *buffer.Buffer) (start, end, inserted selection.Position, ok bool) {

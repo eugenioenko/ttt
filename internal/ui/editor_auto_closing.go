@@ -162,8 +162,7 @@ func (e *EditorPaneWidget) applyAutoClosingEdit(cmd undo.EditCommand) {
 		return
 	}
 	if e.autoClosing == nil {
-		e.transformSnippetsFor(cmd)
-		cmd.Apply(e.Buf)
+		e.applyEdit(cmd)
 		return
 	}
 	s := e.syncAutoClosing()
@@ -216,8 +215,7 @@ func (e *EditorPaneWidget) applyAutoClosingEdit(cmd undo.EditCommand) {
 		}
 		s.pairs = kept
 	}
-	e.transformSnippetsFor(cmd)
-	cmd.Apply(e.Buf)
+	e.applyEdit(cmd)
 	s.version = e.Buf.Version()
 }
 
