@@ -367,6 +367,11 @@ func TestTriggerCharacterAsksOnlyTheServersThatListIt(t *testing.T) {
 		{"s ", a.TriggerAutocomplete, []string{"extra", "spaces"}},
 		{"s ", a.HandleAutocompleteTrigger, []string{"spaces"}},
 		{"// @", a.HandleAutocompleteTrigger, []string{"spaces"}},
+		{"// @s", a.HandleAutocompleteTrigger, []string{"extra", "spaces"}},
+		{"// @param ", a.HandleAutocompleteTrigger, []string{"spaces"}},
+		{"// @param foo", a.HandleAutocompleteTrigger, nil},
+		{"// user@", a.HandleAutocompleteTrigger, nil},
+		{"// user@example", a.HandleAutocompleteTrigger, nil},
 		{"s ", func() { a.ScheduleAutocomplete(); a.TriggerAutocomplete() }, []string{"extra", "spaces"}},
 		{"s", a.HandleAutocompleteTrigger, []string{"extra", "spaces"}},
 	} {
@@ -374,8 +379,8 @@ func TestTriggerCharacterAsksOnlyTheServersThatListIt(t *testing.T) {
 		editor := a.EditorGroup.Editor
 		editor.Buf.SetLine(0, tc.text)
 		moveCursor(a, 0, len(tc.text))
-		if tc.text == "// @" && !editor.Highlighter.InComment(editor.Buf, 0, editor.Cursor.Col-1) {
-			t.Fatal("expected the @ trigger to be inside a comment")
+		if strings.HasPrefix(tc.text, "//") && !editor.Highlighter.InComment(editor.Buf, 0, editor.Cursor.Col-1) {
+			t.Fatal("expected a comment")
 		}
 		tc.request()
 		drain()

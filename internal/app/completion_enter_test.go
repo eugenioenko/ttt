@@ -13,8 +13,15 @@ func TestEnterOnAutomaticCompletion(t *testing.T) {
 	for _, tc := range []struct {
 		name, line, label, want      string
 		manual, tab, navigate, hover bool
+		wholeWord                    bool
 	}{
 		{name: "argument", line: "call(", label: "AbandonedMutexException", want: "call(\n    "},
+		{name: "member", line: "value.", label: "item", want: "value.\n"},
+		{name: "comment", line: "// ite", label: "item", want: "// ite\n"},
+		{name: "tab accepts in a comment", line: "// ite", label: "item", tab: true, want: "// item"},
+		{name: "arrow selects in a comment", line: "// o", label: "one", navigate: true, want: "// other"},
+		{name: "finished class", line: "bg-red", label: "bg-red", wholeWord: true, want: "bg-red\n"},
+		{name: "unfinished class", line: "bg-", label: "bg-red", wholeWord: true, want: "bg-red"},
 		{name: "tab accepts", line: "call(", label: "item", tab: true, want: "call(item"},
 		{name: "explicit request", line: "call(", label: "item", manual: true, want: "call(item"},
 		{name: "arrow selects", line: "call(", label: "item", navigate: true, want: "call(other"},
@@ -26,7 +33,11 @@ func TestEnterOnAutomaticCompletion(t *testing.T) {
 			a := completionTestApp(t, "a.go", tc.line+"\n")
 			moveCursor(a, 0, len(tc.line))
 			target := a.currentCompletionTarget()
-			item := lsp.CompletionItem{Label: tc.label, TextEdit: &lsp.CompletionTextEdit{Range: utf16Edit(0, target.start, len(tc.line), "").Range, NewText: tc.label}}
+			start := target.start
+			if tc.wholeWord {
+				start = 0
+			}
+			item := lsp.CompletionItem{Label: tc.label, TextEdit: &lsp.CompletionTextEdit{Range: utf16Edit(0, start, len(tc.line), "").Range, NewText: tc.label}}
 			items := []lsp.CompletionItem{item}
 			sources := []CompletionSource{{item: &items[0]}}
 			if tc.navigate || tc.hover {
@@ -34,7 +45,9 @@ func TestEnterOnAutomaticCompletion(t *testing.T) {
 				sources = append(sources, CompletionSource{item: &items[1]})
 			}
 			lines := a.editorBuffer().Lines
-			a.applyCompletionReply(target, completionReply{items: LspToUICompletions(items, lines), lspItems: sources, lines: lines, col: len(tc.line), automatic: !tc.manual})
+			reply := completionReply{items: LspToUICompletions(items, lines), lspItems: sources, lines: lines, col: len(tc.line), automatic: !tc.manual}
+			reply.setFilterPrefixes(target, len(tc.line), true)
+			a.applyCompletionReply(target, reply)
 			if !a.IsAutocompleteActive() {
 				t.Fatal("missing popup")
 			}

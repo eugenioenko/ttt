@@ -138,15 +138,15 @@ func completionSortKey(it CompletionItem) string {
 }
 
 // completionRank puts items that match more than the identifier, such as all of
-// "on:cli", first, and then the exact word, so that accepting a finished word
-// does not replace it with a longer one.
+// "on:cli", first, and then the exact name, so that accepting a finished word
+// does not replace it with a longer one. A name that only filters like the word,
+// such as "le(as PartialOrd)", keeps the server's order.
 func completionRank(it CompletionItem, prefix string) int {
 	if prefix == "" {
 		return 0
 	}
 	wholeWord := strings.ContainsFunc(it.FilterPrefix, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) })
-	is := func(word string) bool { return completionFilterText(it) == word || it.Label == word }
-	exact := is(it.FilterPrefix+prefix) || it.FilterPrefixOpt && is(prefix)
+	exact := it.Label == it.FilterPrefix+prefix || it.FilterPrefixOpt && it.Label == prefix
 	switch {
 	case wholeWord && exact:
 		return 0
