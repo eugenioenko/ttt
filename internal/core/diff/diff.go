@@ -115,6 +115,31 @@ func FullDiffLinesContext(ctx context.Context, oldLines, newLines []string) ([]D
 	return lines, nil
 }
 
+// Change replaces old[OldStart:OldEnd] with new[NewStart:NewEnd].
+type Change struct {
+	OldStart, OldEnd, NewStart, NewEnd int
+}
+
+func ChangesContext(ctx context.Context, oldItems, newItems []string) ([]Change, error) {
+	matchA, matchB, err := computeMatchesContext(ctx, oldItems, newItems)
+	if err != nil {
+		return nil, err
+	}
+	var changes []Change
+	prevA, prevB := 0, 0
+	for m := 0; m <= len(matchA); m++ {
+		endA, endB := len(oldItems), len(newItems)
+		if m < len(matchA) {
+			endA, endB = matchA[m], matchB[m]
+		}
+		if prevA < endA || prevB < endB {
+			changes = append(changes, Change{prevA, endA, prevB, endB})
+		}
+		prevA, prevB = endA+1, endB+1
+	}
+	return changes, nil
+}
+
 func Parse(unified string) FileDiff {
 	var fd FileDiff
 	lines := strings.Split(strings.TrimSuffix(unified, "\n"), "\n")
