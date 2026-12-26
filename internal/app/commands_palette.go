@@ -41,6 +41,7 @@ func (a *App) OpenCommandPalette(fileMode bool, initialText ...string) {
 		if err := a.EditorGroup.OpenFile(absPath); err != nil {
 			return
 		}
+		a.Explorer.RevealPath(absPath)
 		a.FocusEditor()
 	}
 	palette.OnGoToLine = func(line int) {
