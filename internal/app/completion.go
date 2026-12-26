@@ -35,11 +35,10 @@ type completionState struct {
 }
 
 type completionReply struct {
-	automatic bool
-	items     []ui.CompletionItem
-	lspItems  []CompletionSource
-	lines     []string
-	col       int
+	items    []ui.CompletionItem
+	lspItems []CompletionSource
+	lines    []string
+	col      int
 }
 
 // A server may replace more than the current identifier, e.g. all of "bg-r" for
@@ -283,7 +282,6 @@ func (a *App) RequestCompletions(path, lang string, line, col int, triggerChar s
 					items[i], sources[i] = reply.items, reply.lspItems
 					reply.items, reply.lspItems = slices.Concat(items...), slices.Concat(sources...)
 				}
-				reply.automatic = triggerChar != ""
 				a.applyCompletionReply(target, reply)
 			}
 			if remaining == 0 {

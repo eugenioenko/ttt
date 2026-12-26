@@ -49,6 +49,9 @@ func runFakeCompletionServer(server string) {
 			if server == "spaces" {
 				caps["completionProvider"] = map[string]any{"triggerCharacters": []string{" ", "@"}}
 			}
+			if server == "triggers" {
+				caps["completionProvider"] = map[string]any{"triggerCharacters": []string{".", ">", ":", "(", " ", "@"}}
+			}
 			if server == "unadvertised" || server == "rejects" {
 				delete(caps, "completionProvider")
 			}
@@ -231,13 +234,6 @@ func runFakeCompletionServer(server string) {
 			var item lsp.CompletionItem
 			if json.Unmarshal(msg.Params, &item) != nil || item.Label == "shared" {
 				return
-			}
-			if server == "exact" {
-				if item.Detail == "import" {
-					item.AdditionalTextEdits = []lsp.TextEdit{utf16Edit(0, 0, 0, "import x\n")}
-				}
-				result = item
-				break
 			}
 			item.TextEdit = &lsp.CompletionTextEdit{NewText: server + ":" + item.InsertText + ":" + string(item.Data)}
 			result = item

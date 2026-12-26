@@ -9,7 +9,6 @@ import (
 	"github.com/eugenioenko/ttt/v2/internal/asynctask"
 	"github.com/eugenioenko/ttt/v2/internal/lsp"
 	"github.com/eugenioenko/ttt/v2/internal/ui"
-	"github.com/gdamore/tcell/v3"
 )
 
 // Filter before choosing a provider. Different servers can give the same
@@ -67,9 +66,6 @@ func (a *App) applyCompletionReply(target completionTarget, reply completionRepl
 			}
 		}
 		a.LspCompletionItems = sources
-		if !reply.automatic {
-			popup.OnAutoEnter = nil
-		}
 		popup.Selected = max(0, match)
 		popup.SetItems(filtered)
 		return
@@ -79,33 +75,18 @@ func (a *App) applyCompletionReply(target completionTarget, reply completionRepl
 	a.completion.target = target
 	ac := ui.NewAutocompleteWidget(filtered, 0, 0)
 	ac.Icons = a.Settings.Appearance.Icons
-	accept := func(item ui.CompletionItem, enter *tcell.EventKey) ui.EventResult {
+	ac.OnSelect = func(item ui.CompletionItem) {
 		if a.EditorGroup.Autocomplete != ac {
-			return ui.EventConsumed
+			return
 		}
-		if a.currentCompletionTarget() != target {
-			a.CloseAutocomplete()
-			return ui.EventConsumed
+		if a.currentCompletionTarget() == target {
+			a.resolveAndInsert(item)
+			return
 		}
-		return a.resolveAndInsert(item, enter)
-	}
-	ac.OnSelect = func(item ui.CompletionItem) { accept(item, nil) }
-	if reply.automatic {
-		ac.OnAutoEnter = accept
+		a.CloseAutocomplete()
 	}
 	ac.OnDismiss = a.CloseAutocomplete
 	a.EditorGroup.Autocomplete = ac
-}
-
-func repeatsWord(item *lsp.CompletionItem, prefix string, target completionTarget, lines []string, col int) bool {
-	if item == nil || prefix == "" || item.Label != prefix || item.Command != nil || len(item.AdditionalTextEdits) > 0 || item.InsertTextFormat == lsp.InsertTextFormatSnippet {
-		return false
-	}
-	if item.TextEdit == nil {
-		return item.InsertText == "" || item.InsertText == prefix
-	}
-	r := lsp.RangeToRunes(lines, item.TextEdit.EffectiveRange())
-	return item.TextEdit.NewText == prefix && r.Start.Line == target.line && r.End.Line == target.line && r.Start.Character == target.start && r.End.Character == col
 }
 
 func (a *App) RefreshAutocomplete() {
@@ -203,7 +184,7 @@ func (a *App) IsAutocompleteActive() bool {
 	return a.EditorGroup.Autocomplete != nil
 }
 
-func (a *App) resolveAndInsert(item ui.CompletionItem, enter *tcell.EventKey) ui.EventResult {
+func (a *App) resolveAndInsert(item ui.CompletionItem) {
 	var lspItem *lsp.CompletionItem
 	var client *lsp.Client
 	if item.SourceIndex >= 0 && item.SourceIndex < len(a.LspCompletionItems) {
@@ -211,49 +192,20 @@ func (a *App) resolveAndInsert(item ui.CompletionItem, enter *tcell.EventKey) ui
 		client, lspItem = source.client, source.item
 	}
 
-	target := a.currentCompletionTarget()
-	lines, requestCol := a.completion.lines, a.completion.col
-	resolve := client != nil && lspItem != nil && len(lspItem.AdditionalTextEdits) == 0 && client.SupportsCompletionResolve()
-	var prefix string
-	word := target
-	if enter != nil {
-		prefix = a.currentPrefix()
-		if strings.ContainsFunc(item.FilterPrefix, isIdentRune) {
-			prefix = item.FilterPrefix + prefix
-			word.start -= len([]rune(item.FilterPrefix))
-		}
-		if prefix == "" || a.cursorInComment() {
-			a.CloseAutocomplete()
-			return ui.EventIgnored
-		}
-		if repeatsWord(lspItem, prefix, word, lines, requestCol) {
-			// TypeScript sends a cache ID for both local words and auto-imports.
-			// Resolve before deciding whether Enter would only repeat the word.
-			if !resolve || len(lspItem.Data) == 0 {
-				a.CloseAutocomplete()
-				return ui.EventIgnored
-			}
-		} else {
-			enter = nil
-		}
-	}
-	if !resolve {
+	if client == nil || lspItem == nil || len(lspItem.AdditionalTextEdits) != 0 || !client.SupportsCompletionResolve() {
 		a.insertCompletionItem(item, lspItem)
 		a.CloseAutocomplete()
-		return ui.EventConsumed
+		return
 	}
 
+	target := a.currentCompletionTarget()
 	_, col := a.EditorGroup.ActiveCursor()
 	version := a.editorBufferVersion()
+	lines, requestCol := a.completion.lines, a.completion.col
 	a.CloseAutocomplete()
 	a.completion.resolveItem(a, client, *lspItem, func(resolved *lsp.CompletionItem) {
 		_, currentCol := a.EditorGroup.ActiveCursor()
 		if a.currentCompletionTarget() != target || currentCol != col || a.editorBufferVersion() != version {
-			return
-		}
-		if enter != nil && (resolved == nil || repeatsWord(resolved, prefix, word, lines, requestCol)) {
-			a.EditorGroup.Editor.HandleEvent(enter)
-			a.FlushEditorOnChange()
 			return
 		}
 		a.completion.lines, a.completion.col = lines, requestCol
@@ -268,7 +220,6 @@ func (a *App) resolveAndInsert(item ui.CompletionItem, enter *tcell.EventKey) ui
 		a.insertCompletionItem(item, lspItem)
 		a.CloseAutocomplete()
 	})
-	return ui.EventConsumed
 }
 
 func (s *completionState) resolveItem(a *App, client *lsp.Client, item lsp.CompletionItem, apply func(*lsp.CompletionItem)) {
