@@ -52,6 +52,10 @@ type PointerCaptureOwner interface {
 	OwnsPointerCapture() bool
 }
 
+type PointerReleaseHandler interface {
+	ReleasePointer()
+}
+
 type PointerInteractionInvalidator interface {
 	InvalidatePointerInteraction() bool
 }

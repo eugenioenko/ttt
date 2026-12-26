@@ -650,7 +650,7 @@ func (t *TableWidget) CancelPendingClick() {
 	t.clickRow, t.clickCol = -1, -1
 }
 
-// ReleasePointer ends a press whose release an enclosing selection consumed.
+// ReleasePointer ends a press whose release was routed to another widget.
 func (t *TableWidget) ReleasePointer() {
 	t.CancelPendingClick()
 	t.pressCanceled = false

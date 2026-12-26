@@ -10,6 +10,8 @@ type FocusManager struct {
 	active          bool
 	root            Widget
 	lastEventTarget Widget
+	pointerPressed  bool
+	pointerTarget   Widget
 	// OnFocusChange is called after focus moves (e.g. to scroll the widget into view).
 	OnFocusChange func(w FocusableWidget)
 }
@@ -389,6 +391,21 @@ func (fm *FocusManager) HandleEvent(ev tcell.Event) EventResult {
 			return fw.HandleEvent(ev)
 		}
 	case *tcell.EventMouse:
+		if tev.Buttons()&tcell.Button1 != 0 && !fm.pointerPressed {
+			fm.pointerPressed = true
+			defer func() { fm.pointerTarget = fm.lastEventTarget }()
+		} else if tev.Buttons() == tcell.ButtonNone && fm.pointerPressed {
+			target := fm.pointerTarget
+			fm.pointerPressed = false
+			fm.pointerTarget = nil
+			defer func() {
+				if target != nil && target != fm.lastEventTarget {
+					if handler, ok := target.(PointerReleaseHandler); ok {
+						handler.ReleasePointer()
+					}
+				}
+			}()
+		}
 		if focused := fm.Focused(); focused != nil {
 			if owner, ok := focused.(PointerCaptureOwner); ok && owner.OwnsPointerCapture() {
 				fm.lastEventTarget = focused
