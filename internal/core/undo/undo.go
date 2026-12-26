@@ -72,9 +72,9 @@ func (s *UndoStack) EndTransactionAt(after *EditPosition) {
 	cmds := make([]EditCommand, len(s.undo)-idx)
 	copy(cmds, s.undo[idx:])
 	s.undo = s.undo[:idx]
-	batch := &BatchCommand{Commands: cmds}
-	if pos := finalExplicitAfter(cmds[len(cmds)-1]); pos != nil {
-		batch.After = pos
+	batch := &BatchCommand{Commands: cmds, After: after}
+	if batch.After == nil {
+		batch.After = finalExplicitAfter(cmds[len(cmds)-1])
 	}
 	s.undo = append(s.undo, batch)
 }

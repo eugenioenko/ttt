@@ -944,6 +944,27 @@ func TestTransactionCarriesFinalNestedAfter(t *testing.T) {
 	}
 }
 
+func TestEndTransactionAtPreservesAfter(t *testing.T) {
+	b := &buffer.Buffer{Lines: []string{"hello"}}
+	s := &UndoStack{}
+
+	s.BeginTransaction()
+	ins := &InsertStringCommand{Line: 0, Col: 5, Text: "!"}
+	ins.Apply(b)
+	s.Push(ins)
+	wantSel := selection.Selection{Active: true, Anchor: selection.Position{Line: 0, Col: 2}}
+	s.EndTransactionAt(&EditPosition{Cursor: CursorPos{Line: 0, Col: 3}, Selection: wantSel})
+
+	s.Undo(b)
+	pos, sel := s.RedoWithSelection(b)
+	if pos == nil || *pos != (CursorPos{Line: 0, Col: 3}) {
+		t.Fatalf("expected redo cursor (0,3), got %+v", pos)
+	}
+	if sel != wantSel {
+		t.Errorf("expected redo selection %+v, got %+v", wantSel, sel)
+	}
+}
+
 func TestTransactionFallsBackWithoutExplicitAfter(t *testing.T) {
 	b := &buffer.Buffer{Lines: []string{"hello"}}
 	s := &UndoStack{}
