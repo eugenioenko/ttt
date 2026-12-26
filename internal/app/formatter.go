@@ -142,8 +142,9 @@ func (a *App) applyExternalFormatter(cmdStr, filePath string) error {
 		return errors.New(i18n.Text("formatter.emptyOutput"))
 	}
 
+	a.EditorGroup.CollapseMultiCursor()
 	line, top := editor.Cursor.Line, editor.Viewport.TopLine
-	a.applyRuneTextEdits(minimalEdits(original, formatted), nil)
+	editor.DeferFolds(func() { a.applyRuneTextEdits(minimalEdits(original, formatted), nil) })
 	if top > 0 {
 		editor.Viewport.TopLine = max(0, top+editor.Cursor.Line-line)
 	}

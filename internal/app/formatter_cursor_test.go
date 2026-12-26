@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/eugenioenko/ttt/v2/internal/config"
+	"github.com/eugenioenko/ttt/v2/internal/core/fold"
 )
 
 func formatterTestApp(t *testing.T, text string) *App {
@@ -110,5 +111,32 @@ func TestExternalFormatterKeepsCursorLineInPlaceOnScreen(t *testing.T) {
 	}
 	if e.Cursor.Line != 53 || e.Viewport.TopLine != 48 {
 		t.Fatalf("cursor line %d, top line %d, want 53 and 48", e.Cursor.Line, e.Viewport.TopLine)
+	}
+}
+
+func TestExternalFormatterUpdatesFoldsAndExtraCursors(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("test formatter requires cat")
+	}
+	a := formatterTestApp(t, "a\nb {\n\tc\n}\nd {\n\te\n}\n")
+	out := filepath.Join(t.TempDir(), "out")
+	if err := os.WriteFile(out, []byte("a\n\nb {\n\tc\n}\nd {\n\te\n}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e := a.EditorGroup.Editor
+	e.Folds.SetRanges(fold.ComputeIndentRanges(e.Buf.Lines))
+	e.Folds.Collapse(4)
+	a.EditorGroup.AddCursorBelow()
+	if !a.EditorGroup.IsMultiCursorActive() {
+		t.Fatal("expected two cursors")
+	}
+	if err := a.applyExternalFormatter("cat "+out, ""); err != nil {
+		t.Fatal(err)
+	}
+	if a.EditorGroup.IsMultiCursorActive() {
+		t.Error("an extra cursor kept its old position")
+	}
+	if !e.Folds.IsCollapsed(5) || e.Folds.FoldAt(2) == nil {
+		t.Errorf("folds do not match the formatted text")
 	}
 }
