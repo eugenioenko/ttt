@@ -549,6 +549,9 @@ func TestAutoSuggestSkipsCommentsOnly(t *testing.T) {
 		want bool
 	}{
 		{"// fmt.Pr", false},
+		{"// @par", true},
+		{"// @param foo", false},
+		{"// user@example", false},
 		{"/* 日本 fmt.Pr", false},
 		{`s := "bg-red`, true},
 		{"/* done */ fmt.Pr", true},

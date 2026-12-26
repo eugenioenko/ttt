@@ -47,7 +47,7 @@ func runFakeCompletionServer(server string) {
 				caps["completionProvider"] = map[string]any{"triggerCharacters": []string{trigger}}
 			}
 			if server == "spaces" {
-				caps["completionProvider"] = map[string]any{"triggerCharacters": []string{" "}}
+				caps["completionProvider"] = map[string]any{"triggerCharacters": []string{" ", "@"}}
 			}
 			if server == "unadvertised" || server == "rejects" {
 				delete(caps, "completionProvider")
@@ -359,6 +359,7 @@ func TestTriggerCharacterAsksOnlyTheServersThatListIt(t *testing.T) {
 	}{
 		{"s ", a.TriggerAutocomplete, []string{"extra", "spaces"}},
 		{"s ", a.HandleAutocompleteTrigger, []string{"spaces"}},
+		{"// @", a.HandleAutocompleteTrigger, []string{"spaces"}},
 		{"s ", func() { a.ScheduleAutocomplete(); a.TriggerAutocomplete() }, []string{"extra", "spaces"}},
 		{"s", a.HandleAutocompleteTrigger, []string{"extra", "spaces"}},
 	} {

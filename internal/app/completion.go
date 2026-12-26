@@ -149,7 +149,12 @@ func (a *App) HandleAutocompleteTrigger() {
 		path, lang := a.editorPathLang()
 		line, col := a.EditorGroup.ActiveCursor()
 		if e := a.EditorGroup.Editor; e != nil && e.Buf != nil && e.Highlighter.InComment(e.Buf, line, col-1) {
-			return
+			// The debounce can fire either at @ or partway through a documentation tag.
+			_, start, _ := a.identStart()
+			runes := []rune(e.Buf.Lines[line])
+			if start == 0 || runes[start-1] != '@' || start > 1 && isIdentRune(runes[start-2]) {
+				return
+			}
 		}
 		a.RequestCompletions(path, lang, line, col, triggerChar)
 	}
