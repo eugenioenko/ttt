@@ -248,6 +248,7 @@ func (a *App) resolveAndInsert(item ui.CompletionItem, enter *tcell.EventKey) ui
 		}
 		if enter != nil && (resolved == nil || repeatsWord(resolved, prefix, target, lines, requestCol)) {
 			a.EditorGroup.Editor.HandleEvent(enter)
+			a.FlushEditorOnChange()
 			return
 		}
 		a.completion.lines, a.completion.col = lines, requestCol

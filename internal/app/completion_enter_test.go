@@ -102,11 +102,16 @@ func TestEnterResolvesExactWord(t *testing.T) {
 			items := []lsp.CompletionItem{{Label: "s", Detail: tc.name, Data: []byte(`{"cacheId":3}`)}}
 			lines := a.editorBuffer().Lines
 			a.applyCompletionReply(a.currentCompletionTarget(), completionReply{items: LspToUICompletions(items, lines), lspItems: []CompletionSource{{client: d.doc.client, item: &items[0]}}, lines: lines, col: 1, automatic: true})
+			changes := 0
+			a.EditorGroup.Editor.OnChange = func() { changes++ }
 			a.EditorGroup.HandleEvent(tcell.NewEventKey(tcell.KeyEnter, "", tcell.ModNone))
 			if tc.flush {
 				a.completion.flushAccepted()
 			}
 			drain()
+			if changes != 1 {
+				t.Fatalf("OnChange called %d times before the next input, want 1", changes)
+			}
 			if got := strings.Join(a.editorBuffer().Lines, "\n"); got != tc.want {
 				t.Fatalf("got %q, want %q", got, tc.want)
 			}
