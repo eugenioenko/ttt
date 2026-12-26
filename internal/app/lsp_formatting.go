@@ -1,9 +1,14 @@
 package app
 
 import (
+	"cmp"
+	"context"
 	"log/slog"
 	"path/filepath"
+	"slices"
+	"strings"
 
+	"github.com/eugenioenko/ttt/v2/internal/core/undo"
 	"github.com/eugenioenko/ttt/v2/internal/i18n"
 	"github.com/eugenioenko/ttt/v2/internal/lsp"
 
@@ -77,7 +82,7 @@ func (a *App) FormatOnSave(path, lang string) {
 		return
 	}
 	if len(edits) > 0 && source.editCurrent(a) {
-		a.ApplyTextEdits(edits)
+		a.applyLSPFormatting(edits)
 	}
 }
 
@@ -111,6 +116,36 @@ func (a *App) applyFormattingResult(v *FormattingResult) {
 		return
 	}
 	if v.source.editCurrent(a) {
-		a.ApplyTextEdits(v.Edits)
+		a.applyLSPFormatting(v.Edits)
 	}
+}
+
+// applyLSPFormatting splits edits that replace whole blocks into small ones, so
+// that the cursor moves with the code around it.
+func (a *App) applyLSPFormatting(edits []lsp.TextEdit) {
+	if hasNegativeLine(edits) {
+		a.StatusWarn(i18n.Text("status.workspaceEditNotApplied"))
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), minimalEditsTimeout)
+	defer cancel()
+	buf := a.EditorGroup.Editor.Buf
+	edits = runeTextEdits(buf.Lines, edits)
+	// Small edits from touching ranges can share a position, where order counts.
+	slices.SortStableFunc(edits, func(a, b lsp.TextEdit) int {
+		return cmp.Or(cmp.Compare(a.Range.Start.Line, b.Range.Start.Line), cmp.Compare(a.Range.Start.Character, b.Range.Start.Character))
+	})
+	var minimal []lsp.TextEdit
+	for _, edit := range edits {
+		start, end := edit.Range.Start, edit.Range.End
+		del := undo.DeleteSelectionCommand{StartLine: start.Line, StartCol: start.Character, EndLine: end.Line, EndCol: end.Character}
+		removed := del.ComputeDeleted(buf)
+		edit.NewText = strings.ReplaceAll(edit.NewText, "\r\n", "\n")
+		if removed == "" || edit.NewText == "" {
+			minimal = append(minimal, edit)
+			continue
+		}
+		minimal = append(minimal, minimalEdits(ctx, start, removed, edit.NewText)...)
+	}
+	a.applyFormattingEdits(minimal)
 }

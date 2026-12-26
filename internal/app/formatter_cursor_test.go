@@ -11,6 +11,7 @@ import (
 
 	"github.com/eugenioenko/ttt/v2/internal/config"
 	"github.com/eugenioenko/ttt/v2/internal/core/fold"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
 )
 
 func formatterTestApp(t *testing.T, text string) *App {
@@ -83,7 +84,7 @@ func TestMinimalEditsProduceTheFormattedText(t *testing.T) {
 		}
 		from, to := text(), text()
 		e.Buf.Lines = strings.Split(from, "\n")
-		a.applyRuneTextEdits(minimalEdits(from, to), nil)
+		a.applyRuneTextEdits(minimalEdits(t.Context(), lsp.Position{}, from, to), nil)
 		if got := strings.Join(e.Buf.Lines, "\n"); got != to {
 			t.Fatalf("seed %d: %q to %q gave %q", seed, from, to, got)
 		}
