@@ -9,13 +9,18 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
-	"github.com/eugenioenko/ttt/v2/internal/core/undo"
+	"github.com/eugenioenko/ttt/v2/internal/core/diff"
 	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
 )
 
 const formatterTimeout = 5 * time.Second
+
+// Past this, whole lines are replaced instead of characters.
+const minimalEditsTimeout = 200 * time.Millisecond
 
 func (a *App) RunExternalFormatter() {
 	if !a.EditorGroup.IsEditorActive() {
@@ -137,19 +142,60 @@ func (a *App) applyExternalFormatter(cmdStr, filePath string) error {
 		return errors.New(i18n.Text("formatter.emptyOutput"))
 	}
 
-	lastLine := len(editor.Buf.Lines) - 1
-	lastCol := len([]rune(editor.Buf.Lines[lastLine]))
-
-	del := &undo.DeleteSelectionCommand{
-		StartLine: 0, StartCol: 0,
-		EndLine: lastLine, EndCol: lastCol,
+	line, top := editor.Cursor.Line, editor.Viewport.TopLine
+	a.applyRuneTextEdits(minimalEdits(original, formatted), nil)
+	if top > 0 {
+		editor.Viewport.TopLine = max(0, top+editor.Cursor.Line-line)
 	}
-	paste := &undo.PasteCommand{
-		Line: 0, Col: 0,
-		Text: formatted, Suffix: "",
-	}
-	editor.ExecCommand(&undo.BatchCommand{Commands: []undo.EditCommand{del, paste}})
-	editor.FlushOnChange()
-
 	return nil
+}
+
+// minimalEdits reduces a whole formatted text to small edits, so that the
+// cursor moves with the code around it. Lines are compared first, then the
+// characters of the changed lines.
+func minimalEdits(original, formatted string) []lsp.TextEdit {
+	ctx, cancel := context.WithTimeout(context.Background(), minimalEditsTimeout)
+	defer cancel()
+	var edits []lsp.TextEdit
+	var pos lsp.Position
+	add := func(before, removed, added string) {
+		start := textEnd(pos, before)
+		pos = textEnd(start, removed)
+		edits = append(edits, lsp.TextEdit{Range: lsp.Range{Start: start, End: pos}, NewText: added})
+	}
+	oldLines, newLines := strings.SplitAfter(original, "\n"), strings.SplitAfter(formatted, "\n")
+	changes, err := diff.ChangesContext(ctx, oldLines, newLines)
+	if err != nil {
+		add("", original, formatted)
+		return edits
+	}
+	line := 0
+	for _, c := range changes {
+		before := strings.Join(oldLines[line:c.OldStart], "")
+		removed, added := strings.Join(oldLines[c.OldStart:c.OldEnd], ""), strings.Join(newLines[c.NewStart:c.NewEnd], "")
+		line = c.OldEnd
+		oldChars, newChars := strings.Split(removed, ""), strings.Split(added, "")
+		inner, err := diff.ChangesContext(ctx, oldChars, newChars)
+		if err != nil {
+			add(before, removed, added)
+			continue
+		}
+		char := 0
+		for _, i := range inner {
+			add(before+strings.Join(oldChars[char:i.OldStart], ""), strings.Join(oldChars[i.OldStart:i.OldEnd], ""), strings.Join(newChars[i.NewStart:i.NewEnd], ""))
+			before, char = "", i.OldEnd
+		}
+		pos = textEnd(pos, before+strings.Join(oldChars[char:], ""))
+	}
+	return edits
+}
+
+func textEnd(pos lsp.Position, text string) lsp.Position {
+	if i := strings.LastIndexByte(text, '\n'); i >= 0 {
+		pos.Line += strings.Count(text, "\n")
+		pos.Character = 0
+		text = text[i+1:]
+	}
+	pos.Character += utf8.RuneCountInString(text)
+	return pos
 }
