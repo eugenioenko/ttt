@@ -748,6 +748,7 @@ func (t *TableWidget) handleMouse(ev *tcell.EventMouse) EventResult {
 		t.pendingSelectCell = false
 		t.pendingRowOnly = false
 		t.pendingCells = nil
+		accepted := false
 		if mx >= r.X && mx < r.X+r.W && my >= r.Y && my < r.Y+r.H {
 			headerH := 2
 			localY := my - r.Y
@@ -756,6 +757,7 @@ func (t *TableWidget) handleMouse(ev *tcell.EventMouse) EventResult {
 			hitCol, hitRowOnly := t.hitColumnAt(mx - ox)
 			sameTarget := (rowOnly && hitRowOnly) || (!rowOnly && !hitRowOnly && hitCol == col)
 			if localY >= headerH && idx == row && row >= 0 && row < len(t.Config.Rows) && slices.Equal(cells, t.Config.Rows[row]) && sameTarget {
+				accepted = true
 				if t.Config.OnCellClick != nil {
 					t.Config.OnCellClick(idx, col)
 				}
@@ -763,6 +765,10 @@ func (t *TableWidget) handleMouse(ev *tcell.EventMouse) EventResult {
 					t.selectCell(idx, col)
 				}
 			}
+		}
+		if !accepted {
+			t.clickAt = 0
+			t.clickRow, t.clickCol = -1, -1
 		}
 		return EventConsumed
 	}

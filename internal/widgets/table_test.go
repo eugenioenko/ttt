@@ -946,6 +946,35 @@ func TestTableDoubleClickNeedsTwoQuickClicksOnTheSameCell(t *testing.T) {
 	}
 }
 
+func TestTableRejectedReleaseClearsDoubleClickHistory(t *testing.T) {
+	tbl := newBasicTable()
+	selected := func() bool { _, ok := tbl.SelectedCellText(); return ok }
+	at := time.Unix(1000, 0)
+	tbl.now = func() time.Time { return at }
+	renderWidget(tbl, 0, 0, 20, 10)
+	click := func(pressX, pressY, releaseX, releaseY int) {
+		at = at.Add(100 * time.Millisecond)
+		tbl.HandleEvent(mouseClick(pressX, pressY))
+		tbl.HandleEvent(mouseRelease(releaseX, releaseY))
+	}
+
+	click(2, 4, 2, 3)
+	click(2, 4, 2, 4)
+	if selected() {
+		t.Fatal("a click after a rejected release counted as a double-click")
+	}
+	click(2, 4, 50, 4)
+	click(2, 4, 2, 4)
+	if selected() {
+		t.Fatal("a click after an outside release counted as a double-click")
+	}
+	click(2, 3, 2, 3)
+	click(2, 3, 2, 3)
+	if !selected() {
+		t.Fatal("a valid double click should still select the cell")
+	}
+}
+
 func TestTableRightClickWithoutMenuIsIgnored(t *testing.T) {
 	tbl := newBasicTable()
 	renderWidget(tbl, 0, 0, 20, 10)
