@@ -1,9 +1,12 @@
 package app
 
 import (
+	"context"
 	"log/slog"
 	"path/filepath"
+	"strings"
 
+	"github.com/eugenioenko/ttt/v2/internal/core/undo"
 	"github.com/eugenioenko/ttt/v2/internal/i18n"
 	"github.com/eugenioenko/ttt/v2/internal/lsp"
 
@@ -77,7 +80,7 @@ func (a *App) FormatOnSave(path, lang string) {
 		return
 	}
 	if len(edits) > 0 && source.editCurrent(a) {
-		a.ApplyTextEdits(edits)
+		a.applyLSPFormatting(edits)
 	}
 }
 
@@ -111,6 +114,31 @@ func (a *App) applyFormattingResult(v *FormattingResult) {
 		return
 	}
 	if v.source.editCurrent(a) {
-		a.ApplyTextEdits(v.Edits)
+		a.applyLSPFormatting(v.Edits)
 	}
+}
+
+// applyLSPFormatting splits edits that replace whole blocks into small ones, so
+// that the cursor moves with the code around it.
+func (a *App) applyLSPFormatting(edits []lsp.TextEdit) {
+	if hasNegativeLine(edits) {
+		a.StatusWarn(i18n.Text("status.workspaceEditNotApplied"))
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), minimalEditsTimeout)
+	defer cancel()
+	buf := a.EditorGroup.Editor.Buf
+	var minimal []lsp.TextEdit
+	for _, edit := range runeTextEdits(buf.Lines, edits) {
+		start, end := edit.Range.Start, edit.Range.End
+		del := undo.DeleteSelectionCommand{StartLine: start.Line, StartCol: start.Character, EndLine: end.Line, EndCol: end.Character}
+		removed := del.ComputeDeleted(buf)
+		edit.NewText = strings.ReplaceAll(edit.NewText, "\r\n", "\n")
+		if removed == "" || edit.NewText == "" {
+			minimal = append(minimal, edit)
+			continue
+		}
+		minimal = append(minimal, minimalEdits(ctx, start, removed, edit.NewText)...)
+	}
+	a.applyFormattingEdits(minimal)
 }

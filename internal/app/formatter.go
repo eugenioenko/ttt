@@ -142,23 +142,27 @@ func (a *App) applyExternalFormatter(cmdStr, filePath string) error {
 		return errors.New(i18n.Text("formatter.emptyOutput"))
 	}
 
-	a.EditorGroup.CollapseMultiCursor()
-	line, top := editor.Cursor.Line, editor.Viewport.TopLine
-	editor.DeferFolds(func() { a.applyRuneTextEdits(minimalEdits(original, formatted), nil) })
-	if top > 0 {
-		editor.Viewport.TopLine = max(0, top+editor.Cursor.Line-line)
-	}
+	ctx, cancel = context.WithTimeout(context.Background(), minimalEditsTimeout)
+	defer cancel()
+	a.applyFormattingEdits(minimalEdits(ctx, lsp.Position{}, original, formatted))
 	return nil
 }
 
-// minimalEdits reduces a whole formatted text to small edits, so that the
-// cursor moves with the code around it. Lines are compared first, then the
+func (a *App) applyFormattingEdits(edits []lsp.TextEdit) {
+	editor := a.EditorGroup.Editor
+	a.EditorGroup.CollapseMultiCursor()
+	line, top := editor.Cursor.Line, editor.Viewport.TopLine
+	editor.DeferFolds(func() { a.applyRuneTextEdits(edits, nil) })
+	if top > 0 {
+		editor.Viewport.TopLine = max(0, top+editor.Cursor.Line-line)
+	}
+}
+
+// minimalEdits reduces a formatted text starting at pos to small edits, so that
+// the cursor moves with the code around it. Lines are compared first, then the
 // characters of the changed lines.
-func minimalEdits(original, formatted string) []lsp.TextEdit {
-	ctx, cancel := context.WithTimeout(context.Background(), minimalEditsTimeout)
-	defer cancel()
+func minimalEdits(ctx context.Context, pos lsp.Position, original, formatted string) []lsp.TextEdit {
 	var edits []lsp.TextEdit
-	var pos lsp.Position
 	add := func(before, removed, added string) {
 		start := textEnd(pos, before)
 		pos = textEnd(start, removed)
