@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eugenioenko/ttt/v2/internal/render"
 	"github.com/eugenioenko/ttt/v2/internal/term"
 )
 
@@ -189,6 +190,21 @@ func TestClearRectClampsToSurfaceBounds(t *testing.T) {
 			if got := grid[y][x].Ch; got != want {
 				t.Errorf("grid cell (%d,%d) = %q, want %q", x, y, got, want)
 			}
+		}
+	}
+}
+
+func TestDrawTextWideTitleOverBorder(t *testing.T) {
+	var renderer render.Renderer
+	grid := renderer.NextFrame(6, 1)
+	s := NewRenderSurface(grid, Rect{W: 6, H: 1})
+	s.DrawText(0, 0, "──────", 0, term.StyleDefault)
+	s.DrawText(1, 0, "日本", 0, term.StyleDefault)
+	renderer.Render(term.NewMockScreen(6, 1))
+
+	for x, want := range []rune("─日 本 ─") {
+		if got := renderer.Frame()[0][x].Ch; got != want {
+			t.Fatalf("column %d: got %q, want %q", x, got, want)
 		}
 	}
 }

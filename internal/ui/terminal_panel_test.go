@@ -63,8 +63,8 @@ func TestTerminalPanelEmptyStateDrawTextWidth(t *testing.T) {
 		if grid[0][1].Style != term.StyleMuted {
 			t.Errorf("grid[0][1].Style = %v, want term.StyleMuted", grid[0][1].Style)
 		}
-		if grid[0][2].Ch != '.' {
-			t.Errorf("grid[0][2].Ch = %q, want '.' (trailing cell of wide glyph)", grid[0][2].Ch)
+		if grid[0][2].Ch != ' ' {
+			t.Errorf("grid[0][2].Ch = %q, want ' ' (trailing cell of wide glyph)", grid[0][2].Ch)
 		}
 		if grid[0][3].Ch != 'a' {
 			t.Errorf("grid[0][3].Ch = %q, want 'a' at display column 3", grid[0][3].Ch)
