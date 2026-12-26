@@ -149,16 +149,32 @@ func (a *App) HandleAutocompleteTrigger() {
 	if prefix := a.currentPrefix(); len(prefix) >= 1 || isTrigger || a.currentPathCompletionTarget().buf != nil {
 		path, lang := a.editorPathLang()
 		line, col := a.EditorGroup.ActiveCursor()
-		if e := a.EditorGroup.Editor; e != nil && e.Buf != nil && e.Highlighter.InComment(e.Buf, line, col-1) {
-			// The debounce can fire either at @ or partway through a documentation tag.
-			_, start, _ := a.identStart()
-			runes := []rune(e.Buf.Lines[line])
-			if start == 0 || runes[start-1] != '@' || start > 1 && isIdentRune(runes[start-2]) {
-				return
-			}
+		if a.cursorInComment() && !a.triggeredInComment(triggerChar, isTrigger) {
+			return
 		}
 		a.RequestCompletions(path, lang, line, col, triggerChar)
 	}
+}
+
+func (a *App) cursorInComment() bool {
+	e := a.EditorGroup.Editor
+	return e != nil && e.Buf != nil && e.Highlighter.InComment(e.Buf, e.Cursor.Line, e.Cursor.Col-1)
+}
+
+// triggeredInComment tells documentation, such as "@param name", from prose.
+// The debounce can fire at the trigger character or partway through the word
+// behind it. A trigger character inside a word, as in "background-color" or
+// "user@example", does not count.
+func (a *App) triggeredInComment(char string, isTrigger bool) bool {
+	if char == " " {
+		return isTrigger
+	}
+	line, start, _ := a.identStart()
+	runes := []rune(a.EditorGroup.Editor.Buf.Lines[line])
+	if start == 0 || runes[start-1] == ' ' || start > 1 && isIdentRune(runes[start-2]) {
+		return false
+	}
+	return a.isCompletionTrigger(string(runes[start-1]))
 }
 
 type CompletionSource struct {

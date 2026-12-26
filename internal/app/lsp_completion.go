@@ -216,13 +216,18 @@ func (a *App) resolveAndInsert(item ui.CompletionItem, enter *tcell.EventKey) ui
 	lines, requestCol := a.completion.lines, a.completion.col
 	resolve := client != nil && lspItem != nil && len(lspItem.AdditionalTextEdits) == 0 && client.SupportsCompletionResolve()
 	var prefix string
+	word := target
 	if enter != nil {
 		prefix = a.currentPrefix()
-		if prefix == "" && a.charBeforeCursor() == "(" {
+		if strings.ContainsFunc(item.FilterPrefix, isIdentRune) {
+			prefix = item.FilterPrefix + prefix
+			word.start -= len([]rune(item.FilterPrefix))
+		}
+		if prefix == "" || a.cursorInComment() {
 			a.CloseAutocomplete()
 			return ui.EventIgnored
 		}
-		if repeatsWord(lspItem, prefix, target, lines, requestCol) {
+		if repeatsWord(lspItem, prefix, word, lines, requestCol) {
 			// TypeScript sends a cache ID for both local words and auto-imports.
 			// Resolve before deciding whether Enter would only repeat the word.
 			if !resolve || len(lspItem.Data) == 0 {
@@ -247,7 +252,7 @@ func (a *App) resolveAndInsert(item ui.CompletionItem, enter *tcell.EventKey) ui
 		if a.currentCompletionTarget() != target || currentCol != col || a.editorBufferVersion() != version {
 			return
 		}
-		if enter != nil && (resolved == nil || repeatsWord(resolved, prefix, target, lines, requestCol)) {
+		if enter != nil && (resolved == nil || repeatsWord(resolved, prefix, word, lines, requestCol)) {
 			a.EditorGroup.Editor.HandleEvent(enter)
 			a.FlushEditorOnChange()
 			return
