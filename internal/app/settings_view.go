@@ -12,6 +12,7 @@ import (
 	"github.com/eugenioenko/ttt/v2/internal/textwidth"
 	"github.com/eugenioenko/ttt/v2/internal/ui"
 	"github.com/eugenioenko/ttt/v2/internal/widgets"
+	"github.com/gdamore/tcell/v3"
 )
 
 const (
@@ -830,6 +831,17 @@ func (v *settingsView) buildRow(category string, f settingField) *widgets.HStack
 		control = v.textControl(category, f)
 	}
 
+	name.Config.OnClick = func() {
+		v.adapter.FocusWidget(control)
+		switch f.Kind {
+		case settingBool, settingEnum, settingDisplayLanguage, settingShortcut:
+			r := control.GetRect()
+			if r.W > 0 && r.H > 0 {
+				control.HandleEvent(tcell.NewEventMouse(r.X, r.Y, tcell.Button1, tcell.ModNone))
+				control.HandleEvent(tcell.NewEventMouse(r.X, r.Y, tcell.ButtonNone, tcell.ModNone))
+			}
+		}
+	}
 	row := widgets.NewHStackWidget(name, control)
 	row.Gap = 2
 	row.FixedHeight = 1

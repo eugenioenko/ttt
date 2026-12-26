@@ -19,10 +19,7 @@ import (
 	"github.com/gdamore/tcell/v3"
 )
 
-const (
-	languageToolsTabID       = "language-tools"
-	languageToolsCheckColumn = 0
-)
+const languageToolsTabID = "language-tools"
 
 // languageToolsView is shared by the Language Tools tab and the Settings tab;
 // settings returns the copy each one edits.
@@ -109,11 +106,11 @@ func (v *languageToolsView) columns() []widgets.TableColumn {
 	status := i18n.Text("languageTools.status")
 	return []widgets.TableColumn{
 		{Width: 1, Clickable: true},
-		{Label: language, MinWidth: languageW},
-		{Label: kind, Width: widest(kind, i18n.Text("languageTools.languageServer"), i18n.Text("languageTools.debugger"), i18n.Text("languageTools.formatter"))},
-		{Label: tool, MinWidth: toolW},
+		{Label: language, MinWidth: languageW, Clickable: true},
+		{Label: kind, Width: widest(kind, i18n.Text("languageTools.languageServer"), i18n.Text("languageTools.debugger"), i18n.Text("languageTools.formatter")), Clickable: true},
+		{Label: tool, MinWidth: toolW, Clickable: true},
 		// One extra column keeps the longest status off the scrollbar.
-		{Label: status, Width: 1 + widest(status, toolStatusText(toolChecking), toolStatusText(toolFound), toolStatusText(toolMissing), i18n.Text("languageTools.available"))},
+		{Label: status, Width: 1 + widest(status, toolStatusText(toolChecking), toolStatusText(toolFound), toolStatusText(toolMissing), i18n.Text("languageTools.available")), Clickable: true},
 	}
 }
 
@@ -159,10 +156,8 @@ func (v *languageToolsView) close() {
 	v.detected = nil
 }
 
-func (v *languageToolsView) cellClicked(row, col int) {
-	if col == languageToolsCheckColumn {
-		v.toggle(row)
-	}
+func (v *languageToolsView) cellClicked(row, _ int) {
+	v.toggle(row)
 }
 
 func (v *languageToolsView) toggle(row int) {

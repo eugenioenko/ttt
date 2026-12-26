@@ -98,6 +98,8 @@ func (a *WidgetAdapter) Inner() widgets.Widget { return a.W }
 
 func (a *WidgetAdapter) FocusedWidget() widgets.Widget { return a.focus.Focused() }
 
+func (a *WidgetAdapter) FocusWidget(w widgets.Widget) bool { return a.focus.Focus(w) }
+
 func (a *WidgetAdapter) Focusable() bool { return true }
 
 func (a *WidgetAdapter) SetFocused(focused bool) {

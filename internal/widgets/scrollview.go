@@ -1,6 +1,8 @@
 package widgets
 
 import (
+	"slices"
+
 	"github.com/eugenioenko/ttt/v2/internal/term"
 	"github.com/gdamore/tcell/v3"
 )
@@ -317,11 +319,24 @@ func (sv *ScrollViewWidget) scrollHRight(amount int) {
 }
 
 func (sv *ScrollViewWidget) Focusable() bool {
-	if fw, ok := sv.Child.(FocusableWidget); ok && fw.Focusable() {
+	if sv.Child != nil && hasFocusableChild(sv.Child) {
 		return false
 	}
 	return true
 }
+
+func hasFocusableChild(w Widget) bool {
+	if fw, ok := w.(FocusableWidget); ok && fw.Focusable() {
+		return true
+	}
+	if cw, ok := w.(ContainerWidget); ok {
+		if slices.ContainsFunc(cw.WidgetChildren(), hasFocusableChild) {
+			return true
+		}
+	}
+	return false
+}
+
 func (sv *ScrollViewWidget) SetFocused(focused bool) { sv.focused = focused }
 func (sv *ScrollViewWidget) IsFocused() bool         { return sv.focused }
 
