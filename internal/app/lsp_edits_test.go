@@ -130,3 +130,30 @@ func TestFormattingDropsStaleSecondaryCursor(t *testing.T) {
 		t.Fatalf("after typing: %q", got)
 	}
 }
+
+func TestFormattingKeepsVisibleCaretOnLongLine(t *testing.T) {
+	for _, tc := range []struct {
+		name                                string
+		spaces, replacement, left, wantLeft int
+	}{
+		{"shorter", 120, 1, 100, 0},
+		{"longer", 1, 120, 0, 98},
+		{"scrolled away", 120, 1, 30, 30},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			line := "answer" + strings.Repeat(" ", tc.spaces) + ":= 42"
+			if tc.name == "scrolled away" {
+				line += "\n" + strings.Repeat("x", 120)
+			}
+			a := completionTestApp(t, "a.go", line+"\n")
+			e := a.EditorGroup.Editor
+			e.WordWrap = false
+			e.Viewport.Width, e.Viewport.Height, e.Viewport.LeftCol = 34, 10, tc.left
+			moveCursor(a, 0, len(e.Buf.Lines[0]))
+			a.ApplyTextEdits([]lsp.TextEdit{utf16Edit(0, 6, 6+tc.spaces, strings.Repeat(" ", tc.replacement))})
+			if got := e.Viewport.LeftCol; got != tc.wantLeft {
+				t.Fatalf("left column = %d, want %d (caret %d)", got, tc.wantLeft, e.Cursor.Col)
+			}
+		})
+	}
+}

@@ -184,6 +184,7 @@ func positionAfterEdits(pos lsp.Position, edits []lsp.TextEdit) lsp.Position {
 
 func (a *App) applyRuneTextEdits(edits []lsp.TextEdit, cursor *lsp.Position) {
 	editor := a.EditorGroup.Editor
+	keepColumnVisible := cursor == nil && editor.ShouldTrackCursorColumn()
 	sortTextEdits(edits)
 	reverseSamePositionTextEdits(edits)
 
@@ -231,4 +232,7 @@ func (a *App) applyRuneTextEdits(edits []lsp.TextEdit, cursor *lsp.Position) {
 		a.EditorGroup.ScrollToCursor()
 	}
 	editor.FlushOnChange()
+	if keepColumnVisible {
+		editor.RevealCursorColumn()
+	}
 }
