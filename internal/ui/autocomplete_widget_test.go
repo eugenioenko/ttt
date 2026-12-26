@@ -96,6 +96,15 @@ func TestFilterCompletionsOrder(t *testing.T) {
 			want:   []string{"User", "UserActivation", "user"},
 		},
 		{
+			name: "a name that only filters like the word keeps the server's order",
+			items: []CompletionItem{
+				{Label: "le(as PartialOrd)", FilterText: "le", SortText: "80000000"},
+				{Label: "len", SortText: "7ffffff6"},
+			},
+			prefix: "le",
+			want:   []string{"len", "le(as PartialOrd)"},
+		},
+		{
 			name: "the exact word comes first after an opening quote",
 			items: []CompletionItem{
 				{Label: "addressLocal", SortText: "15", FilterPrefix: `"`, FilterPrefixOpt: true},
