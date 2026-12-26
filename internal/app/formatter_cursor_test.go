@@ -140,3 +140,25 @@ func TestExternalFormatterUpdatesFoldsAndExtraCursors(t *testing.T) {
 		t.Errorf("folds do not match the formatted text")
 	}
 }
+
+func TestExternalFormatterUpdatesFoldsAfterIndenting(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("test formatter requires cat")
+	}
+	a := formatterTestApp(t, "func f() {\nx()\n}\n")
+	out := filepath.Join(t.TempDir(), "out")
+	if err := os.WriteFile(out, []byte("func f() {\n\tx()\n}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e := a.EditorGroup.Editor
+	// Otherwise the final newline changes the line count, which refreshes folds.
+	e.Buf.ShowTrailingNewline, e.Buf.InsertFinalNewline = false, false
+	folds := e.Folds
+	folds.SetRanges(nil)
+	if err := a.applyExternalFormatter("cat "+out, ""); err != nil {
+		t.Fatal(err)
+	}
+	if folds.FoldAt(0) == nil {
+		t.Fatal("the indented block cannot be folded")
+	}
+}
