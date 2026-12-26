@@ -767,7 +767,7 @@ func (t *TableWidget) handleMouse(ev *tcell.EventMouse) EventResult {
 		return EventConsumed
 	}
 	if btn&tcell.WheelDown != 0 {
-		dataH := max(r.H - headerH, 0)
+		dataH := max(r.H-headerH, 0)
 		max := len(t.Config.Rows) - dataH
 		if max < 0 {
 			max = 0
