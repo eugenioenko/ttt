@@ -162,10 +162,6 @@ func positionAfterEdits(pos lsp.Position, edits []lsp.TextEdit) lsp.Position {
 		if pos.Line < start.Line || pos.Line == start.Line && pos.Character < start.Character {
 			continue
 		}
-		if start == end && pos == start && pos.Character > 0 && strings.HasPrefix(edit.NewText, "\n") {
-			// A final newline added at the cursor belongs after it.
-			continue
-		}
 		lines := strings.Count(edit.NewText, "\n")
 		last := edit.NewText[strings.LastIndexByte(edit.NewText, '\n')+1:]
 		after := lsp.Position{Line: start.Line + lines, Character: len([]rune(last))}
@@ -225,7 +221,11 @@ func (a *App) applyRuneTextEdits(edits []lsp.TextEdit, cursor *lsp.Position) {
 	}
 	if cursor == nil {
 		adjust := func(line, col int) (int, int) {
-			pos := positionAfterEdits(lsp.Position{Line: line, Character: col}, edits)
+			pos := lsp.Position{Line: line, Character: col}
+			// A final newline added at the cursor belongs after it.
+			pos = positionAfterEdits(pos, slices.DeleteFunc(slices.Clone(edits), func(e lsp.TextEdit) bool {
+				return col > 0 && e.Range.Start == pos && e.Range.End == pos && strings.HasPrefix(e.NewText, "\n")
+			}))
 			return editor.Buf.ClampPosition(pos.Line, pos.Character)
 		}
 		editor.Cursor.Line, editor.Cursor.Col = adjust(editor.Cursor.Line, editor.Cursor.Col)

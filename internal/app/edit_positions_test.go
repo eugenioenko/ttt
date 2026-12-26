@@ -9,6 +9,7 @@ import (
 	"unicode"
 
 	"github.com/eugenioenko/ttt/v2/internal/lsp"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 
 	"github.com/gdamore/tcell/v3"
 )
@@ -179,4 +180,18 @@ func randomFormat(rnd *rand.Rand, lines []string) (edits []lsp.TextEdit, formatt
 		out = append(out, "")
 	}
 	return edits, strings.Join(out, "\n")
+}
+
+func TestCompletionCursorFollowsNewlineInsertedBeforeIt(t *testing.T) {
+	a := completionTestApp(t, "a.go", "x fn\n")
+	moveCursor(a, 0, 4)
+	edit := utf16Edit(0, 2, 4, "call")
+	item := ui.CompletionItem{AdditionalEdits: []ui.AdditionalEdit{{StartCol: 2, EndCol: 2, NewText: "\n"}}}
+	if !a.applyCompletionEdit(item, &edit, false, -1) {
+		t.Fatal("completion was rejected")
+	}
+	e := a.EditorGroup.Editor
+	if e.Buf.Lines[1] != "call" || e.Cursor.Line != 1 || e.Cursor.Col != 4 {
+		t.Fatalf("got %q with cursor %d:%d, want call with cursor 1:4", e.Buf.Lines, e.Cursor.Line, e.Cursor.Col)
+	}
 }
