@@ -1322,6 +1322,7 @@
   "status.languagePackUpdatedRestart": "Language pack updated. Restart ttt to use the updated translations.",
   "status.languageRestartRequired": "Display language changes take effect after restarting ttt",
   "status.languageServerIsNotConfigured": "{lang} language server is not configured",
+  "status.languageServerCrashedTooOften": "{server} crashed repeatedly. Use {command} to try again",
   "status.lnCol": "Ln {line}, Col {column}",
   "status.loadingRepositoryChanges": "Loading repository changes…",
   "status.loadingSymbols": "Loading symbols…",

@@ -184,7 +184,9 @@ type App struct {
 	inlayHints             *inlayHintOwner
 	semanticTokens         *semanticTokenOwner
 	// Publishing clients for diagnostic cleanup. UI goroutine only.
-	lspDiagPublishers map[lspDiagKey]lspDiagPublisher
+	lspDiagPublishers   map[lspDiagKey]lspDiagPublisher
+	lspCrashRetries     map[lspPin]lspCrashRetry
+	lspCrashGenerations map[lspPin]uint64
 
 	lspDocs         lspDocumentState
 	navigation      *navigationRequest
@@ -434,6 +436,10 @@ func (a *App) Init(screen *term.TcellScreen, renderer *render.Renderer, lspManag
 
 	lspManager.OnRootFailed = func(server, root string) {
 		_ = screen.PostEvent(tcell.NewEventInterrupt(&LSPRootStopped{Server: server, Root: root}))
+	}
+
+	lspManager.OnRootCrashed = func(server, root string, stillCrashed func() bool) {
+		_ = screen.PostEvent(tcell.NewEventInterrupt(&LSPRootCrashed{Server: server, Root: root, StillCrashed: stillCrashed}))
 	}
 
 	lspManager.OnDiagnosticRefresh = func(server string) {
