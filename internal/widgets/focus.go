@@ -222,6 +222,9 @@ func (fm *FocusManager) Focus(w Widget) bool {
 }
 
 func (fm *FocusManager) setFocus(idx int) {
+	if idx == fm.focused && fm.active {
+		return
+	}
 	if fm.focused >= 0 && fm.focused < len(fm.items) {
 		fm.items[fm.focused].SetFocused(false)
 	}

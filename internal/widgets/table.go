@@ -614,6 +614,8 @@ func (t *TableWidget) CancelPendingClick() {
 	t.pressed = false
 	t.pendingClick = false
 	t.pendingSelectCell = false
+	t.clickAt = 0
+	t.clickRow, t.clickCol = -1, -1
 }
 
 func (t *TableWidget) CancelPointerCapture() bool {

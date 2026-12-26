@@ -862,6 +862,11 @@ func TestTableDoubleClickNeedsTwoQuickClicksOnTheSameCell(t *testing.T) {
 	if selected() {
 		t.Fatal("clicks on two cells of the row counted as a double-click")
 	}
+	tbl.CancelPendingClick()
+	click(12, 4, 100*time.Millisecond)
+	if selected() {
+		t.Fatal("a click after a canceled click still counted as a double-click")
+	}
 	click(12, 4, 100*time.Millisecond)
 	if text, ok := tbl.SelectedCellText(); !ok || text != "35" {
 		t.Fatalf("a quick second click on the cell should select it, got %q %v", text, ok)
