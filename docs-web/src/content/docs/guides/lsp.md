@@ -105,10 +105,32 @@ Handles `.c`, `.h`, `.cpp`, `.hpp`, `.cc`, and `.cxx` files.
 ### Vue {#vue}
 
 ```sh
-npm install -g @vue/language-server
+npm install -g @vue/language-server@3 typescript-language-server typescript@6
 ```
 
-Handles `.vue` files.
+For TypeScript in `.vue` files, select **typescript-language-server** on the Vue row in Language Tools. It runs `typescript-language-server` with the plugin bundled inside the npm installation of `@vue/language-server`. Auto-detect prefers this combination for an unconfigured Vue setup. If you previously enabled `vue-language-server`, switch manually. The standalone 3.x server expects a separate tsserver bridge and can leave requests unanswered.
+
+The plugin handles type diagnostics, hover and navigation. Template definitions need Vue's types in the project. This setup does not include the standalone server's HTML and CSS services. If the plugin is installed elsewhere, configure its location explicitly in **settings.json**. Use the absolute path to the package directory containing `node_modules/@vue/typescript-plugin`.
+
+```json
+{
+  "lsp": {
+    "servers": {
+      "vue": {
+        "command": ["typescript-language-server", "--stdio"],
+        "languages": {".vue": "vue"},
+        "initializationOptions": {
+          "plugins": [{
+            "name": "@vue/typescript-plugin",
+            "location": "/path/to/@vue/language-server",
+            "languages": ["vue"]
+          }]
+        }
+      }
+    }
+  }
+}
+```
 
 ### Rust {#rust}
 

@@ -47,7 +47,7 @@ func runFakeCompletionServer(server string) {
 				caps["completionProvider"] = map[string]any{"triggerCharacters": []string{trigger}}
 			}
 			if server == "spaces" {
-				caps["completionProvider"] = map[string]any{"triggerCharacters": []string{" "}}
+				caps["completionProvider"] = map[string]any{"triggerCharacters": []string{" ", "@"}}
 			}
 			if server == "unadvertised" || server == "rejects" {
 				delete(caps, "completionProvider")
@@ -232,6 +232,13 @@ func runFakeCompletionServer(server string) {
 			if json.Unmarshal(msg.Params, &item) != nil || item.Label == "shared" {
 				return
 			}
+			if server == "exact" {
+				if item.Detail == "import" {
+					item.AdditionalTextEdits = []lsp.TextEdit{utf16Edit(0, 0, 0, "import x\n")}
+				}
+				result = item
+				break
+			}
 			item.TextEdit = &lsp.CompletionTextEdit{NewText: server + ":" + item.InsertText + ":" + string(item.Data)}
 			result = item
 		}
@@ -359,12 +366,17 @@ func TestTriggerCharacterAsksOnlyTheServersThatListIt(t *testing.T) {
 	}{
 		{"s ", a.TriggerAutocomplete, []string{"extra", "spaces"}},
 		{"s ", a.HandleAutocompleteTrigger, []string{"spaces"}},
+		{"// @", a.HandleAutocompleteTrigger, []string{"spaces"}},
 		{"s ", func() { a.ScheduleAutocomplete(); a.TriggerAutocomplete() }, []string{"extra", "spaces"}},
 		{"s", a.HandleAutocompleteTrigger, []string{"extra", "spaces"}},
 	} {
 		a.CloseAutocomplete()
-		a.EditorGroup.Editor.Buf.Lines[0] = tc.text
+		editor := a.EditorGroup.Editor
+		editor.Buf.SetLine(0, tc.text)
 		moveCursor(a, 0, len(tc.text))
+		if tc.text == "// @" && !editor.Highlighter.InComment(editor.Buf, 0, editor.Cursor.Col-1) {
+			t.Fatal("expected the @ trigger to be inside a comment")
+		}
 		tc.request()
 		drain()
 		var got []string

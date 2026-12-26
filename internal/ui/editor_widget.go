@@ -917,6 +917,18 @@ func (e *EditorPaneWidget) scrollViewportToRange(line, startCol, endCol int) {
 	e.scrollViewportColumns(line, startCol, endCol)
 }
 
+func (e *EditorPaneWidget) ShouldTrackCursorColumn() bool {
+	return !e.Passive && !e.followingScroll && !e.WordWrap && e.Viewport.Width > 0 && e.cursorInViewport()
+}
+
+func (e *EditorPaneWidget) RevealCursorColumn() {
+	left := e.Viewport.LeftCol
+	e.scrollViewportColumns(e.Cursor.Line, e.Cursor.Col, e.Cursor.Col)
+	if e.Viewport.LeftCol < left {
+		e.clampLeftCol()
+	}
+}
+
 func (e *EditorPaneWidget) scrollViewportColumns(line, startCol, endCol int) {
 	if e.WordWrap {
 		e.Viewport.LeftCol = 0

@@ -35,10 +35,11 @@ type completionState struct {
 }
 
 type completionReply struct {
-	items    []ui.CompletionItem
-	lspItems []CompletionSource
-	lines    []string
-	col      int
+	automatic bool
+	items     []ui.CompletionItem
+	lspItems  []CompletionSource
+	lines     []string
+	col       int
 }
 
 // A server may replace more than the current identifier, e.g. all of "bg-r" for
@@ -148,6 +149,14 @@ func (a *App) HandleAutocompleteTrigger() {
 	if prefix := a.currentPrefix(); len(prefix) >= 1 || isTrigger || a.currentPathCompletionTarget().buf != nil {
 		path, lang := a.editorPathLang()
 		line, col := a.EditorGroup.ActiveCursor()
+		if e := a.EditorGroup.Editor; e != nil && e.Buf != nil && e.Highlighter.InComment(e.Buf, line, col-1) {
+			// The debounce can fire either at @ or partway through a documentation tag.
+			_, start, _ := a.identStart()
+			runes := []rune(e.Buf.Lines[line])
+			if start == 0 || runes[start-1] != '@' || start > 1 && isIdentRune(runes[start-2]) {
+				return
+			}
+		}
 		a.RequestCompletions(path, lang, line, col, triggerChar)
 	}
 }
@@ -258,6 +267,7 @@ func (a *App) RequestCompletions(path, lang string, line, col int, triggerChar s
 					items[i], sources[i] = reply.items, reply.lspItems
 					reply.items, reply.lspItems = slices.Concat(items...), slices.Concat(sources...)
 				}
+				reply.automatic = triggerChar != ""
 				a.applyCompletionReply(target, reply)
 			}
 			if remaining == 0 {
