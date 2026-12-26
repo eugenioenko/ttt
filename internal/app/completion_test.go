@@ -548,3 +548,35 @@ func TestCompletionDefersPluginUntilAcceptedEdit(t *testing.T) {
 		return nil
 	}))
 }
+
+func TestAutoSuggestSkipsCommentsOnly(t *testing.T) {
+	for _, tc := range []struct {
+		line string
+		want bool
+	}{
+		{"// fmt.Pr", false},
+		{"// @par", true},
+		{"// @param foo", false},
+		{"// user@example", false},
+		{"/* 日本 fmt.Pr", false},
+		{`s := "bg-red`, true},
+		{"/* done */ fmt.Pr", true},
+	} {
+		t.Run(tc.line, func(t *testing.T) {
+			a := completionTestApp(t, "a.go", tc.line)
+			fire := manualAutoSuggest(t, a)
+			moveCursor(a, 0, len([]rune(tc.line)))
+			a.ScheduleAutocomplete()
+			fire()
+			if got := a.completion.reads[0].Pending(); got != tc.want {
+				t.Fatalf("automatic request = %v, want %v", got, tc.want)
+			}
+			if !tc.want {
+				a.RequestCompletions(a.EditorGroup.ActiveFilePath(), "go", 0, len([]rune(tc.line)), "")
+				if !a.completion.reads[0].Pending() {
+					t.Fatal("manual completion suppressed")
+				}
+			}
+		})
+	}
+}
