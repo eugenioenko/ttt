@@ -214,6 +214,12 @@ func (fm *FocusManager) firstVisibleHit(mx, my int) int {
 func (fm *FocusManager) Focus(w Widget) bool {
 	for i, item := range fm.items {
 		if Widget(item) == w {
+			if i == fm.focused && fm.active {
+				if fm.OnFocusChange != nil {
+					fm.OnFocusChange(item)
+				}
+				return true
+			}
 			fm.setFocus(i)
 			return true
 		}
