@@ -148,3 +148,50 @@ func TestSaveAsToTheSamePathChecksDiskConflict(t *testing.T) {
 		})
 	}
 }
+
+func TestSaveNewFileChecksForAFileCreatedMeanwhile(t *testing.T) {
+	const external = "from other editor\n"
+	for _, choice := range []string{"cancel", "overwrite", "no conflict"} {
+		t.Run(choice, func(t *testing.T) {
+			a := formatterTestApp(t, "")
+			path := filepath.Join(t.TempDir(), "new.txt")
+			requireNoError(t, a.EditorGroup.OpenFile(path))
+			a.ApplyTextEdits([]lsp.TextEdit{utf16Edit(0, 0, 0, "local")})
+			conflict := choice != "no conflict"
+			if conflict {
+				requireNoError(t, os.WriteFile(path, []byte(external), 0600))
+			}
+			a.SaveFile()
+			if a.Root.HasModalOverlay() != conflict {
+				t.Fatalf("conflict dialog shown = %v, want %v", !conflict, conflict)
+			}
+			want := "local\n"
+			if conflict {
+				a.Root.HandleEvent(tcell.NewEventKey(tcell.KeyRune, choice[:1], 0))
+			}
+			if choice == "cancel" {
+				want = external
+			}
+			data, err := os.ReadFile(path)
+			requireNoError(t, err)
+			if strings.TrimSpace(string(data)) != strings.TrimSpace(want) || a.EditorGroup.IsDirty() != (choice == "cancel") {
+				t.Fatalf("disk = %q, want %q, dirty = %v", data, want, a.EditorGroup.IsDirty())
+			}
+			a.SaveFile()
+			if choice != "cancel" && a.Root.HasModalOverlay() {
+				t.Fatal("a second save asks again")
+			}
+		})
+	}
+}
+
+func TestNewEmptyTabLoadsAFileCreatedMeanwhile(t *testing.T) {
+	a := formatterTestApp(t, "")
+	path := filepath.Join(t.TempDir(), "new.txt")
+	requireNoError(t, a.EditorGroup.OpenFile(path))
+	requireNoError(t, os.WriteFile(path, []byte("from other editor\n"), 0600))
+	a.HandleFileChanged(path)
+	if got := a.editorBuffer().Lines[0]; got != "from other editor" || a.EditorGroup.IsDirty() {
+		t.Fatalf("got %q, dirty = %v", got, a.EditorGroup.IsDirty())
+	}
+}
