@@ -173,3 +173,75 @@ func TestNestedSnippetResumesParent(t *testing.T) {
 		t.Fatalf("parent not resumed: active=%v cursor=%+v selection=%+v", e.SnippetActive(), e.Cursor, e.Selection)
 	}
 }
+
+func TestSnippetTypingTheClosingCharacterStepsOverIt(t *testing.T) {
+	for _, tc := range []struct{ line, typed, want string }{
+		{"fn()", "test)", "fn(test)"},
+		{"fn()", "g(1))", "fn(g(1))"},
+		{"a=\"\"", "x\"", "a=\"x\""},
+		{"a=''", "x'", "a='x'"},
+		{"a={}", "{b}}", "a={{b}}"},
+		{"a[]", "1]", "a[1]"},
+		{"a=\"\"", "\\\"b\"", "a=\"\\\"b\""},
+		{"fn()", "x));", "fn(x));"},
+	} {
+		e := newSnippetTestEditor(tc.line)
+		e.AutoClosing = config.DefaultAutoClosingSettings()
+		end := len(tc.line)
+		e.StartSnippet([]SnippetStop{
+			{Index: 1, StartCol: end - 1, EndCol: end - 1},
+			{Index: 0, StartCol: end, EndCol: end},
+		})
+		e.Cursor.Col = end - 1
+		for _, r := range tc.typed {
+			e.HandleEvent(tcell.NewEventKey(tcell.KeyRune, string(r), 0))
+		}
+		if got := e.Buf.Lines[0]; got != tc.want || e.Cursor.Col != len(tc.want) || e.SnippetActive() {
+			t.Errorf("%s typing %s = %q cursor %d active %v, want %q", tc.line, tc.typed, got, e.Cursor.Col, e.SnippetActive(), tc.want)
+		}
+	}
+}
+
+func TestSnippetSteppingOverKeepsLaterStops(t *testing.T) {
+	e := newSnippetTestEditor("fn(a);")
+	e.AutoClosing = config.DefaultAutoClosingSettings()
+	e.StartSnippet([]SnippetStop{
+		{Index: 1, StartCol: 3, EndCol: 4},
+		{Index: 0, StartCol: 6, EndCol: 6},
+	})
+	e.Cursor.Col = 4
+	e.HandleEvent(tcell.NewEventKey(tcell.KeyRune, ")", 0))
+	pressSnippetKey(e, tcell.KeyTab)
+	if e.Buf.Lines[0] != "fn(a);" || e.Cursor.Col != 6 {
+		t.Fatalf("buffer = %q cursor = %+v", e.Buf.Lines[0], e.Cursor)
+	}
+}
+
+func TestSnippetTypingAClosingCharacterThatBelongsToTheArgument(t *testing.T) {
+	for _, tc := range []struct{ typed, want string }{
+		{"\"a :)\"", "\tfn(\"a :)\")"},
+		{"\"a\")", "\tfn(\"a\")"},
+		{"g(\n1)", "1))"},
+	} {
+		e := newSnippetTestEditor("\tfn()")
+		e.AutoClosing = config.DefaultAutoClosingSettings()
+		e.AutoIndent = false
+		e.autoClosingPath = "a.go"
+		e.Buf.Lines = []string{"package a", "", "func f() {", "\tfn()", "}"}
+		e.StartSnippet([]SnippetStop{
+			{Index: 1, StartLine: 3, StartCol: 4, EndLine: 3, EndCol: 4},
+			{Index: 0, StartLine: 3, StartCol: 5, EndLine: 3, EndCol: 5},
+		})
+		e.Cursor.Line, e.Cursor.Col = 3, 4
+		for _, r := range tc.typed {
+			if r == '\n' {
+				pressSnippetKey(e, tcell.KeyEnter)
+				continue
+			}
+			e.HandleEvent(tcell.NewEventKey(tcell.KeyRune, string(r), 0))
+		}
+		if got := e.Buf.Lines[e.Cursor.Line]; got != tc.want {
+			t.Errorf("typing %q = %q, want %q", tc.typed, got, tc.want)
+		}
+	}
+}
