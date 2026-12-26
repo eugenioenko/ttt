@@ -8,6 +8,54 @@ import (
 	"github.com/eugenioenko/ttt/v2/internal/core/selection"
 )
 
+func (g *EditorGroupWidget) snippetStacksForBuffer(buf *buffer.Buffer) []*snippetStack {
+	var stacks []*snippetStack
+	seen := map[*snippetStack]bool{}
+	add := func(s *snippetStack) {
+		if s == nil || seen[s] {
+			return
+		}
+		seen[s] = true
+		stacks = append(stacks, s)
+	}
+	for _, group := range g.relatedGroups() {
+		if group.Editor != nil && group.Editor.Buf == buf {
+			add(group.Editor.snippets)
+		}
+		for i := range group.tabs {
+			if group.tabs[i].Buf == buf {
+				add(group.tabs[i].snippets)
+			}
+		}
+	}
+	return stacks
+}
+
+func (g *EditorGroupWidget) clearSnippetStacks(buf *buffer.Buffer) {
+	if buf == nil {
+		return
+	}
+	seen := map[*snippetStack]bool{}
+	clear := func(s *snippetStack) {
+		if s == nil || seen[s] {
+			return
+		}
+		seen[s] = true
+		if s.top != nil && s.top.buf == buf {
+			s.top = nil
+		}
+	}
+	if g.Editor != nil && g.Editor.Buf == buf {
+		clear(g.Editor.snippets)
+	}
+	if t := g.activeTab(); t != nil && t.Buf == buf {
+		clear(t.snippets)
+	}
+	for _, s := range g.snippetStacksForBuffer(buf) {
+		clear(s)
+	}
+}
+
 func (g *EditorGroupWidget) relatedGroups() []*EditorGroupWidget {
 	if g.RelatedGroups != nil {
 		return g.RelatedGroups()
@@ -75,6 +123,7 @@ func (g *EditorGroupWidget) cloneTabTo(index int, target *EditorGroupWidget) boo
 	clone.Merge = nil
 	clone.previewView = nil
 	clone.Multi, clone.autoClosing = nil, nil
+	clone.snippets = nil
 	clone.Highlighter, clone.Diff, clone.Annotations = nil, nil, nil
 	clone.Placeholder = false
 	clone.Folds = fold.NewState()
@@ -186,6 +235,10 @@ func (g *EditorGroupWidget) syncDocumentViews(source *editorTab) {
 		return
 	}
 	source.rememberView()
+	if g.Editor != nil && g.Editor.Buf == source.Buf {
+		g.Editor.syncSnippetStacksForBuffer()
+		source.rememberView()
+	}
 	for _, peer := range g.relatedGroups() {
 		if peer == g {
 			continue

@@ -170,11 +170,40 @@ func (e *PluginEditorAPI) SetLine(line int, text string) {
 	if ed == nil || ed.Buf == nil || ed.Undo == nil {
 		return
 	}
+	changed := e.syncPendingSnippetPeers(ed)
+	if changed {
+		ed.MarkBufferDirty()
+	}
 	if line < 0 || line >= len(ed.Buf.Lines) {
+		flushPendingSnippetChanges(ed, changed)
 		return
 	}
 	runes := []rune(ed.Buf.Lines[line])
 	e.Replace(line, 0, line, len(runes), text)
+	if changed {
+		ed.FlushOnChange()
+	}
+}
+
+func (e *PluginEditorAPI) syncPendingSnippetPeers(ed *ui.EditorPaneWidget) bool {
+	if ed == nil || ed.Buf == nil {
+		return false
+	}
+	version := ed.Buf.Version()
+	for _, group := range e.app.editorGroups() {
+		if group.Editor != nil && group.ActiveBuffer() == ed.Buf {
+			group.Editor.SyncPendingSnippets()
+		}
+	}
+	return ed.Buf.Version() != version
+}
+
+func flushPendingSnippetChanges(ed *ui.EditorPaneWidget, changed bool) {
+	if !changed {
+		return
+	}
+	ed.MarkBufferDirty()
+	ed.FlushOnChange()
 }
 
 func (e *PluginEditorAPI) Insert(line, col int, text string) {
@@ -183,7 +212,13 @@ func (e *PluginEditorAPI) Insert(line, col int, text string) {
 	if ed == nil || ed.Buf == nil || ed.Undo == nil {
 		return
 	}
+	changed := e.syncPendingSnippetPeers(ed)
+	if text == "" {
+		flushPendingSnippetChanges(ed, changed)
+		return
+	}
 	if line < 0 || line >= len(ed.Buf.Lines) || col < 0 {
+		flushPendingSnippetChanges(ed, changed)
 		return
 	}
 	runes := []rune(ed.Buf.Lines[line])
@@ -193,12 +228,22 @@ func (e *PluginEditorAPI) Insert(line, col int, text string) {
 
 	if !strings.Contains(text, "\n") {
 		cmd := &undo.InsertStringCommand{Line: line, Col: col, Text: text}
-		cmd.Apply(ed.Buf)
+		if ed.ApplyPluginEdit(cmd) {
+			changed = true
+		}
 		ed.Undo.Push(cmd)
 	} else {
 		cmd := &undo.PasteCommand{Line: line, Col: col, Text: text, Suffix: string(runes[col:])}
-		cmd.Apply(ed.Buf)
+		if ed.ApplyPluginEdit(cmd) {
+			changed = true
+		}
 		ed.Undo.Push(cmd)
+	}
+	if e.syncPendingSnippetPeers(ed) {
+		changed = true
+	}
+	if changed {
+		ed.MarkBufferDirty()
 	}
 	ed.FlushOnChange()
 }
@@ -209,11 +254,21 @@ func (e *PluginEditorAPI) Replace(startLine, startCol, endLine, endCol int, text
 	if ed == nil || ed.Buf == nil || ed.Undo == nil {
 		return
 	}
+	changed := e.syncPendingSnippetPeers(ed)
 	if startLine < 0 || startLine >= len(ed.Buf.Lines) || endLine < startLine || startCol < 0 || endCol < 0 {
+		flushPendingSnippetChanges(ed, changed)
 		return
 	}
 	if startLine == endLine && endCol < startCol {
+		flushPendingSnippetChanges(ed, changed)
 		return
+	}
+
+	preserveSelection := false
+	if ed.Selection != nil && ed.Selection.Active && ed.Cursor != nil {
+		selectedStart, selectedEnd := ed.Selection.Range(ed.Cursor.Line, ed.Cursor.Col)
+		preserveSelection = selectedStart.Line == startLine && selectedStart.Col == startCol &&
+			selectedEnd.Line == endLine && selectedEnd.Col == endCol
 	}
 
 	delCmd := &undo.DeleteSelectionCommand{
@@ -221,12 +276,23 @@ func (e *PluginEditorAPI) Replace(startLine, startCol, endLine, endCol int, text
 		EndLine: endLine, EndCol: endCol,
 	}
 	if delCmd.ComputeDeleted(ed.Buf) == text {
+		flushPendingSnippetChanges(ed, changed)
 		return
 	}
-	delCmd.Apply(ed.Buf)
+	ed.BeginAtomicSnippetEdit()
+	if ed.ApplyPluginEdit(delCmd) {
+		changed = true
+	}
 
 	if text == "" {
 		ed.Undo.Push(delCmd)
+		ed.EndAtomicSnippetEdit()
+		if e.syncPendingSnippetPeers(ed) {
+			changed = true
+		}
+		if changed {
+			ed.MarkBufferDirty()
+		}
 		ed.FlushOnChange()
 		return
 	}
@@ -239,10 +305,34 @@ func (e *PluginEditorAPI) Replace(startLine, startCol, endLine, endCol int, text
 		suffix := string([]rune(ed.Buf.Lines[startLine])[col:])
 		insertCmd = &undo.PasteCommand{Line: startLine, Col: col, Text: text, Suffix: suffix}
 	}
-	insertCmd.Apply(ed.Buf)
+	if ed.ApplyPluginEdit(insertCmd) {
+		changed = true
+	}
+	if preserveSelection {
+		ed.Selection.Start(startLine, col)
+		if !ed.SnippetActive() {
+			parts := strings.Split(text, "\n")
+			ed.ResetCursorGoal()
+			ed.Cursor.Line = startLine + len(parts) - 1
+			ed.Cursor.Col = len([]rune(parts[len(parts)-1]))
+			if len(parts) == 1 {
+				ed.Cursor.Col += col
+			}
+		}
+	}
 
 	batch := &undo.BatchCommand{Commands: []undo.EditCommand{delCmd, insertCmd}}
 	ed.Undo.Push(batch)
+	if changed {
+		ed.MarkBufferDirty()
+	}
+	ed.EndAtomicSnippetEdit()
+	if e.syncPendingSnippetPeers(ed) {
+		changed = true
+	}
+	if changed {
+		ed.MarkBufferDirty()
+	}
 	ed.FlushOnChange()
 }
 

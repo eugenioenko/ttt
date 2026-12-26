@@ -1,6 +1,7 @@
 package undo
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 
@@ -71,7 +72,29 @@ func (s *UndoStack) EndTransactionAt(after *EditPosition) {
 	cmds := make([]EditCommand, len(s.undo)-idx)
 	copy(cmds, s.undo[idx:])
 	s.undo = s.undo[:idx]
-	s.undo = append(s.undo, &BatchCommand{Commands: cmds, After: after})
+	batch := &BatchCommand{Commands: cmds, After: after}
+	if batch.After == nil {
+		batch.After = finalExplicitAfter(cmds[len(cmds)-1])
+	}
+	s.undo = append(s.undo, batch)
+}
+
+// finalExplicitAfter returns the explicit After state of the last nested
+// entry, or nil when none was recorded.
+func finalExplicitAfter(cmd EditCommand) *EditPosition {
+	for {
+		batch, ok := cmd.(*BatchCommand)
+		if !ok {
+			return nil
+		}
+		if batch.After != nil {
+			return batch.After
+		}
+		if len(batch.Commands) == 0 {
+			return nil
+		}
+		cmd = batch.Commands[len(batch.Commands)-1]
+	}
 }
 
 func (s *UndoStack) MarkSaved() {
@@ -101,6 +124,9 @@ func (s *UndoStack) Push(cmd EditCommand) {
 			if grp, ok := s.undo[len(s.undo)-1].(*BatchCommand); ok {
 				if canGroup(grp, cmd) {
 					grp.Commands = append(grp.Commands, cmd)
+					if pos := cursorAfterRedo(cmd); pos != nil {
+						grp.After = &EditPosition{Cursor: *pos}
+					}
 					return
 				}
 			}
@@ -116,6 +142,46 @@ func (s *UndoStack) Push(cmd EditCommand) {
 	default:
 		s.undo = append(s.undo, cmd)
 	}
+}
+
+// AppendToTop adds a command to the most recent undo entry, so it is undone
+// together with the edit it followed. It does not apply the command.
+func (s *UndoStack) AppendToTop(cmd EditCommand) {
+	if IsNoop(cmd) {
+		return
+	}
+	if len(s.undo) == 0 {
+		s.undo = append(s.undo, &BatchCommand{Commands: []EditCommand{cmd}})
+		return
+	}
+	top := s.undo[len(s.undo)-1]
+	if batch, ok := top.(*BatchCommand); ok {
+		if batch.After == nil {
+			if pos := cursorAfterRedo(batch); pos != nil {
+				batch.After = &EditPosition{Cursor: *pos}
+			}
+		}
+		batch.Commands = append(batch.Commands, cmd)
+		return
+	}
+	batch := &BatchCommand{Commands: []EditCommand{top, cmd}}
+	if pos := cursorAfterRedo(top); pos != nil {
+		batch.After = &EditPosition{Cursor: *pos}
+	}
+	s.undo[len(s.undo)-1] = batch
+}
+
+// SetTopAfter updates the final cursor and selection state for the current
+// undo entry when it is a batch.
+func (s *UndoStack) SetTopAfter(pos EditPosition) {
+	if len(s.undo) == 0 {
+		return
+	}
+	batch, ok := s.undo[len(s.undo)-1].(*BatchCommand)
+	if !ok {
+		return
+	}
+	batch.After = &pos
 }
 
 // BreakGroup ends the current undo group so the next Push starts a new one.
@@ -134,7 +200,16 @@ func canGroup(grp *BatchCommand, cmd EditCommand) bool {
 	if len(grp.Commands) == 0 {
 		return false
 	}
-	last := grp.Commands[len(grp.Commands)-1]
+	var last EditCommand
+	for _, v := range slices.Backward(grp.Commands) {
+		switch v.(type) {
+		case *InsertRuneCommand, *DeleteRuneCommand:
+			last = v
+		}
+		if last != nil {
+			break
+		}
+	}
 	switch lc := last.(type) {
 	case *InsertRuneCommand:
 		if ic, ok := cmd.(*InsertRuneCommand); ok {

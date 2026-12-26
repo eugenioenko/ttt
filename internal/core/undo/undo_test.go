@@ -2,6 +2,7 @@ package undo
 
 import (
 	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/core/selection"
 	"strings"
 	"testing"
 )
@@ -135,6 +136,62 @@ func TestBatchCommandUndoStack(t *testing.T) {
 	s.Redo(b)
 	if b.Lines[0] != "hello!!" {
 		t.Errorf("expected 'hello!!' after redo, got '%s'", b.Lines[0])
+	}
+}
+
+func TestAppendToTopKeepsRedoCursorOnInitiatingEdit(t *testing.T) {
+	b := &buffer.Buffer{Lines: []string{" + "}}
+	s := &UndoStack{}
+	init := &InsertRuneCommand{Line: 0, Col: 0, Rune: 'x'}
+	init.Apply(b)
+	s.Push(init)
+	mirror := &InsertStringCommand{Line: 0, Col: 4, Text: "x"}
+	mirror.Apply(b)
+	s.AppendToTop(mirror)
+
+	if b.Lines[0] != "x + x" {
+		t.Fatalf("buffer = %q, want %q", b.Lines[0], "x + x")
+	}
+	s.Undo(b)
+	pos := s.Redo(b)
+	if b.Lines[0] != "x + x" {
+		t.Fatalf("buffer after redo = %q, want %q", b.Lines[0], "x + x")
+	}
+	if pos == nil || pos.Line != 0 || pos.Col != 1 {
+		t.Fatalf("Redo cursor = %+v, want {0 1}", pos)
+	}
+}
+
+func TestJoinedInputRefreshesRedoCursorAfterMirrors(t *testing.T) {
+	b := &buffer.Buffer{Lines: []string{" + "}}
+	s := &UndoStack{}
+	first := &InsertRuneCommand{Line: 0, Col: 0, Rune: 'x'}
+	first.Apply(b)
+	s.Push(first)
+	mirror := &InsertStringCommand{Line: 0, Col: 4, Text: "x"}
+	mirror.Apply(b)
+	s.AppendToTop(mirror)
+	second := &InsertRuneCommand{Line: 0, Col: 1, Rune: 'y'}
+	second.Apply(b)
+	s.Push(second)
+
+	if len(s.undo) != 1 {
+		t.Fatalf("undo entries = %d, want 1", len(s.undo))
+	}
+	batch := s.undo[0].(*BatchCommand)
+	if len(batch.Commands) != 3 {
+		t.Fatalf("batch commands = %d, want 3", len(batch.Commands))
+	}
+	if b.Lines[0] != "xy + x" {
+		t.Fatalf("buffer = %q, want %q", b.Lines[0], "xy + x")
+	}
+	s.Undo(b)
+	pos := s.Redo(b)
+	if b.Lines[0] != "xy + x" {
+		t.Fatalf("buffer after redo = %q, want %q", b.Lines[0], "xy + x")
+	}
+	if pos == nil || pos.Line != 0 || pos.Col != 2 {
+		t.Fatalf("Redo cursor = %+v, want {0 2}", pos)
 	}
 }
 
@@ -855,6 +912,75 @@ func TestTransactionGroupsMultipleEdits(t *testing.T) {
 	s.Redo(b)
 	if b.Lines[0] != "hello there" {
 		t.Errorf("expected 'hello there' after redo, got '%s'", b.Lines[0])
+	}
+}
+
+func TestTransactionCarriesFinalNestedAfter(t *testing.T) {
+	b := &buffer.Buffer{Lines: []string{"hello"}}
+	s := &UndoStack{}
+
+	s.BeginTransaction()
+	s.BeginTransaction()
+	for i, r := range "ab" {
+		ins := &InsertRuneCommand{Line: 0, Col: 5 + i, Rune: r}
+		ins.Apply(b)
+		s.Push(ins)
+	}
+	wantSel := selection.Selection{Active: true, Anchor: selection.Position{Line: 0, Col: 2}}
+	s.SetTopAfter(EditPosition{Cursor: CursorPos{Line: 0, Col: 7}, Selection: wantSel})
+	s.EndTransaction()
+	s.EndTransaction()
+
+	s.Undo(b)
+	if b.Lines[0] != "hello" {
+		t.Fatalf("expected 'hello' after undo, got '%s'", b.Lines[0])
+	}
+	pos, sel := s.RedoWithSelection(b)
+	if pos == nil || pos.Line != 0 || pos.Col != 7 {
+		t.Fatalf("expected redo cursor (0,7), got %+v", pos)
+	}
+	if sel != wantSel {
+		t.Errorf("expected redo selection %+v, got %+v", wantSel, sel)
+	}
+}
+
+func TestEndTransactionAtPreservesAfter(t *testing.T) {
+	b := &buffer.Buffer{Lines: []string{"hello"}}
+	s := &UndoStack{}
+
+	s.BeginTransaction()
+	ins := &InsertStringCommand{Line: 0, Col: 5, Text: "!"}
+	ins.Apply(b)
+	s.Push(ins)
+	wantSel := selection.Selection{Active: true, Anchor: selection.Position{Line: 0, Col: 2}}
+	s.EndTransactionAt(&EditPosition{Cursor: CursorPos{Line: 0, Col: 3}, Selection: wantSel})
+
+	s.Undo(b)
+	pos, sel := s.RedoWithSelection(b)
+	if pos == nil || *pos != (CursorPos{Line: 0, Col: 3}) {
+		t.Fatalf("expected redo cursor (0,3), got %+v", pos)
+	}
+	if sel != wantSel {
+		t.Errorf("expected redo selection %+v, got %+v", wantSel, sel)
+	}
+}
+
+func TestTransactionFallsBackWithoutExplicitAfter(t *testing.T) {
+	b := &buffer.Buffer{Lines: []string{"hello"}}
+	s := &UndoStack{}
+
+	s.BeginTransaction()
+	s.BeginTransaction()
+	ins := &InsertStringCommand{Line: 0, Col: 5, Text: "!"}
+	ins.Apply(b)
+	s.Push(ins)
+	s.EndTransaction()
+	s.EndTransaction()
+
+	s.Undo(b)
+	pos := s.Redo(b)
+	if pos == nil || pos.Line != 0 || pos.Col != 6 {
+		t.Fatalf("expected fallback redo cursor (0,6), got %+v", pos)
 	}
 }
 

@@ -187,6 +187,7 @@ func (a *App) applyRuneTextEdits(edits []lsp.TextEdit, cursor *lsp.Position) {
 	keepColumnVisible := cursor == nil && editor.ShouldTrackCursorColumn()
 	sortTextEdits(edits)
 	reverseSamePositionTextEdits(edits)
+	editor.BeginAtomicSnippetEdit()
 
 	// One undo step for the whole batch: a rename, a format or a code action
 	// is a single change, not one per edited range (#876).
@@ -218,6 +219,7 @@ func (a *App) applyRuneTextEdits(edits []lsp.TextEdit, cursor *lsp.Position) {
 			})
 		}
 	}
+	editor.EndAtomicSnippetEdit()
 	if cursor == nil {
 		adjust := func(line, col int) (int, int) {
 			pos := positionAfterEdits(lsp.Position{Line: line, Character: col}, edits)

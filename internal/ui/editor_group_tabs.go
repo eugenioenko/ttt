@@ -662,7 +662,11 @@ func (g *EditorGroupWidget) syncTabs() {
 		if t.autoClosing == nil {
 			t.autoClosing = &autoClosingState{}
 		}
+		if t.snippets == nil {
+			t.snippets = &snippetStack{}
+		}
 		g.Editor.autoClosing = t.autoClosing
+		g.Editor.snippets = t.snippets
 		g.Editor.autoClosingPath = t.FilePath
 		g.Editor.plainText = t.LanguageSelection == highlight.PlainText
 		g.ApplyFileAutoSurround()

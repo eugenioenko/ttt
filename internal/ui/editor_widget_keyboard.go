@@ -25,6 +25,7 @@ func (e *EditorPaneWidget) handleKey(kev *tcell.EventKey) EventResult {
 
 	shift := mods&tcell.ModShift != 0
 	multi := e.isMultiActive()
+	e.SyncSnippets()
 	version, prevLines := e.Buf.Version(), len(e.Buf.Lines)
 
 	switch kev.Key() {
@@ -150,6 +151,9 @@ func (e *EditorPaneWidget) handleKey(kev *tcell.EventKey) EventResult {
 		if e.ReadOnly {
 			return EventConsumed
 		}
+		if !multi && e.SnippetActive() && e.snippetPrevious() {
+			break
+		}
 		if multi {
 			// Outdent under multiple cursors is a no-op (see #371); backspace
 			// covers per-cursor de-indentation.
@@ -194,6 +198,9 @@ func (e *EditorPaneWidget) handleKey(kev *tcell.EventKey) EventResult {
 			e.multiExecTab()
 			break
 		}
+		if e.SnippetActive() && e.snippetNext() {
+			break
+		}
 		indent := e.IndentUnit()
 		if startLine, endLine, ok := e.selectedLineRange(); ok {
 			var cmds []undo.EditCommand
@@ -210,6 +217,11 @@ func (e *EditorPaneWidget) handleKey(kev *tcell.EventKey) EventResult {
 			e.exec(&undo.InsertStringCommand{Line: e.Cursor.Line, Col: e.Cursor.Col, Text: indent})
 			e.Cursor.Col += len([]rune(indent))
 		}
+	case tcell.KeyEscape:
+		if e.EndSnippet() {
+			return EventConsumed
+		}
+		return EventIgnored
 	default:
 		return EventIgnored
 	}

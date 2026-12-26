@@ -79,6 +79,13 @@ type EditorPaneWidget struct {
 	hscrollbar                       HScrollbar
 	Diagnostics                      []Diagnostic
 	Folds                            *fold.State
+	snippets                         *snippetStack
+	snippetStacks                    func(*buffer.Buffer) []*snippetStack
+	pendingSnippetStops              []SnippetStop
+	pendingSnippetBuf                *buffer.Buffer
+	pendingSnippetRemap              bool
+	snippetReplacingRange            bool
+	atomicSnippetEdits               int
 	OnChange                         func()
 	Edit                             EditKind
 	bufferDirty                      bool
@@ -458,6 +465,9 @@ func (e *EditorPaneWidget) DiagnosticAt(line, col int) *Diagnostic {
 }
 
 func (e *EditorPaneWidget) exec(cmd undo.EditCommand) {
+	if e.atomicSnippetEdits == 0 {
+		e.syncSnippetStacksForBuffer()
+	}
 	version, prevLines := e.Buf.Version(), len(e.Buf.Lines)
 	e.applyAutoClosingEdit(cmd)
 	if undo.IsNoop(cmd) {
@@ -510,6 +520,34 @@ func (e *EditorPaneWidget) refreshFolds() {
 
 func (e *EditorPaneWidget) ExecCommand(cmd undo.EditCommand) { e.exec(cmd) }
 
+// ApplyPluginEdit moves active snippet stops across a plugin edit before it
+// changes the buffer. It reports whether the buffer changed.
+func (e *EditorPaneWidget) ApplyPluginEdit(cmd undo.EditCommand) bool {
+	if batch, ok := cmd.(*undo.BatchCommand); ok {
+		changed := false
+		for _, child := range batch.Commands {
+			if e.ApplyPluginEdit(child) {
+				changed = true
+			}
+		}
+		return changed
+	}
+	start, end, inserted, validSpan := snippetEditSpan(cmd, e.Buf)
+	pendingRemap := e.pendingSnippetRemap && e.pendingSnippetBuf == e.Buf && !e.snippetReplacingRange
+	if validSpan && !pendingRemap && e.snippetTop() != nil {
+		e.remapCursorSelectionForSnippetEdit(start, end, inserted)
+	}
+	version := e.Buf.Version()
+	e.transformSnippetsFor(cmd)
+	cmd.Apply(e.Buf)
+	return e.Buf.Version() != version
+}
+
+// MarkBufferDirty marks the editor buffer for a change notification.
+func (e *EditorPaneWidget) MarkBufferDirty() {
+	e.bufferDirty = true
+}
+
 func (e *EditorPaneWidget) undoSelectionPosition() *undo.EditPosition {
 	if e.Selection == nil || !e.Selection.Active {
 		return nil
@@ -532,6 +570,7 @@ const (
 func (e *EditorPaneWidget) FlushOnChange() {
 	defer func() { e.Edit = EditOther }()
 	if e.bufferDirty {
+		e.SyncSnippets()
 		e.bufferDirty = false
 		e.resetWidthCache()
 		e.bracketColorDirty = true
@@ -539,9 +578,12 @@ func (e *EditorPaneWidget) FlushOnChange() {
 		if e.Highlighter != nil {
 			e.Highlighter.SyncBuffer(e.Buf)
 		}
+		prevRemap := e.pendingSnippetRemap
+		e.pendingSnippetRemap = e.pendingSnippetBuf == e.Buf && len(e.pendingSnippetStops) > 0
 		if e.OnChange != nil {
 			e.OnChange()
 		}
+		e.pendingSnippetRemap = prevRemap
 	}
 }
 
@@ -631,11 +673,15 @@ func (e *EditorPaneWidget) pasteText(text string) {
 
 func (e *EditorPaneWidget) HandleEvent(ev tcell.Event) EventResult {
 	if mev, ok := ev.(*tcell.EventMouse); ok {
-		return e.handleMouse(mev)
+		result := e.handleMouse(mev)
+		e.SyncSnippets()
+		return result
 	}
 	e.observeLinkInput(ev)
 	if kev, ok := ev.(*tcell.EventKey); ok {
-		return e.handleKey(kev)
+		result := e.handleKey(kev)
+		e.SyncSnippets()
+		return result
 	}
 	return EventIgnored
 }
