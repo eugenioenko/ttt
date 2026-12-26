@@ -178,9 +178,11 @@ func (a *WidgetAdapter) CursorPosition() (int, int, bool) {
 
 func (a *WidgetAdapter) HandleEvent(ev tcell.Event) EventResult {
 	if tev, ok := ev.(*tcell.EventMouse); ok && a.capturedWidget != nil {
-		result := a.capturedWidget.HandleEvent(ev)
+		captured := a.capturedWidget
+		result := captured.HandleEvent(ev)
 		if tev.Buttons() == tcell.ButtonNone {
 			a.capturedWidget = nil
+			a.focus.CompletePointerRelease(captured)
 		}
 		return result
 	}

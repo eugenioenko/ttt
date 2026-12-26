@@ -395,16 +395,7 @@ func (fm *FocusManager) HandleEvent(ev tcell.Event) EventResult {
 			fm.pointerPressed = true
 			defer func() { fm.pointerTarget = fm.lastEventTarget }()
 		} else if tev.Buttons() == tcell.ButtonNone && fm.pointerPressed {
-			target := fm.pointerTarget
-			fm.pointerPressed = false
-			fm.pointerTarget = nil
-			defer func() {
-				if target != nil && target != fm.lastEventTarget {
-					if handler, ok := target.(PointerReleaseHandler); ok {
-						handler.ReleasePointer()
-					}
-				}
-			}()
+			defer func() { fm.CompletePointerRelease(fm.lastEventTarget) }()
 		}
 		if focused := fm.Focused(); focused != nil {
 			if owner, ok := focused.(PointerCaptureOwner); ok && owner.OwnsPointerCapture() {
@@ -428,4 +419,17 @@ func (fm *FocusManager) HandleEvent(ev tcell.Event) EventResult {
 		}
 	}
 	return EventIgnored
+}
+
+// CompletePointerRelease finishes a press when its release was handled outside
+// the focus manager, such as by a widget holding adapter-level pointer capture.
+func (fm *FocusManager) CompletePointerRelease(target Widget) {
+	pressedTarget := fm.pointerTarget
+	fm.pointerPressed = false
+	fm.pointerTarget = nil
+	if pressedTarget != nil && pressedTarget != target {
+		if handler, ok := pressedTarget.(PointerReleaseHandler); ok {
+			handler.ReleasePointer()
+		}
+	}
 }
