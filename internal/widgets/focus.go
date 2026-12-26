@@ -409,6 +409,8 @@ func (fm *FocusManager) HandleEvent(ev tcell.Event) EventResult {
 			hit = fm.innermostVisibleHit(mx, my)
 			if hit >= 0 && hit != fm.focused {
 				fm.setFocus(hit)
+			} else if hit >= 0 && fm.OnFocusChange != nil {
+				fm.OnFocusChange(fm.items[hit])
 			}
 		} else {
 			hit = fm.firstVisibleHit(mx, my)
