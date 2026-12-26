@@ -566,32 +566,35 @@ func expandTransformBraced(value string, loc []int, inner string) string {
 	switch rest[1] {
 	case '+':
 		if group != "" {
-			return expandTransformLiteral([]rune(rest[2:]), value, loc)
+			return expandTransformLiteral([]rune(rest[2:]))
 		}
 		return ""
 	case '?':
 		ifText, elseText, hasElse := splitTransformCondition(rest[2:])
 		if group != "" {
-			return expandTransformLiteral([]rune(ifText), value, loc)
+			return expandTransformLiteral([]rune(ifText))
 		}
 		if hasElse {
-			return expandTransformLiteral([]rune(elseText), value, loc)
+			return expandTransformLiteral([]rune(elseText))
 		}
 		return ""
 	case '-':
 		if group == "" {
-			return expandTransformLiteral([]rune(rest[2:]), value, loc)
+			return expandTransformLiteral([]rune(rest[2:]))
 		}
 		return group
 	default:
 		if group == "" {
-			return expandTransformLiteral([]rune(rest[1:]), value, loc)
+			return expandTransformLiteral([]rune(rest[1:]))
 		}
 		return group
 	}
 }
 
-func expandTransformLiteral(format []rune, value string, loc []int) string {
+// expandTransformLiteral renders conditional branch text. The branch is fully
+// literal, so a dollar sign only needs the snippet escape \$; a doubled dollar
+// is two dollar signs, not an escape (VS Code's transform parser agrees).
+func expandTransformLiteral(format []rune) string {
 	var b strings.Builder
 	for i := 0; i < len(format); i++ {
 		r := format[i]
@@ -600,21 +603,7 @@ func expandTransformLiteral(format []rune, value string, loc []int) string {
 			b.WriteRune(format[i])
 			continue
 		}
-		if r != '$' {
-			b.WriteRune(r)
-			continue
-		}
-		if i+1 >= len(format) {
-			b.WriteRune('$')
-			continue
-		}
-		next := format[i+1]
-		if next == '$' {
-			b.WriteRune('$')
-			i++
-			continue
-		}
-		b.WriteRune('$')
+		b.WriteRune(r)
 	}
 	return b.String()
 }
