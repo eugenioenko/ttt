@@ -232,6 +232,13 @@ func runFakeCompletionServer(server string) {
 			if json.Unmarshal(msg.Params, &item) != nil || item.Label == "shared" {
 				return
 			}
+			if server == "exact" {
+				if item.Detail == "import" {
+					item.AdditionalTextEdits = []lsp.TextEdit{utf16Edit(0, 0, 0, "import x\n")}
+				}
+				result = item
+				break
+			}
 			item.TextEdit = &lsp.CompletionTextEdit{NewText: server + ":" + item.InsertText + ":" + string(item.Data)}
 			result = item
 		}

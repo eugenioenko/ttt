@@ -191,19 +191,19 @@ func completionLess(a, b CompletionItem, prefix string) bool {
 
 type AutocompleteWidget struct {
 	BaseWidget
-	Items      []CompletionItem
-	Selected   int
-	scrollTop  int
-	AnchorX    int
-	AnchorY    int
-	MaxVisible int
-	Borders    *term.BorderSet
-	Icons      string
-	OnSelect   func(item CompletionItem)
-	OnDismiss  func()
-	PassEnter  func(CompletionItem) bool
-	firstEvent bool
-	scrollbar  Scrollbar
+	Items       []CompletionItem
+	Selected    int
+	scrollTop   int
+	AnchorX     int
+	AnchorY     int
+	MaxVisible  int
+	Borders     *term.BorderSet
+	Icons       string
+	OnSelect    func(item CompletionItem)
+	OnDismiss   func()
+	OnAutoEnter func(CompletionItem, *tcell.EventKey) EventResult
+	firstEvent  bool
+	scrollbar   Scrollbar
 }
 
 const defaultMaxVisible = 10
@@ -407,11 +407,8 @@ func (a *AutocompleteWidget) HandleEvent(ev tcell.Event) EventResult {
 			return EventConsumed
 		case tcell.KeyEnter, tcell.KeyTab:
 			if a.Selected >= 0 && a.Selected < len(a.Items) {
-				if tev.Key() == tcell.KeyEnter && a.PassEnter != nil && a.PassEnter(a.Items[a.Selected]) {
-					if a.OnDismiss != nil {
-						a.OnDismiss()
-					}
-					return EventIgnored
+				if tev.Key() == tcell.KeyEnter && a.OnAutoEnter != nil {
+					return a.OnAutoEnter(a.Items[a.Selected], tev)
 				}
 				if a.OnSelect != nil {
 					a.OnSelect(a.Items[a.Selected])
@@ -470,7 +467,8 @@ func (a *AutocompleteWidget) HandleEvent(ev tcell.Event) EventResult {
 		if btn == tcell.ButtonNone {
 			if mx >= r.X && mx < r.X+r.W && my >= r.Y && my < r.Y+r.H {
 				itemIdx := my - r.Y - 1 + a.scrollTop
-				if itemIdx >= 0 && itemIdx < len(a.Items) {
+				if itemIdx >= 0 && itemIdx < len(a.Items) && itemIdx != a.Selected {
+					a.OnAutoEnter = nil
 					a.Selected = itemIdx
 				}
 				return EventConsumed
@@ -485,7 +483,7 @@ func (a *AutocompleteWidget) moveSelection(dir int) {
 	if n == 0 {
 		return
 	}
-	a.PassEnter = nil
+	a.OnAutoEnter = nil
 	a.Selected += dir
 	if a.Selected < 0 {
 		a.Selected = 0
