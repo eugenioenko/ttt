@@ -41,6 +41,10 @@ func (s *UndoStack) BeginTransaction() {
 }
 
 func (s *UndoStack) EndTransaction() {
+	s.EndTransactionAt(nil)
+}
+
+func (s *UndoStack) EndTransactionAt(after *EditPosition) {
 	if s.transactionDepth == 0 {
 		return
 	}

@@ -391,7 +391,7 @@ func TestCompletionEditRejectsNegativeLines(t *testing.T) {
 				InsertText:          "Println",
 				AdditionalTextEdits: tt.additional,
 			}}, a.completion.lines)[0]
-			if a.applyCompletionEdit(item, tt.textEdit, tt.exactRange) {
+			if a.applyCompletionEdit(item, tt.textEdit, tt.exactRange, -1) {
 				t.Fatal("applyCompletionEdit = true, want false")
 			}
 			if got := a.EditorGroup.ActiveBuffer().Lines; len(got) != 3 || got[0] != "package p" || got[1] != "\tfmt.Pr" || got[2] != "" {
@@ -434,6 +434,12 @@ func TestCompletionEditWithAdditionalAutoImport(t *testing.T) {
 	}
 	if line, col := a.EditorGroup.ActiveCursor(); line != 3 || col != 22 {
 		t.Fatalf("cursor = %d:%d, want 3:22", line, col)
+	}
+	a.EditorGroup.Undo()
+	a.EditorGroup.Redo()
+	a.EditorGroup.Editor.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "(", tcell.ModNone))
+	if got := a.EditorGroup.ActiveBuffer().Lines[3]; got != "func f() { fmt.Println( }" {
+		t.Fatalf("typed after redo: %q", got)
 	}
 }
 
