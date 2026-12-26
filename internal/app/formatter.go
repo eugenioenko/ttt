@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
-	"github.com/eugenioenko/ttt/v2/internal/core/undo"
 	"github.com/eugenioenko/ttt/v2/internal/i18n"
+	"github.com/eugenioenko/ttt/v2/internal/lsp"
 )
 
 const formatterTimeout = 5 * time.Second
@@ -140,16 +140,10 @@ func (a *App) applyExternalFormatter(cmdStr, filePath string) error {
 	lastLine := len(editor.Buf.Lines) - 1
 	lastCol := len([]rune(editor.Buf.Lines[lastLine]))
 
-	del := &undo.DeleteSelectionCommand{
-		StartLine: 0, StartCol: 0,
-		EndLine: lastLine, EndCol: lastCol,
-	}
-	paste := &undo.PasteCommand{
-		Line: 0, Col: 0,
-		Text: formatted, Suffix: "",
-	}
-	editor.ExecCommand(&undo.BatchCommand{Commands: []undo.EditCommand{del, paste}})
-	editor.FlushOnChange()
+	a.applyRuneTextEdits([]lsp.TextEdit{{
+		Range:   lsp.Range{End: lsp.Position{Line: lastLine, Character: lastCol}},
+		NewText: formatted,
+	}}, nil)
 
 	return nil
 }
