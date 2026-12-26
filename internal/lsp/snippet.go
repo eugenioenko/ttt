@@ -599,6 +599,10 @@ func expandTransformLiteral(format []rune) string {
 	for i := 0; i < len(format); i++ {
 		r := format[i]
 		if r == '\\' && i+1 < len(format) {
+			if next := format[i+1]; next != '$' && next != '}' && next != '\\' {
+				b.WriteRune(r)
+				continue
+			}
 			i++
 			b.WriteRune(format[i])
 			continue
