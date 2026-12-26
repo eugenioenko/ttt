@@ -269,14 +269,10 @@ func (e *EditorPaneWidget) snippetSkip(r rune) bool {
 	line, col := e.Cursor.Line, e.Cursor.Col
 	st, ok := s.primaryStop(s.current)
 	runes := []rune(e.Buf.Lines[line])
-	if !ok || st.end != (selection.Position{Line: line, Col: col}) || col >= len(runes) || runes[col] != r {
+	if !ok || st.start.Line != line || st.end != (selection.Position{Line: line, Col: col}) || col >= len(runes) || runes[col] != r {
 		return false
 	}
-	start := 0
-	if st.start.Line == line {
-		start = st.start.Col
-	}
-	typed := string(runes[start:col])
+	typed := string(runes[st.start.Col:col])
 	if opener == r {
 		typed = strings.ReplaceAll(typed, `\`+string(r), "")
 		if autoClosingEscaped(runes, col) || strings.Count(typed, string(r))%2 != 0 {
@@ -284,6 +280,10 @@ func (e *EditorPaneWidget) snippetSkip(r rune) bool {
 		}
 	} else if strings.Count(typed, string(opener)) > strings.Count(typed, string(r)) {
 		return false
+	} else if h := e.autoClosingSyntax(); h != nil {
+		if inside, known := h.StringAt(e.Buf, line, col); inside || !known {
+			return false
+		}
 	}
 	if z, ok := s.zeroStop(); ok && z.start == (selection.Position{Line: line, Col: col + 1}) {
 		// Nothing is left to visit, so the next Tab must indent again.

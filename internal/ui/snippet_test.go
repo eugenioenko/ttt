@@ -216,3 +216,32 @@ func TestSnippetSteppingOverKeepsLaterStops(t *testing.T) {
 		t.Fatalf("buffer = %q cursor = %+v", e.Buf.Lines[0], e.Cursor)
 	}
 }
+
+func TestSnippetTypingAClosingCharacterThatBelongsToTheArgument(t *testing.T) {
+	for _, tc := range []struct{ typed, want string }{
+		{"\"a :)\"", "\tfn(\"a :)\")"},
+		{"\"a\")", "\tfn(\"a\")"},
+		{"g(\n1)", "1))"},
+	} {
+		e := newSnippetTestEditor("\tfn()")
+		e.AutoClosing = config.DefaultAutoClosingSettings()
+		e.AutoIndent = false
+		e.autoClosingPath = "a.go"
+		e.Buf.Lines = []string{"package a", "", "func f() {", "\tfn()", "}"}
+		e.StartSnippet([]SnippetStop{
+			{Index: 1, StartLine: 3, StartCol: 4, EndLine: 3, EndCol: 4},
+			{Index: 0, StartLine: 3, StartCol: 5, EndLine: 3, EndCol: 5},
+		})
+		e.Cursor.Line, e.Cursor.Col = 3, 4
+		for _, r := range tc.typed {
+			if r == '\n' {
+				pressSnippetKey(e, tcell.KeyEnter)
+				continue
+			}
+			e.HandleEvent(tcell.NewEventKey(tcell.KeyRune, string(r), 0))
+		}
+		if got := e.Buf.Lines[e.Cursor.Line]; got != tc.want {
+			t.Errorf("typing %q = %q, want %q", tc.typed, got, tc.want)
+		}
+	}
+}
