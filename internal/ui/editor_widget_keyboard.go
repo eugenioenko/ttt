@@ -376,7 +376,7 @@ func (e *EditorPaneWidget) execRune(r rune) {
 		e.Cursor.Col = start.Col + 1
 		return
 	}
-	if e.autoClosingSkip(e.Cursor.Line, e.Cursor.Col, r) {
+	if e.autoClosingSkip(e.Cursor.Line, e.Cursor.Col, r) || e.snippetSkip(r) {
 		e.Cursor.Col++
 		return
 	}

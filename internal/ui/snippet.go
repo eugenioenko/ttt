@@ -257,6 +257,41 @@ func (e *EditorPaneWidget) snippetNext() bool {
 	return true
 }
 
+var closerOpeners = map[rune]rune{')': '(', ']': '[', '}': '{', '"': '"', '\'': '\''}
+
+// snippetSkip reports whether typing r should step over the same character
+// that the snippet inserted right after the current placeholder.
+func (e *EditorPaneWidget) snippetSkip(r rune) bool {
+	s, opener := e.snippetTop(), closerOpeners[r]
+	if s == nil || opener == 0 || !e.AutoClosing.SkipClosing {
+		return false
+	}
+	line, col := e.Cursor.Line, e.Cursor.Col
+	st, ok := s.primaryStop(s.current)
+	runes := []rune(e.Buf.Lines[line])
+	if !ok || st.end != (selection.Position{Line: line, Col: col}) || col >= len(runes) || runes[col] != r {
+		return false
+	}
+	start := 0
+	if st.start.Line == line {
+		start = st.start.Col
+	}
+	typed := string(runes[start:col])
+	if opener == r {
+		typed = strings.ReplaceAll(typed, `\`+string(r), "")
+		if autoClosingEscaped(runes, col) || strings.Count(typed, string(r))%2 != 0 {
+			return false
+		}
+	} else if strings.Count(typed, string(opener)) > strings.Count(typed, string(r)) {
+		return false
+	}
+	if z, ok := s.zeroStop(); ok && z.start == (selection.Position{Line: line, Col: col + 1}) {
+		// Nothing is left to visit, so the next Tab must indent again.
+		e.snippets.top = s.parent
+	}
+	return true
+}
+
 func (e *EditorPaneWidget) snippetPrevious() bool {
 	s := e.snippetTop()
 	if s == nil {
