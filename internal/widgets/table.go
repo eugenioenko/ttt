@@ -88,6 +88,7 @@ type TableWidget struct {
 	pendingSelectCell bool
 	pendingRow        int
 	pendingCol        int
+	pendingCells      []string
 	clickRow          int
 	clickCol          int
 	clickAt           int64
@@ -614,6 +615,7 @@ func (t *TableWidget) CancelPendingClick() {
 	t.pressed = false
 	t.pendingClick = false
 	t.pendingSelectCell = false
+	t.pendingCells = nil
 	t.clickAt = 0
 	t.clickRow, t.clickCol = -1, -1
 }
@@ -692,14 +694,16 @@ func (t *TableWidget) handleMouse(ev *tcell.EventMouse) EventResult {
 
 	if btn == tcell.ButtonNone && t.pendingClick {
 		row, col, selectCell := t.pendingRow, t.pendingCol, t.pendingSelectCell
+		cells := t.pendingCells
 		t.pendingClick = false
 		t.pendingSelectCell = false
+		t.pendingCells = nil
 		if mx >= r.X && mx < r.X+r.W && my >= r.Y && my < r.Y+r.H {
 			headerH := 2
 			localY := my - r.Y
 			idx := t.scrollTop + (localY - headerH)
 			ox, _ := t.contentOrigin()
-			if localY >= headerH && idx == row && t.columnAt(mx-ox) == col {
+			if localY >= headerH && idx == row && row >= 0 && row < len(t.Config.Rows) && slices.Equal(cells, t.Config.Rows[row]) && t.columnAt(mx-ox) == col {
 				if t.Config.OnCellClick != nil {
 					t.Config.OnCellClick(idx, col)
 				}
@@ -793,6 +797,7 @@ func (t *TableWidget) handleMouse(ev *tcell.EventMouse) EventResult {
 		if col >= 0 {
 			t.pendingClick = true
 			t.pendingRow, t.pendingCol = idx, col
+			t.pendingCells = slices.Clone(t.Config.Rows[idx])
 			t.pendingSelectCell = doubleClick
 		}
 		if doubleClick {

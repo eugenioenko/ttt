@@ -395,6 +395,28 @@ func TestTableCellClickRequiresReleaseOnSameCell(t *testing.T) {
 	}
 }
 
+func TestTablePendingClickRequiresSameRowContent(t *testing.T) {
+	row, col := -1, -1
+	tbl := NewTableWidget(TableConfig{
+		Columns:     []TableColumn{{Label: "A", Width: 3}, {Label: "B", Width: 5}},
+		Rows:        [][]string{{"a0", "b0"}, {"a1", "b1"}},
+		OnCellClick: func(r, c int) { row, col = r, c },
+	})
+	renderWidget(tbl, 0, 0, 20, 10)
+
+	tbl.HandleEvent(mouseClick(0, 2))
+	tbl.Config.Rows = [][]string{{"a1", "b1"}, {"a0", "b0"}}
+	tbl.HandleEvent(mouseRelease(0, 2))
+	if row != -1 {
+		t.Fatalf("release after row replacement reported (%d, %d)", row, col)
+	}
+	tbl.HandleEvent(mouseClick(0, 2))
+	tbl.HandleEvent(mouseRelease(0, 2))
+	if row != 0 || col != 0 {
+		t.Fatalf("fresh click after row replacement reported (%d, %d)", row, col)
+	}
+}
+
 func TestTableMouseClickOutsideBounds(t *testing.T) {
 	tbl := newBasicTable()
 	renderWidget(tbl, 5, 5, 15, 10)
