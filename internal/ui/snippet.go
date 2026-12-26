@@ -1,0 +1,380 @@
+package ui
+
+import (
+	"slices"
+	"strings"
+
+	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
+	"github.com/eugenioenko/ttt/v2/internal/core/selection"
+	"github.com/eugenioenko/ttt/v2/internal/core/undo"
+)
+
+// SnippetStop is one placeholder occurrence in an accepted snippet. Positions
+// are buffer positions; End is exclusive.
+type SnippetStop struct {
+	Index               int
+	StartLine, StartCol int
+	EndLine, EndCol     int
+}
+
+type snippetSession struct {
+	buf     *buffer.Buffer
+	stops   []snippetStop
+	current int
+	parent  *snippetSession
+}
+
+type snippetStop struct {
+	index      int
+	start, end selection.Position
+}
+
+type snippetStack struct {
+	top     *snippetSession
+	version uint64
+}
+
+func snippetPosLess(a, b selection.Position) bool {
+	return a.Line < b.Line || (a.Line == b.Line && a.Col < b.Col)
+}
+
+// snippetMove maps one endpoint across an edit that replaced [start, end) with
+// inserted. A start endpoint stays before an insertion at the same position; an
+// end endpoint grows over it.
+func snippetMove(p, start, end, inserted selection.Position, isEnd bool) selection.Position {
+	if isEnd {
+		if snippetPosLess(p, start) {
+			return p
+		}
+	} else if !snippetPosLess(start, p) {
+		return p
+	}
+	if !snippetPosLess(p, end) {
+		if p.Line == end.Line {
+			p.Col -= end.Col
+			p.Col += inserted.Col
+			if inserted.Line == 0 {
+				p.Col += start.Col
+			}
+		}
+		p.Line += start.Line + inserted.Line - end.Line
+		return p
+	}
+	if isEnd {
+		if inserted.Line == 0 {
+			return selection.Position{Line: start.Line, Col: start.Col + inserted.Col}
+		}
+		return selection.Position{Line: start.Line + inserted.Line, Col: inserted.Col}
+	}
+	return start
+}
+
+func (s *snippetSession) transform(start, end, inserted selection.Position) {
+	current := slices.IndexFunc(s.stops, func(st snippetStop) bool { return st.index == s.current })
+	for i := range s.stops {
+		st := &s.stops[i]
+		// A stop touching the end of the one being typed in must move along,
+		// or Tab would go back to before the typed text.
+		follows := i > current && start == end && st.start == start
+		st.start = snippetMove(st.start, start, end, inserted, follows)
+		st.end = snippetMove(st.end, start, end, inserted, true)
+		if snippetPosLess(st.end, st.start) {
+			st.end = st.start
+		}
+	}
+}
+
+func (s *snippetSession) positiveIndexes() []int {
+	var out []int
+	for _, st := range s.stops {
+		if st.index > 0 && !slices.Contains(out, st.index) {
+			out = append(out, st.index)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func (s *snippetSession) primaryStop(index int) (snippetStop, bool) {
+	var best snippetStop
+	found := false
+	for _, st := range s.stops {
+		if st.index != index {
+			continue
+		}
+		if !found || snippetPosLess(st.start, best.start) {
+			best, found = st, true
+		}
+	}
+	return best, found
+}
+
+func (s *snippetSession) zeroStop() (snippetStop, bool) {
+	for _, st := range s.stops {
+		if st.index == 0 {
+			return st, true
+		}
+	}
+	return snippetStop{}, false
+}
+
+func (s *snippetSession) snippetEnd() selection.Position {
+	var end selection.Position
+	set := false
+	for _, st := range s.stops {
+		if !set || snippetPosLess(end, st.end) {
+			end, set = st.end, true
+		}
+	}
+	return end
+}
+
+func (s *snippetSession) bounds() (selection.Position, selection.Position) {
+	var start, end selection.Position
+	set := false
+	for _, st := range s.stops {
+		if !set || snippetPosLess(st.start, start) {
+			start = st.start
+		}
+		if !set || snippetPosLess(end, st.end) {
+			end = st.end
+		}
+		set = true
+	}
+	if !set {
+		start, end = selection.Position{}, selection.Position{}
+	}
+	return start, end
+}
+
+func (e *EditorPaneWidget) snippetTop() *snippetSession {
+	if e.snippets == nil {
+		return nil
+	}
+	s := e.snippets.top
+	if s != nil && (s.buf != e.Buf || e.snippets.version != e.Buf.Version()) {
+		e.snippets.top = nil
+		return nil
+	}
+	return s
+}
+
+func (e *EditorPaneWidget) SnippetActive() bool {
+	return e.snippetTop() != nil
+}
+
+// StartSnippet makes stops active after a snippet completion. An existing
+// session becomes the parent of the new one, so accepting a completion inside
+// a placeholder nests.
+func (e *EditorPaneWidget) StartSnippet(stops []SnippetStop) {
+	if e.Buf == nil {
+		return
+	}
+	hasPositive := false
+	for _, st := range stops {
+		if st.Index > 0 {
+			hasPositive = true
+			break
+		}
+	}
+	if !hasPositive {
+		return
+	}
+	if e.snippets == nil {
+		e.snippets = &snippetStack{}
+	}
+	s := &snippetSession{buf: e.Buf, parent: e.snippetTop()}
+	for _, st := range stops {
+		s.stops = append(s.stops, snippetStop{
+			index: st.Index,
+			start: selection.Position{Line: st.StartLine, Col: st.StartCol},
+			end:   selection.Position{Line: st.EndLine, Col: st.EndCol},
+		})
+		if st.Index > 0 && (s.current == 0 || st.Index < s.current) {
+			s.current = st.Index
+		}
+	}
+	e.snippets.top = s
+	e.snippets.version = e.Buf.Version()
+}
+
+// EndSnippet ends every active snippet. It returns true when a snippet was
+// active.
+func (e *EditorPaneWidget) EndSnippet() bool {
+	if e.snippetTop() == nil {
+		return false
+	}
+	e.snippets.top = nil
+	return true
+}
+
+func (e *EditorPaneWidget) focusSnippetStop(s *snippetSession, index int) {
+	st, ok := s.primaryStop(index)
+	if !ok {
+		return
+	}
+	s.current = index
+	if e.Selection != nil {
+		if snippetPosLess(st.start, st.end) {
+			e.Selection.Start(st.start.Line, st.start.Col)
+		} else {
+			e.Selection.Clear()
+		}
+	}
+	e.Cursor.Line = st.end.Line
+	e.Cursor.Col = st.end.Col
+	e.clampCursor()
+	e.scrollViewport()
+}
+
+func (e *EditorPaneWidget) placeSnippetCursor(pos selection.Position) {
+	if e.Selection != nil {
+		e.Selection.Clear()
+	}
+	e.Cursor.Line = pos.Line
+	e.Cursor.Col = pos.Col
+	e.clampCursor()
+	e.scrollViewport()
+}
+
+func (e *EditorPaneWidget) snippetNext() bool {
+	s := e.snippetTop()
+	if s == nil {
+		return false
+	}
+	for _, idx := range s.positiveIndexes() {
+		if idx > s.current {
+			e.focusSnippetStop(s, idx)
+			return true
+		}
+	}
+	if z, ok := s.zeroStop(); ok {
+		e.placeSnippetCursor(z.start)
+	} else {
+		e.placeSnippetCursor(s.snippetEnd())
+	}
+	e.completeSnippet()
+	return true
+}
+
+func (e *EditorPaneWidget) snippetPrevious() bool {
+	s := e.snippetTop()
+	if s == nil {
+		return false
+	}
+	var prev int
+	for _, idx := range s.positiveIndexes() {
+		if idx < s.current {
+			prev = idx
+		}
+	}
+	if prev != 0 {
+		e.focusSnippetStop(s, prev)
+	} else if st, ok := s.primaryStop(s.current); ok {
+		e.focusSnippetStop(s, st.index)
+	}
+	return true
+}
+
+// completeSnippet finishes the active session and continues in its parent, if
+// the snippet was accepted inside an outer placeholder.
+func (e *EditorPaneWidget) completeSnippet() {
+	s := e.snippetTop()
+	if s == nil {
+		return
+	}
+	parent := s.parent
+	e.snippets.top = parent
+	if parent != nil {
+		e.snippetNext()
+	}
+}
+
+// SyncSnippets ends a snippet when the cursor has left it.
+func (e *EditorPaneWidget) SyncSnippets() {
+	for s := e.snippetTop(); s != nil && !e.cursorInSnippet(s); s = e.snippetTop() {
+		e.snippets.top = s.parent
+	}
+}
+
+func (e *EditorPaneWidget) cursorInSnippet(s *snippetSession) bool {
+	start, end := s.bounds()
+	cursor := selection.Position{Line: e.Cursor.Line, Col: e.Cursor.Col}
+	return !snippetPosLess(cursor, start) && !snippetPosLess(end, cursor)
+}
+
+// applyEdit applies cmd to the buffer and moves every active placeholder
+// across it.
+func (e *EditorPaneWidget) applyEdit(cmd undo.EditCommand) {
+	s := e.snippetTop()
+	if s == nil {
+		cmd.Apply(e.Buf)
+		return
+	}
+	if !s.follow(cmd, e.Buf) {
+		e.snippets.top = nil
+	}
+	cmd.Apply(e.Buf)
+	e.snippets.version = e.Buf.Version()
+}
+
+func (s *snippetSession) follow(cmd undo.EditCommand, buf *buffer.Buffer) bool {
+	start, end, inserted, ok := snippetEditSpan(cmd, buf)
+	if !ok {
+		return false
+	}
+	for cur := s; cur != nil; cur = cur.parent {
+		cur.transform(start, end, inserted)
+	}
+	return true
+}
+
+func snippetEditSpan(cmd undo.EditCommand, buf *buffer.Buffer) (start, end, inserted selection.Position, ok bool) {
+	switch c := cmd.(type) {
+	case *autoClosingInsertCommand:
+		start = selection.Position{Line: c.Line, Col: c.Col}
+		end = start
+		inserted = selection.Position{Col: len([]rune(c.Text))}
+	case *undo.InsertRuneCommand:
+		start = selection.Position{Line: c.Line, Col: c.Col}
+		end = start
+		inserted = selection.Position{Col: 1}
+	case *undo.InsertStringCommand:
+		start = selection.Position{Line: c.Line, Col: c.Col}
+		end = start
+		lines := strings.Split(c.Text, "\n")
+		if len(lines) == 1 {
+			inserted = selection.Position{Col: len([]rune(lines[0]))}
+		} else {
+			inserted = selection.Position{Line: len(lines) - 1, Col: len([]rune(lines[len(lines)-1]))}
+		}
+	case *undo.DeleteRuneCommand:
+		start = selection.Position{Line: c.Line, Col: c.Col}
+		end = selection.Position{Line: c.Line, Col: c.Col + 1}
+	case *undo.DeleteSelectionCommand:
+		start = selection.Position{Line: c.StartLine, Col: c.StartCol}
+		end = selection.Position{Line: c.EndLine, Col: c.EndCol}
+	case *undo.SplitLineCommand:
+		start = selection.Position{Line: c.Line, Col: c.Col}
+		end = start
+		inserted = selection.Position{Line: 1}
+	case *undo.JoinLineCommand:
+		if c.Line <= 0 || c.Line >= len(buf.Lines) {
+			return start, end, inserted, false
+		}
+		start = selection.Position{Line: c.Line - 1, Col: len([]rune(buf.Lines[c.Line-1]))}
+		end = selection.Position{Line: c.Line, Col: 0}
+	case *undo.PasteCommand:
+		start = selection.Position{Line: c.Line, Col: c.Col}
+		end = start
+		lines := strings.Split(c.Text, "\n")
+		if len(lines) == 1 {
+			inserted = selection.Position{Col: len([]rune(lines[0]))}
+		} else {
+			inserted = selection.Position{Line: len(lines) - 1, Col: len([]rune(lines[len(lines)-1]))}
+		}
+	default:
+		return start, end, inserted, false
+	}
+	return start, end, inserted, true
+}

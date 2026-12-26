@@ -106,7 +106,7 @@ function expectedInitialize(root) {
         references: {},
         completion: {
           completionItem: {
-            snippetSupport: false,
+            snippetSupport: true,
             resolveSupport: { properties: ["additionalTextEdits", "documentation"] },
           },
         },

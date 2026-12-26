@@ -421,9 +421,10 @@ func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit
 	if editor.Selection != nil {
 		editor.Selection.Clear()
 	}
+	stopOrigin := cursor
 	if stop, ok := snippet.FirstStop(); ok {
-		stopLine, stopCol := snippetPosition(text, cursor.Line, cursor.Character, stop.Offset)
-		stopEndLine, stopEndCol := snippetPosition(text, cursor.Line, cursor.Character, stop.Offset+stop.Length)
+		stopLine, stopCol := snippetPosition(text, stopOrigin.Line, stopOrigin.Character, stop.Offset)
+		stopEndLine, stopEndCol := snippetPosition(text, stopOrigin.Line, stopOrigin.Character, stop.Offset+stop.Length)
 		if stop.Length > 0 {
 			editor.Selection.Start(stopLine, stopCol)
 			cursor.Line, cursor.Character = stopEndLine, stopEndCol
@@ -431,7 +432,15 @@ func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit
 			cursor.Line, cursor.Character = stopLine, stopCol
 		}
 	} else {
-		cursor.Line, cursor.Character = snippetPosition(text, cursor.Line, cursor.Character, len([]rune(text)))
+		cursor.Line, cursor.Character = snippetPosition(text, stopOrigin.Line, stopOrigin.Character, len([]rune(text)))
+	}
+	var snippetStops []ui.SnippetStop
+	for _, stop := range snippet.Stops {
+		sl, sc := snippetPosition(text, stopOrigin.Line, stopOrigin.Character, stop.Offset)
+		el, ec := snippetPosition(text, stopOrigin.Line, stopOrigin.Character, stop.Offset+stop.Length)
+		snippetStops = append(snippetStops, ui.SnippetStop{
+			Index: stop.Index, StartLine: sl, StartCol: sc, EndLine: el, EndCol: ec,
+		})
 	}
 	// Redo must restore the final selection or Roslyn offset, even if the
 	// last edit in the transaction is an import above the completed word.
@@ -445,6 +454,13 @@ func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit
 	a.applyRuneTextEdits(append(additional, edits...), &cursor)
 	if newOffset >= 0 {
 		a.setCursorFromUTF16Offset(newOffset)
+	}
+	if len(snippetStops) > 0 {
+		if !slices.ContainsFunc(snippetStops, func(s ui.SnippetStop) bool { return s.Index == 0 }) {
+			line, col := snippetPosition(text, stopOrigin.Line, stopOrigin.Character, len([]rune(text)))
+			snippetStops = append(snippetStops, ui.SnippetStop{StartLine: line, StartCol: col, EndLine: line, EndCol: col})
+		}
+		editor.StartSnippet(snippetStops)
 	}
 	return true
 }
