@@ -118,3 +118,33 @@ func TestCloseTabWaitsForSaveConflictDecision(t *testing.T) {
 		})
 	}
 }
+
+func TestSaveAsToTheSamePathChecksDiskConflict(t *testing.T) {
+	for _, choice := range []string{"cancel", "overwrite", "no conflict"} {
+		t.Run(choice, func(t *testing.T) {
+			a := formatterTestApp(t, "original\n")
+			path := a.EditorGroup.ActiveFilePath()
+			a.ApplyTextEdits([]lsp.TextEdit{utf16Edit(0, 0, 8, "local")})
+			a.SaveFileAs()
+			want := "local\n"
+			if choice != "no conflict" {
+				requireNoError(t, os.WriteFile(path, []byte("from other editor\n"), 0600))
+			}
+			a.Root.HandleEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+			if conflict := choice != "no conflict"; a.Root.HasModalOverlay() != conflict {
+				t.Fatalf("conflict dialog shown = %v, want %v", !conflict, conflict)
+			}
+			if choice != "no conflict" {
+				a.Root.HandleEvent(tcell.NewEventKey(tcell.KeyRune, choice[:1], 0))
+			}
+			if choice == "cancel" {
+				want = "from other editor\n"
+			}
+			data, err := os.ReadFile(path)
+			requireNoError(t, err)
+			if string(data) != want || a.EditorGroup.IsDirty() != (choice == "cancel") {
+				t.Fatalf("disk = %q, want %q, dirty = %v", data, want, a.EditorGroup.IsDirty())
+			}
+		})
+	}
+}
