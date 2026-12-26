@@ -167,3 +167,22 @@ func TestNestedSnippetCompletionInsidePlaceholder(t *testing.T) {
 		t.Fatalf("after inner finish active=%v cursor=%+v", editor.SnippetActive(), editor.Cursor)
 	}
 }
+
+func TestEscapeInAnotherTabKeepsTheSnippet(t *testing.T) {
+	a := completionTestApp(t, "a.go", "\n")
+	group := a.EditorGroup
+	a.insertCompletion(ui.CompletionItem{
+		Label:            "call",
+		InsertText:       "call(${1:a}, ${2:b})",
+		InsertTextFormat: lsp.InsertTextFormatSnippet,
+	}, nil)
+	document := group.ActiveTabIndex()
+	group.OpenPluginTab("settings", "Settings", &ui.TabBarWidget{})
+	if group.EndSnippet() {
+		t.Fatal("Escape in another tab ended the document's snippet")
+	}
+	group.SwitchTab(document)
+	if !group.EndSnippet() {
+		t.Fatal("Escape in the document did not end its snippet")
+	}
+}

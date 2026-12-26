@@ -90,10 +90,7 @@ func (g *EditorGroupWidget) Redo() {
 }
 
 func (g *EditorGroupWidget) EndSnippet() bool {
-	if g.Editor == nil {
-		return false
-	}
-	return g.Editor.EndSnippet()
+	return g.IsEditorActive() && g.Editor.EndSnippet()
 }
 
 func (g *EditorGroupWidget) SelectAll() {
