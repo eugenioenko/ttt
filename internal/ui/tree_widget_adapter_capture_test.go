@@ -285,3 +285,38 @@ func TestWidgetAdapterLetsScrollViewHandleWheelOverMeasuredTree(t *testing.T) {
 		t.Fatalf("tree Y after outer wheel = %d, want %d", got, beforeY-3)
 	}
 }
+
+func TestWidgetAdapterWheelsOverSecondScrollView(t *testing.T) {
+	firstContent := &adapterScrollableCaptureProbe{contentW: 40, contentH: 20}
+	secondContent := &adapterScrollableCaptureProbe{contentW: 40, contentH: 20}
+	first := widgets.NewScrollViewWidget(firstContent)
+	second := widgets.NewScrollViewWidget(secondContent)
+	stack := widgets.NewHStackWidget(first, second)
+	stack.FixedHeight = 10
+	adapter := NewWidgetAdapter(stack)
+	adapter.SetRect(Rect{X: 0, Y: 0, W: 40, H: 10})
+	render := func() {
+		adapter.Render(NewRenderSurface(makeGrid(40, 10), Rect{X: 0, Y: 0, W: 40, H: 10}))
+	}
+	render()
+	if first.Focusable() || second.Focusable() {
+		t.Fatal("scroll views with focusable children should not take focus")
+	}
+	firstRect, secondRect := firstContent.GetRect(), secondContent.GetRect()
+
+	if got := adapter.HandleEvent(tcell.NewEventMouse(25, 2, tcell.WheelDown, 0)); got != widgets.EventConsumed {
+		t.Fatalf("second-view vertical wheel result = %v, want consumed", got)
+	}
+	render()
+	if firstContent.GetRect().Y != firstRect.Y || secondContent.GetRect().Y != secondRect.Y-3 {
+		t.Fatalf("vertical content positions = (%d, %d), want (%d, %d)", firstContent.GetRect().Y, secondContent.GetRect().Y, firstRect.Y, secondRect.Y-3)
+	}
+
+	if got := adapter.HandleEvent(tcell.NewEventMouse(25, 2, tcell.WheelRight, 0)); got != widgets.EventConsumed {
+		t.Fatalf("second-view horizontal wheel result = %v, want consumed", got)
+	}
+	render()
+	if firstContent.GetRect().X != firstRect.X || secondContent.GetRect().X != secondRect.X-3 {
+		t.Fatalf("horizontal content positions = (%d, %d), want (%d, %d)", firstContent.GetRect().X, secondContent.GetRect().X, firstRect.X, secondRect.X-3)
+	}
+}

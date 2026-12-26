@@ -322,7 +322,7 @@ func TestScrollViewMouseWheelDown(t *testing.T) {
 		contentH:    50,
 	}
 	sv := NewScrollViewWidget(child)
-	sv.SetRect(Rect{X: 0, Y: 0, W: 20, H: 10})
+	renderWidget(sv, 0, 0, 20, 10)
 	sv.scrollY = 0
 
 	ev := tcell.NewEventMouse(5, 5, tcell.WheelDown, tcell.ModNone)
@@ -343,7 +343,7 @@ func TestScrollViewMouseWheelUp(t *testing.T) {
 		contentH:    50,
 	}
 	sv := NewScrollViewWidget(child)
-	sv.SetRect(Rect{X: 0, Y: 0, W: 20, H: 10})
+	renderWidget(sv, 0, 0, 20, 10)
 	sv.scrollY = 10
 
 	ev := tcell.NewEventMouse(5, 5, tcell.WheelUp, tcell.ModNone)
@@ -364,7 +364,7 @@ func TestScrollViewMouseWheelUpFloorZero(t *testing.T) {
 		contentH:    50,
 	}
 	sv := NewScrollViewWidget(child)
-	sv.SetRect(Rect{X: 0, Y: 0, W: 20, H: 10})
+	renderWidget(sv, 0, 0, 20, 10)
 	sv.scrollY = 1
 
 	ev := tcell.NewEventMouse(5, 5, tcell.WheelUp, tcell.ModNone)
@@ -420,7 +420,7 @@ func TestScrollViewMultipleWheelDownAccumulates(t *testing.T) {
 		contentH:    50,
 	}
 	sv := NewScrollViewWidget(child)
-	sv.SetRect(Rect{X: 0, Y: 0, W: 20, H: 10})
+	renderWidget(sv, 0, 0, 20, 10)
 	sv.scrollY = 0
 
 	for i := 0; i < 3; i++ {

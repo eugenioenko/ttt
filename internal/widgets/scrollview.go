@@ -194,6 +194,9 @@ func (sv *ScrollViewWidget) HandleEvent(ev tcell.Event) EventResult {
 	case *tcell.EventMouse:
 		btn := e.Buttons()
 		mx, my := e.Position()
+		if btn&(tcell.WheelUp|tcell.WheelDown|tcell.WheelLeft|tcell.WheelRight) != 0 && !sv.viewportContains(mx, my) {
+			return EventIgnored
+		}
 
 		sideways := HorizontalWheelMod(e.Modifiers())
 		if btn&tcell.WheelLeft != 0 || (btn&tcell.WheelUp != 0 && sideways) {
