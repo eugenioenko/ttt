@@ -421,6 +421,18 @@ func TestTableRowClickIncludesColumnGaps(t *testing.T) {
 	if got := tbl.PointerShapeAt(3, 2); got != term.PointerHand {
 		t.Fatalf("pointer over gap = %q, want the hand", got)
 	}
+	row, col = -1, -1
+	tbl.HandleEvent(mouseClick(3, 2))
+	tbl.HandleEvent(mouseRelease(6, 2))
+	if row != 0 || col != 0 {
+		t.Fatalf("gap press released on a column reported (%d, %d)", row, col)
+	}
+	row, col = -1, -1
+	tbl.HandleEvent(mouseClick(3, 2))
+	tbl.HandleEvent(mouseRelease(6, 3))
+	if row != -1 || col != -1 {
+		t.Fatalf("gap press released on another row reported (%d, %d)", row, col)
+	}
 }
 
 func TestTableCanceledRowClickStaysCanceledUntilRelease(t *testing.T) {

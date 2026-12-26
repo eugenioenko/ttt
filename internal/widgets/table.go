@@ -755,7 +755,7 @@ func (t *TableWidget) handleMouse(ev *tcell.EventMouse) EventResult {
 			idx := t.scrollTop + (localY - headerH)
 			ox, _ := t.contentOrigin()
 			hitCol, hitRowOnly := t.hitColumnAt(mx - ox)
-			sameTarget := (rowOnly && hitRowOnly) || (!rowOnly && !hitRowOnly && hitCol == col)
+			sameTarget := rowOnly || (!hitRowOnly && hitCol == col)
 			if localY >= headerH && idx == row && row >= 0 && row < len(t.Config.Rows) && slices.Equal(cells, t.Config.Rows[row]) && sameTarget {
 				accepted = true
 				if t.Config.OnCellClick != nil {
