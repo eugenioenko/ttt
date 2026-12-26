@@ -386,6 +386,13 @@ func TestTableCellClickRequiresReleaseOnSameCell(t *testing.T) {
 	if row != -1 {
 		t.Fatalf("canceled press reported (%d, %d)", row, col)
 	}
+	tbl.HandleEvent(mouseClick(6, 3))
+	tbl.SetFocused(true)
+	tbl.SetFocused(false)
+	tbl.HandleEvent(mouseRelease(6, 3))
+	if row != -1 {
+		t.Fatalf("press after focus loss reported (%d, %d)", row, col)
+	}
 }
 
 func TestTableMouseClickOutsideBounds(t *testing.T) {

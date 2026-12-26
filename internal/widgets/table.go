@@ -137,7 +137,12 @@ func (t *TableWidget) ContentHeight() int {
 	return h
 }
 func (t *TableWidget) Focusable() bool    { return true }
-func (t *TableWidget) SetFocused(f bool)  { t.focused = f }
+func (t *TableWidget) SetFocused(f bool) {
+	t.focused = f
+	if !f {
+		t.CancelPendingClick()
+	}
+}
 func (t *TableWidget) IsFocused() bool    { return t.focused }
 func (t *TableWidget) SelectedIndex() int { return t.selected }
 
