@@ -196,6 +196,11 @@ func (a *WidgetAdapter) HandleEvent(ev tcell.Event) EventResult {
 			}
 			return result
 		}
+		if tev.Buttons()&(tcell.WheelUp|tcell.WheelDown|tcell.WheelLeft|tcell.WheelRight) != 0 {
+			if result := a.W.HandleEvent(ev); result != EventIgnored {
+				return result
+			}
+		}
 	}
 	if result := a.focus.HandleEvent(ev); result != EventIgnored {
 		if result == EventCaptured {
