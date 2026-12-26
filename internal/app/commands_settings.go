@@ -255,6 +255,9 @@ func (a *App) ApplySettings(s config.Settings) {
 				a.NotifyLSPOpen(d.Path, d.Language, []string{d.Text})
 			}
 		}
+		if s.LSP.IsEnabled() {
+			a.ScheduleDiagnosticPull(true)
+		}
 	}
 	if inlayChanged {
 		a.inlayHints.Schedule(true)
