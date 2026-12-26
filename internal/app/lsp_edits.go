@@ -191,8 +191,9 @@ func (a *App) applyRuneTextEdits(edits []lsp.TextEdit, cursor *lsp.Position) {
 	// One undo step for the whole batch: a rename, a format or a code action
 	// is a single change, not one per edited range (#876).
 	if editor.Undo != nil {
+		before := editPosition(editor)
 		editor.Undo.BeginTransaction()
-		defer editor.Undo.EndTransaction()
+		defer func() { editor.Undo.EndTransactionAt(before, editPosition(editor)) }()
 	}
 	for _, edit := range edits {
 		sl, sc := edit.Range.Start.Line, edit.Range.Start.Character
@@ -220,7 +221,11 @@ func (a *App) applyRuneTextEdits(edits []lsp.TextEdit, cursor *lsp.Position) {
 	}
 	if cursor == nil {
 		adjust := func(line, col int) (int, int) {
-			pos := positionAfterEdits(lsp.Position{Line: line, Character: col}, edits)
+			pos := lsp.Position{Line: line, Character: col}
+			// A final newline added at the cursor belongs after it.
+			pos = positionAfterEdits(pos, slices.DeleteFunc(slices.Clone(edits), func(e lsp.TextEdit) bool {
+				return col > 0 && e.Range.Start == pos && e.Range.End == pos && strings.HasPrefix(e.NewText, "\n")
+			}))
 			return editor.Buf.ClampPosition(pos.Line, pos.Character)
 		}
 		editor.Cursor.Line, editor.Cursor.Col = adjust(editor.Cursor.Line, editor.Cursor.Col)

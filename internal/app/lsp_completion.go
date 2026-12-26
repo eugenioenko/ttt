@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/eugenioenko/ttt/v2/internal/asynctask"
-	"github.com/eugenioenko/ttt/v2/internal/core/undo"
 	"github.com/eugenioenko/ttt/v2/internal/lsp"
 	"github.com/eugenioenko/ttt/v2/internal/ui"
 	"github.com/gdamore/tcell/v3"
@@ -368,6 +367,8 @@ func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit
 
 	var text string
 	var startLine, startCol, endLine, endCol int
+	shift := a.completionShift(a.completion.lines)
+	before := editPosition(editor)
 
 	if textEdit != nil {
 		converted := *textEdit
@@ -407,23 +408,11 @@ func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit
 			if cursorLine, _, _ := a.identStart(); startLine != cursorLine {
 				return false
 			}
-			if startLine == endLine && startCol == endCol {
-				_, identCol, cursorCol := a.identStart()
-				if identCol < endCol || endCol <= cursorCol {
-					startCol = identCol
-					endCol = cursorCol
-				}
-			} else if cursorLine, identCol, cursorCol := a.identStart(); startLine == endLine && endLine == cursorLine && identCol <= endCol && endCol < cursorCol {
-				// The range covers the word as it was when completion was
-				// requested; characters typed since then belong to it too.
-				endCol = cursorCol
-			}
-		} else if cursorLine, _, cursorCol := a.identStart(); endLine == cursorLine && endCol < cursorCol &&
-			cursorLine < len(lines) && len([]rune(editor.Buf.Lines[cursorLine])) > len([]rune(lines[cursorLine])) {
-			// The command's range is a snapshot from request time. Text typed
-			// since then is still part of the word, and a stale end column
-			// would leave it behind.
-			endCol = cursorCol
+		}
+		insert := startLine == endLine && startCol == endCol
+		startCol, endCol = shift.start(startLine, startCol), shift.end(endLine, endCol)
+		if _, identCol, cursorCol := a.identStart(); !exactRange && insert && (identCol < endCol || endCol <= cursorCol) {
+			startCol, endCol = identCol, cursorCol
 		}
 	} else {
 		text = item.InsertText
@@ -464,17 +453,8 @@ func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit
 	}}
 	additional := make([]lsp.TextEdit, 0, len(item.AdditionalEdits))
 	for _, edit := range item.AdditionalEdits {
-		if lines := a.completion.lines; startLine < len(lines) && startLine == endLine {
-			delta := len([]rune(editor.Buf.Lines[startLine])) - len([]rune(lines[startLine]))
-			if edit.StartLine == startLine && edit.StartCol >= a.completion.col {
-				edit.StartCol += delta
-			}
-			if edit.EndLine == startLine && edit.EndCol >= a.completion.col {
-				edit.EndCol += delta
-			}
-		}
 		additional = append(additional, lsp.TextEdit{
-			Range:   lsp.Range{Start: lsp.Position{Line: edit.StartLine, Character: edit.StartCol}, End: lsp.Position{Line: edit.EndLine, Character: edit.EndCol}},
+			Range:   lsp.Range{Start: lsp.Position{Line: edit.StartLine, Character: shift.end(edit.StartLine, edit.StartCol)}, End: lsp.Position{Line: edit.EndLine, Character: shift.end(edit.EndLine, edit.EndCol)}},
 			NewText: edit.NewText,
 		})
 	}
@@ -502,11 +482,7 @@ func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit
 	if stack := editor.Undo; stack != nil {
 		stack.BeginTransaction()
 		defer func() {
-			after := &undo.EditPosition{Cursor: undo.CursorPos{Line: editor.Cursor.Line, Col: editor.Cursor.Col}}
-			if editor.Selection != nil {
-				after.Selection = *editor.Selection
-			}
-			stack.EndTransactionAt(after)
+			stack.EndTransactionAt(before, editPosition(editor))
 		}()
 	}
 	// An import inserted where the word starts belongs before it.
