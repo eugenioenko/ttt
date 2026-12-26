@@ -72,6 +72,9 @@ type TableConfig struct {
 	// Loading and EmptyText fill the data area while there are no rows.
 	Loading   bool
 	EmptyText string
+	// RowClick treats each whole row as an OnCellClick target, including the
+	// gaps between columns.
+	RowClick bool
 	// Inset indents cells on both sides; row highlight and scrollbar still span the full width.
 	Inset int
 }
@@ -86,6 +89,7 @@ type TableWidget struct {
 	pressed           bool
 	pendingClick      bool
 	pendingSelectCell bool
+	pendingRowOnly    bool
 	pendingRow        int
 	pendingCol        int
 	pendingCells      []string
@@ -555,6 +559,27 @@ func (t *TableWidget) columnAt(x int) int {
 	return -1
 }
 
+func (t *TableWidget) hitColumnAt(x int) (int, bool) {
+	if col := t.columnAt(x); col >= 0 {
+		return col, false
+	}
+	if !t.Config.RowClick || len(t.widths) != len(t.Config.Columns) {
+		return -1, false
+	}
+	lx := t.lineX(x)
+	start, cx := t.inset(), t.inset()
+	for i, width := range t.widths {
+		if i > 0 {
+			cx += 2
+		}
+		cx += width
+	}
+	if lx >= start && lx < cx {
+		return 0, true
+	}
+	return -1, false
+}
+
 func (t *TableWidget) selectCell(row, col int) {
 	if t.cellValue(row, col) == "" {
 		t.cellSel = tableCellSelection{}
@@ -615,6 +640,7 @@ func (t *TableWidget) CancelPendingClick() {
 	t.pressed = false
 	t.pendingClick = false
 	t.pendingSelectCell = false
+	t.pendingRowOnly = false
 	t.pendingCells = nil
 	t.clickAt = 0
 	t.clickRow, t.clickCol = -1, -1
@@ -693,17 +719,20 @@ func (t *TableWidget) handleMouse(ev *tcell.EventMouse) EventResult {
 	r := t.rect
 
 	if btn == tcell.ButtonNone && t.pendingClick {
-		row, col, selectCell := t.pendingRow, t.pendingCol, t.pendingSelectCell
+		row, col, selectCell, rowOnly := t.pendingRow, t.pendingCol, t.pendingSelectCell, t.pendingRowOnly
 		cells := t.pendingCells
 		t.pendingClick = false
 		t.pendingSelectCell = false
+		t.pendingRowOnly = false
 		t.pendingCells = nil
 		if mx >= r.X && mx < r.X+r.W && my >= r.Y && my < r.Y+r.H {
 			headerH := 2
 			localY := my - r.Y
 			idx := t.scrollTop + (localY - headerH)
 			ox, _ := t.contentOrigin()
-			if localY >= headerH && idx == row && row >= 0 && row < len(t.Config.Rows) && slices.Equal(cells, t.Config.Rows[row]) && t.columnAt(mx-ox) == col {
+			hitCol, hitRowOnly := t.hitColumnAt(mx - ox)
+			sameTarget := (rowOnly && hitRowOnly) || (!rowOnly && !hitRowOnly && hitCol == col)
+			if localY >= headerH && idx == row && row >= 0 && row < len(t.Config.Rows) && slices.Equal(cells, t.Config.Rows[row]) && sameTarget {
 				if t.Config.OnCellClick != nil {
 					t.Config.OnCellClick(idx, col)
 				}
@@ -738,10 +767,7 @@ func (t *TableWidget) handleMouse(ev *tcell.EventMouse) EventResult {
 		return EventConsumed
 	}
 	if btn&tcell.WheelDown != 0 {
-		dataH := r.H - headerH
-		if dataH < 0 {
-			dataH = 0
-		}
+		dataH := max(r.H - headerH, 0)
 		max := len(t.Config.Rows) - dataH
 		if max < 0 {
 			max = 0
@@ -786,21 +812,23 @@ func (t *TableWidget) handleMouse(ev *tcell.EventMouse) EventResult {
 		t.ClearCellSelection()
 		t.pendingClick = false
 		t.pendingSelectCell = false
+		t.pendingRowOnly = false
 		if span, ok := t.actionAt(mx - ox); ok {
 			t.clickAt = 0
 			t.runAction(span, idx, mx-(t.lineX(mx-ox)-span.x), my+1)
 			return EventConsumed
 		}
-		col := t.columnAt(mx - ox)
+		col, rowOnly := t.hitColumnAt(mx - ox)
 		now := t.clock().UnixMilli()
-		doubleClick := col >= 0 && idx == t.clickRow && col == t.clickCol && now-t.clickAt < tableDoubleClickMs
+		doubleClick := !rowOnly && col >= 0 && idx == t.clickRow && col == t.clickCol && now-t.clickAt < tableDoubleClickMs
 		if col >= 0 {
 			t.pendingClick = true
 			t.pendingRow, t.pendingCol = idx, col
 			t.pendingCells = slices.Clone(t.Config.Rows[idx])
+			t.pendingRowOnly = rowOnly
 			t.pendingSelectCell = doubleClick
 		}
-		if doubleClick {
+		if rowOnly || doubleClick {
 			t.clickAt = 0
 		} else {
 			t.clickRow, t.clickCol, t.clickAt = idx, col, now
@@ -928,7 +956,7 @@ func (t *TableWidget) PointerShapeAt(mx, my int) string {
 	if _, ok := t.actionAt(mx - ox); ok {
 		return term.PointerHand
 	}
-	if col := t.columnAt(mx - ox); col >= 0 && t.Config.Columns[col].Clickable {
+	if col, rowOnly := t.hitColumnAt(mx - ox); col >= 0 && (rowOnly || t.Config.Columns[col].Clickable) {
 		return term.PointerHand
 	}
 	return ""

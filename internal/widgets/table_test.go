@@ -395,6 +395,34 @@ func TestTableCellClickRequiresReleaseOnSameCell(t *testing.T) {
 	}
 }
 
+func TestTableRowClickIncludesColumnGaps(t *testing.T) {
+	row, col := -1, -1
+	cfg := TableConfig{
+		Columns:     []TableColumn{{Label: "A", Width: 3, Clickable: true}, {Label: "B", Width: 5, Clickable: true}},
+		Rows:        [][]string{{"a0", "b0"}, {"a1", "b1"}},
+		OnCellClick: func(r, c int) { row, col = r, c },
+	}
+	tbl := NewTableWidget(cfg)
+	renderWidget(tbl, 0, 0, 20, 10)
+	tbl.HandleEvent(mouseClick(3, 2))
+	tbl.HandleEvent(mouseRelease(3, 2))
+	if row != -1 {
+		t.Fatalf("gap click without RowClick reported (%d, %d)", row, col)
+	}
+
+	cfg.RowClick = true
+	tbl = NewTableWidget(cfg)
+	renderWidget(tbl, 0, 0, 20, 10)
+	tbl.HandleEvent(mouseClick(3, 2))
+	tbl.HandleEvent(mouseRelease(3, 2))
+	if row != 0 || col != 0 {
+		t.Fatalf("gap click with RowClick reported (%d, %d)", row, col)
+	}
+	if got := tbl.PointerShapeAt(3, 2); got != term.PointerHand {
+		t.Fatalf("pointer over gap = %q, want the hand", got)
+	}
+}
+
 func TestTablePendingClickRequiresSameRowContent(t *testing.T) {
 	row, col := -1, -1
 	tbl := NewTableWidget(TableConfig{

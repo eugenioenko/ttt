@@ -59,6 +59,7 @@ func (a *App) newLanguageToolsView(settings func() *config.Settings, changed fun
 		OnCommand:   func(_ string, row int) { v.toggle(row) },
 		OnActivate:  v.toggle,
 		OnCellClick: v.cellClicked,
+		RowClick:    true,
 		EmptyText:   i18n.Text("languageTools.empty"),
 	})
 	v.table.Box.PaddingLeft = 1
