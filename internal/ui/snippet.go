@@ -569,6 +569,9 @@ func snippetCursorAfterCommand(cmd undo.EditCommand) (selection.Position, bool) 
 		return selection.Position{Line: c.Line - 1, Col: c.PrevLen}, true
 	case *undo.PasteCommand:
 		lines := strings.Split(c.Text, "\n")
+		if len(lines) == 1 {
+			return selection.Position{Line: c.Line, Col: c.Col + len([]rune(lines[0]))}, true
+		}
 		return selection.Position{
 			Line: c.Line + len(lines) - 1,
 			Col:  len([]rune(lines[len(lines)-1])),
