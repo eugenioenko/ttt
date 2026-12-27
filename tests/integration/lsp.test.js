@@ -190,7 +190,7 @@ const checks = {
     await typeUntilShown(editor, type.at(-1), accept);
     await editor.run("key tab");
     await editor.until(
-      () => editor.shows(expected),
+      async () => (await editor.screen()).includes(expected),
       `accepting ${accept} never showed: ${expected}`,
     );
     await editor.until(async () => {
