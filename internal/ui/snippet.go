@@ -380,7 +380,7 @@ func (e *EditorPaneWidget) applyEdit(cmd undo.EditCommand) undo.EditCommand {
 	}
 	occurrence := s.currentOccurrence(start, end)
 	cmd.Apply(e.Buf)
-	snippetTransformChain(s, start, end, inserted, s, -1)
+	snippetTransformChain(s, start, end, inserted, s, occurrence)
 	var mirrors []undo.EditCommand
 	if occurrence >= 0 {
 		newText := snippetText(e.Buf, s.stops[occurrence].start, s.stops[occurrence].end)
