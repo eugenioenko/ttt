@@ -707,15 +707,17 @@ func TestCompletionTouchingSnippetCopies(t *testing.T) {
 
 func TestCompletionMultiCursorSnippetClosers(t *testing.T) {
 	for _, tc := range []struct {
-		snippet, typed, want string
-		skip, active         bool
+		snippet, paste, typed, want string
+		skip, active                bool
 	}{
-		{"foo($1)$0", "x)", "foo(x)", true, false},
-		{"foo($1)$0", "g(1))", "foo(g(1))", true, false},
-		{"a='$1'$0", "x'", "a='x'", true, false},
-		{"a=\"$1\"$0", "\\\"x\"", "a=\"\\\"x\"", true, false},
-		{"foo($1);$0", "x)", "foo(x);", true, true},
-		{"foo($1)$0", "x)", "foo(x))", false, true},
+		{"foo($1)$0", "", "x)", "foo(x)\nfoo(x)\n", true, false},
+		{"foo($1)$0", "", "g(1))", "foo(g(1))\nfoo(g(1))\n", true, false},
+		{"foo($1)$0", "g(1\nx", ")", "foo(g(1))\nfoo(x)\n", true, true},
+		{"foo($1)$0", "g(1\nx", "))", "foo(g(1))\nfoo(x))\n", true, false},
+		{"a='$1'$0", "", "x'", "a='x'\na='x'\n", true, false},
+		{"a=\"$1\"$0", "", "\\\"x\"", "a=\"\\\"x\"\na=\"\\\"x\"\n", true, false},
+		{"foo($1);$0", "", "x)", "foo(x);\nfoo(x);\n", true, true},
+		{"foo($1)$0", "", "x)", "foo(x))\nfoo(x))\n", false, true},
 	} {
 		a := completionTestApp(t, "a.js", "f\nf\n")
 		g := a.EditorGroup
@@ -725,13 +727,16 @@ func TestCompletionMultiCursorSnippetClosers(t *testing.T) {
 		a.insertCompletion(ui.CompletionItem{
 			InsertText: tc.snippet, InsertTextFormat: lsp.InsertTextFormatSnippet,
 		}, nil)
+		if tc.paste != "" {
+			g.PasteText(tc.paste)
+		}
 		surface := ui.NewRenderSurface(new(render.Renderer).NextFrame(40, 3), ui.Rect{W: 40, H: 3})
 		for _, r := range tc.typed {
 			g.Editor.Render(surface)
 			g.Editor.HandleEvent(tcell.NewEventKey(tcell.KeyRune, string(r), 0))
 		}
-		if got := g.ActiveBuffer().Lines; !slices.Equal(got, []string{tc.want, tc.want, ""}) || g.Editor.SnippetActive() != tc.active {
-			t.Errorf("%q typing %q with skip=%v gave %q, active=%v", tc.snippet, tc.typed, tc.skip, got, g.Editor.SnippetActive())
+		if got := strings.Join(g.ActiveBuffer().Lines, "\n"); got != tc.want || g.Editor.SnippetActive() != tc.active {
+			t.Errorf("%q pasting %q and typing %q with skip=%v gave %q, active=%v", tc.snippet, tc.paste, tc.typed, tc.skip, got, g.Editor.SnippetActive())
 		}
 	}
 }

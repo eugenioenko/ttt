@@ -312,6 +312,22 @@ func (e *EditorPaneWidget) snippetSkip(r rune) bool {
 	return true
 }
 
+func (s *snippetSession) forCursor(i int) *snippetSession {
+	if i == s.cursor {
+		return s
+	}
+	return s.peers[i]
+}
+
+func (e *EditorPaneWidget) allAtFinalStop(s *snippetSession) bool {
+	for i, c := range e.Multi.Cursors {
+		if !s.forCursor(i).atFinalStop(c.Line, c.Col) {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *snippetSession) atFinalStop(line, col int) bool {
 	z, ok := s.zeroStop()
 	return ok && z.start == (selection.Position{Line: line, Col: col})

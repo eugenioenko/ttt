@@ -89,7 +89,7 @@ func (e *EditorPaneWidget) addCursorVertical(delta int) {
 func (e *EditorPaneWidget) multiExecRune(r rune) {
 	e.normalizeMultiCursors()
 	snippet := e.snippetTop()
-	finished := 0
+	skippedSnippetCloser := false
 	var cmds []undo.EditCommand
 	for i := len(e.Multi.Cursors) - 1; i >= 0; i-- {
 		cs := &e.Multi.Cursors[i]
@@ -121,18 +121,11 @@ func (e *EditorPaneWidget) multiExecRune(r rune) {
 			cs.Col++
 			continue
 		}
-		if !hadSelection && snippet != nil && snippet.peers != nil {
-			s := snippet
-			if i != snippet.cursor {
-				s = snippet.peers[i]
-			}
-			if e.canSkipSnippetCloser(s, cs.Line, cs.Col, r) {
-				cs.Col++
-				if s.atFinalStop(cs.Line, cs.Col) {
-					finished++
-				}
-				continue
-			}
+		if !hadSelection && snippet != nil && snippet.peers != nil &&
+			e.canSkipSnippetCloser(snippet.forCursor(i), cs.Line, cs.Col, r) {
+			cs.Col++
+			skippedSnippetCloser = true
+			continue
 		}
 		var cmd undo.EditCommand = &undo.InsertRuneCommand{Line: cs.Line, Col: insertCol, Rune: r}
 		var close rune
@@ -152,7 +145,7 @@ func (e *EditorPaneWidget) multiExecRune(r rune) {
 		cs.Col++
 		e.shiftLaterCursors(i, cs.Line, insertCol, width)
 	}
-	if finished == len(e.Multi.Cursors) {
+	if skippedSnippetCloser && e.allAtFinalStop(snippet) {
 		e.snippets.top = snippet.parent
 	}
 	if len(cmds) > 0 {
