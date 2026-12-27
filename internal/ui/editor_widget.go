@@ -459,17 +459,18 @@ func (e *EditorPaneWidget) DiagnosticAt(line, col int) *Diagnostic {
 	return nil
 }
 
-func (e *EditorPaneWidget) exec(cmd undo.EditCommand) {
+func (e *EditorPaneWidget) exec(cmd undo.EditCommand) undo.EditCommand {
 	version, prevLines := e.Buf.Version(), len(e.Buf.Lines)
 	cmd = e.applyAutoClosingEdit(cmd)
 	if undo.IsNoop(cmd) {
-		return
+		return cmd
 	}
 	if e.Undo != nil {
 		e.Undo.Push(cmd)
 	}
 	e.bufferDirty = true
 	e.refreshFoldsAfterEdit(version, prevLines)
+	return cmd
 }
 
 const asyncFoldLines = 50_000
@@ -572,9 +573,11 @@ func (e *EditorPaneWidget) deleteSelection() {
 		StartLine: start.Line, StartCol: start.Col,
 		EndLine: end.Line, EndCol: end.Col,
 	}
-	e.exec(cmd)
-	e.Cursor.Line = start.Line
-	e.Cursor.Col = start.Col
+	eff := e.exec(cmd)
+	mirrors := editMirrorCommands(eff, cmd)
+	after := e.snippetAfterEdit(cmd, mirrors)
+	e.Cursor.Line = after.Cursor.Line
+	e.Cursor.Col = after.Cursor.Col
 	e.Selection.Clear()
 }
 
@@ -589,15 +592,18 @@ func (e *EditorPaneWidget) replaceSelection(cmds ...undo.EditCommand) {
 		EndLine: end.Line, EndCol: end.Col,
 	})
 	all = append(all, cmds...)
+	batch := &undo.BatchCommand{Commands: all}
 	if e.Undo != nil {
 		e.Undo.BreakGroup()
 	}
-	e.exec(&undo.BatchCommand{Commands: all})
+	eff := e.exec(batch)
 	if e.Undo != nil {
 		e.Undo.ContinueGroup()
 	}
-	e.Cursor.Line = start.Line
-	e.Cursor.Col = start.Col
+	mirrors := editMirrorCommands(eff, batch)
+	after := e.snippetAfterEdit(all[0], mirrors)
+	e.Cursor.Line = after.Cursor.Line
+	e.Cursor.Col = after.Cursor.Col
 	e.Selection.Clear()
 }
 

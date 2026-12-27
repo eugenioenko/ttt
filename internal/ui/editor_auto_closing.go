@@ -156,27 +156,81 @@ func (e *EditorPaneWidget) autoClosingDelete(line, col int) bool {
 
 func (e *EditorPaneWidget) applyAutoClosingEdit(cmd undo.EditCommand) undo.EditCommand {
 	if batch, ok := cmd.(*undo.BatchCommand); ok {
-		effective := make([]undo.EditCommand, 0, len(batch.Commands))
-		changed := false
-		for _, child := range batch.Commands {
-			applied := e.applyAutoClosingEdit(child)
-			effective = append(effective, applied)
-			if applied != child {
-				changed = true
-			}
-		}
-		if !changed {
-			return cmd
-		}
-		after := batch.After
-		if after == nil && len(effective) > 0 {
-			after = effectiveAfterPosition(effective[len(effective)-1])
-		}
-		return &undo.BatchCommand{Commands: effective, Before: batch.Before, After: after}
+		return e.applyAutoClosingBatch(batch)
 	}
 	if e.autoClosing == nil {
 		return e.applyEdit(cmd)
 	}
+	s := e.prepareAutoClosingEdit(cmd)
+	effective := e.applyEdit(cmd)
+	if batch, ok := effective.(*undo.BatchCommand); ok {
+		e.transformAutoClosingMirrors(s, batch.Commands[1:])
+	}
+	s.version = e.Buf.Version()
+	return effective
+}
+
+// applyAutoClosingBatch applies all children of a batch before mirroring the
+// final placeholder text, so replacement deletions and insertions stay valid.
+func (e *EditorPaneWidget) applyAutoClosingBatch(batch *undo.BatchCommand) undo.EditCommand {
+	leaves := flattenEditLeaves(batch)
+	root := e.snippetTop()
+	var refs []snippetPlaceholderRef
+	effective := make([]undo.EditCommand, 0, len(leaves))
+	changed := len(leaves) != len(batch.Commands)
+	for _, leaf := range leaves {
+		var s *autoClosingState
+		if e.autoClosing != nil {
+			s = e.prepareAutoClosingEdit(leaf)
+		}
+		applied := e.applyEditLeaf(leaf, &refs)
+		if applied != leaf {
+			changed = true
+		}
+		effective = append(effective, applied)
+		if s != nil {
+			s.version = e.Buf.Version()
+		}
+	}
+	mirrors := e.mirrorSnippetRefs(root, refs)
+	if len(mirrors) > 0 {
+		changed = true
+		if e.autoClosing != nil {
+			s := e.syncAutoClosing()
+			e.transformAutoClosingMirrors(s, mirrors)
+			s.version = e.Buf.Version()
+		}
+		if e.snippets != nil {
+			e.snippets.version = e.Buf.Version()
+		}
+		effective = append(effective, mirrors...)
+	}
+	if !changed {
+		return batch
+	}
+	after := batch.After
+	if after == nil && len(effective) > 0 {
+		if len(mirrors) > 0 {
+			after = e.snippetAfterEditBatch(leaves, mirrors)
+		} else {
+			after = effectiveAfterPosition(effective[len(effective)-1])
+		}
+	}
+	return &undo.BatchCommand{Commands: effective, Before: batch.Before, After: after}
+}
+
+func flattenEditLeaves(cmd undo.EditCommand) []undo.EditCommand {
+	if batch, ok := cmd.(*undo.BatchCommand); ok {
+		var out []undo.EditCommand
+		for _, child := range batch.Commands {
+			out = append(out, flattenEditLeaves(child)...)
+		}
+		return out
+	}
+	return []undo.EditCommand{cmd}
+}
+
+func (e *EditorPaneWidget) prepareAutoClosingEdit(cmd undo.EditCommand) *autoClosingState {
 	s := e.syncAutoClosing()
 	if len(s.pairs) != 0 {
 		if start, end, inserted, ok := e.autoClosingEditSpan(cmd); ok {
@@ -185,19 +239,21 @@ func (e *EditorPaneWidget) applyAutoClosingEdit(cmd undo.EditCommand) undo.EditC
 			s.pairs = nil
 		}
 	}
-	effective := e.applyEdit(cmd)
-	if batch, ok := effective.(*undo.BatchCommand); ok && len(s.pairs) != 0 {
-		for _, mirror := range batch.Commands[1:] {
-			if start, end, inserted, ok := e.autoClosingEditSpan(mirror); ok {
-				s.transformPairs(start, end, inserted)
-			} else {
-				s.pairs = nil
-				break
-			}
+	return s
+}
+
+func (e *EditorPaneWidget) transformAutoClosingMirrors(s *autoClosingState, mirrors []undo.EditCommand) {
+	for _, mirror := range mirrors {
+		if len(s.pairs) == 0 {
+			return
+		}
+		if start, end, inserted, ok := e.autoClosingEditSpan(mirror); ok {
+			s.transformPairs(start, end, inserted)
+		} else {
+			s.pairs = nil
+			return
 		}
 	}
-	s.version = e.Buf.Version()
-	return effective
 }
 
 func effectiveAfterPosition(cmd undo.EditCommand) *undo.EditPosition {

@@ -360,6 +360,20 @@ func (e *EditorPaneWidget) cursorInSnippet(s *snippetSession) bool {
 	return !snippetPosLess(cursor, start) && !snippetPosLess(end, cursor)
 }
 
+type snippetPlaceholderRef struct {
+	session    *snippetSession
+	occurrence int
+}
+
+func appendSnippetRef(refs []snippetPlaceholderRef, ref snippetPlaceholderRef) []snippetPlaceholderRef {
+	for _, r := range refs {
+		if r.session == ref.session && r.occurrence == ref.occurrence {
+			return refs
+		}
+	}
+	return append(refs, ref)
+}
+
 // applyEdit applies cmd and moves every active placeholder across it. When cmd
 // edits the current placeholder and that index occurs more than once, the same
 // change is applied to the other occurrences. It returns the command to record
@@ -371,37 +385,12 @@ func (e *EditorPaneWidget) applyEdit(cmd undo.EditCommand) undo.EditCommand {
 		return cmd
 	}
 	before := e.editPosition()
-	start, end, inserted, ok := snippetEditSpan(cmd, e.Buf)
-	if !ok {
-		e.snippets.top = nil
-		cmd.Apply(e.Buf)
+	var refs []snippetPlaceholderRef
+	e.applyEditLeaf(cmd, &refs)
+	mirrors := e.mirrorSnippetRefs(s, refs)
+	if e.snippets != nil {
 		e.snippets.version = e.Buf.Version()
-		return cmd
 	}
-	occurrence := s.currentOccurrence(start, end)
-	type ancestorOccurrence struct {
-		session    *snippetSession
-		occurrence int
-	}
-	var ancestors []ancestorOccurrence
-	for cur := s; cur.parent != nil; cur = cur.parent {
-		if occ := cur.parent.currentOccurrence(start, end); occ >= 0 {
-			ancestors = append(ancestors, ancestorOccurrence{session: cur.parent, occurrence: occ})
-		}
-	}
-	cmd.Apply(e.Buf)
-	snippetTransformChain(s, start, end, inserted, s, occurrence)
-	var mirrors []undo.EditCommand
-	if occurrence >= 0 {
-		newText := snippetText(e.Buf, s.stops[occurrence].start, s.stops[occurrence].end)
-		mirrors = append(mirrors, e.mirrorSnippetPlaceholder(s, s, occurrence, newText)...)
-	}
-	for _, a := range ancestors {
-		st := a.session.stops[a.occurrence]
-		newText := snippetText(e.Buf, st.start, st.end)
-		mirrors = append(mirrors, e.mirrorSnippetPlaceholder(s, a.session, a.occurrence, newText)...)
-	}
-	e.snippets.version = e.Buf.Version()
 	if len(mirrors) == 0 {
 		return cmd
 	}
@@ -410,6 +399,63 @@ func (e *EditorPaneWidget) applyEdit(cmd undo.EditCommand) undo.EditCommand {
 		Before:   before,
 		After:    e.snippetAfterEdit(cmd, mirrors),
 	}
+}
+
+// applyEditLeaf applies one command and shifts every snippet stop across it
+// without mirroring, recording the edited placeholder occurrences for a later
+// mirror pass.
+func (e *EditorPaneWidget) applyEditLeaf(cmd undo.EditCommand, refs *[]snippetPlaceholderRef) undo.EditCommand {
+	s := e.snippetTop()
+	if s == nil {
+		cmd.Apply(e.Buf)
+		return cmd
+	}
+	start, end, inserted, ok := snippetEditSpan(cmd, e.Buf)
+	if !ok {
+		e.snippets.top = nil
+		cmd.Apply(e.Buf)
+		e.snippets.version = e.Buf.Version()
+		return cmd
+	}
+	occurrence := s.currentOccurrence(start, end)
+	var ancestors []snippetPlaceholderRef
+	for cur := s; cur.parent != nil; cur = cur.parent {
+		if occ := cur.parent.currentOccurrence(start, end); occ >= 0 {
+			ancestors = append(ancestors, snippetPlaceholderRef{session: cur.parent, occurrence: occ})
+		}
+	}
+	cmd.Apply(e.Buf)
+	snippetTransformChain(s, start, end, inserted, s, occurrence)
+	e.snippets.version = e.Buf.Version()
+	if refs != nil {
+		if occurrence >= 0 {
+			*refs = appendSnippetRef(*refs, snippetPlaceholderRef{session: s, occurrence: occurrence})
+		}
+		for _, a := range ancestors {
+			*refs = appendSnippetRef(*refs, a)
+		}
+	}
+	return cmd
+}
+
+// mirrorSnippetRefs mirrors the final text of every recorded placeholder
+// occurrence, active session first and then each ancestor.
+func (e *EditorPaneWidget) mirrorSnippetRefs(root *snippetSession, refs []snippetPlaceholderRef) []undo.EditCommand {
+	if root == nil || len(refs) == 0 {
+		return nil
+	}
+	var mirrors []undo.EditCommand
+	for cur := root; cur != nil; cur = cur.parent {
+		for _, ref := range refs {
+			if ref.session != cur {
+				continue
+			}
+			st := ref.session.stops[ref.occurrence]
+			newText := snippetText(e.Buf, st.start, st.end)
+			mirrors = append(mirrors, e.mirrorSnippetPlaceholder(root, ref.session, ref.occurrence, newText)...)
+		}
+	}
+	return mirrors
 }
 
 func (e *EditorPaneWidget) editPosition() *undo.EditPosition {
@@ -425,8 +471,18 @@ func (e *EditorPaneWidget) editPosition() *undo.EditPosition {
 // snippetAfterEdit records where the user's cursor lands after cmd and its
 // mirrored edits, so redo does not derive it from the last mirror command.
 func (e *EditorPaneWidget) snippetAfterEdit(cmd undo.EditCommand, mirrors []undo.EditCommand) *undo.EditPosition {
-	pos, ok := snippetCursorAfterCommand(cmd)
-	if !ok {
+	return e.snippetAfterEditBatch([]undo.EditCommand{cmd}, mirrors)
+}
+
+func (e *EditorPaneWidget) snippetAfterEditBatch(originals, mirrors []undo.EditCommand) *undo.EditPosition {
+	var pos selection.Position
+	have := false
+	for _, cmd := range originals {
+		if p, ok := snippetCursorAfterCommand(cmd); ok {
+			pos, have = p, true
+		}
+	}
+	if !have {
 		pos = selection.Position{Line: e.Cursor.Line, Col: e.Cursor.Col}
 	}
 	for _, mirror := range mirrors {
@@ -437,6 +493,26 @@ func (e *EditorPaneWidget) snippetAfterEdit(cmd undo.EditCommand, mirrors []undo
 		pos = snippetMove(pos, start, end, inserted, false)
 	}
 	return &undo.EditPosition{Cursor: undo.CursorPos{Line: pos.Line, Col: pos.Col}}
+}
+
+func editMirrorCommands(effective, original undo.EditCommand) []undo.EditCommand {
+	orig := make(map[undo.EditCommand]bool)
+	collectOriginalCommands(original, orig)
+	var mirrors []undo.EditCommand
+	var walk func(undo.EditCommand)
+	walk = func(cmd undo.EditCommand) {
+		if batch, ok := cmd.(*undo.BatchCommand); ok {
+			for _, child := range batch.Commands {
+				walk(child)
+			}
+			return
+		}
+		if !orig[cmd] {
+			mirrors = append(mirrors, cmd)
+		}
+	}
+	walk(effective)
+	return mirrors
 }
 
 func snippetCursorAfterCommand(cmd undo.EditCommand) (selection.Position, bool) {
