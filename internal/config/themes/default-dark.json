@@ -83,6 +83,9 @@
     "fg": "#999999",
     "bg": "#555555"
   },
+  "hover": {
+    "highlight": { "fg": "#2aaaff" }
+  },
   "syntax": {
     "comment": {
       "fg": "#6a9955"

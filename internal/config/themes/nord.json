@@ -109,7 +109,8 @@
     },
     "code": {
       "fg": "#88c0d0"
-    }
+    },
+    "highlight": { "fg": "#88c0d0" }
   },
   "diff": {
     "added": {
