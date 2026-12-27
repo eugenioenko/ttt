@@ -582,3 +582,90 @@ func TestAutoSuggestSkipsCommentsOnly(t *testing.T) {
 		})
 	}
 }
+
+func TestCompletionAtEveryCursor(t *testing.T) {
+	a := completionTestApp(t, "a.js", "cal\ncal\n")
+	g := a.EditorGroup
+	moveCursor(a, 0, 3)
+	g.AddCursorBelow()
+	a.ShowAutocomplete([]ui.CompletionItem{{Label: "callable"}}, nil)
+	g.Autocomplete.OnSelect(g.Autocomplete.Items[0])
+	if got := strings.Join(g.ActiveBuffer().Lines, "\n"); got != "callable\ncallable\n" {
+		t.Fatalf("completion = %q", got)
+	}
+	g.Editor.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "!", 0))
+	if got := strings.Join(g.ActiveBuffer().Lines, "\n"); got != "callable!\ncallable!\n" {
+		t.Fatalf("typing after completion = %q", got)
+	}
+}
+
+func TestCompletionSameLineWithOneImport(t *testing.T) {
+	const original = "😀cal + cal\n"
+	a := completionTestApp(t, "a.js", original)
+	g := a.EditorGroup
+	moveCursor(a, 0, 10)
+	g.AddCursor(0, 4)
+	edit := utf16Edit(0, 8, 11, "callable")
+	a.insertCompletion(ui.CompletionItem{AdditionalEdits: []ui.AdditionalEdit{{NewText: "import x\n"}}}, &edit)
+	const want = "import x\n😀callable + callable\n"
+	if got := strings.Join(g.ActiveBuffer().Lines, "\n"); got != want {
+		t.Fatalf("completion = %q, want %q", got, want)
+	}
+	if line, col := g.ActiveCursor(); line != 1 || col != 20 {
+		t.Fatalf("primary cursor = %d:%d", line, col)
+	}
+	if c := g.GetCursors()[0]; c.Line != 1 || c.Col != 9 {
+		t.Fatalf("secondary cursor = %d:%d", c.Line, c.Col)
+	}
+	g.Undo()
+	if got := strings.Join(g.ActiveBuffer().Lines, "\n"); got != original {
+		t.Fatalf("undo = %q", got)
+	}
+	g.Redo()
+	if got := strings.Join(g.ActiveBuffer().Lines, "\n"); got != want {
+		t.Fatalf("redo = %q", got)
+	}
+}
+
+func TestCompletionMultiCursorSnippet(t *testing.T) {
+	a := completionTestApp(t, "a.js", "  cal\ncal\n")
+	g := a.EditorGroup
+	moveCursor(a, 1, 3)
+	g.AddCursor(0, 5)
+	a.insertCompletion(ui.CompletionItem{
+		InsertText:       "call(\n${1:arg}, ${2:more})$0",
+		InsertTextFormat: lsp.InsertTextFormatSnippet,
+	}, nil)
+	press := func(k tcell.Key, text string) {
+		g.Editor.HandleEvent(tcell.NewEventKey(k, text, 0))
+	}
+	press(tcell.KeyRune, "x")
+	press(tcell.KeyTab, "")
+	press(tcell.KeyBacktab, "")
+	press(tcell.KeyRune, "y")
+	press(tcell.KeyTab, "")
+	press(tcell.KeyRune, "z")
+	press(tcell.KeyTab, "")
+	press(tcell.KeyRune, "!")
+	if got := strings.Join(g.ActiveBuffer().Lines, "\n"); got != "  call(\n  y, z)!\ncall(\ny, z)!\n" {
+		t.Fatalf("snippet = %q", got)
+	}
+	if g.Editor.SnippetActive() {
+		t.Fatal("snippet still active after final Tab")
+	}
+}
+
+func TestCompletionSameLineWhileTyping(t *testing.T) {
+	a := completionTestApp(t, "a.js", "calx + cal;\n")
+	g := a.EditorGroup
+	moveCursor(a, 0, 3)
+	g.AddCursor(0, 10)
+	a.completion.lines, a.completion.col = []string{"cax + ca;", ""}, 2
+	edit := utf16Edit(0, 0, 3, "callable")
+	a.insertCompletion(ui.CompletionItem{
+		AdditionalEdits: []ui.AdditionalEdit{{StartCol: 8, EndCol: 9, NewText: "!"}},
+	}, &edit)
+	if got := g.ActiveBuffer().Lines[0]; got != "callable + callable!" {
+		t.Fatalf("completion = %q", got)
+	}
+}

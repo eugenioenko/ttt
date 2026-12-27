@@ -22,6 +22,7 @@ type snippetSession struct {
 	stops   []snippetStop
 	current int
 	parent  *snippetSession
+	peers   map[int]*snippetSession
 }
 
 type snippetStop struct {
@@ -70,6 +71,9 @@ func snippetMove(p, start, end, inserted selection.Position, isEnd bool) selecti
 }
 
 func (s *snippetSession) transform(start, end, inserted selection.Position) {
+	for _, peer := range s.peers {
+		peer.transform(start, end, inserted)
+	}
 	current := slices.IndexFunc(s.stops, func(st snippetStop) bool { return st.index == s.current })
 	for i := range s.stops {
 		st := &s.stops[i]
@@ -167,23 +171,40 @@ func (e *EditorPaneWidget) SnippetActive() bool {
 // session becomes the parent of the new one, so accepting a completion inside
 // a placeholder nests.
 func (e *EditorPaneWidget) StartSnippet(stops []SnippetStop) {
+	e.StartSnippets([][]SnippetStop{stops})
+}
+
+// StartSnippets keeps a separate set of stops for each cursor in document order.
+func (e *EditorPaneWidget) StartSnippets(sets [][]SnippetStop) {
 	if e.Buf == nil {
 		return
 	}
-	hasPositive := false
-	for _, st := range stops {
-		if st.Index > 0 {
-			hasPositive = true
-			break
-		}
+	primary := 0
+	if len(sets) > 1 {
+		primary = e.Multi.Primary
 	}
-	if !hasPositive {
+	s := newSnippetSession(sets[primary])
+	if s.current == 0 {
 		return
+	}
+	if len(sets) > 1 {
+		s.peers = make(map[int]*snippetSession, len(sets)-1)
+		for i, stops := range sets {
+			if i != primary {
+				s.peers[i] = newSnippetSession(stops)
+			}
+		}
 	}
 	if e.snippets == nil {
 		e.snippets = &snippetStack{}
 	}
-	s := &snippetSession{buf: e.Buf, parent: e.snippetTop()}
+	s.buf, s.parent = e.Buf, e.snippetTop()
+	e.snippets.top = s
+	e.snippets.version = e.Buf.Version()
+}
+
+func newSnippetSession(stops []SnippetStop) *snippetSession {
+	s := &snippetSession{}
 	for _, st := range stops {
 		s.stops = append(s.stops, snippetStop{
 			index: st.Index,
@@ -194,8 +215,7 @@ func (e *EditorPaneWidget) StartSnippet(stops []SnippetStop) {
 			s.current = st.Index
 		}
 	}
-	e.snippets.top = s
-	e.snippets.version = e.Buf.Version()
+	return s
 }
 
 // EndSnippet ends every active snippet. It returns true when a snippet was
@@ -224,6 +244,19 @@ func (e *EditorPaneWidget) focusSnippetStop(s *snippetSession, index int) {
 	e.Cursor.Line = st.end.Line
 	e.Cursor.Col = st.end.Col
 	e.clampCursor()
+	if s.peers != nil {
+		e.syncToMulti()
+		for i, peer := range s.peers {
+			peer.current = index
+			st, _ := peer.primaryStop(index)
+			c := &e.Multi.Cursors[i]
+			c.Line, c.Col = st.end.Line, st.end.Col
+			c.Sel.Clear()
+			if snippetPosLess(st.start, st.end) {
+				c.Sel.Start(st.start.Line, st.start.Col)
+			}
+		}
+	}
 	e.scrollViewport()
 }
 
@@ -248,7 +281,9 @@ func (e *EditorPaneWidget) snippetNext() bool {
 			return true
 		}
 	}
-	if z, ok := s.zeroStop(); ok {
+	if s.peers != nil {
+		e.focusSnippetStop(s, 0)
+	} else if z, ok := s.zeroStop(); ok {
 		e.placeSnippetCursor(z.start)
 	} else {
 		e.placeSnippetCursor(s.snippetEnd())
@@ -333,8 +368,22 @@ func (e *EditorPaneWidget) SyncSnippets() {
 }
 
 func (e *EditorPaneWidget) cursorInSnippet(s *snippetSession) bool {
+	if s.peers != nil {
+		if !e.isMultiActive() || len(e.Multi.Cursors) != len(s.peers)+1 {
+			return false
+		}
+		for i, peer := range s.peers {
+			c := e.Multi.Cursors[i]
+			if !peer.contains(selection.Position{Line: c.Line, Col: c.Col}) {
+				return false
+			}
+		}
+	}
+	return s.contains(selection.Position{Line: e.Cursor.Line, Col: e.Cursor.Col})
+}
+
+func (s *snippetSession) contains(cursor selection.Position) bool {
 	start, end := s.bounds()
-	cursor := selection.Position{Line: e.Cursor.Line, Col: e.Cursor.Col}
 	return !snippetPosLess(cursor, start) && !snippetPosLess(end, cursor)
 }
 

@@ -1,41 +1,55 @@
 package app
 
 import (
+	"github.com/eugenioenko/ttt/v2/internal/core/multicursor"
 	"github.com/eugenioenko/ttt/v2/internal/core/undo"
 	"github.com/eugenioenko/ttt/v2/internal/ui"
 )
 
 // completionShift moves positions from the text a completion was requested for
-// to the current one. Only the word at the cursor can have changed in between.
+// to the current one as the user keeps typing.
 type completionShift struct {
-	line, col, cursor, delta int
+	cursors []multicursor.CursorState
+	delta   int
 }
 
 func (a *App) completionShift(lines []string) completionShift {
 	line, _, cursor := a.identStart()
-	s := completionShift{line: line, col: cursor, cursor: cursor}
-	if buf := a.editorBuffer(); lines != nil && line < len(lines) && line < len(buf.Lines) {
-		s.delta = len([]rune(buf.Lines[line])) - len([]rune(lines[line]))
-		s.col = cursor - s.delta
+	buf := a.editorBuffer()
+	if line >= len(lines) || line >= len(buf.Lines) {
+		return completionShift{}
 	}
-	return s
+	delta := len([]rune(buf.Lines[line])) - len([]rune(lines[line]))
+	if delta == 0 {
+		return completionShift{}
+	}
+	cursors := a.EditorGroup.GetCursors()
+	if len(cursors) < 2 {
+		cursors = []multicursor.CursorState{{Line: line, Col: cursor}}
+	}
+	// Count the primary cursor and every other copy of the same keystroke on this line.
+	n := 1
+	for _, c := range cursors {
+		if c.Line == line && c.Col != cursor {
+			n++
+		}
+	}
+	return completionShift{cursors: cursors, delta: delta / n}
 }
 
-func (s completionShift) start(line, col int) int {
-	if line == s.line && col > s.col {
-		return col + s.delta
-	}
-	if line == s.line {
-		return min(col, s.cursor)
+func (s completionShift) adjust(line, col int, end bool) int {
+	// Walk left to right so col includes the shifts at earlier cursors.
+	for _, c := range s.cursors {
+		if c.Line != line {
+			continue
+		}
+		before := c.Col - s.delta
+		if col < before || col == before && !end {
+			return min(col, c.Col)
+		}
+		col += s.delta
 	}
 	return col
-}
-
-func (s completionShift) end(line, col int) int {
-	if line == s.line && col == s.col {
-		return s.cursor
-	}
-	return s.start(line, col)
 }
 
 func editPosition(e *ui.EditorPaneWidget) *undo.EditPosition {
