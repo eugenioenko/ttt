@@ -178,10 +178,12 @@ func (e *EditorPaneWidget) applyAutoClosingBatch(batch *undo.BatchCommand) undo.
 	var refs []snippetPlaceholderRef
 	effective := make([]undo.EditCommand, 0, len(leaves))
 	changed := len(leaves) != len(batch.Commands)
+	var acs *autoClosingState
 	for _, leaf := range leaves {
 		var s *autoClosingState
 		if e.autoClosing != nil {
 			s = e.prepareAutoClosingEdit(leaf)
+			acs = s
 		}
 		applied := e.applyEditLeaf(leaf, &refs)
 		if applied != leaf {
@@ -195,10 +197,9 @@ func (e *EditorPaneWidget) applyAutoClosingBatch(batch *undo.BatchCommand) undo.
 	mirrors := e.mirrorSnippetRefs(root, refs)
 	if len(mirrors) > 0 {
 		changed = true
-		if e.autoClosing != nil {
-			s := e.syncAutoClosing()
-			e.transformAutoClosingMirrors(s, mirrors)
-			s.version = e.Buf.Version()
+		if acs != nil {
+			e.transformAutoClosingMirrors(acs, mirrors)
+			acs.version = e.Buf.Version()
 		}
 		if e.snippets != nil {
 			e.snippets.version = e.Buf.Version()
