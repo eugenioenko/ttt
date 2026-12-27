@@ -92,7 +92,7 @@ func (e *EditorPaneWidget) multiExecRune(r rune) {
 	for i := len(e.Multi.Cursors) - 1; i >= 0; i-- {
 		cs := &e.Multi.Cursors[i]
 		if cmd := e.surroundSelection(r, &cs.Sel, &cs.Line, &cs.Col); cmd != nil {
-			e.applyAutoClosingEdit(cmd)
+			e.applyCursorEdit(i, cmd)
 			cmds = append(cmds, cmd)
 			for _, child := range cmd.Commands {
 				insert := child.(*undo.InsertRuneCommand)
@@ -129,7 +129,7 @@ func (e *EditorPaneWidget) multiExecRune(r rune) {
 			cmd = &autoClosingInsertCommand{InsertStringCommand: undo.InsertStringCommand{Line: cs.Line, Col: insertCol, Text: string([]rune{r, close})}}
 			width = 2
 		}
-		e.applyAutoClosingEdit(cmd)
+		e.applyCursorEdit(i, cmd)
 		cmds = append(cmds, cmd)
 		if close != 0 {
 			e.rememberAutoClosing(cs.Line, insertCol, r, close)
@@ -301,14 +301,14 @@ func (e *EditorPaneWidget) multiExecEnter() {
 			indent = leadingWhitespace(e.Buf.Lines[cs.Line])
 		}
 		cmd := &undo.SplitLineCommand{Line: cs.Line, Col: cs.Col}
-		e.applyAutoClosingEdit(cmd)
+		e.applyCursorEdit(i, cmd)
 		cmds = append(cmds, cmd)
 		e.shiftLaterLines(i, cs.Line, 1)
 		cs.Line++
 		cs.Col = 0
 		if len(indent) > 0 {
 			indCmd := &undo.InsertStringCommand{Line: cs.Line, Col: 0, Text: indent}
-			e.applyAutoClosingEdit(indCmd)
+			e.applyCursorEdit(i, indCmd)
 			cmds = append(cmds, indCmd)
 			cs.Col = len([]rune(indent))
 		}
@@ -636,7 +636,7 @@ func (e *EditorPaneWidget) multiPasteText(text string) {
 				Col:  col,
 				Text: parts[0],
 			}
-			e.applyAutoClosingEdit(cmd)
+			e.applyCursorEdit(i, cmd)
 			commands = append(commands, cmd)
 			cs.Line, cs.Col = line, col+len([]rune(parts[0]))
 

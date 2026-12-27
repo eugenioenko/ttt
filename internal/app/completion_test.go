@@ -669,3 +669,37 @@ func TestCompletionSameLineWhileTyping(t *testing.T) {
 		t.Fatalf("completion = %q", got)
 	}
 }
+
+func TestCompletionTouchingSnippetCopies(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		primary, other int
+	}{
+		{"primary left", 3, 6},
+		{"primary right", 6, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := completionTestApp(t, "a.js", "calcal\n")
+			g := a.EditorGroup
+			moveCursor(a, 0, tc.primary)
+			g.AddCursor(0, tc.other)
+			edit := utf16Edit(0, tc.primary-3, tc.primary, "${1:a}$0")
+			a.insertCompletion(ui.CompletionItem{InsertTextFormat: lsp.InsertTextFormatSnippet}, &edit)
+			press := func(k tcell.Key, text string) {
+				g.Editor.HandleEvent(tcell.NewEventKey(k, text, 0))
+			}
+			press(tcell.KeyRune, "x")
+			press(tcell.KeyRune, "z")
+			press(tcell.KeyBacktab, "")
+			press(tcell.KeyRune, "y")
+			if got := g.ActiveBuffer().Lines[0]; got != "yy" {
+				t.Fatalf("replacing the first stops gave %q", got)
+			}
+			press(tcell.KeyTab, "")
+			press(tcell.KeyRune, "!")
+			if got := g.ActiveBuffer().Lines[0]; got != "y!y!" {
+				t.Fatalf("typing at $0 gave %q", got)
+			}
+		})
+	}
+}
