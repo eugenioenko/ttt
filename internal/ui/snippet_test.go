@@ -272,6 +272,111 @@ func TestSnippetRepeatedPlaceholderTabVisitsEachIndexOnce(t *testing.T) {
 	}
 }
 
+func TestSnippetEnclosingPlaceholderExpandsAtSharedBoundaries(t *testing.T) {
+	e := newSnippetTestEditor("foo bar")
+	e.StartSnippet([]SnippetStop{
+		{Index: 1, StartCol: 0, EndCol: 7},
+		{Index: 2, StartCol: 0, EndCol: 3},
+		{Index: 3, StartCol: 0, EndCol: 0},
+	})
+	e.Selection.Start(0, 0)
+	e.Cursor.Col = 3
+	pressSnippetKey(e, tcell.KeyTab)
+	e.ExecCommand(&undo.InsertStringCommand{Line: 0, Col: 0, Text: "X"})
+	if e.Buf.Lines[0] != "Xfoo bar" {
+		t.Fatalf("buffer = %q", e.Buf.Lines[0])
+	}
+	s := e.snippetTop()
+	if s == nil {
+		t.Fatal("snippet session ended")
+	}
+	if got := s.stops[0]; got.start.Col != 0 || got.end.Col != 8 {
+		t.Fatalf("enclosing start-boundary stop = %+v, want columns 0..8", got)
+	}
+	if got := s.stops[2]; got.start.Col != 1 || got.end.Col != 1 {
+		t.Fatalf("adjacent empty stop = %+v, want column 1", got)
+	}
+
+	e = newSnippetTestEditor("foo bar")
+	e.StartSnippet([]SnippetStop{
+		{Index: 1, StartCol: 0, EndCol: 7},
+		{Index: 2, StartCol: 4, EndCol: 7},
+	})
+	e.Selection.Start(0, 4)
+	e.Cursor.Col = 7
+	pressSnippetKey(e, tcell.KeyTab)
+	e.ExecCommand(&undo.InsertStringCommand{Line: 0, Col: 7, Text: "X"})
+	s = e.snippetTop()
+	if s == nil {
+		t.Fatal("snippet session ended")
+	}
+	if got := s.stops[0]; got.start.Col != 0 || got.end.Col != 8 {
+		t.Fatalf("enclosing end-boundary stop = %+v, want columns 0..8", got)
+	}
+
+	e = newSnippetTestEditor("abcd")
+	e.StartSnippet([]SnippetStop{
+		{Index: 1, StartCol: 0, EndCol: 2},
+		{Index: 2, StartCol: 2, EndCol: 4},
+	})
+	e.Selection.Start(0, 2)
+	e.Cursor.Col = 4
+	pressSnippetKey(e, tcell.KeyTab)
+	e.ExecCommand(&undo.InsertStringCommand{Line: 0, Col: 2, Text: "X"})
+	s = e.snippetTop()
+	if s == nil {
+		t.Fatal("snippet session ended")
+	}
+	if got := s.stops[0]; got.start.Col != 0 || got.end.Col != 2 {
+		t.Fatalf("adjacent preceding stop = %+v, want columns 0..2", got)
+	}
+	if got := s.stops[1]; got.start.Col != 2 || got.end.Col != 5 {
+		t.Fatalf("edited stop = %+v, want columns 2..5", got)
+	}
+}
+
+func TestAutoClosingBatchShiftsSuppliedAfterAcrossMirrors(t *testing.T) {
+	e := newSnippetTestEditor("fn(ab, ab) tail")
+	e.AutoClosing = config.DefaultAutoClosingSettings()
+	e.StartSnippet([]SnippetStop{
+		{Index: 1, StartCol: 3, EndCol: 5},
+		{Index: 1, StartCol: 7, EndCol: 9},
+	})
+	batch := &undo.BatchCommand{
+		Commands: []undo.EditCommand{
+			&undo.DeleteSelectionCommand{StartLine: 0, StartCol: 3, EndLine: 0, EndCol: 5},
+			&undo.InsertStringCommand{Line: 0, Col: 3, Text: "xyz"},
+		},
+		After: &undo.EditPosition{Cursor: undo.CursorPos{Line: 0, Col: 15}},
+	}
+	effective := e.applyAutoClosingBatch(batch)
+	out, ok := effective.(*undo.BatchCommand)
+	if !ok || out.After == nil {
+		t.Fatalf("effective = %#v, want batch with After", effective)
+	}
+	if out.After.Cursor != (undo.CursorPos{Line: 0, Col: 16}) {
+		t.Fatalf("After cursor = %+v, want line 0 col 16", out.After.Cursor)
+	}
+	if e.Buf.Lines[0] != "fn(xyz, xyz) tail" {
+		t.Fatalf("buffer = %q", e.Buf.Lines[0])
+	}
+
+	e = newSnippetTestEditor("fn(ab)")
+	e.AutoClosing = config.DefaultAutoClosingSettings()
+	e.StartSnippet([]SnippetStop{{Index: 1, StartCol: 3, EndCol: 5}})
+	batch = &undo.BatchCommand{
+		Commands: []undo.EditCommand{
+			&undo.DeleteSelectionCommand{StartLine: 0, StartCol: 3, EndLine: 0, EndCol: 5},
+		},
+		After: &undo.EditPosition{Cursor: undo.CursorPos{Line: 0, Col: 3}},
+	}
+	effective = e.applyAutoClosingBatch(batch)
+	out = effective.(*undo.BatchCommand)
+	if out.After == nil || out.After.Cursor != (undo.CursorPos{Line: 0, Col: 3}) {
+		t.Fatalf("no-mirror After = %#v, want line 0 col 3", out.After)
+	}
+}
+
 func TestSnippetTypingAClosingCharacterThatBelongsToTheArgument(t *testing.T) {
 	for _, tc := range []struct{ typed, want string }{
 		{"\"a :)\"", "\tfn(\"a :)\")"},

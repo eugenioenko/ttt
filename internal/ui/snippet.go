@@ -69,36 +69,72 @@ func snippetMove(p, start, end, inserted selection.Position, isEnd bool) selecti
 	return start
 }
 
+func snippetStopContains(a, b snippetStop) bool {
+	return !snippetPosLess(b.start, a.start) && !snippetPosLess(a.end, b.end)
+}
+
 func (s *snippetSession) transform(start, end, inserted selection.Position, keepStartIdx int) {
 	current := slices.IndexFunc(s.stops, func(st snippetStop) bool { return st.index == s.current })
-	mirrorInsert := start == end && keepStartIdx >= 0
-	for i := range s.stops {
-		st := &s.stops[i]
-		if mirrorInsert && i != keepStartIdx {
-			switch {
-			case snippetPosLess(start, st.start), st.start == start:
-				// A stop at or after the insertion moves past it so only the
-				// mirrored target absorbs the inserted text.
-				st.start = snippetMove(st.start, start, end, inserted, true)
-				st.end = snippetMove(st.end, start, end, inserted, true)
-			case snippetPosLess(st.start, start) && st.end == start:
-				// A neighboring stop ending at the insertion keeps its end
-				// before the inserted text.
-			case snippetPosLess(st.start, start) && snippetPosLess(start, st.end):
-				st.end = snippetMove(st.end, start, end, inserted, true)
-			default:
+	orig := slices.Clone(s.stops)
+	refIdx := -1
+	if keepStartIdx >= 0 && keepStartIdx < len(orig) {
+		refIdx = keepStartIdx
+	} else if start == end {
+		for i := range orig {
+			if orig[i].index != s.current {
+				continue
+			}
+			if !snippetPosLess(start, orig[i].start) && !snippetPosLess(orig[i].end, start) {
+				refIdx = i
+				break
+			}
+		}
+	}
+	if start == end {
+		var ref snippetStop
+		haveRef := refIdx >= 0
+		if haveRef {
+			ref = orig[refIdx]
+		}
+		for i := range s.stops {
+			st, o := &s.stops[i], orig[i]
+			enclosing := i == refIdx
+			if !enclosing && haveRef && snippetStopContains(o, ref) {
+				// Equal empty ranges are adjacent placeholders, not enclosing ones.
+				enclosing = o.start != ref.start || o.end != ref.end || ref.start != ref.end
+			}
+			if !enclosing && snippetPosLess(o.start, start) && snippetPosLess(start, o.end) {
+				enclosing = true
+			}
+			if enclosing {
 				st.start = snippetMove(st.start, start, end, inserted, false)
 				st.end = snippetMove(st.end, start, end, inserted, true)
+			} else {
+				following := snippetPosLess(start, o.end)
+				if !following && o.start == start && o.end == start {
+					order := refIdx
+					if !haveRef {
+						order = current
+					}
+					following = order >= 0 && i > order
+				}
+				if following {
+					st.start = snippetMove(st.start, start, end, inserted, true)
+					st.end = snippetMove(st.end, start, end, inserted, true)
+				} else {
+					st.start = snippetMove(st.start, start, end, inserted, false)
+					st.end = snippetMove(st.end, start, end, inserted, false)
+				}
 			}
 			if snippetPosLess(st.end, st.start) {
 				st.end = st.start
 			}
-			continue
 		}
-		// A stop touching the end of the one being typed in must move along,
-		// or Tab would go back to before the typed text.
-		follows := i != keepStartIdx && i > current && start == end && st.start == start
-		st.start = snippetMove(st.start, start, end, inserted, follows)
+		return
+	}
+	for i := range s.stops {
+		st := &s.stops[i]
+		st.start = snippetMove(st.start, start, end, inserted, false)
 		st.end = snippetMove(st.end, start, end, inserted, true)
 		if snippetPosLess(st.end, st.start) {
 			st.end = st.start

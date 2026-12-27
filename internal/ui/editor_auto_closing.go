@@ -209,14 +209,30 @@ func (e *EditorPaneWidget) applyAutoClosingBatch(batch *undo.BatchCommand) undo.
 		return batch
 	}
 	after := batch.After
-	if after == nil && len(effective) > 0 {
-		if len(mirrors) > 0 {
+	if len(mirrors) > 0 {
+		if after != nil {
+			after = e.shiftAfterPosition(after, mirrors)
+		} else if len(effective) > 0 {
 			after = e.snippetAfterEditBatch(leaves, mirrors)
-		} else {
-			after = effectiveAfterPosition(effective[len(effective)-1])
 		}
+	} else if after == nil && len(effective) > 0 {
+		after = effectiveAfterPosition(effective[len(effective)-1])
 	}
 	return &undo.BatchCommand{Commands: effective, Before: batch.Before, After: after}
+}
+
+func (e *EditorPaneWidget) shiftAfterPosition(after *undo.EditPosition, mirrors []undo.EditCommand) *undo.EditPosition {
+	shifted := *after
+	pos := selection.Position{Line: shifted.Cursor.Line, Col: shifted.Cursor.Col}
+	for _, mirror := range mirrors {
+		start, end, inserted, ok := snippetEditSpan(mirror, e.Buf)
+		if !ok {
+			continue
+		}
+		pos = snippetMove(pos, start, end, inserted, false)
+	}
+	shifted.Cursor = undo.CursorPos{Line: pos.Line, Col: pos.Col}
+	return &shifted
 }
 
 func flattenEditLeaves(cmd undo.EditCommand) []undo.EditCommand {
