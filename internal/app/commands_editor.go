@@ -366,6 +366,10 @@ func (a *App) SaveFile() {
 	a.saveInteractiveFile(nil)
 }
 
+func (a *App) SaveFileWithoutFormatting() {
+	a.checkSaveFile(func() { a.writeActiveFile(nil, true) })
+}
+
 func (a *App) saveInteractiveFile(onSaved func()) {
 	a.checkSaveFile(func() { a.doSaveFile(onSaved, true) })
 }
@@ -1029,6 +1033,12 @@ func registerEditorCommands(app *App) {
 		ID: "file.save", Title: i18n.Text("command.saveFile"),
 		Keywords: []string{"file", "write"},
 		Handler:  app.SaveFile,
+	})
+
+	reg.Register(command.Command{
+		ID: "file.saveWithoutFormatting", Title: i18n.Text("command.saveWithoutFormatting"),
+		Keywords: []string{"file", "write", "format"},
+		Handler:  app.SaveFileWithoutFormatting,
 	})
 
 	reg.Register(command.Command{
