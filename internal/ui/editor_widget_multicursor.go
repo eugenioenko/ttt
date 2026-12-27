@@ -88,6 +88,8 @@ func (e *EditorPaneWidget) addCursorVertical(delta int) {
 
 func (e *EditorPaneWidget) multiExecRune(r rune) {
 	e.normalizeMultiCursors()
+	snippet := e.snippetTop()
+	finished := 0
 	var cmds []undo.EditCommand
 	for i := len(e.Multi.Cursors) - 1; i >= 0; i-- {
 		cs := &e.Multi.Cursors[i]
@@ -119,6 +121,19 @@ func (e *EditorPaneWidget) multiExecRune(r rune) {
 			cs.Col++
 			continue
 		}
+		if !hadSelection && snippet != nil && snippet.peers != nil {
+			s := snippet
+			if i != snippet.cursor {
+				s = snippet.peers[i]
+			}
+			if e.canSkipSnippetCloser(s, cs.Line, cs.Col, r) {
+				cs.Col++
+				if s.atFinalStop(cs.Line, cs.Col) {
+					finished++
+				}
+				continue
+			}
+		}
 		var cmd undo.EditCommand = &undo.InsertRuneCommand{Line: cs.Line, Col: insertCol, Rune: r}
 		var close rune
 		if !hadSelection {
@@ -136,6 +151,9 @@ func (e *EditorPaneWidget) multiExecRune(r rune) {
 		}
 		cs.Col++
 		e.shiftLaterCursors(i, cs.Line, insertCol, width)
+	}
+	if finished == len(e.Multi.Cursors) {
+		e.snippets.top = snippet.parent
 	}
 	if len(cmds) > 0 {
 		if e.Undo != nil {
@@ -645,20 +663,26 @@ func (e *EditorPaneWidget) multiPasteText(text string) {
 			continue
 		}
 
-		newLines := make([]string, 0, len(parts)+1)
-		newLines = append(newLines, string(runes[:col])+parts[0])
-		newLines = append(newLines, parts[1:len(parts)-1]...)
-		newLines = append(
-			newLines,
-			parts[len(parts)-1]+string(runes[col:]),
-		)
+		var cmd undo.EditCommand
+		if s := e.snippetTop(); s != nil && s.peers != nil {
+			// Placeholders need the exact insertion span to follow a multiline paste.
+			cmd = &undo.PasteCommand{Line: line, Col: col, Text: pieces[i], Suffix: string(runes[col:])}
+		} else {
+			newLines := make([]string, 0, len(parts)+1)
+			newLines = append(newLines, string(runes[:col])+parts[0])
+			newLines = append(newLines, parts[1:len(parts)-1]...)
+			newLines = append(
+				newLines,
+				parts[len(parts)-1]+string(runes[col:]),
+			)
 
-		cmd := &undo.ReplaceLinesCommand{
-			Start:    line,
-			OldLines: []string{e.Buf.Lines[line]},
-			NewLines: newLines,
+			cmd = &undo.ReplaceLinesCommand{
+				Start:    line,
+				OldLines: []string{e.Buf.Lines[line]},
+				NewLines: newLines,
+			}
 		}
-		e.applyAutoClosingEdit(cmd)
+		e.applyCursorEdit(i, cmd)
 		commands = append(commands, cmd)
 
 		cs.Line = line + len(parts) - 1
