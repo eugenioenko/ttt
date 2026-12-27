@@ -1,0 +1,11 @@
+{
+  "debugMode": true,
+  "lsp": {
+    "servers": {
+      "csharp": {
+        "command": ["roslyn-language-server", "--stdio"],
+        "languages": { ".cs": "csharp" }
+      }
+    }
+  }
+}
