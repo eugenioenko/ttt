@@ -146,9 +146,11 @@ type EditorPaneWidget struct {
 	NoWrapMargin    bool
 	wrapCols        int
 	followingScroll bool
-	layoutCache     [4]*rowLayout
-	layoutNext      int
-	gitChanges      gitChangeIndex
+	// holdScrollbar keeps both split diff panes equally wide during a drag.
+	holdScrollbar bool
+	layoutCache   [4]*rowLayout
+	layoutNext    int
+	gitChanges    gitChangeIndex
 
 	// revealGapRow asks a diff to open a gap row the cursor jumped onto,
 	// where moving onto one normally leaves it collapsed.

@@ -178,9 +178,10 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 	if e.DiffOverlay.wrapNotes(e.wrapTextWidth(max(editorW, 1)), false) {
 		e.SetDiffOverlay(e.DiffOverlay)
 	}
-	visibleCount := e.rowLayout(e.wrapTextWidth(max(editorW, 1))).total()
+	fullLayout := e.rowLayout(e.wrapTextWidth(max(editorW, 1)))
+	visibleCount := fullLayout.total()
 
-	showScrollbar := !e.Embedded && visibleCount > h
+	showScrollbar := e.needsScrollbar(fullLayout, h)
 	if showScrollbar {
 		editorW--
 	}
@@ -227,7 +228,7 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 	if e.WordWrap {
 		e.Viewport.LeftCol = 0
 		visibleCount = layout.total()
-		showScrollbar = !e.Embedded && visibleCount > h
+		showScrollbar = e.needsScrollbar(layout, h)
 	}
 
 	sel := e.Selection
@@ -658,6 +659,8 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 		}
 		e.scrollbar.LegacyGlyphs = e.LegacyScrollbarGlyphs
 		e.scrollbar.Render(surface, scrollbarCol, 0)
+	} else {
+		e.scrollbar.Height = 0
 	}
 
 	if showHScrollbar {
@@ -688,6 +691,23 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 // width w, so a host can lay the pane out before drawing it.
 func (e *EditorPaneWidget) embeddedTextWidth(w int) int {
 	return e.wrapTextWidth(max(w-e.GutterWidth(), 1))
+}
+
+func (e *EditorPaneWidget) needsScrollbar(l *rowLayout, h int) bool {
+	if e.Embedded {
+		return false
+	}
+	// Hiding the scrollbar mid-drag would drop the drag when the thumb reaches the top.
+	return l.total() > h || e.scrollbar.IsDragging() || e.holdScrollbar || e.scrolledFromTop(l)
+}
+
+func (e *EditorPaneWidget) scrolledFromTop(l *rowLayout) bool {
+	top := e.Viewport.TopLine
+	if top < 0 || top >= len(e.Buf.Lines) {
+		return false
+	}
+	offset := e.topOffset()
+	return l.startRow(top) > 0 || (offset > 0 && offset < l.maxOffset(top))
 }
 
 func (e *EditorPaneWidget) wrapTextWidth(editorW int) int {

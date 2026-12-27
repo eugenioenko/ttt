@@ -991,6 +991,8 @@ func (d *DiffEditorWidget) Render(surface Surface) {
 		d.wrapKey = wk
 		d.left.wrapCols, d.right.wrapCols = 0, 0
 	}
+	dragging := d.left.scrollbar.IsDragging() || d.right.scrollbar.IsDragging()
+	d.left.holdScrollbar, d.right.holdScrollbar = dragging, dragging
 	for range 3 {
 		widths := [2]int{d.left.Viewport.Width, d.right.Viewport.Width}
 		d.alignSplit()
@@ -1013,6 +1015,7 @@ func (d *DiffEditorWidget) Render(surface Surface) {
 			break
 		}
 	}
+	d.left.holdScrollbar, d.right.holdScrollbar = false, false
 	d.divider.draw(surface, Rect{X: divider, W: 1, H: h}, '│')
 }
 
