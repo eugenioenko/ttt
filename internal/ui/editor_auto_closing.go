@@ -224,14 +224,19 @@ func (e *EditorPaneWidget) applyAutoClosingBatch(batch *undo.BatchCommand) undo.
 func (e *EditorPaneWidget) shiftAfterPosition(after *undo.EditPosition, mirrors []undo.EditCommand) *undo.EditPosition {
 	shifted := *after
 	pos := selection.Position{Line: shifted.Cursor.Line, Col: shifted.Cursor.Col}
+	anchor := shifted.Selection.Anchor
 	for _, mirror := range mirrors {
 		start, end, inserted, ok := snippetEditSpan(mirror, e.Buf)
 		if !ok {
 			continue
 		}
 		pos = snippetMove(pos, start, end, inserted, false)
+		if shifted.Selection.Active {
+			anchor = snippetMove(anchor, start, end, inserted, false)
+		}
 	}
 	shifted.Cursor = undo.CursorPos{Line: pos.Line, Col: pos.Col}
+	shifted.Selection.Anchor = anchor
 	return &shifted
 }
 
