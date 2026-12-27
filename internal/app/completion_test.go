@@ -756,3 +756,20 @@ func TestCompletionMultiCursorSnippetKeepsStopsAfterMultilinePaste(t *testing.T)
 		t.Fatalf("typing at the second stops gave %q", got)
 	}
 }
+
+func TestCompletionEndsSnippetWhenSelectionsMerge(t *testing.T) {
+	a := completionTestApp(t, "a.js", "f)ff\n")
+	g := a.EditorGroup
+	moveCursor(a, 0, 4)
+	g.AddCursor(0, 1)
+	g.AddCursor(0, 3)
+	edit := utf16Edit(0, 3, 4, "${1:a}$0")
+	a.insertCompletion(ui.CompletionItem{InsertTextFormat: lsp.InsertTextFormatSnippet}, &edit)
+	g.PasteText("\n\nq")
+	g.Editor.HandleEvent(tcell.NewEventKey(tcell.KeyBacktab, "", 0))
+	// The last two stops merge. The first cursor must now insert before the literal ')'.
+	g.Editor.HandleEvent(tcell.NewEventKey(tcell.KeyRune, ")", 0))
+	if got := g.ActiveBuffer().Lines[0]; got != ")))" || g.MultiCursorCount() != 2 || g.Editor.SnippetActive() {
+		t.Fatalf("got %q, cursors=%d, active=%v", got, g.MultiCursorCount(), g.Editor.SnippetActive())
+	}
+}

@@ -544,8 +544,12 @@ func (e *EditorPaneWidget) SplitSelectionToLines() {
 // Merge before editing so replacing a selection cannot strand a cursor inside it.
 func (e *EditorPaneWidget) normalizeMultiCursors() {
 	e.syncToMulti()
+	count := len(e.Multi.Cursors)
 	e.Multi.MergeSelections()
 	e.syncFromMulti()
+	if len(e.Multi.Cursors) != count {
+		e.SyncSnippets()
+	}
 }
 
 // multiCopyPieces returns selected text or the complete line for each cursor.
