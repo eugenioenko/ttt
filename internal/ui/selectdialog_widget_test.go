@@ -769,3 +769,31 @@ func TestPaletteRecentCommandsLeaveOtherModesAlone(t *testing.T) {
 		t.Fatalf("help mode=%v items=%v, want help topics %v", p.mode, got, topics)
 	}
 }
+
+func TestPaletteNoResults(t *testing.T) {
+	for _, query := range []string{">zzzqqq", "zzzqqq"} {
+		p := NewSelectDialogWidget(helpTestCommands())
+		p.SetFiles([]PaletteFile{{Rel: "main.go"}})
+		p.Input.SetText(query)
+		cells := makeGrid(80, 24)
+		p.Render(NewRenderSurface(cells, Rect{W: 80, H: 24}))
+		for i, ch := range "No results" {
+			cell := cells[p.boxY+3][p.boxX+2+i]
+			if cell.Ch != ch || cell.Style != term.StyleMuted {
+				t.Fatalf("%q: expected muted no-results message at offset %d, got %+v", query, i, cell)
+			}
+		}
+		unexpected := func(id string) { t.Fatalf("%q activated %q", query, id) }
+		p.OnExecute = unexpected
+		p.OnOpenFile = unexpected
+		p.OnSelectionChange = unexpected
+		p.OnDismiss = func() { t.Fatalf("%q dismissed the palette", query) }
+		for _, key := range []tcell.Key{tcell.KeyUp, tcell.KeyDown, tcell.KeyEnter} {
+			p.HandleEvent(tcell.NewEventKey(key, "", 0))
+		}
+		p.HandleEvent(tcell.NewEventMouse(p.boxX+2, p.boxY+3, tcell.Button1, tcell.ModNone))
+		if len(p.Items) != 0 {
+			t.Fatalf("%q: message became selectable", query)
+		}
+	}
+}

@@ -152,7 +152,7 @@ func (p *SelectDialogWidget) calculateLayout(sw, sh int) selectDialogLayout {
 		if p.mode == paletteFileMode && p.filesLoading {
 			itemRows = 1
 		}
-		if p.mode == paletteHelpMode && p.helpQuery != "" && itemRows == 0 {
+		if itemRows == 0 && (p.mode != paletteHelpMode || p.helpQuery != "") {
 			itemRows = 1
 		}
 		boxH = chromeRows + itemRows
@@ -249,6 +249,8 @@ func (p *SelectDialogWidget) Render(surface Surface) {
 	}
 	if p.mode == paletteFileMode && p.filesLoading && visibleItems > 0 {
 		surface.DrawText(boxX+2, boxY+3, i18n.Text("general.loading"), contentRight-1, term.StyleMuted)
+	} else if (p.mode == paletteCommandMode || p.mode == paletteFileMode) && len(p.Items) == 0 && visibleItems > 0 {
+		surface.DrawText(boxX+2, boxY+3, i18n.Text("search.noResults"), contentRight-1, term.StyleMuted)
 	}
 	if p.mode == paletteHelpMode && p.helpQuery != "" && len(p.Items) == 0 && visibleItems > 0 {
 		y := boxY + 3
