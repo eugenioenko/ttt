@@ -113,3 +113,65 @@ func TestOverscrollKeepsWrappedSplitDiffPanesAligned(t *testing.T) {
 	lead.scrollbar.dragging = false
 	check(false, width)
 }
+
+func TestOverscrollReachesRowsAddedByTheScrollbar(t *testing.T) {
+	e := newRowsEditor([]string{""}, 40, 10)
+	e.WordWrap = true
+	renderRows(e)
+	width := e.Viewport.Width
+	e = newRowsEditor([]string{strings.Repeat("x", 2*width-1)}, 40, 10)
+	e.WordWrap = true
+	renderRows(e)
+	if total := e.layout().total(); total != 2 {
+		t.Fatalf("setup: %d rows, want 2", total)
+	}
+	for want := 1; want <= 2; want++ {
+		e.scrollDown(1)
+		renderRows(e)
+		renderRows(e)
+		if top := e.topRow(e.layout()); top != want || !e.scrollbar.Visible() {
+			t.Fatalf("top=%d visible=%v, want row %d", top, e.scrollbar.Visible(), want)
+		}
+	}
+}
+
+func TestVerticalScrollbarColumnRevealsHorizontalScrollbar(t *testing.T) {
+	for _, count := range []int{5, 30} {
+		e := newRowsEditor(numberedLines(count), 40, 10)
+		e.Buf.Lines[2] = strings.Repeat("x", 40-e.GutterWidth())
+		renderRows(e)
+		e.scrollDown(2)
+		renderRows(e)
+		if !e.scrollbar.Visible() || !e.hscrollbar.Visible() || e.hscrollbar.Y != 9 || e.Viewport.Height != 9 {
+			t.Fatalf("%d lines: vertical=%v horizontal=%v y=%d height=%d", count,
+				e.scrollbar.Visible(), e.hscrollbar.Visible(), e.hscrollbar.Y, e.Viewport.Height)
+		}
+	}
+}
+
+func TestOverscrollRestoresUnevenSplitWrapWidth(t *testing.T) {
+	for _, w := range []int{80, 81} {
+		d := NewDiffEditorWidget("test.txt", diff.FileDiff{}, []string{"a", "b"}, []string{"a", "c"}, true)
+		d.SetWrapped(true)
+		renderDiffEditor(d, w, 3)
+		width := d.left.Viewport.Width
+		full := strings.Repeat("x", width-1)
+		d = NewDiffEditorWidget("test.txt", diff.FileDiff{}, []string{full, full}, []string{full, full + "y"}, true)
+		d.SetWrapped(true)
+		renderDiffEditor(d, w, 3)
+		visible := d.left.scrollbar.Visible()
+		lead := d.lead()
+		lead.scrollDown(1)
+		renderDiffEditor(d, w, 3)
+		if d.left.Viewport.Width != width-1 || d.right.Viewport.Width != width-1 {
+			t.Fatalf("width %d scrolled: %d/%d, want %d", w, d.left.Viewport.Width, d.right.Viewport.Width, width-1)
+		}
+		lead.scrollUp(9)
+		renderDiffEditor(d, w, 3)
+		if visible || d.left.scrollbar.Visible() || d.right.scrollbar.Visible() ||
+			d.left.Viewport.Width != width || d.right.Viewport.Width != width {
+			t.Fatalf("width %d back at top: first=%v bars=%v/%v widths=%d/%d, want %d", w, visible,
+				d.left.scrollbar.Visible(), d.right.scrollbar.Visible(), d.left.Viewport.Width, d.right.Viewport.Width, width)
+		}
+	}
+}
