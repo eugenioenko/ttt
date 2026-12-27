@@ -189,6 +189,10 @@ const checks = {
     await editor.type(type.slice(0, -1));
     await typeUntilShown(editor, type.at(-1), accept);
     await editor.run("key tab");
+    await editor.until(
+      async () => (await editor.screen()).includes(expected),
+      `accepting ${accept} never showed: ${expected}`,
+    );
     await editor.until(async () => {
       await editor.run("key ctrl+s");
       const saved = readFileSync(join(editor.dir, file), "utf8");
