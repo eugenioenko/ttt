@@ -115,6 +115,7 @@ func buildThemeStyles(theme config.ThemeConfig, opts ...StyleMapOption) (term.St
 	applyStyleDef(&m, term.StyleSelectedTab, selectedTab)
 	applyStyleDef(&m, term.StyleSidebarSelected, theme.Sidebar.Selected)
 	applyStyleDef(&m, term.StylePaletteItem, theme.Dialog.Item)
+	m[term.StylePaletteItemBold] = m[term.StylePaletteItem].Bold(true)
 	applyStyleDef(&m, term.StylePaletteSelected, theme.Dialog.Selected)
 	applyStyleDef(&m, term.StyleLineNumber, theme.Editor.LineNumber)
 	indentGuide := theme.Editor.IndentGuide
