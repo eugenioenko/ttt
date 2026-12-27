@@ -154,16 +154,24 @@ func (e *EditorPaneWidget) autoClosingDelete(line, col int) bool {
 	return i >= 0 && e.autoClosing.pairs[i].open == (selection.Position{Line: line, Col: col - 1})
 }
 
-func (e *EditorPaneWidget) applyAutoClosingEdit(cmd undo.EditCommand) {
+func (e *EditorPaneWidget) applyAutoClosingEdit(cmd undo.EditCommand) undo.EditCommand {
 	if batch, ok := cmd.(*undo.BatchCommand); ok {
+		effective := make([]undo.EditCommand, 0, len(batch.Commands))
+		changed := false
 		for _, child := range batch.Commands {
-			e.applyAutoClosingEdit(child)
+			applied := e.applyAutoClosingEdit(child)
+			effective = append(effective, applied)
+			if applied != child {
+				changed = true
+			}
 		}
-		return
+		if !changed {
+			return cmd
+		}
+		return &undo.BatchCommand{Commands: effective, Before: batch.Before, After: batch.After}
 	}
 	if e.autoClosing == nil {
-		e.applyEdit(cmd)
-		return
+		return e.applyEdit(cmd)
 	}
 	s := e.syncAutoClosing()
 	if len(s.pairs) != 0 {
@@ -215,8 +223,9 @@ func (e *EditorPaneWidget) applyAutoClosingEdit(cmd undo.EditCommand) {
 		}
 		s.pairs = kept
 	}
-	e.applyEdit(cmd)
+	effective := e.applyEdit(cmd)
 	s.version = e.Buf.Version()
+	return effective
 }
 
 func autoClosingMove(p, start, end, inserted selection.Position) (selection.Position, bool) {

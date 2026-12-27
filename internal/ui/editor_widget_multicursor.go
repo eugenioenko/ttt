@@ -92,8 +92,8 @@ func (e *EditorPaneWidget) multiExecRune(r rune) {
 	for i := len(e.Multi.Cursors) - 1; i >= 0; i-- {
 		cs := &e.Multi.Cursors[i]
 		if cmd := e.surroundSelection(r, &cs.Sel, &cs.Line, &cs.Col); cmd != nil {
-			e.applyAutoClosingEdit(cmd)
-			cmds = append(cmds, cmd)
+			eff := e.applyAutoClosingEdit(cmd)
+			cmds = append(cmds, eff)
 			for _, child := range cmd.Commands {
 				insert := child.(*undo.InsertRuneCommand)
 				e.shiftLaterCursors(i, insert.Line, insert.Col, 1)
@@ -107,8 +107,8 @@ func (e *EditorPaneWidget) multiExecRune(r rune) {
 				StartLine: start.Line, StartCol: start.Col,
 				EndLine: end.Line, EndCol: end.Col,
 			}
-			e.applyAutoClosingEdit(delCmd)
-			cmds = append(cmds, delCmd)
+			eff := e.applyAutoClosingEdit(delCmd)
+			cmds = append(cmds, eff)
 			cs.Line = start.Line
 			cs.Col = start.Col
 			cs.Sel.Clear()
@@ -129,8 +129,8 @@ func (e *EditorPaneWidget) multiExecRune(r rune) {
 			cmd = &autoClosingInsertCommand{InsertStringCommand: undo.InsertStringCommand{Line: cs.Line, Col: insertCol, Text: string([]rune{r, close})}}
 			width = 2
 		}
-		e.applyAutoClosingEdit(cmd)
-		cmds = append(cmds, cmd)
+		eff := e.applyAutoClosingEdit(cmd)
+		cmds = append(cmds, eff)
 		if close != 0 {
 			e.rememberAutoClosing(cs.Line, insertCol, r, close)
 		}
@@ -161,8 +161,8 @@ func (e *EditorPaneWidget) multiExecTab() {
 				StartLine: start.Line, StartCol: start.Col,
 				EndLine: end.Line, EndCol: end.Col,
 			}
-			e.applyAutoClosingEdit(delCmd)
-			cmds = append(cmds, delCmd)
+			eff := e.applyAutoClosingEdit(delCmd)
+			cmds = append(cmds, eff)
 			cs.Line = start.Line
 			cs.Col = start.Col
 			cs.Sel.Clear()
@@ -170,8 +170,8 @@ func (e *EditorPaneWidget) multiExecTab() {
 		}
 		insertCol := cs.Col
 		cmd := &undo.InsertStringCommand{Line: cs.Line, Col: insertCol, Text: indent}
-		e.applyAutoClosingEdit(cmd)
-		cmds = append(cmds, cmd)
+		eff := e.applyAutoClosingEdit(cmd)
+		cmds = append(cmds, eff)
 		cs.Col += n
 		e.shiftLaterCursors(i, cs.Line, insertCol, n)
 	}
@@ -193,8 +193,8 @@ func (e *EditorPaneWidget) multiExecBackspace() {
 				StartLine: start.Line, StartCol: start.Col,
 				EndLine: end.Line, EndCol: end.Col,
 			}
-			e.applyAutoClosingEdit(delCmd)
-			cmds = append(cmds, delCmd)
+			eff := e.applyAutoClosingEdit(delCmd)
+			cmds = append(cmds, eff)
 			cs.Line = start.Line
 			cs.Col = start.Col
 			cs.Sel.Clear()
@@ -204,21 +204,21 @@ func (e *EditorPaneWidget) multiExecBackspace() {
 		cs.Line = e.Buf.ClampLine(cs.Line)
 		if e.autoClosingDelete(cs.Line, cs.Col) {
 			cmd := &undo.DeleteSelectionCommand{StartLine: cs.Line, StartCol: cs.Col - 1, EndLine: cs.Line, EndCol: cs.Col + 1}
-			e.applyAutoClosingEdit(cmd)
-			cmds = append(cmds, cmd)
+			eff := e.applyAutoClosingEdit(cmd)
+			cmds = append(cmds, eff)
 			cs.Col--
 			e.shiftLaterCursors(i, cs.Line, cs.Col, -2)
 		} else if cs.Col > 0 {
 			cmd := &undo.DeleteRuneCommand{Line: cs.Line, Col: cs.Col - 1}
-			e.applyAutoClosingEdit(cmd)
-			cmds = append(cmds, cmd)
+			eff := e.applyAutoClosingEdit(cmd)
+			cmds = append(cmds, eff)
 			cs.Col--
 			e.shiftLaterCursors(i, cs.Line, cs.Col, -1)
 		} else if cs.Line > 0 {
 			prevLen := len([]rune(e.Buf.Lines[cs.Line-1]))
 			cmd := &undo.JoinLineCommand{Line: cs.Line}
-			e.applyAutoClosingEdit(cmd)
-			cmds = append(cmds, cmd)
+			eff := e.applyAutoClosingEdit(cmd)
+			cmds = append(cmds, eff)
 			e.shiftLaterLines(i, cs.Line, -1)
 			cs.Line--
 			cs.Col = prevLen
@@ -245,8 +245,8 @@ func (e *EditorPaneWidget) multiExecDelete() {
 				StartLine: start.Line, StartCol: start.Col,
 				EndLine: end.Line, EndCol: end.Col,
 			}
-			e.applyAutoClosingEdit(delCmd)
-			cmds = append(cmds, delCmd)
+			eff := e.applyAutoClosingEdit(delCmd)
+			cmds = append(cmds, eff)
 			cs.Line = start.Line
 			cs.Col = start.Col
 			cs.Sel.Clear()
@@ -257,13 +257,13 @@ func (e *EditorPaneWidget) multiExecDelete() {
 		lineLen := len([]rune(e.Buf.Lines[cs.Line]))
 		if cs.Col < lineLen {
 			cmd := &undo.DeleteRuneCommand{Line: cs.Line, Col: cs.Col, Forward: true}
-			e.applyAutoClosingEdit(cmd)
-			cmds = append(cmds, cmd)
+			eff := e.applyAutoClosingEdit(cmd)
+			cmds = append(cmds, eff)
 			e.shiftLaterCursors(i, cs.Line, cs.Col, -1)
 		} else if cs.Line < len(e.Buf.Lines)-1 {
 			cmd := &undo.JoinLineCommand{Line: cs.Line + 1}
-			e.applyAutoClosingEdit(cmd)
-			cmds = append(cmds, cmd)
+			eff := e.applyAutoClosingEdit(cmd)
+			cmds = append(cmds, eff)
 			e.shiftLaterLines(i, cs.Line+1, -1)
 		}
 	}
@@ -288,8 +288,8 @@ func (e *EditorPaneWidget) multiExecEnter() {
 				StartLine: start.Line, StartCol: start.Col,
 				EndLine: end.Line, EndCol: end.Col,
 			}
-			e.applyAutoClosingEdit(delCmd)
-			cmds = append(cmds, delCmd)
+			eff := e.applyAutoClosingEdit(delCmd)
+			cmds = append(cmds, eff)
 			cs.Line = start.Line
 			cs.Col = start.Col
 			cs.Sel.Clear()
@@ -301,15 +301,15 @@ func (e *EditorPaneWidget) multiExecEnter() {
 			indent = leadingWhitespace(e.Buf.Lines[cs.Line])
 		}
 		cmd := &undo.SplitLineCommand{Line: cs.Line, Col: cs.Col}
-		e.applyAutoClosingEdit(cmd)
-		cmds = append(cmds, cmd)
+		eff := e.applyAutoClosingEdit(cmd)
+		cmds = append(cmds, eff)
 		e.shiftLaterLines(i, cs.Line, 1)
 		cs.Line++
 		cs.Col = 0
 		if len(indent) > 0 {
 			indCmd := &undo.InsertStringCommand{Line: cs.Line, Col: 0, Text: indent}
-			e.applyAutoClosingEdit(indCmd)
-			cmds = append(cmds, indCmd)
+			eff := e.applyAutoClosingEdit(indCmd)
+			cmds = append(cmds, eff)
 			cs.Col = len([]rune(indent))
 		}
 	}
@@ -606,10 +606,10 @@ func (e *EditorPaneWidget) multiPasteText(text string) {
 				EndLine:   end.Line,
 				EndCol:    end.Col,
 			}
-			e.applyAutoClosingEdit(cmd)
+			eff := e.applyAutoClosingEdit(cmd)
 
 			if !undo.IsNoop(cmd) {
-				commands = append(commands, cmd)
+				commands = append(commands, eff)
 			}
 
 			cs.Line, cs.Col = start.Line, start.Col
@@ -636,8 +636,8 @@ func (e *EditorPaneWidget) multiPasteText(text string) {
 				Col:  col,
 				Text: parts[0],
 			}
-			e.applyAutoClosingEdit(cmd)
-			commands = append(commands, cmd)
+			eff := e.applyAutoClosingEdit(cmd)
+			commands = append(commands, eff)
 			cs.Line, cs.Col = line, col+len([]rune(parts[0]))
 
 			// Shift previously processed cursors on the same line.
@@ -658,8 +658,8 @@ func (e *EditorPaneWidget) multiPasteText(text string) {
 			OldLines: []string{e.Buf.Lines[line]},
 			NewLines: newLines,
 		}
-		e.applyAutoClosingEdit(cmd)
-		commands = append(commands, cmd)
+		eff := e.applyAutoClosingEdit(cmd)
+		commands = append(commands, eff)
 
 		cs.Line = line + len(parts) - 1
 		cs.Col = len([]rune(parts[len(parts)-1]))
@@ -751,10 +751,10 @@ func (e *EditorPaneWidget) multiCut() {
 				EndLine:   end.Line,
 				EndCol:    end.Col,
 			}
-			e.applyAutoClosingEdit(cmd)
+			eff := e.applyAutoClosingEdit(cmd)
 
 			if !undo.IsNoop(cmd) {
-				commands = append(commands, cmd)
+				commands = append(commands, eff)
 			}
 
 			cs.Line, cs.Col = start.Line, start.Col
@@ -771,15 +771,15 @@ func (e *EditorPaneWidget) multiCut() {
 				OldLines: []string{e.Buf.Lines[0]},
 				NewLines: []string{""},
 			}
-			e.applyAutoClosingEdit(cmd)
-			commands = append(commands, cmd)
+			eff := e.applyAutoClosingEdit(cmd)
+			commands = append(commands, eff)
 			cs.Line, cs.Col = 0, 0
 			continue
 		}
 
 		cmd := &undo.DeleteLineCommand{Idx: line}
-		e.applyAutoClosingEdit(cmd)
-		commands = append(commands, cmd)
+		eff := e.applyAutoClosingEdit(cmd)
+		commands = append(commands, eff)
 		// Adjust cursor positions and active selection anchors.
 		for j := range e.Multi.Cursors {
 			other := &e.Multi.Cursors[j]

@@ -69,13 +69,13 @@ func snippetMove(p, start, end, inserted selection.Position, isEnd bool) selecti
 	return start
 }
 
-func (s *snippetSession) transform(start, end, inserted selection.Position) {
+func (s *snippetSession) transform(start, end, inserted selection.Position, keepStartIdx int) {
 	current := slices.IndexFunc(s.stops, func(st snippetStop) bool { return st.index == s.current })
 	for i := range s.stops {
 		st := &s.stops[i]
 		// A stop touching the end of the one being typed in must move along,
 		// or Tab would go back to before the typed text.
-		follows := i > current && start == end && st.start == start
+		follows := i != keepStartIdx && i > current && start == end && st.start == start
 		st.start = snippetMove(st.start, start, end, inserted, follows)
 		st.end = snippetMove(st.end, start, end, inserted, true)
 		if snippetPosLess(st.end, st.start) {
@@ -338,30 +338,166 @@ func (e *EditorPaneWidget) cursorInSnippet(s *snippetSession) bool {
 	return !snippetPosLess(cursor, start) && !snippetPosLess(end, cursor)
 }
 
-// applyEdit applies cmd to the buffer and moves every active placeholder
-// across it.
-func (e *EditorPaneWidget) applyEdit(cmd undo.EditCommand) {
+// applyEdit applies cmd and moves every active placeholder across it. When cmd
+// edits the current placeholder and that index occurs more than once, the same
+// change is applied to the other occurrences. It returns the command to record
+// for undo, which may be a batch that includes the mirrored edits.
+func (e *EditorPaneWidget) applyEdit(cmd undo.EditCommand) undo.EditCommand {
 	s := e.snippetTop()
 	if s == nil {
 		cmd.Apply(e.Buf)
-		return
+		return cmd
 	}
-	if !s.follow(cmd, e.Buf) {
+	start, end, inserted, ok := snippetEditSpan(cmd, e.Buf)
+	if !ok {
 		e.snippets.top = nil
+		cmd.Apply(e.Buf)
+		e.snippets.version = e.Buf.Version()
+		return cmd
 	}
+	occurrence := s.currentOccurrence(start, end)
 	cmd.Apply(e.Buf)
+	snippetTransformChain(s, start, end, inserted, s, -1)
+	var mirrors []undo.EditCommand
+	if occurrence >= 0 {
+		newText := snippetText(e.Buf, s.stops[occurrence].start, s.stops[occurrence].end)
+		mirrors = e.mirrorSnippetPlaceholder(s, occurrence, newText)
+	}
 	e.snippets.version = e.Buf.Version()
+	if len(mirrors) == 0 {
+		return cmd
+	}
+	return &undo.BatchCommand{Commands: append([]undo.EditCommand{cmd}, mirrors...)}
 }
 
-func (s *snippetSession) follow(cmd undo.EditCommand, buf *buffer.Buffer) bool {
-	start, end, inserted, ok := snippetEditSpan(cmd, buf)
-	if !ok {
-		return false
-	}
+func snippetTransformChain(s *snippetSession, start, end, inserted selection.Position, target *snippetSession, keepStartIdx int) {
 	for cur := s; cur != nil; cur = cur.parent {
-		cur.transform(start, end, inserted)
+		keep := -1
+		if cur == target {
+			keep = keepStartIdx
+		}
+		cur.transform(start, end, inserted, keep)
 	}
-	return true
+}
+
+// currentOccurrence returns the index in s.stops of the current placeholder
+// occurrence that contains [start, end), or -1.
+func (s *snippetSession) currentOccurrence(start, end selection.Position) int {
+	if s.current <= 0 {
+		return -1
+	}
+	for i, st := range s.stops {
+		if st.index != s.current {
+			continue
+		}
+		if !snippetPosLess(start, st.start) && !snippetPosLess(st.end, end) {
+			return i
+		}
+	}
+	return -1
+}
+
+func snippetText(buf *buffer.Buffer, start, end selection.Position) string {
+	if start.Line < 0 || end.Line >= len(buf.Lines) || snippetPosLess(end, start) {
+		return ""
+	}
+	if start.Line == end.Line {
+		runes := []rune(buf.Lines[start.Line])
+		sc, ec := min(start.Col, len(runes)), min(end.Col, len(runes))
+		if sc >= ec {
+			return ""
+		}
+		return string(runes[sc:ec])
+	}
+	first := []rune(buf.Lines[start.Line])
+	out := append([]rune{}, first[min(start.Col, len(first)):]...)
+	for line := start.Line + 1; line < end.Line; line++ {
+		out = append(out, '\n')
+		if line < len(buf.Lines) {
+			out = append(out, []rune(buf.Lines[line])...)
+		}
+	}
+	out = append(out, '\n')
+	last := []rune(buf.Lines[end.Line])
+	out = append(out, last[:min(end.Col, len(last))]...)
+	return string(out)
+}
+
+// mirrorSnippetPlaceholder replaces every other occurrence of the placeholder
+// at occurrence with text. It returns the applied commands.
+func (e *EditorPaneWidget) mirrorSnippetPlaceholder(s *snippetSession, occurrence int, text string) []undo.EditCommand {
+	index := s.stops[occurrence].index
+	var targets []int
+	for i := range s.stops {
+		if i != occurrence && s.stops[i].index == index {
+			targets = append(targets, i)
+		}
+	}
+	// Work right to left so earlier edits do not move later targets.
+	slices.SortFunc(targets, func(a, b int) int {
+		if snippetPosLess(s.stops[b].start, s.stops[a].start) {
+			return -1
+		}
+		if snippetPosLess(s.stops[a].start, s.stops[b].start) {
+			return 1
+		}
+		return 0
+	})
+	var cmds []undo.EditCommand
+	for _, i := range targets {
+		start, end := s.stops[i].start, s.stops[i].end
+		if snippetText(e.Buf, start, end) == text {
+			continue
+		}
+		for _, cmd := range snippetReplaceCommands(start, end, text, e.Buf) {
+			spanStart, spanEnd, spanInserted, ok := snippetEditSpan(cmd, e.Buf)
+			if !ok {
+				continue
+			}
+			cmd.Apply(e.Buf)
+			snippetTransformChain(s, spanStart, spanEnd, spanInserted, s, i)
+			e.shiftSnippetCursor(spanStart, spanEnd, spanInserted)
+			cmds = append(cmds, cmd)
+		}
+	}
+	return cmds
+}
+
+func snippetReplaceCommands(start, end selection.Position, text string, buf *buffer.Buffer) []undo.EditCommand {
+	var cmds []undo.EditCommand
+	if snippetPosLess(start, end) {
+		cmds = append(cmds, &undo.DeleteSelectionCommand{
+			StartLine: start.Line, StartCol: start.Col,
+			EndLine: end.Line, EndCol: end.Col,
+		})
+	}
+	if text == "" {
+		return cmds
+	}
+	if !strings.Contains(text, "\n") {
+		cmds = append(cmds, &undo.InsertStringCommand{Line: start.Line, Col: start.Col, Text: text})
+		return cmds
+	}
+	suffix := ""
+	if end.Line < len(buf.Lines) {
+		runes := []rune(buf.Lines[end.Line])
+		suffix = string(runes[min(end.Col, len(runes)):])
+	}
+	cmds = append(cmds, &undo.PasteCommand{Line: start.Line, Col: start.Col, Text: text, Suffix: suffix})
+	return cmds
+}
+
+func (e *EditorPaneWidget) shiftSnippetCursor(start, end, inserted selection.Position) {
+	cur := selection.Position{Line: e.Cursor.Line, Col: e.Cursor.Col}
+	if moved := snippetMove(cur, start, end, inserted, false); moved != cur {
+		e.Cursor.Line, e.Cursor.Col = moved.Line, moved.Col
+	}
+	if e.Selection != nil && e.Selection.Active {
+		a := e.Selection.Anchor
+		if moved := snippetMove(a, start, end, inserted, false); moved != a {
+			e.Selection.Anchor = moved
+		}
+	}
 }
 
 func snippetEditSpan(cmd undo.EditCommand, buf *buffer.Buffer) (start, end, inserted selection.Position, ok bool) {

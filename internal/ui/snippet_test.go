@@ -217,6 +217,61 @@ func TestSnippetSteppingOverKeepsLaterStops(t *testing.T) {
 	}
 }
 
+func TestSnippetRepeatedPlaceholderMirrorsTyping(t *testing.T) {
+	e := newSnippetTestEditor("fn(ab, ab)")
+	e.StartSnippet([]SnippetStop{
+		{Index: 1, StartCol: 3, EndCol: 5},
+		{Index: 1, StartCol: 7, EndCol: 9},
+	})
+	e.Cursor.Col = 4
+	e.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "X", 0))
+	if got := e.Buf.Lines[0]; got != "fn(aXb, aXb)" {
+		t.Fatalf("buffer = %q", got)
+	}
+	e.Cursor.Col = 6
+	pressSnippetKey(e, tcell.KeyBackspace)
+	if got := e.Buf.Lines[0]; got != "fn(aX, aX)" {
+		t.Fatalf("after backspace buffer = %q", got)
+	}
+}
+
+func TestSnippetRepeatedPlaceholderMirrorsSelectionReplaceAndUndo(t *testing.T) {
+	e := newSnippetTestEditor("fn(ab, ab)")
+	e.StartSnippet([]SnippetStop{
+		{Index: 1, StartCol: 3, EndCol: 5},
+		{Index: 1, StartCol: 7, EndCol: 9},
+	})
+	e.Selection.Start(0, 3)
+	e.Cursor.Line, e.Cursor.Col = 0, 5
+	e.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "x", 0))
+	if e.Buf.Lines[0] != "fn(x, x)" {
+		t.Fatalf("buffer = %q", e.Buf.Lines[0])
+	}
+	e.Undo.Undo(e.Buf)
+	if e.Buf.Lines[0] != "fn(ab, ab)" {
+		t.Fatalf("after undo buffer = %q", e.Buf.Lines[0])
+	}
+}
+
+func TestSnippetRepeatedPlaceholderTabVisitsEachIndexOnce(t *testing.T) {
+	e := newSnippetTestEditor("fn(a, a) tail")
+	e.StartSnippet([]SnippetStop{
+		{Index: 1, StartCol: 3, EndCol: 4},
+		{Index: 1, StartCol: 6, EndCol: 7},
+		{Index: 2, StartCol: 9, EndCol: 13},
+	})
+	e.Selection.Start(0, 3)
+	e.Cursor.Col = 4
+	e.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "x", 0))
+	if e.Buf.Lines[0] != "fn(x, x) tail" {
+		t.Fatalf("buffer = %q", e.Buf.Lines[0])
+	}
+	pressSnippetKey(e, tcell.KeyTab)
+	if e.Cursor.Col != 13 || !e.Selection.Active || e.Selection.Anchor.Col != 9 {
+		t.Fatalf("tab went to cursor=%+v selection=%+v", e.Cursor, e.Selection)
+	}
+}
+
 func TestSnippetTypingAClosingCharacterThatBelongsToTheArgument(t *testing.T) {
 	for _, tc := range []struct{ typed, want string }{
 		{"\"a :)\"", "\tfn(\"a :)\")"},

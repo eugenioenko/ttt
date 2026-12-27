@@ -169,8 +169,8 @@ func (e *EditorPaneWidget) handleKey(kev *tcell.EventKey) EventResult {
 						StartLine: line, StartCol: 0,
 						EndLine: line, EndCol: remove,
 					}
-					e.applyAutoClosingEdit(cmd)
-					cmds = append(cmds, cmd)
+					eff := e.applyAutoClosingEdit(cmd)
+					cmds = append(cmds, eff)
 				}
 			}
 			if len(cmds) > 0 && e.Undo != nil {
@@ -206,8 +206,8 @@ func (e *EditorPaneWidget) handleKey(kev *tcell.EventKey) EventResult {
 			var cmds []undo.EditCommand
 			for line := startLine; line <= endLine; line++ {
 				cmd := &undo.InsertStringCommand{Line: line, Col: 0, Text: indent}
-				e.applyAutoClosingEdit(cmd)
-				cmds = append(cmds, cmd)
+				eff := e.applyAutoClosingEdit(cmd)
+				cmds = append(cmds, eff)
 			}
 			if len(cmds) > 0 && e.Undo != nil {
 				e.Undo.Push(&undo.BatchCommand{Commands: cmds})
@@ -240,10 +240,7 @@ func (e *EditorPaneWidget) execEnter() {
 	if e.Selection != nil && e.Selection.Active {
 		e.deleteSelection()
 	}
-	col := e.Cursor.Col
-	if col < 0 {
-		col = 0
-	}
+	col := max(e.Cursor.Col, 0)
 	lineLen := len([]rune(e.Buf.Lines[e.Cursor.Line]))
 	if col > lineLen {
 		col = lineLen
@@ -252,8 +249,7 @@ func (e *EditorPaneWidget) execEnter() {
 	version := e.Buf.Version()
 
 	var cmds []undo.EditCommand
-	splitCmd := &undo.SplitLineCommand{Line: e.Cursor.Line, Col: col}
-	e.applyAutoClosingEdit(splitCmd)
+	splitCmd := e.applyAutoClosingEdit(&undo.SplitLineCommand{Line: e.Cursor.Line, Col: col})
 	cmds = append(cmds, splitCmd)
 	e.Cursor.Line++
 	e.Cursor.Col = 0
@@ -278,17 +274,14 @@ func (e *EditorPaneWidget) execEnter() {
 			newIndent += e.IndentUnit()
 		}
 		if len(newIndent) > 0 {
-			indentCmd := &undo.InsertStringCommand{Line: e.Cursor.Line, Col: 0, Text: newIndent}
-			e.applyAutoClosingEdit(indentCmd)
+			indentCmd := e.applyAutoClosingEdit(&undo.InsertStringCommand{Line: e.Cursor.Line, Col: 0, Text: newIndent})
 			cmds = append(cmds, indentCmd)
 			e.Cursor.Col = len([]rune(newIndent))
 		}
 		if extraIndent && closingBrackets[charAfter] {
-			bracketSplit := &undo.SplitLineCommand{Line: e.Cursor.Line, Col: e.Cursor.Col}
-			e.applyAutoClosingEdit(bracketSplit)
+			bracketSplit := e.applyAutoClosingEdit(&undo.SplitLineCommand{Line: e.Cursor.Line, Col: e.Cursor.Col})
 			cmds = append(cmds, bracketSplit)
-			bracketIndent := &undo.InsertStringCommand{Line: e.Cursor.Line + 1, Col: 0, Text: indent}
-			e.applyAutoClosingEdit(bracketIndent)
+			bracketIndent := e.applyAutoClosingEdit(&undo.InsertStringCommand{Line: e.Cursor.Line + 1, Col: 0, Text: indent})
 			cmds = append(cmds, bracketIndent)
 		}
 	}
