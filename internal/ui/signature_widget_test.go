@@ -48,10 +48,10 @@ func TestSignatureHelpFullwidthHighlightAlignsToDisplayColumns(t *testing.T) {
 	if grid[row][4].Ch != '乙' {
 		t.Fatalf("grid[%d][4] = %q, want 乙", row, grid[row][4].Ch)
 	}
-	if grid[row][4].Style != term.StylePaletteSelected {
+	if grid[row][4].Style != term.StylePaletteItemBold {
 		t.Errorf("the active parameter 乙 at column 4 is not highlighted")
 	}
-	if grid[row][3].Style == term.StylePaletteSelected {
+	if grid[row][3].Style == term.StylePaletteItemBold {
 		t.Errorf("the highlight bleeds onto ( at column 3")
 	}
 }

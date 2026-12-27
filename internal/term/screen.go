@@ -82,6 +82,7 @@ const (
 	StyleHoverBold
 	StyleHoverItalic
 	StyleHoverCode
+	StylePaletteItemBold
 	StyleBracketColor1
 	StyleBracketColor2
 	StyleBracketColor3
