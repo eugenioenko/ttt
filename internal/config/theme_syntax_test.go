@@ -126,23 +126,22 @@ func TestTokenColorsAcceptVSCodeShapes(t *testing.T) {
 func TestHoverHighlightDiffersFromPopupText(t *testing.T) {
 	const text = "#dddddd"
 	for name, tc := range map[string]struct {
-		set, parameter, typ, want string
+		set, typ, parameter, want string
 	}{
 		"theme's own":             {"#000001", "#000002", "#000003", "#000001"},
-		"parameter":               {"", "#000002", "#000003", "#000002"},
-		"type":                    {"", "#DDDDDD", "#000003", "#000003"},
-		"string":                  {"", text, text, "#000004"},
-		"parameter from variable": {"", "", "#000003", "#000005"},
+		"type":                    {"", "#000002", "#000003", "#000002"},
+		"parameter":               {"", "#DDDDDD", "#000003", "#000003"},
+		"parameter from variable": {"", text, "", "#000004"},
+		"parameter without type":  {"", "", "#000003", "#000003"},
 	} {
 		th := ThemeConfig{
 			Default: StyleDef{Fg: "#ffffff"},
 			Dialog:  DialogStyles{Item: StyleDef{Fg: text}},
 			Hover:   HoverStyles{Highlight: StyleDef{Fg: tc.set}},
 			Syntax: SyntaxStyles{
-				Variable:  StyleDef{Fg: "#000005"},
+				Variable:  StyleDef{Fg: "#000004"},
 				Parameter: StyleDef{Fg: tc.parameter},
 				Type:      StyleDef{Fg: tc.typ},
-				String:    StyleDef{Fg: "#000004"},
 			},
 		}
 		th.ResolveColors()

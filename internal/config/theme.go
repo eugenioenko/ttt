@@ -510,12 +510,10 @@ func (t *ThemeConfig) popupHighlight() string {
 	if text == "" {
 		text = t.Default.Fg
 	}
-	for _, color := range []string{t.Syntax.Parameter.Fg, t.Syntax.Type.Fg, t.Syntax.String.Fg} {
-		if color != "" && !strings.EqualFold(color, text) {
-			return color
-		}
+	if color := t.Syntax.Type.Fg; color != "" && !strings.EqualFold(color, text) {
+		return color
 	}
-	return text
+	return t.Syntax.Parameter.Fg
 }
 
 func (t *ThemeConfig) resolveSyntax() {
