@@ -286,11 +286,24 @@ func (e *EditorPaneWidget) execEnter() {
 		}
 	}
 	if e.Undo != nil {
-		e.Undo.Push(&undo.BatchCommand{Commands: cmds})
+		batch := &undo.BatchCommand{Commands: cmds}
+		if editCommandsHaveBatch(cmds) {
+			batch.After = e.editPosition()
+		}
+		e.Undo.Push(batch)
 	}
 	e.bufferDirty = true
 	e.remapFolds(version)
 	e.refreshFolds()
+}
+
+func editCommandsHaveBatch(cmds []undo.EditCommand) bool {
+	for _, cmd := range cmds {
+		if _, ok := cmd.(*undo.BatchCommand); ok {
+			return true
+		}
+	}
+	return false
 }
 
 // execBackspace deletes the selection, the previous character (with soft-tab
@@ -376,7 +389,8 @@ func (e *EditorPaneWidget) execRune(r rune) {
 	if close := e.autoClosingCloser(e.Cursor.Line, e.Cursor.Col, r); close != 0 {
 		line, col := e.Cursor.Line, e.Cursor.Col
 		e.exec(&autoClosingInsertCommand{InsertStringCommand: undo.InsertStringCommand{Line: line, Col: col, Text: string([]rune{r, close})}})
-		e.rememberAutoClosing(line, col, r, close)
+		// Snippet mirroring can shift the insertion before it is recorded.
+		e.rememberAutoClosing(e.Cursor.Line, e.Cursor.Col, r, close)
 		e.Cursor.Col++
 		return
 	}

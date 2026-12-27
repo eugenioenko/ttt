@@ -71,8 +71,30 @@ func snippetMove(p, start, end, inserted selection.Position, isEnd bool) selecti
 
 func (s *snippetSession) transform(start, end, inserted selection.Position, keepStartIdx int) {
 	current := slices.IndexFunc(s.stops, func(st snippetStop) bool { return st.index == s.current })
+	mirrorInsert := start == end && keepStartIdx >= 0
 	for i := range s.stops {
 		st := &s.stops[i]
+		if mirrorInsert && i != keepStartIdx {
+			switch {
+			case snippetPosLess(start, st.start), st.start == start:
+				// A stop at or after the insertion moves past it so only the
+				// mirrored target absorbs the inserted text.
+				st.start = snippetMove(st.start, start, end, inserted, true)
+				st.end = snippetMove(st.end, start, end, inserted, true)
+			case snippetPosLess(st.start, start) && st.end == start:
+				// A neighboring stop ending at the insertion keeps its end
+				// before the inserted text.
+			case snippetPosLess(st.start, start) && snippetPosLess(start, st.end):
+				st.end = snippetMove(st.end, start, end, inserted, true)
+			default:
+				st.start = snippetMove(st.start, start, end, inserted, false)
+				st.end = snippetMove(st.end, start, end, inserted, true)
+			}
+			if snippetPosLess(st.end, st.start) {
+				st.end = st.start
+			}
+			continue
+		}
 		// A stop touching the end of the one being typed in must move along,
 		// or Tab would go back to before the typed text.
 		follows := i != keepStartIdx && i > current && start == end && st.start == start
@@ -267,7 +289,7 @@ func (e *EditorPaneWidget) snippetSkip(r rune) bool {
 		return false
 	}
 	line, col := e.Cursor.Line, e.Cursor.Col
-	st, ok := s.primaryStop(s.current)
+	st, ok := s.stopAtCurrent(selection.Position{Line: line, Col: col})
 	runes := []rune(e.Buf.Lines[line])
 	if !ok || st.start.Line != line || st.end != (selection.Position{Line: line, Col: col}) || col >= len(runes) || runes[col] != r {
 		return false
@@ -348,6 +370,7 @@ func (e *EditorPaneWidget) applyEdit(cmd undo.EditCommand) undo.EditCommand {
 		cmd.Apply(e.Buf)
 		return cmd
 	}
+	before := e.editPosition()
 	start, end, inserted, ok := snippetEditSpan(cmd, e.Buf)
 	if !ok {
 		e.snippets.top = nil
@@ -367,7 +390,82 @@ func (e *EditorPaneWidget) applyEdit(cmd undo.EditCommand) undo.EditCommand {
 	if len(mirrors) == 0 {
 		return cmd
 	}
-	return &undo.BatchCommand{Commands: append([]undo.EditCommand{cmd}, mirrors...)}
+	return &undo.BatchCommand{
+		Commands: append([]undo.EditCommand{cmd}, mirrors...),
+		Before:   before,
+		After:    e.snippetAfterEdit(cmd, mirrors),
+	}
+}
+
+func (e *EditorPaneWidget) editPosition() *undo.EditPosition {
+	pos := &undo.EditPosition{
+		Cursor: undo.CursorPos{Line: e.Cursor.Line, Col: e.Cursor.Col},
+	}
+	if e.Selection != nil {
+		pos.Selection = *e.Selection
+	}
+	return pos
+}
+
+// snippetAfterEdit records where the user's cursor lands after cmd and its
+// mirrored edits, so redo does not derive it from the last mirror command.
+func (e *EditorPaneWidget) snippetAfterEdit(cmd undo.EditCommand, mirrors []undo.EditCommand) *undo.EditPosition {
+	pos, ok := snippetCursorAfterCommand(cmd)
+	if !ok {
+		pos = selection.Position{Line: e.Cursor.Line, Col: e.Cursor.Col}
+	}
+	for _, mirror := range mirrors {
+		start, end, inserted, ok := snippetEditSpan(mirror, e.Buf)
+		if !ok {
+			continue
+		}
+		pos = snippetMove(pos, start, end, inserted, false)
+	}
+	return &undo.EditPosition{Cursor: undo.CursorPos{Line: pos.Line, Col: pos.Col}}
+}
+
+func snippetCursorAfterCommand(cmd undo.EditCommand) (selection.Position, bool) {
+	switch c := cmd.(type) {
+	case *autoClosingInsertCommand:
+		return selection.Position{Line: c.Line, Col: c.Col + 1}, true
+	case *undo.InsertRuneCommand:
+		return selection.Position{Line: c.Line, Col: c.Col + 1}, true
+	case *undo.InsertStringCommand:
+		return selection.Position{Line: c.Line, Col: c.Col + len([]rune(c.Text))}, true
+	case *undo.DeleteRuneCommand:
+		return selection.Position{Line: c.Line, Col: c.Col}, true
+	case *undo.DeleteSelectionCommand:
+		return selection.Position{Line: c.StartLine, Col: c.StartCol}, true
+	case *undo.SplitLineCommand:
+		return selection.Position{Line: c.Line + 1}, true
+	case *undo.JoinLineCommand:
+		return selection.Position{Line: c.Line - 1, Col: c.PrevLen}, true
+	case *undo.PasteCommand:
+		lines := strings.Split(c.Text, "\n")
+		return selection.Position{
+			Line: c.Line + len(lines) - 1,
+			Col:  len([]rune(lines[len(lines)-1])),
+		}, true
+	case *undo.ReplaceLinesCommand:
+		return selection.Position{Line: c.Start}, true
+	default:
+		return selection.Position{}, false
+	}
+}
+
+func (s *snippetSession) stopAtCurrent(pos selection.Position) (snippetStop, bool) {
+	if s.current <= 0 {
+		return snippetStop{}, false
+	}
+	for _, st := range s.stops {
+		if st.index != s.current {
+			continue
+		}
+		if !snippetPosLess(pos, st.start) && !snippetPosLess(st.end, pos) {
+			return st, true
+		}
+	}
+	return snippetStop{}, false
 }
 
 func snippetTransformChain(s *snippetSession, start, end, inserted selection.Position, target *snippetSession, keepStartIdx int) {

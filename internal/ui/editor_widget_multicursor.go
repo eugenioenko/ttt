@@ -98,6 +98,7 @@ func (e *EditorPaneWidget) multiExecRune(r rune) {
 				insert := child.(*undo.InsertRuneCommand)
 				e.shiftLaterCursors(i, insert.Line, insert.Col, 1)
 			}
+			e.adjustMultiCursorsForMirrors(eff, cmd)
 			continue
 		}
 		hadSelection := cs.Sel.Active
@@ -113,29 +114,31 @@ func (e *EditorPaneWidget) multiExecRune(r rune) {
 			cs.Col = start.Col
 			cs.Sel.Clear()
 			e.adjustLaterCursors(i, start, end)
+			e.adjustMultiCursorsForMirrors(eff, delCmd)
 		}
-		insertCol := cs.Col
 		if !hadSelection && e.autoClosingSkip(cs.Line, cs.Col, r) {
 			cs.Col++
 			continue
 		}
-		var cmd undo.EditCommand = &undo.InsertRuneCommand{Line: cs.Line, Col: insertCol, Rune: r}
+		var cmd undo.EditCommand = &undo.InsertRuneCommand{Line: cs.Line, Col: cs.Col, Rune: r}
 		var close rune
 		if !hadSelection {
 			close = e.autoClosingCloser(cs.Line, cs.Col, r)
 		}
 		width := 1
 		if close != 0 {
-			cmd = &autoClosingInsertCommand{InsertStringCommand: undo.InsertStringCommand{Line: cs.Line, Col: insertCol, Text: string([]rune{r, close})}}
+			cmd = &autoClosingInsertCommand{InsertStringCommand: undo.InsertStringCommand{Line: cs.Line, Col: cs.Col, Text: string([]rune{r, close})}}
 			width = 2
 		}
 		eff := e.applyAutoClosingEdit(cmd)
 		cmds = append(cmds, eff)
+		e.adjustMultiCursorsForMirrors(eff, cmd)
+		line, col := cs.Line, cs.Col
 		if close != 0 {
-			e.rememberAutoClosing(cs.Line, insertCol, r, close)
+			e.rememberAutoClosing(line, col, r, close)
 		}
 		cs.Col++
-		e.shiftLaterCursors(i, cs.Line, insertCol, width)
+		e.shiftLaterCursors(i, line, col, width)
 	}
 	if len(cmds) > 0 {
 		if e.Undo != nil {
@@ -167,13 +170,15 @@ func (e *EditorPaneWidget) multiExecTab() {
 			cs.Col = start.Col
 			cs.Sel.Clear()
 			e.adjustLaterCursors(i, start, end)
+			e.adjustMultiCursorsForMirrors(eff, delCmd)
 		}
-		insertCol := cs.Col
-		cmd := &undo.InsertStringCommand{Line: cs.Line, Col: insertCol, Text: indent}
+		cmd := &undo.InsertStringCommand{Line: cs.Line, Col: cs.Col, Text: indent}
 		eff := e.applyAutoClosingEdit(cmd)
 		cmds = append(cmds, eff)
+		e.adjustMultiCursorsForMirrors(eff, cmd)
+		line, col := cs.Line, cs.Col
 		cs.Col += n
-		e.shiftLaterCursors(i, cs.Line, insertCol, n)
+		e.shiftLaterCursors(i, line, col, n)
 	}
 	if e.Undo != nil {
 		e.Undo.Push(&undo.BatchCommand{Commands: cmds})
@@ -199,6 +204,7 @@ func (e *EditorPaneWidget) multiExecBackspace() {
 			cs.Col = start.Col
 			cs.Sel.Clear()
 			e.adjustLaterCursors(i, start, end)
+			e.adjustMultiCursorsForMirrors(eff, delCmd)
 			continue
 		}
 		cs.Line = e.Buf.ClampLine(cs.Line)
@@ -208,12 +214,14 @@ func (e *EditorPaneWidget) multiExecBackspace() {
 			cmds = append(cmds, eff)
 			cs.Col--
 			e.shiftLaterCursors(i, cs.Line, cs.Col, -2)
+			e.adjustMultiCursorsForMirrors(eff, cmd)
 		} else if cs.Col > 0 {
 			cmd := &undo.DeleteRuneCommand{Line: cs.Line, Col: cs.Col - 1}
 			eff := e.applyAutoClosingEdit(cmd)
 			cmds = append(cmds, eff)
 			cs.Col--
 			e.shiftLaterCursors(i, cs.Line, cs.Col, -1)
+			e.adjustMultiCursorsForMirrors(eff, cmd)
 		} else if cs.Line > 0 {
 			prevLen := len([]rune(e.Buf.Lines[cs.Line-1]))
 			cmd := &undo.JoinLineCommand{Line: cs.Line}
@@ -222,6 +230,7 @@ func (e *EditorPaneWidget) multiExecBackspace() {
 			e.shiftLaterLines(i, cs.Line, -1)
 			cs.Line--
 			cs.Col = prevLen
+			e.adjustMultiCursorsForMirrors(eff, cmd)
 		}
 	}
 	if len(cmds) > 0 {
@@ -251,6 +260,7 @@ func (e *EditorPaneWidget) multiExecDelete() {
 			cs.Col = start.Col
 			cs.Sel.Clear()
 			e.adjustLaterCursors(i, start, end)
+			e.adjustMultiCursorsForMirrors(eff, delCmd)
 			continue
 		}
 		cs.Line = e.Buf.ClampLine(cs.Line)
@@ -260,11 +270,13 @@ func (e *EditorPaneWidget) multiExecDelete() {
 			eff := e.applyAutoClosingEdit(cmd)
 			cmds = append(cmds, eff)
 			e.shiftLaterCursors(i, cs.Line, cs.Col, -1)
+			e.adjustMultiCursorsForMirrors(eff, cmd)
 		} else if cs.Line < len(e.Buf.Lines)-1 {
 			cmd := &undo.JoinLineCommand{Line: cs.Line + 1}
 			eff := e.applyAutoClosingEdit(cmd)
 			cmds = append(cmds, eff)
 			e.shiftLaterLines(i, cs.Line+1, -1)
+			e.adjustMultiCursorsForMirrors(eff, cmd)
 		}
 	}
 	if len(cmds) > 0 {
@@ -294,6 +306,7 @@ func (e *EditorPaneWidget) multiExecEnter() {
 			cs.Col = start.Col
 			cs.Sel.Clear()
 			e.adjustLaterCursors(i, start, end)
+			e.adjustMultiCursorsForMirrors(eff, delCmd)
 		}
 		cs.Line = e.Buf.ClampLine(cs.Line)
 		indent := ""
@@ -306,10 +319,12 @@ func (e *EditorPaneWidget) multiExecEnter() {
 		e.shiftLaterLines(i, cs.Line, 1)
 		cs.Line++
 		cs.Col = 0
+		e.adjustMultiCursorsForMirrors(eff, cmd)
 		if len(indent) > 0 {
 			indCmd := &undo.InsertStringCommand{Line: cs.Line, Col: 0, Text: indent}
 			eff := e.applyAutoClosingEdit(indCmd)
 			cmds = append(cmds, eff)
+			e.adjustMultiCursorsForMirrors(eff, indCmd)
 			cs.Col = len([]rune(indent))
 		}
 	}
@@ -318,6 +333,56 @@ func (e *EditorPaneWidget) multiExecEnter() {
 	}
 	e.bufferDirty = true
 	e.syncFromMulti()
+}
+
+func collectOriginalCommands(cmd undo.EditCommand, out map[undo.EditCommand]bool) {
+	if batch, ok := cmd.(*undo.BatchCommand); ok {
+		for _, child := range batch.Commands {
+			collectOriginalCommands(child, out)
+		}
+		return
+	}
+	out[cmd] = true
+}
+
+// adjustMultiCursorsForMirrors moves every cursor and selection anchor across
+// the snippet mirror edits in effective, which are not part of original.
+func (e *EditorPaneWidget) adjustMultiCursorsForMirrors(effective, original undo.EditCommand) {
+	if e.Multi == nil {
+		return
+	}
+	orig := make(map[undo.EditCommand]bool)
+	collectOriginalCommands(original, orig)
+	var walk func(undo.EditCommand)
+	walk = func(cmd undo.EditCommand) {
+		if batch, ok := cmd.(*undo.BatchCommand); ok {
+			for _, child := range batch.Commands {
+				walk(child)
+			}
+			return
+		}
+		if orig[cmd] {
+			return
+		}
+		start, end, inserted, ok := snippetEditSpan(cmd, e.Buf)
+		if !ok {
+			return
+		}
+		for i := range e.Multi.Cursors {
+			cs := &e.Multi.Cursors[i]
+			p := selection.Position{Line: cs.Line, Col: cs.Col}
+			if moved := snippetMove(p, start, end, inserted, false); moved != p {
+				cs.Line, cs.Col = moved.Line, moved.Col
+			}
+			if cs.Sel.Active {
+				a := cs.Sel.Anchor
+				if moved := snippetMove(a, start, end, inserted, false); moved != a {
+					cs.Sel.Anchor = moved
+				}
+			}
+		}
+	}
+	walk(effective)
 }
 
 func (e *EditorPaneWidget) adjustLaterCursors(editedIdx int, start, end selection.Position) {
@@ -615,18 +680,12 @@ func (e *EditorPaneWidget) multiPasteText(text string) {
 			cs.Line, cs.Col = start.Line, start.Col
 			cs.Sel.Clear()
 			e.adjustLaterCursors(i, start, end)
+			e.adjustMultiCursorsForMirrors(eff, cmd)
 		}
 
 		line := e.Buf.ClampLine(cs.Line)
 		runes := []rune(e.Buf.Lines[line])
-		col := cs.Col
-
-		if col < 0 {
-			col = 0
-		}
-		if col > len(runes) {
-			col = len(runes)
-		}
+		col := min(max(cs.Col, 0), len(runes))
 
 		parts := strings.Split(pieces[i], "\n")
 
@@ -642,6 +701,7 @@ func (e *EditorPaneWidget) multiPasteText(text string) {
 
 			// Shift previously processed cursors on the same line.
 			e.shiftLaterCursors(i, line, col, len([]rune(parts[0])))
+			e.adjustMultiCursorsForMirrors(eff, cmd)
 			continue
 		}
 
@@ -676,6 +736,7 @@ func (e *EditorPaneWidget) multiPasteText(text string) {
 				other.Col = len([]rune(parts[len(parts)-1])) + other.Col - col
 			}
 		}
+		e.adjustMultiCursorsForMirrors(eff, cmd)
 	}
 
 	if len(commands) > 0 && e.Undo != nil {
@@ -760,6 +821,7 @@ func (e *EditorPaneWidget) multiCut() {
 			cs.Line, cs.Col = start.Line, start.Col
 			cs.Sel.Clear()
 			e.adjustLaterCursors(i, start, end)
+			e.adjustMultiCursorsForMirrors(eff, cmd)
 			continue
 		}
 
@@ -774,6 +836,7 @@ func (e *EditorPaneWidget) multiCut() {
 			eff := e.applyAutoClosingEdit(cmd)
 			commands = append(commands, eff)
 			cs.Line, cs.Col = 0, 0
+			e.adjustMultiCursorsForMirrors(eff, cmd)
 			continue
 		}
 
@@ -793,6 +856,7 @@ func (e *EditorPaneWidget) multiCut() {
 				other.Col = 0
 			}
 		}
+		e.adjustMultiCursorsForMirrors(eff, cmd)
 	}
 
 	if len(commands) > 0 && e.Undo != nil {

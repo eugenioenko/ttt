@@ -168,64 +168,106 @@ func (e *EditorPaneWidget) applyAutoClosingEdit(cmd undo.EditCommand) undo.EditC
 		if !changed {
 			return cmd
 		}
-		return &undo.BatchCommand{Commands: effective, Before: batch.Before, After: batch.After}
+		after := batch.After
+		if after == nil && len(effective) > 0 {
+			after = effectiveAfterPosition(effective[len(effective)-1])
+		}
+		return &undo.BatchCommand{Commands: effective, Before: batch.Before, After: after}
 	}
 	if e.autoClosing == nil {
 		return e.applyEdit(cmd)
 	}
 	s := e.syncAutoClosing()
 	if len(s.pairs) != 0 {
-		var start, end, inserted selection.Position
-		switch c := cmd.(type) {
-		case *autoClosingInsertCommand:
-			start = selection.Position{Line: c.Line, Col: c.Col}
-			end = start
-			inserted = selection.Position{Col: 2}
-		case *undo.InsertRuneCommand:
-			start = selection.Position{Line: c.Line, Col: c.Col}
-			end = start
-			inserted.Col = 1
-		case *undo.InsertStringCommand:
-			start = selection.Position{Line: c.Line, Col: c.Col}
-			end = start
-			inserted.Col = len([]rune(c.Text))
-		case *undo.DeleteRuneCommand:
-			start = selection.Position{Line: c.Line, Col: c.Col}
-			end = selection.Position{Line: c.Line, Col: c.Col + 1}
-		case *undo.DeleteSelectionCommand:
-			start = selection.Position{Line: c.StartLine, Col: c.StartCol}
-			end = selection.Position{Line: c.EndLine, Col: c.EndCol}
-		case *undo.SplitLineCommand:
-			start = selection.Position{Line: c.Line, Col: c.Col}
-			end = start
-			inserted.Line = 1
-		case *undo.JoinLineCommand:
-			if c.Line > 0 && c.Line < len(e.Buf.Lines) {
-				start = selection.Position{Line: c.Line - 1, Col: len([]rune(e.Buf.Lines[c.Line-1]))}
-				end = selection.Position{Line: c.Line}
-			}
-		case *undo.PasteCommand:
-			start = selection.Position{Line: c.Line, Col: c.Col}
-			end = start
-			lines := strings.Split(c.Text, "\n")
-			inserted = selection.Position{Line: len(lines) - 1, Col: len([]rune(lines[len(lines)-1]))}
-		default:
+		if start, end, inserted, ok := e.autoClosingEditSpan(cmd); ok {
+			s.transformPairs(start, end, inserted)
+		} else {
 			s.pairs = nil
 		}
-		kept := s.pairs[:0]
-		for _, p := range s.pairs {
-			open, openOK := autoClosingMove(p.open, start, end, inserted)
-			close, closeOK := autoClosingMove(p.close, start, end, inserted)
-			if openOK && closeOK {
-				p.open, p.close = open, close
-				kept = append(kept, p)
-			}
-		}
-		s.pairs = kept
 	}
 	effective := e.applyEdit(cmd)
+	if batch, ok := effective.(*undo.BatchCommand); ok && len(s.pairs) != 0 {
+		for _, mirror := range batch.Commands[1:] {
+			if start, end, inserted, ok := e.autoClosingEditSpan(mirror); ok {
+				s.transformPairs(start, end, inserted)
+			} else {
+				s.pairs = nil
+				break
+			}
+		}
+	}
 	s.version = e.Buf.Version()
 	return effective
+}
+
+func effectiveAfterPosition(cmd undo.EditCommand) *undo.EditPosition {
+	if batch, ok := cmd.(*undo.BatchCommand); ok {
+		if batch.After != nil {
+			return batch.After
+		}
+		if len(batch.Commands) > 0 {
+			return effectiveAfterPosition(batch.Commands[len(batch.Commands)-1])
+		}
+		return nil
+	}
+	pos, ok := snippetCursorAfterCommand(cmd)
+	if !ok {
+		return nil
+	}
+	return &undo.EditPosition{Cursor: undo.CursorPos{Line: pos.Line, Col: pos.Col}}
+}
+
+func (s *autoClosingState) transformPairs(start, end, inserted selection.Position) {
+	kept := s.pairs[:0]
+	for _, p := range s.pairs {
+		open, openOK := autoClosingMove(p.open, start, end, inserted)
+		close, closeOK := autoClosingMove(p.close, start, end, inserted)
+		if openOK && closeOK {
+			p.open, p.close = open, close
+			kept = append(kept, p)
+		}
+	}
+	s.pairs = kept
+}
+
+func (e *EditorPaneWidget) autoClosingEditSpan(cmd undo.EditCommand) (start, end, inserted selection.Position, ok bool) {
+	switch c := cmd.(type) {
+	case *autoClosingInsertCommand:
+		start = selection.Position{Line: c.Line, Col: c.Col}
+		end = start
+		inserted = selection.Position{Col: 2}
+	case *undo.InsertRuneCommand:
+		start = selection.Position{Line: c.Line, Col: c.Col}
+		end = start
+		inserted.Col = 1
+	case *undo.InsertStringCommand:
+		start = selection.Position{Line: c.Line, Col: c.Col}
+		end = start
+		inserted.Col = len([]rune(c.Text))
+	case *undo.DeleteRuneCommand:
+		start = selection.Position{Line: c.Line, Col: c.Col}
+		end = selection.Position{Line: c.Line, Col: c.Col + 1}
+	case *undo.DeleteSelectionCommand:
+		start = selection.Position{Line: c.StartLine, Col: c.StartCol}
+		end = selection.Position{Line: c.EndLine, Col: c.EndCol}
+	case *undo.SplitLineCommand:
+		start = selection.Position{Line: c.Line, Col: c.Col}
+		end = start
+		inserted.Line = 1
+	case *undo.JoinLineCommand:
+		if c.Line > 0 && c.Line < len(e.Buf.Lines) {
+			start = selection.Position{Line: c.Line - 1, Col: len([]rune(e.Buf.Lines[c.Line-1]))}
+			end = selection.Position{Line: c.Line}
+		}
+	case *undo.PasteCommand:
+		start = selection.Position{Line: c.Line, Col: c.Col}
+		end = start
+		lines := strings.Split(c.Text, "\n")
+		inserted = selection.Position{Line: len(lines) - 1, Col: len([]rune(lines[len(lines)-1]))}
+	default:
+		return start, end, inserted, false
+	}
+	return start, end, inserted, true
 }
 
 func autoClosingMove(p, start, end, inserted selection.Position) (selection.Position, bool) {
