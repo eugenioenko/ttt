@@ -184,6 +184,8 @@ func TestSnippetTypingTheClosingCharacterStepsOverIt(t *testing.T) {
 		{"a[]", "1]", "a[1]"},
 		{"a=\"\"", "\\\"b\"", "a=\"\\\"b\""},
 		{"fn()", "x));", "fn(x));"},
+		{"Name: ,", "1,", "Name: 1,"},
+		{"Name: ,", "f(a, b),", "Name: f(a, b),"},
 	} {
 		e := newSnippetTestEditor(tc.line)
 		e.AutoClosing = config.DefaultAutoClosingSettings()
@@ -214,6 +216,34 @@ func TestSnippetSteppingOverKeepsLaterStops(t *testing.T) {
 	pressSnippetKey(e, tcell.KeyTab)
 	if e.Buf.Lines[0] != "fn(a);" || e.Cursor.Col != 6 {
 		t.Fatalf("buffer = %q cursor = %+v", e.Buf.Lines[0], e.Cursor)
+	}
+}
+
+func TestSnippetTypingACommaThatBelongsToTheValue(t *testing.T) {
+	for _, tc := range []struct {
+		line, typed, want string
+		final             int
+	}{
+		{"\tA: ,", "f(1,", "\tA: f(1,,", 5},
+		{"\tA: ,", "[]int{1,", "\tA: []int{1,,", 5},
+		{"\tA: ,", "\"a,", "\tA: \"a,,", 5},
+		{"\tA: ,", "\"a,\",", "\tA: \"a,\",", 5},
+		{"\tA: , b", "1,", "\tA: 1,, b", 7},
+	} {
+		e := newSnippetTestEditor(tc.line)
+		e.AutoClosing = config.DefaultAutoClosingSettings()
+		e.autoClosingPath = "a.go"
+		e.StartSnippet([]SnippetStop{
+			{Index: 1, StartCol: 4, EndCol: 4},
+			{Index: 0, StartCol: tc.final, EndCol: tc.final},
+		})
+		e.Cursor.Col = 4
+		for _, r := range tc.typed {
+			e.HandleEvent(tcell.NewEventKey(tcell.KeyRune, string(r), 0))
+		}
+		if got := e.Buf.Lines[0]; got != tc.want {
+			t.Errorf("typing %q = %q, want %q", tc.typed, got, tc.want)
+		}
 	}
 }
 
