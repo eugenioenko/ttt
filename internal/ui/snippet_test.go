@@ -235,6 +235,61 @@ func TestSnippetRepeatedPlaceholderMirrorsTyping(t *testing.T) {
 	}
 }
 
+func TestSnippetRepeatedPlaceholderTypingUndoesAsOneStep(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		cursor int
+	}{
+		{"first occurrence", 5},
+		{"second occurrence", 9},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newSnippetTestEditor("fn(ab, ab)")
+			e.StartSnippet([]SnippetStop{
+				{Index: 1, StartCol: 3, EndCol: 5},
+				{Index: 1, StartCol: 7, EndCol: 9},
+			})
+			e.Cursor.Col = tc.cursor
+			e.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "x", 0))
+			e.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "y", 0))
+			if got := e.Buf.Lines[0]; got != "fn(abxy, abxy)" {
+				t.Fatalf("buffer = %q", got)
+			}
+			want := undo.CursorPos{Line: e.Cursor.Line, Col: e.Cursor.Col}
+			e.Undo.Undo(e.Buf)
+			if got := e.Buf.Lines[0]; got != "fn(ab, ab)" {
+				t.Fatalf("after one undo buffer = %q", got)
+			}
+			pos := e.Undo.Redo(e.Buf)
+			if got := e.Buf.Lines[0]; got != "fn(abxy, abxy)" {
+				t.Fatalf("after redo buffer = %q", got)
+			}
+			if pos == nil || *pos != want {
+				t.Fatalf("redo cursor = %+v, want %+v", pos, want)
+			}
+		})
+	}
+}
+
+func TestSnippetRepeatedPlaceholderTypingGroupsWithSelectionReplace(t *testing.T) {
+	e := newSnippetTestEditor("fn(ab, ab)")
+	e.StartSnippet([]SnippetStop{
+		{Index: 1, StartCol: 3, EndCol: 5},
+		{Index: 1, StartCol: 7, EndCol: 9},
+	})
+	e.Selection.Start(0, 3)
+	e.Cursor.Line, e.Cursor.Col = 0, 5
+	e.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "x", 0))
+	e.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "y", 0))
+	if got := e.Buf.Lines[0]; got != "fn(xy, xy)" {
+		t.Fatalf("buffer = %q", got)
+	}
+	e.Undo.Undo(e.Buf)
+	if got := e.Buf.Lines[0]; got != "fn(ab, ab)" {
+		t.Fatalf("after one undo buffer = %q", got)
+	}
+}
+
 func TestSnippetRepeatedPlaceholderMirrorsSelectionReplaceAndUndo(t *testing.T) {
 	e := newSnippetTestEditor("fn(ab, ab)")
 	e.StartSnippet([]SnippetStop{

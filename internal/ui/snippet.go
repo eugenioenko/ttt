@@ -431,10 +431,19 @@ func (e *EditorPaneWidget) applyEdit(cmd undo.EditCommand) undo.EditCommand {
 		return cmd
 	}
 	return &undo.BatchCommand{
-		Commands: append([]undo.EditCommand{cmd}, mirrors...),
-		Before:   before,
-		After:    e.snippetAfterEdit(cmd, mirrors),
+		Commands:    append([]undo.EditCommand{cmd}, mirrors...),
+		Before:      before,
+		After:       e.snippetAfterEdit(cmd, mirrors),
+		GroupAnchor: runeGroupAnchor(cmd),
 	}
+}
+
+func runeGroupAnchor(cmd undo.EditCommand) undo.EditCommand {
+	switch cmd.(type) {
+	case *undo.InsertRuneCommand, *undo.DeleteRuneCommand:
+		return cmd
+	}
+	return nil
 }
 
 // applyEditLeaf applies one command and shifts every snippet stop across it

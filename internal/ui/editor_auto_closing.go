@@ -218,7 +218,7 @@ func (e *EditorPaneWidget) applyAutoClosingBatch(batch *undo.BatchCommand) undo.
 	} else if after == nil && len(effective) > 0 {
 		after = effectiveAfterPosition(effective[len(effective)-1])
 	}
-	return &undo.BatchCommand{Commands: effective, Before: batch.Before, After: after}
+	return &undo.BatchCommand{Commands: effective, Before: batch.Before, After: after, GroupAnchor: batch.GroupAnchor}
 }
 
 func (e *EditorPaneWidget) shiftAfterPosition(after *undo.EditPosition, mirrors []undo.EditCommand) *undo.EditPosition {

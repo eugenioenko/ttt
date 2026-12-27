@@ -593,6 +593,9 @@ func (e *EditorPaneWidget) replaceSelection(cmds ...undo.EditCommand) {
 	})
 	all = append(all, cmds...)
 	batch := &undo.BatchCommand{Commands: all}
+	if len(cmds) > 0 {
+		batch.GroupAnchor = runeGroupAnchor(cmds[len(cmds)-1])
+	}
 	if e.Undo != nil {
 		e.Undo.BreakGroup()
 	}

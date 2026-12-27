@@ -96,11 +96,12 @@ func (s *UndoStack) Push(cmd EditCommand) {
 		s.savePoint = -1
 	}
 	s.redo = nil
+	anchor := commandGroupAnchor(cmd)
 	if s.grouping {
 		if len(s.undo) > 0 {
-			if grp, ok := s.undo[len(s.undo)-1].(*BatchCommand); ok {
-				if canGroup(grp, cmd) {
-					grp.Commands = append(grp.Commands, cmd)
+			if grp, ok := s.undo[len(s.undo)-1].(*BatchCommand); ok && anchor != nil {
+				if canGroup(grp, anchor) {
+					appendGroup(grp, cmd, anchor)
 					return
 				}
 			}
@@ -108,14 +109,40 @@ func (s *UndoStack) Push(cmd EditCommand) {
 		s.grouping = false
 	}
 
-	switch cmd.(type) {
+	switch c := cmd.(type) {
 	case *InsertRuneCommand, *DeleteRuneCommand:
-		grp := &BatchCommand{Commands: []EditCommand{cmd}}
+		grp := &BatchCommand{Commands: []EditCommand{cmd}, GroupAnchor: c}
 		s.undo = append(s.undo, grp)
 		s.grouping = true
+	case *BatchCommand:
+		s.undo = append(s.undo, c)
+		s.grouping = c.GroupAnchor != nil
 	default:
 		s.undo = append(s.undo, cmd)
 	}
+}
+
+func commandGroupAnchor(cmd EditCommand) EditCommand {
+	switch c := cmd.(type) {
+	case *InsertRuneCommand, *DeleteRuneCommand:
+		return c
+	case *BatchCommand:
+		return c.GroupAnchor
+	}
+	return nil
+}
+
+// appendGroup merges cmd into grp. A mirror batch brings its own commands and
+// cursor position; a plain rune leaves After nil so redo derives the cursor.
+func appendGroup(grp *BatchCommand, cmd, anchor EditCommand) {
+	if batch, ok := cmd.(*BatchCommand); ok {
+		grp.Commands = append(grp.Commands, batch.Commands...)
+		grp.After = batch.After
+	} else {
+		grp.Commands = append(grp.Commands, cmd)
+		grp.After = nil
+	}
+	grp.GroupAnchor = anchor
 }
 
 // BreakGroup ends the current undo group so the next Push starts a new one.
@@ -131,14 +158,21 @@ func (s *UndoStack) ContinueGroup() {
 }
 
 func canGroup(grp *BatchCommand, cmd EditCommand) bool {
-	if len(grp.Commands) == 0 {
+	last := grp.GroupAnchor
+	if last == nil && len(grp.Commands) > 0 {
+		last = grp.Commands[len(grp.Commands)-1]
+	}
+	if last == nil {
 		return false
 	}
-	last := grp.Commands[len(grp.Commands)-1]
 	switch lc := last.(type) {
 	case *InsertRuneCommand:
 		if ic, ok := cmd.(*InsertRuneCommand); ok {
-			if ic.Line != lc.Line || ic.Col != lc.Col+1 {
+			line, col := lc.Line, lc.Col+1
+			if grp.After != nil {
+				line, col = grp.After.Cursor.Line, grp.After.Cursor.Col
+			}
+			if ic.Line != line || ic.Col != col {
 				return false
 			}
 			// Space/tab after non-space starts a new group (space belongs with the next word)
@@ -149,7 +183,11 @@ func canGroup(grp *BatchCommand, cmd EditCommand) bool {
 		}
 	case *DeleteRuneCommand:
 		if dc, ok := cmd.(*DeleteRuneCommand); ok {
-			return dc.Line == lc.Line && (dc.Col == lc.Col-1 || dc.Col == lc.Col)
+			line, col := lc.Line, lc.Col
+			if grp.After != nil {
+				line, col = grp.After.Cursor.Line, grp.After.Cursor.Col
+			}
+			return dc.Line == line && (dc.Col == col-1 || dc.Col == col)
 		}
 	}
 	return false
@@ -707,6 +745,10 @@ type BatchCommand struct {
 	Commands []EditCommand
 	Before   *EditPosition
 	After    *EditPosition
+	// GroupAnchor is the rune command that decides undo grouping for a batch
+	// that applies one logical rune edit together with mirror edits. A nil
+	// anchor keeps the batch out of rune grouping.
+	GroupAnchor EditCommand
 }
 
 func (c *BatchCommand) Apply(b *buffer.Buffer) {
