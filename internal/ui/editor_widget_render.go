@@ -228,9 +228,9 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 	}
 
 	layout := e.layout()
+	visibleCount = layout.total()
 	if e.WordWrap {
 		e.Viewport.LeftCol = 0
-		visibleCount = layout.total()
 		showScrollbar = e.needsScrollbar(visibleCount, h, editorW)
 	}
 
@@ -675,6 +675,8 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 		e.hscrollbar.TotalCols = maxLineW
 		e.hscrollbar.LeftCol = e.Viewport.LeftCol
 		e.hscrollbar.Render(surface, gutterW, h)
+	} else {
+		e.hscrollbar.Width = 0
 	}
 
 	r := e.GetRect()
