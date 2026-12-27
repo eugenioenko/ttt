@@ -19,6 +19,16 @@
       },
       "semanticTokenTypes": {"concept": "type"}
     },
+    "roslyn-language-server": {
+      "label": "C#",
+      "docs": "https://www.nuget.org/packages/roslyn-language-server",
+      "language": "csharp",
+      "server": {
+        "command": ["roslyn-language-server", "--stdio"],
+        "languages": {".cs": "csharp"}
+      },
+      "rootMarkerHints": ["*.slnx", "*.sln", "*.csproj"]
+    },
     "vscode-css-language-server": {
       "label": "CSS",
       "docs": "https://github.com/hrsh7th/vscode-langservers-extracted",

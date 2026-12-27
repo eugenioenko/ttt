@@ -102,6 +102,18 @@ sudo pacman -S clang
 
 Handles `.c`, `.h`, `.cpp`, `.hpp`, `.cc`, and `.cxx` files.
 
+### C# {#csharp}
+
+```sh
+dotnet tool install --global roslyn-language-server --prerelease
+```
+
+Install the [.NET SDK](https://dotnet.microsoft.com/download) first, and make sure the .NET tools directory (`~/.dotnet/tools`) is on your `PATH`.
+
+TTT opens the solution (`.sln` or `.slnx`) it finds for your folder, or its `.csproj` projects when there is no single solution. The first results can take a while on a large solution, because the server loads it first.
+
+The server sends telemetry to Microsoft by default. To turn it off, add `"--telemetryLevel", "off"` to its `command` in `settings.json`.
+
 ### Vue {#vue}
 
 ```sh
@@ -555,6 +567,7 @@ When you open a file without a folder, TTT searches upward from it for these pro
 | `lua-language-server` | `.luarc.json`, `.luarc.jsonc` |
 | `phpactor` | `composer.json` |
 | `pyright-langserver` | `pyrightconfig.json`, `pyproject.toml` |
+| `roslyn-language-server` | `*.slnx`, `*.sln`, `*.csproj` |
 | `ruby-lsp` | `Gemfile`, `*.gemspec` |
 | `ruff` | `.ruff.toml`, `ruff.toml`, `pyproject.toml` |
 | `rust-analyzer` | `Cargo.toml`, `rust-project.json` |
