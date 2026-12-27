@@ -64,7 +64,7 @@ func (s *SignatureHelpWidget) Render(surface Surface) {
 
 	row := y + 1
 	st := term.StylePaletteItem
-	stHighlight := term.StylePaletteSelected
+	stHighlight := term.StyleHoverHighlight
 
 	for bx := x + 1; bx < x+menuW-1; bx++ {
 		surface.SetCell(bx, row, term.Cell{Ch: ' ', Style: st})

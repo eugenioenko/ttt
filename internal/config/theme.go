@@ -300,9 +300,10 @@ func (tc TerminalColors) ColorByName(name string) string {
 }
 
 type HoverStyles struct {
-	Bold   StyleDef `json:"bold"`
-	Italic StyleDef `json:"italic"`
-	Code   StyleDef `json:"code"`
+	Bold      StyleDef `json:"bold"`
+	Italic    StyleDef `json:"italic"`
+	Code      StyleDef `json:"code"`
+	Highlight StyleDef `json:"highlight,omitempty"`
 }
 
 type ThemeConfig struct {
@@ -501,6 +502,20 @@ func (t *ThemeConfig) ResolveColors() {
 		t.Terminal.Selection = t.Editor.Selection.Bg
 	}
 	t.resolveSyntax()
+	fillFg(&t.Hover.Highlight, t.popupHighlight())
+}
+
+func (t *ThemeConfig) popupHighlight() string {
+	text := t.Dialog.Item.Fg
+	if text == "" {
+		text = t.Default.Fg
+	}
+	for _, color := range []string{t.Syntax.Parameter.Fg, t.Syntax.Type.Fg, t.Syntax.String.Fg} {
+		if color != "" && !strings.EqualFold(color, text) {
+			return color
+		}
+	}
+	return text
 }
 
 func (t *ThemeConfig) resolveSyntax() {

@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/eugenioenko/ttt/v2/internal/config/themes"
@@ -119,5 +120,59 @@ func TestTokenColorsAcceptVSCodeShapes(t *testing.T) {
 	}
 	if th.TokenColors[0].Settings.FontStyle != nil {
 		t.Error("absent fontStyle should be nil")
+	}
+}
+
+func TestHoverHighlightDiffersFromPopupText(t *testing.T) {
+	const text = "#dddddd"
+	for name, tc := range map[string]struct {
+		set, parameter, typ, want string
+	}{
+		"theme's own":             {"#000001", "#000002", "#000003", "#000001"},
+		"parameter":               {"", "#000002", "#000003", "#000002"},
+		"type":                    {"", "#DDDDDD", "#000003", "#000003"},
+		"string":                  {"", text, text, "#000004"},
+		"parameter from variable": {"", "", "#000003", "#000005"},
+	} {
+		th := ThemeConfig{
+			Default: StyleDef{Fg: "#ffffff"},
+			Dialog:  DialogStyles{Item: StyleDef{Fg: text}},
+			Hover:   HoverStyles{Highlight: StyleDef{Fg: tc.set}},
+			Syntax: SyntaxStyles{
+				Variable:  StyleDef{Fg: "#000005"},
+				Parameter: StyleDef{Fg: tc.parameter},
+				Type:      StyleDef{Fg: tc.typ},
+				String:    StyleDef{Fg: "#000004"},
+			},
+		}
+		th.ResolveColors()
+		if got := th.Hover.Highlight.Fg; got != tc.want {
+			t.Errorf("%s: highlight = %s, want %s", name, got, tc.want)
+		}
+	}
+}
+
+func TestEmbeddedThemesHighlightDiffersFromPopupText(t *testing.T) {
+	entries, err := themes.FS.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		data, err := themes.FS.ReadFile(entry.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var th ThemeConfig
+		if err := json.Unmarshal(data, &th); err != nil {
+			t.Fatal(err)
+		}
+		th.ResolveColors()
+		text := th.Dialog.Item.Fg
+		if text == "" {
+			text = th.Default.Fg
+		}
+		if strings.EqualFold(th.Hover.Highlight.Fg, text) {
+			t.Errorf("%s: the active argument has the popup's text color %s", entry.Name(), text)
+		}
 	}
 }

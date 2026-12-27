@@ -225,6 +225,8 @@ func buildThemeStyles(theme config.ThemeConfig, opts ...StyleMapOption) (term.St
 	applyStyleDef(&m, term.StyleHoverBold, theme.Hover.Bold)
 	applyStyleDef(&m, term.StyleHoverItalic, theme.Hover.Italic)
 	applyStyleDef(&m, term.StyleHoverCode, theme.Hover.Code)
+	m[term.StyleHoverHighlight] = m[term.StylePaletteItem]
+	applyStyleDef(&m, term.StyleHoverHighlight, theme.Hover.Highlight)
 	applyStyleDef(&m, term.StyleMuted, theme.Muted)
 	applyStyleDef(&m, term.StyleSuccess, theme.Success)
 	applyStyleDef(&m, term.StyleDanger, theme.Danger)
