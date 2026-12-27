@@ -116,7 +116,7 @@ func editorChordCommand(id string) bool {
 		return true
 	}
 	switch id {
-	case "file.save", "file.saveAs", "file.reloadFromDisk", "search.find", "search.replace", "search.findNext", "search.findPrev", "search.clearFind":
+	case "file.save", "file.saveWithoutFormatting", "file.saveAs", "file.reloadFromDisk", "search.find", "search.replace", "search.findNext", "search.findPrev", "search.clearFind":
 		return true
 	case "view.scrollUp", "view.scrollDown", "view.scrollLineUp", "view.scrollLineDown":
 		return true

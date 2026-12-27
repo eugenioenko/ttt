@@ -336,6 +336,7 @@
   "command.reverseLines": "Reverse Lines",
   "command.saveAs": "Save As...",
   "command.saveFile": "Save File",
+  "command.saveWithoutFormatting": "Save Without Formatting",
   "command.scrollDown": "Scroll Down",
   "command.scrollLineDown": "Scroll Line Down",
   "command.scrollLineUp": "Scroll Line Up",

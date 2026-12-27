@@ -24,6 +24,7 @@ func TestTerminalChordsDoNotEditHiddenBuffer(t *testing.T) {
 			{"format", tcell.KeyCtrlL, 'f', "\x0cf!", "editor.deleteLine"},
 			{"lsp format", tcell.KeyCtrlL, 'e', "\x0ce!", "editor.deleteLine"},
 			{"remapped delete", tcell.KeyCtrlG, 'x', "\x07x!", "editor.deleteLine"},
+			{"save without formatting", tcell.KeyCtrlG, 'x', "\x07x!", "file.saveWithoutFormatting"},
 			{"scroll up", tcell.KeyCtrlG, 'x', "\x07x!", "view.scrollUp"},
 			{"scroll down", tcell.KeyCtrlG, 'x', "\x07x!", "view.scrollDown"},
 			{"scroll line up", tcell.KeyCtrlG, 'x', "\x07x!", "view.scrollLineUp"},

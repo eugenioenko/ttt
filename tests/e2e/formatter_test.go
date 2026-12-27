@@ -108,3 +108,32 @@ func TestExternalFormatterOnSavePriority(t *testing.T) {
 		t.Errorf("expected format on save to run gofmt, got: %s", content)
 	}
 }
+
+func TestSaveWithoutFormattingSkipsExternalFormatter(t *testing.T) {
+	if _, err := exec.LookPath("gofmt"); err != nil {
+		t.Skip("gofmt not available")
+	}
+
+	h := newTestHarness(t, 80, 24)
+	defer h.stop()
+
+	path := filepath.Join(h.dir, "test.go")
+	requireNoError(t, os.WriteFile(path, []byte("package main\n\nfunc    main()    {\n}\n"), 0644))
+	h.app.Settings.Formatters = map[string]string{"go": "gofmt"}
+	h.app.Settings.Editor.FormatOnSave = true
+	h.openFile(path)
+	h.typeText("// note ")
+
+	modifyOnDisk(t, path, "changed by another tool\n")
+	h.exec("file.saveWithoutFormatting")
+	h.assertContains("modified on disk")
+	if got := readFile(t, path); got != "changed by another tool\n" {
+		t.Fatalf("saved before the overwrite was confirmed: %q", got)
+	}
+
+	h.pressKey(tcell.KeyEnter, tcell.ModNone)
+	want := "// note package main\n\nfunc    main()    {\n}\n"
+	if got := readFile(t, path); got != want || h.app.EditorGroup.IsDirty() {
+		t.Fatalf("saved %q, dirty=%v, want %q", got, h.app.EditorGroup.IsDirty(), want)
+	}
+}
