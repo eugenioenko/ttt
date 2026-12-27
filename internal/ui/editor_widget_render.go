@@ -180,9 +180,13 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 	}
 	visibleCount := e.rowLayout(e.wrapTextWidth(max(editorW, 1))).total()
 
-	showScrollbar := !e.Embedded && visibleCount > h
+	showScrollbar := e.needsScrollbar(visibleCount, h, e.wrapTextWidth(max(editorW-1, 1)))
 	if showScrollbar {
 		editorW--
+		if !showHScrollbar && !e.Embedded && !e.WordWrap && maxLineW > editorW {
+			showHScrollbar = true
+			h--
+		}
 	}
 	editorW = e.wrapTextWidth(max(editorW, 1))
 
@@ -224,10 +228,10 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 	}
 
 	layout := e.layout()
+	visibleCount = layout.total()
 	if e.WordWrap {
 		e.Viewport.LeftCol = 0
-		visibleCount = layout.total()
-		showScrollbar = !e.Embedded && visibleCount > h
+		showScrollbar = e.needsScrollbar(visibleCount, h, editorW)
 	}
 
 	sel := e.Selection
@@ -658,6 +662,8 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 		}
 		e.scrollbar.LegacyGlyphs = e.LegacyScrollbarGlyphs
 		e.scrollbar.Render(surface, scrollbarCol, 0)
+	} else {
+		e.scrollbar.Height = 0
 	}
 
 	if showHScrollbar {
@@ -669,6 +675,8 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 		e.hscrollbar.TotalCols = maxLineW
 		e.hscrollbar.LeftCol = e.Viewport.LeftCol
 		e.hscrollbar.Render(surface, gutterW, h)
+	} else {
+		e.hscrollbar.Width = 0
 	}
 
 	r := e.GetRect()
@@ -688,6 +696,28 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 // width w, so a host can lay the pane out before drawing it.
 func (e *EditorPaneWidget) embeddedTextWidth(w int) int {
 	return e.wrapTextWidth(max(w-e.GutterWidth(), 1))
+}
+
+func (e *EditorPaneWidget) needsScrollbar(total, h, narrowW int) bool {
+	if e.Embedded {
+		return false
+	}
+	// Hiding the scrollbar mid-drag would drop the drag when the thumb reaches the top.
+	return total > h || e.scrollbar.IsDragging() || e.holdScrollbar || e.scrolledFromTop(narrowW)
+}
+
+// scrolledFromTop needs the text width beside a scrollbar: a wrapped line can
+// have more rows there than at full width, so its last rows would look stale.
+func (e *EditorPaneWidget) scrolledFromTop(narrowW int) bool {
+	top, offset := e.Viewport.TopLine, e.topOffset()
+	if top < 0 || top >= len(e.Buf.Lines) || (top == 0 && offset <= 0) {
+		return false
+	}
+	if e.DiffOverlay.wrapNotes(narrowW, false) {
+		e.SetDiffOverlay(e.DiffOverlay)
+	}
+	l := e.rowLayout(narrowW)
+	return l.startRow(top) > 0 || (offset > 0 && offset < l.maxOffset(top))
 }
 
 func (e *EditorPaneWidget) wrapTextWidth(editorW int) int {
