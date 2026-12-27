@@ -379,12 +379,27 @@ func (e *EditorPaneWidget) applyEdit(cmd undo.EditCommand) undo.EditCommand {
 		return cmd
 	}
 	occurrence := s.currentOccurrence(start, end)
+	type ancestorOccurrence struct {
+		session    *snippetSession
+		occurrence int
+	}
+	var ancestors []ancestorOccurrence
+	for cur := s; cur.parent != nil; cur = cur.parent {
+		if occ := cur.parent.currentOccurrence(start, end); occ >= 0 {
+			ancestors = append(ancestors, ancestorOccurrence{session: cur.parent, occurrence: occ})
+		}
+	}
 	cmd.Apply(e.Buf)
 	snippetTransformChain(s, start, end, inserted, s, occurrence)
 	var mirrors []undo.EditCommand
 	if occurrence >= 0 {
 		newText := snippetText(e.Buf, s.stops[occurrence].start, s.stops[occurrence].end)
-		mirrors = e.mirrorSnippetPlaceholder(s, occurrence, newText)
+		mirrors = append(mirrors, e.mirrorSnippetPlaceholder(s, s, occurrence, newText)...)
+	}
+	for _, a := range ancestors {
+		st := a.session.stops[a.occurrence]
+		newText := snippetText(e.Buf, st.start, st.end)
+		mirrors = append(mirrors, e.mirrorSnippetPlaceholder(s, a.session, a.occurrence, newText)...)
 	}
 	e.snippets.version = e.Buf.Version()
 	if len(mirrors) == 0 {
@@ -522,28 +537,30 @@ func snippetText(buf *buffer.Buffer, start, end selection.Position) string {
 }
 
 // mirrorSnippetPlaceholder replaces every other occurrence of the placeholder
-// at occurrence with text. It returns the applied commands.
-func (e *EditorPaneWidget) mirrorSnippetPlaceholder(s *snippetSession, occurrence int, text string) []undo.EditCommand {
-	index := s.stops[occurrence].index
+// at occurrence with text. root is the active top session whose stops must stay
+// valid; target is the session that owns occurrence. It returns the applied
+// commands.
+func (e *EditorPaneWidget) mirrorSnippetPlaceholder(root, target *snippetSession, occurrence int, text string) []undo.EditCommand {
+	index := target.stops[occurrence].index
 	var targets []int
-	for i := range s.stops {
-		if i != occurrence && s.stops[i].index == index {
+	for i := range target.stops {
+		if i != occurrence && target.stops[i].index == index {
 			targets = append(targets, i)
 		}
 	}
 	// Work right to left so earlier edits do not move later targets.
 	slices.SortFunc(targets, func(a, b int) int {
-		if snippetPosLess(s.stops[b].start, s.stops[a].start) {
+		if snippetPosLess(target.stops[b].start, target.stops[a].start) {
 			return -1
 		}
-		if snippetPosLess(s.stops[a].start, s.stops[b].start) {
+		if snippetPosLess(target.stops[a].start, target.stops[b].start) {
 			return 1
 		}
 		return 0
 	})
 	var cmds []undo.EditCommand
 	for _, i := range targets {
-		start, end := s.stops[i].start, s.stops[i].end
+		start, end := target.stops[i].start, target.stops[i].end
 		if snippetText(e.Buf, start, end) == text {
 			continue
 		}
@@ -553,7 +570,7 @@ func (e *EditorPaneWidget) mirrorSnippetPlaceholder(s *snippetSession, occurrenc
 				continue
 			}
 			cmd.Apply(e.Buf)
-			snippetTransformChain(s, spanStart, spanEnd, spanInserted, s, i)
+			snippetTransformChain(root, spanStart, spanEnd, spanInserted, target, i)
 			e.shiftSnippetCursor(spanStart, spanEnd, spanInserted)
 			cmds = append(cmds, cmd)
 		}
