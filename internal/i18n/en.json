@@ -1226,7 +1226,7 @@
   "settings.showTrailingNewline": "Show trailing newline",
   "settings.renderWhitespace": "Render whitespace",
   "settings.whitespaceOff": "Off",
-  "settings.whitespaceBoundary": "Boundary (leading, trailing and interior)",
+  "settings.whitespaceBoundary": "Boundary (marks leading, trailing, and interior whitespace, including tabs)",
   "settings.whitespaceSelection": "Selection",
   "settings.whitespaceTrailing": "Trailing",
   "settings.whitespaceAll": "All",
