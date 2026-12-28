@@ -644,6 +644,7 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 					cell.Attrs |= term.CellAttrHide
 				}
 				if ws := screenCells[x].ws; ws != wsNone && inText && !hide && cell.Style != term.StyleReverse &&
+					textwidth.Rune(whitespaceMarker(ws)) == 1 &&
 					shouldRenderWhitespace(e.RenderWhitespace, lineRunes, colIdx, inAnySel, trailingStart) {
 					cell.Ch = whitespaceMarker(ws)
 					if !isSearchHighlight {

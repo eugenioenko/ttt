@@ -682,7 +682,7 @@ func (e *EditorPaneWidget) renderPhantomRow(surface Surface, y, gutterW, editorW
 	matches := e.DiffOverlay.DeletedMatches[row.bufLine]
 	for x := range editorW {
 		cell := term.Cell{Ch: cells[x].ch, Style: cells[x].style, BgStyle: term.StyleDiffDeleted}
-		if ws := cells[x].ws; ws != wsNone && shouldRenderWhitespace(e.RenderWhitespace, lineRunes, cells[x].bufCol, false, trailingStart) {
+		if ws := cells[x].ws; ws != wsNone && textwidth.Rune(whitespaceMarker(ws)) == 1 && shouldRenderWhitespace(e.RenderWhitespace, lineRunes, cells[x].bufCol, false, trailingStart) {
 			cell.Ch = whitespaceMarker(ws)
 			cell.Style = term.StyleWhitespace
 		}
