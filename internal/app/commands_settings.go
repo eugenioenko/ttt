@@ -308,7 +308,9 @@ func (a *App) ApplySettings(s config.Settings) {
 	var themeBorders *term.BorderSet
 	if a.Screen != nil {
 		theme, ok := config.DefaultTheme(), s.Theme == ""
-		if !ok {
+		if ok {
+			theme.ResolveColors()
+		} else {
 			loaded, err := config.LoadTheme(s.Theme)
 			theme, ok = loaded, err == nil
 		}
@@ -334,7 +336,9 @@ func (a *App) ApplySettings(s config.Settings) {
 		}
 	} else if a.Palette != nil {
 		theme, ok := config.DefaultTheme(), s.Theme == ""
-		if !ok {
+		if ok {
+			theme.ResolveColors()
+		} else {
 			loaded, err := config.LoadTheme(s.Theme)
 			theme, ok = loaded, err == nil
 		}
