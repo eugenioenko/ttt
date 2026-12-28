@@ -367,6 +367,7 @@ func applyEditorGroupSettings(group *ui.EditorGroupWidget, s, prev config.Settin
 	group.InsertSpaces = s.Editor.InsertSpaces
 	group.LineNumbers = s.Editor.LineNumbers
 	group.SetIndentGuides(s.Editor.IndentGuides)
+	group.SetRenderWhitespace(s.Editor.RenderWhitespace)
 	group.SetHighlightFirstIndentGuide(s.Editor.IsHighlightFirstIndentGuideEnabled())
 	group.SetFullLineSelection(s.Editor.FullLineSelection)
 	group.GutterStyle = s.Editor.GutterStyle

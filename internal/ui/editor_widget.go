@@ -45,6 +45,7 @@ type EditorPaneWidget struct {
 	UseTabs                          bool
 	LineNumbers                      bool
 	IndentGuides                     bool
+	RenderWhitespace                 string
 	DisableFirstIndentGuideHighlight bool
 	FullLineSelection                bool
 	GutterStyle                      string

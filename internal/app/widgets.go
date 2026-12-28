@@ -502,6 +502,7 @@ func newEditorGroup(s *config.Settings, borders *term.BorderSet, bracketStyles [
 	editorGroup.SetFileIconMode(s.Appearance.Icons)
 	editorGroup.InsertSpaces = s.Editor.InsertSpaces
 	editorGroup.SetIndentGuides(s.Editor.IndentGuides)
+	editorGroup.SetRenderWhitespace(s.Editor.RenderWhitespace)
 	editorGroup.SetHighlightFirstIndentGuide(s.Editor.IsHighlightFirstIndentGuideEnabled())
 	editorGroup.SetFullLineSelection(s.Editor.FullLineSelection)
 	editorGroup.InsertFinalNewline = s.Editor.InsertFinalNewline

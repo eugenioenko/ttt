@@ -362,6 +362,16 @@ func wordWrapBreakItems() []widgets.SelectItem {
 	}
 }
 
+func whitespaceItems() []widgets.SelectItem {
+	return []widgets.SelectItem{
+		{ID: config.WhitespaceOff, Label: i18n.Text("settings.whitespaceOff")},
+		{ID: config.WhitespaceBoundary, Label: i18n.Text("settings.whitespaceBoundary")},
+		{ID: config.WhitespaceSelection, Label: i18n.Text("settings.whitespaceSelection")},
+		{ID: config.WhitespaceTrailing, Label: i18n.Text("settings.whitespaceTrailing")},
+		{ID: config.WhitespaceAll, Label: i18n.Text("settings.whitespaceAll")},
+	}
+}
+
 func diffModeItems() []widgets.SelectItem {
 	return []widgets.SelectItem{
 		{ID: config.DiffModeSplit, Label: i18n.Text("menu.split")},

@@ -35,28 +35,29 @@ type DiffEditorWidget struct {
 	newLines  []string
 	gapByLine map[int]int
 
-	extended        bool
-	contextMode     DiffContextMode
-	contextExplicit bool
-	contextLoaded   bool
-	expandedGaps    map[int]bool
-	pendingGap      int
-	mode            DiffMode
-	modeExplicit    bool
-	wrapMode        DiffWrapMode
-	wrapExplicit    bool
-	highContrast    bool
-	signs           bool
-	signsColor      bool
-	gutterHighlight bool
-	colorNumbers    bool
-	gapChevron      rune
-	emphasizeGaps   bool
-	scrollMarks     bool
-	legacyGlyphs    bool
-	hoveredGap      int
-	focusedGap      *int
-	minGutter       int
+	extended         bool
+	contextMode      DiffContextMode
+	contextExplicit  bool
+	contextLoaded    bool
+	expandedGaps     map[int]bool
+	pendingGap       int
+	mode             DiffMode
+	modeExplicit     bool
+	wrapMode         DiffWrapMode
+	wrapExplicit     bool
+	highContrast     bool
+	signs            bool
+	signsColor       bool
+	gutterHighlight  bool
+	colorNumbers     bool
+	gapChevron       rune
+	emphasizeGaps    bool
+	scrollMarks      bool
+	legacyGlyphs     bool
+	hoveredGap       int
+	focusedGap       *int
+	minGutter        int
+	renderWhitespace string
 
 	OnFetchExtended func(dv *DiffEditorWidget)
 	// OnRecompute runs after an editable diff takes a recomputed diff, which
@@ -442,6 +443,13 @@ func (d *DiffEditorWidget) setGutterStyle(style string) {
 func (d *DiffEditorWidget) SetIndentGuides(enabled bool) {
 	for _, p := range d.viewPanes() {
 		p.IndentGuides = enabled
+	}
+}
+
+func (d *DiffEditorWidget) SetRenderWhitespace(mode string) {
+	d.renderWhitespace = mode
+	for _, p := range d.viewPanes() {
+		p.RenderWhitespace = mode
 	}
 }
 

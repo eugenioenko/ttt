@@ -189,6 +189,7 @@ All editor settings are nested under the `editor` key.
 | `editor.autoClosing.plainText` | bool | `false` | Also enable pairing in plain text, unnamed buffers, and files with no recognized grammar |
 | `editor.lineNumbers` | bool | `true` | Show line numbers in the gutter |
 | `editor.indentGuides` | bool | `false` | Draw vertical guides at each indentation level |
+| `editor.renderWhitespace` | string | `"off"` | Whitespace markers: `"off"`, `"boundary"` (leading and trailing, plus runs that are not a single space between words), `"selection"`, `"trailing"`, or `"all"` (`·` for spaces, `→` for tabs). Theme key: `editor.whitespace` |
 | `editor.showTrailingNewline` | bool | `true` | Show an empty last line when the file ends with a newline |
 | `editor.cursorStyle` | string | `""` | Cursor style: `"block"`, `"underline"`, or `"bar"` |
 | `editor.formatOnSave` | bool | `false` | Auto-format the document via LSP on save |
