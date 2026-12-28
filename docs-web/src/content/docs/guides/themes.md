@@ -45,15 +45,22 @@ mkdir -p ~/.config/ttt/themes
 cp internal/config/themes/monokai.json ~/.config/ttt/themes/my-theme.json
 ```
 
-Set it in `settings.json`:
+Select it in `settings.json` and optionally enable automatic reload:
 
 ```json
 {
-  "theme": "my-theme"
+  "theme": "my-theme",
+  "appearance": {
+    "themeAutoReload": true
+  }
 }
 ```
 
-Restart TTT (or switch themes) to pick up changes.
+After editing `settings.json`, run **Reload Settings** from the command palette or restart TTT. You can also enable automatic reload in **Settings > Appearance > Theme** and press **Apply**.
+
+By default, `appearance.themeAutoReload` is off. When enabled, TTT watches only the selected external theme file. If the file is temporarily missing or invalid, TTT reports the error and keeps the current colors until you save a valid theme. Embedded themes have no file to watch.
+
+To reload the selected theme without rereading `settings.json`, run **Theme: Reload Active Theme** from the command palette. Plugins can run the same command using `ttt.exec_command("theme.reload")`.
 
 To use your terminal's native colors instead of the theme's, set foreground/background to empty strings in your theme file.
 

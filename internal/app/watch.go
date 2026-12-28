@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/eugenioenko/ttt/v2/internal/config"
 	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
 	"github.com/eugenioenko/ttt/v2/internal/i18n"
 	"github.com/eugenioenko/ttt/v2/internal/watcher"
@@ -44,15 +45,18 @@ func (a *App) StartWatcher() {
 		return
 	}
 	a.Watcher = w
+	a.syncThemeWatch()
 }
 
-// SyncWatched points the watcher at the currently open files and the
-// directories currently shown in the explorer. Cheap to call frequently.
+// SyncWatched runs on input events, so the active theme path is resolved separately.
 func (a *App) SyncWatched() {
 	if a.Watcher == nil {
 		return
 	}
 	var paths []string
+	if a.themeWatchPath != "" {
+		paths = append(paths, a.themeWatchPath)
+	}
 	for _, group := range a.editorGroups() {
 		paths = append(paths, group.OpenFilePaths()...)
 	}
@@ -65,13 +69,49 @@ func (a *App) SyncWatched() {
 	}
 }
 
+func (a *App) syncThemeWatch() {
+	if a.Watcher == nil || a.Settings == nil {
+		return
+	}
+	name := ""
+	if a.Settings.Appearance.ThemeAutoReload {
+		name = a.Settings.Theme
+	}
+	path, _ := config.ExternalThemePath(name)
+	// Keep watching the same selection across a temporary deletion.
+	if name == a.themeWatchName && path == "" {
+		return
+	}
+	a.themeWatchName = name
+	if path != a.themeWatchPath {
+		a.themeWatchPath = path
+		a.SyncWatched()
+	}
+}
+
+func (a *App) isWatchedTheme(path string) bool {
+	return a.themeWatchPath != "" && samePath(path, a.themeWatchPath)
+}
+
 // HandleFileChanged reconciles an open buffer with a change detected on disk.
 // A clean buffer is reloaded silently up to the size limit; a buffer with unsaved edits is left
 // untouched (the save path still guards against clobbering) and the user is
 // warned. The recorded disk state of a dirty buffer is deliberately not
 // updated, so the save-time conflict check keeps working.
-// A missing file is unwatched without changing the buffer contents.
 func (a *App) HandleFileChanged(path string) {
+	if a.isWatchedTheme(path) {
+		a.reloadActiveTheme(false)
+		// The watcher deduplicates absolute paths, but tabs use the exact path they opened.
+		for _, group := range a.editorGroups() {
+			for _, openPath := range group.OpenFilePaths() {
+				if samePath(path, openPath) {
+					a.handleFileChanged(openPath, os.Stat)
+					return
+				}
+			}
+		}
+		return
+	}
 	a.handleFileChanged(path, os.Stat)
 }
 
@@ -90,7 +130,8 @@ func (a *App) handleFileChanged(path string, stat func(string) (os.FileInfo, err
 	info, err := stat(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			if a.Watcher != nil {
+			// A generator may recreate the active theme after deleting it.
+			if a.Watcher != nil && !a.isWatchedTheme(path) {
 				a.Watcher.UnwatchMissing(path)
 			}
 		} else {

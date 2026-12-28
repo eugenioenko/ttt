@@ -1,7 +1,9 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -147,6 +149,41 @@ func LoadTheme(name string) (ThemeConfig, error) {
 	data, err := themes.FS.ReadFile(themeFile)
 	if err != nil {
 		return theme, err
+	}
+	if err := json.Unmarshal(data, &theme); err != nil {
+		return theme, err
+	}
+	theme.ResolveColors()
+	return theme, nil
+}
+
+func ExternalThemePath(name string) (string, bool) {
+	if name == "" {
+		return "", false
+	}
+	for _, dir := range configPaths() {
+		path := filepath.Join(dir, "themes", name+".json")
+		file, err := os.Open(path)
+		if err != nil {
+			continue
+		}
+		info, err := file.Stat()
+		_ = file.Close()
+		if err == nil && !info.IsDir() {
+			return path, true
+		}
+	}
+	return "", false
+}
+
+func LoadExternalTheme(path string) (ThemeConfig, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return DefaultTheme(), err
+	}
+	theme := DefaultTheme()
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return theme, errors.New("theme must be a JSON object")
 	}
 	if err := json.Unmarshal(data, &theme); err != nil {
 		return theme, err

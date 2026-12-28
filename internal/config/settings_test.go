@@ -10,6 +10,27 @@ import (
 	"testing"
 )
 
+func TestThemeAutoReloadRoundTrip(t *testing.T) {
+	dir := withTempConfigDir(t)
+	if DefaultSettings().Appearance.ThemeAutoReload {
+		t.Fatal("auto reload must default off")
+	}
+	path := filepath.Join(dir, "settings.json")
+	requireNoError(t, os.WriteFile(path, []byte(`{"appearance":{"themeAutoReload":true}}`), 0600))
+	s, err := ReadSettings()
+	requireNoError(t, err)
+	if !s.Appearance.ThemeAutoReload {
+		t.Fatal("appearance.themeAutoReload was ignored")
+	}
+	requireNoError(t, SaveSettings(s))
+	saved, err := ReadSettingsObject(path)
+	requireNoError(t, err)
+	appearance, _ := saved["appearance"].(map[string]any)
+	if appearance["themeAutoReload"] != true || saved["themeAutoReload"] != nil {
+		t.Fatal("auto reload must be saved only under appearance")
+	}
+}
+
 func TestDefaultSettings(t *testing.T) {
 	s := DefaultSettings()
 	if s.Editor.TabSize != 4 {

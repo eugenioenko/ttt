@@ -11,6 +11,7 @@
     "icons": "none",
     "scrollbarGlyphs": "blocks",
     "colorDepth": "auto",
+    "themeAutoReload": false,
     "pointerShapes": true,
     "highlightActiveGroupBorder": true,
     "highlightDividers": true,
