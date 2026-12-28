@@ -414,6 +414,21 @@ func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit
 			NewText: edit.NewText,
 		})
 	}
+	// The server only knows about the primary cursor. Its import edit can
+	// replace a secondary word, but an insertion at the word's start is safe.
+	for _, edit := range additional {
+		for i := len(ranges) - 1; i >= 0 && len(ranges) > 1; i-- {
+			if i == editor.Multi.Primary || !lspRangesIntersect(ranges[i], edit.Range) {
+				continue
+			}
+			if edit.Range.Start == edit.Range.End && edit.Range.Start == ranges[i].Start {
+				continue
+			}
+			c := editor.Multi.Cursors[i]
+			a.EditorGroup.ToggleCursor(c.Line, c.Col)
+			ranges = slices.Delete(ranges, i, i+1)
+		}
+	}
 	orderedAdditional := slices.Clone(additional)
 	sortTextEdits(orderedAdditional)
 	reverseSamePositionTextEdits(orderedAdditional)

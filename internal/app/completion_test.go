@@ -628,6 +628,38 @@ func TestCompletionSameLineWithOneImport(t *testing.T) {
 	}
 }
 
+func TestCompletionImportAtSecondaryCursor(t *testing.T) {
+	const oldImport = "import { x } from 'lib';"
+	const newImport = "import { x, xyz } from 'lib';"
+	const original = oldImport + "\nx\nx\n"
+	for _, tc := range []struct {
+		start, end int
+		text, want string
+		cursors    int
+	}{
+		{0, len(oldImport), newImport, newImport, 2},
+		{9, 9, "y, ", "import { y, xyz } from 'lib';", 3},
+		{10, 10, ", y", "import { xyz, y } from 'lib';", 3},
+	} {
+		a := completionTestApp(t, "a.js", original)
+		g := a.EditorGroup
+		moveCursor(a, 1, 1)
+		g.AddCursor(0, 10)
+		g.AddCursor(2, 1)
+		a.insertCompletion(ui.CompletionItem{
+			Label:           "xyz",
+			AdditionalEdits: []ui.AdditionalEdit{{StartCol: tc.start, EndCol: tc.end, NewText: tc.text}},
+		}, nil)
+		if got := strings.Join(g.ActiveBuffer().Lines, "\n"); got != tc.want+"\nxyz\nxyz\n" || g.MultiCursorCount() != tc.cursors {
+			t.Errorf("edit %q gave %q, cursors=%d", tc.text, got, g.MultiCursorCount())
+		}
+		g.Undo()
+		if got := strings.Join(g.ActiveBuffer().Lines, "\n"); got != original {
+			t.Errorf("undo = %q", got)
+		}
+	}
+}
+
 func TestCompletionMultiCursorSnippet(t *testing.T) {
 	a := completionTestApp(t, "a.js", "  cal\ncal\n")
 	g := a.EditorGroup
