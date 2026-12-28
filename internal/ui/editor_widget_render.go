@@ -643,15 +643,17 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 				if hide {
 					cell.Attrs |= term.CellAttrHide
 				}
+				markedWS := false
 				if ws := screenCells[x].ws; ws != wsNone && inText && !hide && cell.Style != term.StyleReverse &&
 					textwidth.Rune(whitespaceMarker(ws)) == 1 &&
 					shouldRenderWhitespace(e.RenderWhitespace, lineRunes, colIdx, inAnySel, trailingStart) {
 					cell.Ch = whitespaceMarker(ws)
+					markedWS = true
 					if !isSearchHighlight {
 						cell.Style = term.StyleWhitespace
 					}
 				}
-				if e.IndentGuides && !isSearchHighlight && cell.Style != term.StyleReverse && (blankLine || (screenCells[x].bufCol >= 0 && screenCells[x].bufCol < indentRunes)) {
+				if e.IndentGuides && !markedWS && !isSearchHighlight && cell.Style != term.StyleReverse && (blankLine || (screenCells[x].bufCol >= 0 && screenCells[x].bufCol < indentRunes)) {
 					visualCol := leftCol + x
 					if e.WordWrap {
 						visualCol = segmentVisualCol + x
