@@ -382,33 +382,15 @@ func (s *SearchWidget) streamFiles(ctx context.Context, gen uint64, groups *[]Se
 		return
 	}
 
-	opts := s.searchOptions()
-	args := search.BaseArgs(opts, true)
+	cmds, dirs := search.ListCommands(ctx, s.searchOptions(), s.WorkDirs)
 	var failure string
-	if strings.Contains(opts.Include, "/") || strings.Contains(opts.Exclude, "/") {
-		// A slash anchors a ripgrep glob to its working directory.
-		roots := make([]string, len(s.WorkDirs))
-		for i, dir := range s.WorkDirs {
-			root, err := filepath.Abs(dir)
-			if err != nil {
-				root = dir
-			}
-			roots[i] = root
+	for _, cmd := range cmds {
+		if message := s.streamCommand(gen, groups, cmd, dirs); failure == "" {
+			failure = message
 		}
-		for _, root := range roots {
-			// "." and not root: the globs would not match below a symlinked root.
-			cmd := exec.CommandContext(ctx, "rg", append(args, ".")...)
-			cmd.Dir = root
-			if message := s.streamCommand(gen, groups, cmd, roots); failure == "" {
-				failure = message
-			}
-			if ctx.Err() != nil {
-				break
-			}
+		if ctx.Err() != nil {
+			break
 		}
-	} else {
-		cmd := exec.CommandContext(ctx, "rg", append(args, s.WorkDirs...)...)
-		failure = s.streamCommand(gen, groups, cmd, s.WorkDirs)
 	}
 	if ctx.Err() == nil {
 		s.sendBatch(&SearchBatch{Gen: gen, Groups: *groups, Done: true, Error: failure})
