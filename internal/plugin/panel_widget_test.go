@@ -5,6 +5,8 @@ import (
 
 	"github.com/eugenioenko/ttt/v2/internal/term"
 	"github.com/eugenioenko/ttt/v2/internal/widgets"
+	"github.com/gdamore/tcell/v3"
+	lua "github.com/yuin/gopher-lua"
 )
 
 type mockSurface struct {
@@ -364,5 +366,88 @@ func assertOptionalCheckedEntries(t *testing.T, surface string, entries []widget
 	}
 	if entries[3].Checked == nil || !*entries[3].Checked {
 		t.Errorf("%s checked entry = %+v, want non-nil true", surface, entries[3])
+	}
+}
+
+func newArrowKeyPanel(t *testing.T) *PluginPanelWidget {
+	t.Helper()
+	p := &Plugin{
+		Enabled: true,
+		Name:    "test",
+		Granted: PermissionSet{PanelSidebar: true},
+	}
+	p.State = NewSandbox()
+	t.Cleanup(p.State.Close)
+	setupTTTModule(p.State, p)
+
+	err := p.State.DoString(`
+		selIndex = 0
+		lastKey = ""
+		function arrowRender(panel)
+			panel:input({ placeholder = "filter", autofocus = true })
+			panel:table({
+				columns = { { label = "Name" } },
+				rows = { { "a" }, { "b" }, { "c" } },
+				on_select = function(i) selIndex = i end,
+			})
+		end
+		function arrowEvent(ev) lastKey = ev.key end
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	renderFn, ok := p.State.GetGlobal("arrowRender").(*lua.LFunction)
+	if !ok {
+		t.Fatal("arrowRender is not a function")
+	}
+	eventFn, ok := p.State.GetGlobal("arrowEvent").(*lua.LFunction)
+	if !ok {
+		t.Fatal("arrowEvent is not a function")
+	}
+	pw := NewPluginPanelWidget(p, renderFn, eventFn)
+	pw.Render(newMockSurface(40, 10))
+	pw.SetFocused(true)
+	pw.FocusAutofocusInput()
+	return pw
+}
+
+func TestPluginPanelUnfocusedTableIgnoresArrowKeys(t *testing.T) {
+	pw := newArrowKeyPanel(t)
+	if _, ok := pw.state.focus.Focused().(*widgets.InputWidget); !ok {
+		t.Fatalf("focused %T, want the autofocus input", pw.state.focus.Focused())
+	}
+
+	pw.HandleEvent(tcell.NewEventKey(tcell.KeyDown, "", tcell.ModNone))
+
+	if got := pw.plugin.State.GetGlobal("selIndex"); got != lua.LNumber(0) {
+		t.Fatalf("unfocused table selection moved: selIndex = %v, want 0", got)
+	}
+	if got := pw.plugin.State.GetGlobal("lastKey"); got != lua.LString("Down") {
+		t.Fatalf("on_event key = %v, want Down", got)
+	}
+	if _, ok := pw.state.focus.Focused().(*widgets.InputWidget); !ok {
+		t.Fatalf("focused %T, want the input to keep focus", pw.state.focus.Focused())
+	}
+}
+
+func TestPluginPanelFocusedTableNavigatesWithArrows(t *testing.T) {
+	pw := newArrowKeyPanel(t)
+	var tableWidget *widgets.TableWidget
+	for _, item := range pw.state.focus.Items() {
+		if tw, ok := item.(*widgets.TableWidget); ok {
+			tableWidget = tw
+		}
+	}
+	if tableWidget == nil {
+		t.Fatal("no table widget among focus items")
+	}
+	if !pw.state.focus.Focus(tableWidget) {
+		t.Fatal("could not focus the table")
+	}
+
+	pw.HandleEvent(tcell.NewEventKey(tcell.KeyDown, "", tcell.ModNone))
+
+	if got := pw.plugin.State.GetGlobal("selIndex"); got != lua.LNumber(2) {
+		t.Fatalf("focused table selection = %v, want 2", got)
 	}
 }

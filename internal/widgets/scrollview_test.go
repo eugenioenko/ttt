@@ -717,3 +717,28 @@ func TestScrollViewRewrapsParagraphWhenItNarrows(t *testing.T) {
 		t.Fatal("no scrollbar once the rewrapped paragraph overflows")
 	}
 }
+
+func TestScrollViewFocusedDoesNotForwardKeysToUnfocusedTable(t *testing.T) {
+	var selections []int
+	tbl := NewTableWidget(TableConfig{
+		Columns:  []TableColumn{{Label: "Name", Width: 10}},
+		Rows:     [][]string{{"a"}, {"b"}, {"c"}},
+		OnSelect: func(i int) { selections = append(selections, i) },
+	})
+	sv := NewScrollViewWidget(NewVStackWidget(tbl))
+	sv.KeyScroll = true
+	renderWidget(sv, 0, 0, 40, 10)
+
+	sv.SetFocused(true)
+	sv.HandleEvent(tcell.NewEventKey(tcell.KeyDown, "", tcell.ModNone))
+	if tbl.selected != 0 || len(selections) != 0 {
+		t.Fatalf("focused scroll view moved unfocused table: selected=%d selections=%v", tbl.selected, selections)
+	}
+
+	sv.SetFocused(false)
+	tbl.SetFocused(true)
+	sv.HandleEvent(tcell.NewEventKey(tcell.KeyDown, "", tcell.ModNone))
+	if tbl.selected != 1 {
+		t.Fatalf("focused table did not navigate through scroll view: selected=%d", tbl.selected)
+	}
+}
