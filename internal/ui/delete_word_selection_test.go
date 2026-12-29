@@ -123,3 +123,38 @@ func TestDeleteWordDeletesEverySelection(t *testing.T) {
 		}
 	}
 }
+
+func TestUndoDeleteWordAtEveryCursorPlacesCaretLikeOneCursor(t *testing.T) {
+	left := (*EditorPaneWidget).DeleteWordLeft
+	right := (*EditorPaneWidget).DeleteWordRight
+	for _, tc := range []struct {
+		name     string
+		selected bool
+		remove   func(*EditorPaneWidget)
+		col      int
+	}{
+		{"left with selections", true, left, 7},
+		{"right with selections", true, right, 7},
+		{"left without selections", false, left, 7},
+		{"right without selections", false, right, 4},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newMultiCursorEditor([]string{"foo foo"}, [][2]int{{0, tc.col - 4}, {0, tc.col}})
+			if tc.selected {
+				e = newEditorWithLines("foo foo")
+				e.Selection = &selection.Selection{}
+				e.Selection.Start(0, 0)
+				e.Cursor.Col = 3
+				e.SelectAllOccurrences()
+			}
+			e.Undo = &undo.UndoStack{}
+			tc.remove(e)
+			if got := e.Buf.Lines[0]; got != " " {
+				t.Fatalf("deleted=%q, want a space", got)
+			}
+			if pos := e.Undo.Undo(e.Buf); pos == nil || pos.Line != 0 || pos.Col != tc.col {
+				t.Fatalf("undo caret=%+v, want 0:%d", pos, tc.col)
+			}
+		})
+	}
+}

@@ -280,6 +280,7 @@ func (e *EditorPaneWidget) multiExecDelete() {
 // multiDeleteWord deletes the selection, or else the word beside the cursor, at every cursor.
 func (e *EditorPaneWidget) multiDeleteWord(right bool) {
 	e.syncToMulti()
+	wordStarts := map[[2]int]bool{}
 	for i := range e.Multi.Cursors {
 		cs := &e.Multi.Cursors[i]
 		if cs.Sel.Active {
@@ -287,6 +288,7 @@ func (e *EditorPaneWidget) multiDeleteWord(right bool) {
 		}
 		cs.Line, cs.Col = e.Buf.ClampPosition(cs.Line, cs.Col)
 		cs.Sel.Start(cs.Line, cs.Col)
+		wordStarts[[2]int{cs.Line, cs.Col}] = right
 		runes := []rune(e.Buf.Lines[cs.Line])
 		if right {
 			cs.Col = wordBoundaryRight(runes, cs.Col)
@@ -308,7 +310,7 @@ func (e *EditorPaneWidget) multiDeleteWord(right bool) {
 		cmd := &undo.DeleteSelectionCommand{
 			StartLine: start.Line, StartCol: start.Col,
 			EndLine: end.Line, EndCol: end.Col,
-			Forward: right,
+			Forward: wordStarts[[2]int{start.Line, start.Col}],
 		}
 		e.applyAutoClosingEdit(cmd)
 		cmds = append(cmds, cmd)
