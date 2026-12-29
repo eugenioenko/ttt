@@ -273,6 +273,10 @@ func (e *EditorPaneWidget) MoveWordRight(shift bool) {
 }
 
 func (e *EditorPaneWidget) DeleteWordLeft() {
+	if e.isMultiActive() {
+		e.multiDeleteWord(false)
+		return
+	}
 	if e.Selection != nil && e.Selection.Active {
 		e.deleteSelection()
 		e.clampCursor()
@@ -295,6 +299,10 @@ func (e *EditorPaneWidget) DeleteWordLeft() {
 }
 
 func (e *EditorPaneWidget) DeleteWordRight() {
+	if e.isMultiActive() {
+		e.multiDeleteWord(true)
+		return
+	}
 	if e.Selection != nil && e.Selection.Active {
 		e.deleteSelection()
 		e.clampCursor()

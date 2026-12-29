@@ -277,6 +277,59 @@ func (e *EditorPaneWidget) multiExecDelete() {
 	e.syncFromMulti()
 }
 
+// multiDeleteWord deletes the selection, or else the word beside the cursor, at every cursor.
+func (e *EditorPaneWidget) multiDeleteWord(right bool) {
+	e.syncToMulti()
+	wordStarts := map[[2]int]bool{}
+	for i := range e.Multi.Cursors {
+		cs := &e.Multi.Cursors[i]
+		if cs.Sel.Active {
+			continue
+		}
+		cs.Line, cs.Col = e.Buf.ClampPosition(cs.Line, cs.Col)
+		cs.Sel.Start(cs.Line, cs.Col)
+		wordStarts[[2]int{cs.Line, cs.Col}] = right
+		runes := []rune(e.Buf.Lines[cs.Line])
+		if right {
+			cs.Col = wordBoundaryRight(runes, cs.Col)
+		} else {
+			cs.Col = wordBoundaryLeft(runes, cs.Col)
+		}
+	}
+	// Cursors in the same word cover overlapping text.
+	e.Multi.MergeSelections()
+
+	version, prevLines := e.Buf.Version(), len(e.Buf.Lines)
+	var cmds []undo.EditCommand
+	for i := len(e.Multi.Cursors) - 1; i >= 0; i-- {
+		cs := &e.Multi.Cursors[i]
+		if !cs.Sel.Active {
+			continue
+		}
+		start, end := cs.Sel.Range(cs.Line, cs.Col)
+		cmd := &undo.DeleteSelectionCommand{
+			StartLine: start.Line, StartCol: start.Col,
+			EndLine: end.Line, EndCol: end.Col,
+			Forward: wordStarts[[2]int{start.Line, start.Col}],
+		}
+		e.applyAutoClosingEdit(cmd)
+		cmds = append(cmds, cmd)
+		cs.Line, cs.Col = start.Line, start.Col
+		cs.Sel.Clear()
+		e.adjustLaterCursors(i, start, end)
+	}
+	if len(cmds) > 0 {
+		if e.Undo != nil {
+			e.Undo.Push(&undo.BatchCommand{Commands: cmds})
+		}
+		e.bufferDirty = true
+	}
+	e.Multi.Deduplicate()
+	e.syncFromMulti()
+	e.refreshFoldsAfterEdit(version, prevLines)
+	e.scrollViewport()
+}
+
 func (e *EditorPaneWidget) multiExecEnter() {
 	e.normalizeMultiCursors()
 	var cmds []undo.EditCommand
