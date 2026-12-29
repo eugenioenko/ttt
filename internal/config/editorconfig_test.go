@@ -223,3 +223,19 @@ tab_width = 8
 		}
 	}
 }
+
+func TestEditorConfigByteOrderMark(t *testing.T) {
+	outer := t.TempDir()
+	inner := filepath.Join(outer, "project")
+	requireNoError(t, os.Mkdir(inner, 0755))
+	requireNoError(t, os.WriteFile(filepath.Join(outer, ".editorconfig"), []byte("\ufeff[*]\nindent_size = 8\n"), 0644))
+	if got := LoadEditorConfig(filepath.Join(outer, "main.go")).IndentSize; got != 8 {
+		t.Errorf("section on the first line: expected indent_size 8, got %d", got)
+	}
+
+	requireNoError(t, os.WriteFile(filepath.Join(outer, ".editorconfig"), []byte("[*]\nindent_size = 8\n"), 0644))
+	requireNoError(t, os.WriteFile(filepath.Join(inner, ".editorconfig"), []byte("\ufeffroot = true\n\n[*.go]\nindent_style = tab\n"), 0644))
+	if got := LoadEditorConfig(filepath.Join(inner, "main.go")).IndentSize; got != 0 {
+		t.Errorf("root on the first line: expected the outer indent_size to be ignored, got %d", got)
+	}
+}

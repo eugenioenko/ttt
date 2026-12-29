@@ -74,7 +74,7 @@ func isRoot(path string) bool {
 	defer func() { _ = f.Close() }()
 	scanner := bufio.NewScanner(f)
 	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
+		line := strings.TrimSpace(strings.TrimPrefix(scanner.Text(), "\ufeff"))
 		if line == "" || line[0] == '#' || line[0] == ';' {
 			continue
 		}
@@ -101,7 +101,7 @@ func parseEditorConfigFile(path string) []editorConfigSection {
 
 	scanner := bufio.NewScanner(f)
 	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
+		line := strings.TrimSpace(strings.TrimPrefix(scanner.Text(), "\ufeff"))
 		if line == "" || line[0] == '#' || line[0] == ';' {
 			continue
 		}
