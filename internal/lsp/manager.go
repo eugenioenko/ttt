@@ -123,15 +123,18 @@ func (m *Manager) UpdateConfig(cfg *config.LSPSettings) {
 	m.config = cloneLSPConfig(cfg)
 }
 
-// serverConfigs returns the server map. Installed maps are never
-// mutated, so callers may read the snapshot without holding the lock.
-func (m *Manager) serverConfigs() map[string]config.LSPServerConfig {
+// Installed settings are replaced as a unit and can be read after unlocking.
+func (m *Manager) configSnapshot() config.LSPSettings {
 	m.configMu.RLock()
 	defer m.configMu.RUnlock()
 	if m.config == nil {
-		return nil
+		return config.LSPSettings{}
 	}
-	return m.config.Servers
+	return *m.config
+}
+
+func (m *Manager) serverConfigs() map[string]config.LSPServerConfig {
+	return m.configSnapshot().Servers
 }
 
 // clientKey identifies one server process by the root it was initialized in.

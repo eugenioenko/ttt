@@ -49,3 +49,27 @@ func TestManagerUpdateConfigSyncsPersistedServers(t *testing.T) {
 		t.Fatalf("server b after caller mutation = %v, want %v", got, []string{"new-b"})
 	}
 }
+
+func TestManagerSharedRootDuringConfigUpdate(t *testing.T) {
+	root := t.TempDir()
+	cfg := &config.LSPSettings{Servers: map[string]config.LSPServerConfig{
+		"go": {Command: []string{"gopls"}},
+	}}
+	m := NewManager(cfg)
+	m.SetFolders([]string{root})
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for range 100 {
+			m.UpdateConfig(cfg)
+		}
+	}()
+	for range 100 {
+		if got := m.SharedRoot("go", root); got != root {
+			t.Errorf("SharedRoot = %q, want %q", got, root)
+			break
+		}
+	}
+	<-done
+}

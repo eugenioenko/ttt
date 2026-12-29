@@ -22,10 +22,11 @@ func multiDiagnosticApp(t *testing.T) (*App, string, string) {
 	requireNoError(t, os.Mkdir(src, 0o755))
 	requireNoError(t, os.WriteFile(filepath.Join(dir, "go.mod"), nil, 0o644))
 	langs := map[string]string{".go": "go"}
-	a.LspManager = lsp.NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{
+	a.Settings.LSP.Servers = map[string]config.LSPServerConfig{
 		"go":   {Command: []string{exe}, Languages: langs, RootMarkers: []string{"go.mod"}},
 		"lint": {Command: []string{exe}, Languages: langs, Order: 1},
-	}})
+	}
+	a.LspManager = lsp.NewManager(&a.Settings.LSP)
 	t.Cleanup(a.LspManager.Shutdown)
 	t.Cleanup(a.CloseTasks)
 	open := func(name string) string {

@@ -598,6 +598,24 @@ func TestWorkspaceSymbolTargetsByPathWithoutLanguage(t *testing.T) {
 	}
 }
 
+func TestWorkspaceSymbolTargetsReuseSharedServer(t *testing.T) {
+	a := completionTestApp(t, "a.go", "package test\n")
+	first, second := t.TempDir(), t.TempDir()
+	a.Workspace.AddFolder(first)
+	a.Workspace.AddFolder(second)
+	a.LspManager = lsp.NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{
+		"shared":  {Command: []string{"gopls"}},
+		"private": {Command: []string{"gopls"}, RootMarkers: []string{"go.mod"}, Order: 1},
+	}})
+
+	targets := a.workspaceSymbolTargets("", "")
+	if len(targets) != 3 || targets[0].Server != "shared" || targets[0].root != a.Workspace.Primary() ||
+		targets[1].Server != "private" || targets[2].Server != "private" ||
+		targets[1].root != first || targets[2].root != second {
+		t.Fatalf("targets = %+v, want one shared client and one private client per folder", targets)
+	}
+}
+
 func TestWorkspaceSymbolQueryRecomputesTargets(t *testing.T) {
 	a := completionTestApp(t, "a.go", "package test\n")
 	path := a.EditorGroup.ActiveFilePath()

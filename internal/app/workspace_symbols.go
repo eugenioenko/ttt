@@ -199,9 +199,17 @@ func (a *App) workspaceSymbolTargets(path, lang string) []lspDocumentTarget {
 	if a.LspManager == nil || !a.Settings.LSP.IsEnabled() {
 		return nil
 	}
-	var targets []lspDocumentTarget
 	roots := a.Workspace.Paths()
+	if len(roots) == 0 {
+		return nil
+	}
+	a.LspManager.SetFolders(roots)
+	var targets []lspDocumentTarget
 	for _, server := range a.LspManager.ConfiguredServers() {
+		if root := a.LspManager.SharedRoot(server, roots[0]); root != "" {
+			targets = append(targets, lspDocumentTarget{Server: server, root: root})
+			continue
+		}
 		for _, root := range roots {
 			targets = append(targets, lspDocumentTarget{Server: server, root: root})
 		}
