@@ -387,16 +387,21 @@ func (s *SearchWidget) streamFiles(ctx context.Context, gen uint64, groups *[]Se
 	var failure string
 	if strings.Contains(opts.Include, "/") || strings.Contains(opts.Exclude, "/") {
 		// A slash anchors a ripgrep glob to its working directory.
-		for _, dir := range s.WorkDirs {
+		roots := make([]string, len(s.WorkDirs))
+		for i, dir := range s.WorkDirs {
 			root, err := filepath.Abs(dir)
 			if err != nil {
-				failure = rgFailure(err)
-				break
+				root = dir
 			}
+			roots[i] = root
+		}
+		for _, root := range roots {
 			cmd := exec.CommandContext(ctx, "rg", append(args, root)...)
 			cmd.Dir = root
-			failure = s.streamCommand(gen, groups, cmd, []string{root})
-			if failure != "" || ctx.Err() != nil {
+			if message := s.streamCommand(gen, groups, cmd, roots); failure == "" {
+				failure = message
+			}
+			if ctx.Err() != nil {
 				break
 			}
 		}
@@ -419,6 +424,11 @@ func (s *SearchWidget) streamCommand(gen uint64, groups *[]SearchFileGroup, cmd 
 	}
 
 	groupMap := map[string]int{}
+	// Workspace folders can overlap: a file listed twice would be replaced twice.
+	listed := map[string]bool{}
+	for _, group := range *groups {
+		listed[group.FilePath] = true
+	}
 	reader := search.NewMessageReader(stdout)
 	var readErr error
 	first := true
@@ -453,6 +463,9 @@ func (s *SearchWidget) streamCommand(gen uint64, groups *[]SearchFileGroup, cmd 
 		absPath := filePath
 		if !filepath.IsAbs(absPath) && len(dirs) > 0 {
 			absPath = filepath.Join(dirs[0], absPath)
+		}
+		if listed[absPath] {
+			continue
 		}
 		relPath := filePath
 		for _, d := range dirs {

@@ -585,3 +585,39 @@ func TestSearchGlobsRelativeToEachWorkspaceFolder(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchGlobsWithOverlappingAndMissingFolders(t *testing.T) {
+	if _, err := exec.LookPath("rg"); err != nil {
+		t.Skip("ripgrep not installed")
+	}
+	t.Setenv("RIPGREP_CONFIG_PATH", "")
+	root := t.TempDir()
+	nested := filepath.Join(root, "nested")
+	if err := os.Mkdir(nested, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(nested, "a.txt")
+	if err := os.WriteFile(file, []byte("needle needle\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	s := NewSearchWidget()
+	s.SetWorkDirs([]string{filepath.Join(root, "missing"), root, nested})
+	seedInputText(s.Input, "needle")
+	seedInputText(s.Include, "**/*.txt")
+	s.PostBatch = s.ApplyBatch
+	s.streamSearch(t.Context(), s.searchGen)
+
+	if s.Error == "" {
+		t.Error("the missing folder gave no error")
+	}
+	if len(s.Groups) != 1 || len(s.Groups[0].Matches) != 2 || s.Groups[0].RelPath != filepath.Join("nested", "a.txt") {
+		t.Fatalf("groups = %+v, want one file with two matches", s.Groups)
+	}
+	var req SearchReplaceRequest
+	s.OnReplaceRequest = func(r SearchReplaceRequest) { req = r }
+	s.ReplaceAllFiles()
+	if len(req.Paths) != 1 || req.Paths[0] != file {
+		t.Errorf("paths to replace = %v, want only %s", req.Paths, file)
+	}
+}
