@@ -396,7 +396,8 @@ func (s *SearchWidget) streamFiles(ctx context.Context, gen uint64, groups *[]Se
 			roots[i] = root
 		}
 		for _, root := range roots {
-			cmd := exec.CommandContext(ctx, "rg", append(args, root)...)
+			// "." and not root: the globs would not match below a symlinked root.
+			cmd := exec.CommandContext(ctx, "rg", append(args, ".")...)
 			cmd.Dir = root
 			if message := s.streamCommand(gen, groups, cmd, roots); failure == "" {
 				failure = message
@@ -462,7 +463,11 @@ func (s *SearchWidget) streamCommand(gen uint64, groups *[]SearchFileGroup, cmd 
 		filePath := msg.Data.Path.Text
 		absPath := filePath
 		if !filepath.IsAbs(absPath) && len(dirs) > 0 {
-			absPath = filepath.Join(dirs[0], absPath)
+			base := cmd.Dir
+			if base == "" {
+				base = dirs[0]
+			}
+			absPath = filepath.Join(base, absPath)
 		}
 		if listed[absPath] {
 			continue

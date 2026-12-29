@@ -621,3 +621,31 @@ func TestSearchGlobsWithOverlappingAndMissingFolders(t *testing.T) {
 		t.Errorf("paths to replace = %v, want only %s", req.Paths, file)
 	}
 }
+
+func TestSearchGlobsBelowSymlinkedFolder(t *testing.T) {
+	if _, err := exec.LookPath("rg"); err != nil {
+		t.Skip("ripgrep not installed")
+	}
+	t.Setenv("RIPGREP_CONFIG_PATH", "")
+	target := t.TempDir()
+	if err := os.Mkdir(filepath.Join(target, "src"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(target, "src", "a.txt"), []byte("needle\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skip("symlinks not supported")
+	}
+
+	s := NewSearchWidget()
+	s.SetWorkDirs([]string{link})
+	seedInputText(s.Input, "needle")
+	seedInputText(s.Include, "src/**")
+	s.PostBatch = s.ApplyBatch
+	s.streamSearch(t.Context(), s.searchGen)
+	if s.Error != "" || len(s.Groups) != 1 || s.Groups[0].FilePath != filepath.Join(link, "src", "a.txt") {
+		t.Fatalf("groups = %+v, error %q", s.Groups, s.Error)
+	}
+}
