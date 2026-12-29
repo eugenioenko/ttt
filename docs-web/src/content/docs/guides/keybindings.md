@@ -196,22 +196,23 @@ This format is a list of `key`/`command` pairs, as shown below:
   { "key": "ctrl+pgdn",     "command": "tab.next" }
 ]
 ```
-A benefit of this format is that multiple key-combinations can map to the same command.
-However, if you use this format, and edit a shortcut with the "Keyboard Shortcuts" editor, your original file will be overwritten in the map format, and you will lose all your keybindings.
+If you use this format, and edit a shortcut with the "Keyboard Shortcuts" editor, your original file will be overwritten in the map format.
+It will retain your keybindings from the legacy format.
 
 A complete example is available at [`config/keybindings.json`](https://github.com/eugenioenko/ttt/blob/main/config/keybindings.json) in the repository.
 
 ### json-map format
 This is a bit more concise format, and supported by the "Keyboard Shortcuts" editor.
-It maps a command on a keyboard shortcut, as follows:
+It maps a command on a keyboard shortcut, or on a list of different shortcuts as follows:
 ```json
 {
   "editor.goToDefinition": "ctrl+d",
   "file.saveAs":           "ctrl+k ctrl+s",
-  "tab.next":              "alt+."
+  "tab.next": ["alt+.","ctrl+pgdn"],
+  "tab.prev": ["alt+,","ctrl+pgup"]
 }
 ```
-This format implies that each command can have only one key-combination.
+Note that the "Keyboard Shortcuts" editor will only show one shortcut, and can only assign one shortcut to a command.
 
 ### Chord Sequences
 
