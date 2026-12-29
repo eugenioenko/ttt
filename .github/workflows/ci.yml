@@ -113,6 +113,7 @@ jobs:
             echo "| functional-tests | $runtime | blocking when selected |"
             echo "| integration-tests | $runtime | blocking when selected |"
             echo "| lsp-tests | $runtime | blocking when selected |"
+            echo "| dap-tests | $runtime | blocking when selected |"
             echo "| bench-editor (pull requests) | $runtime | informational |"
             echo "| fast-contract, ci-contract | true | blocking |"
             echo
@@ -589,6 +590,11 @@ jobs:
     if: needs.classify.outputs.runtime == 'true'
     uses: ./.github/workflows/lsp-tests.yml
 
+  dap-tests:
+    needs: classify
+    if: needs.classify.outputs.runtime == 'true'
+    uses: ./.github/workflows/dap.yml
+
   fast-contract:
     needs: [classify, vet, lint, test, docs, native-trash]
     if: ${{ always() && !cancelled() }}
@@ -652,7 +658,7 @@ jobs:
           [[ "$failed" == "false" ]]
 
   ci-contract:
-    needs: [classify, fast-contract, test-race, functional-tests, integration-tests, lsp-tests]
+    needs: [classify, fast-contract, test-race, functional-tests, integration-tests, lsp-tests, dap-tests]
     if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -665,6 +671,7 @@ jobs:
       INTEGRATION_RESULT: ${{ needs.integration-tests.result }}
       LSP_RESULT: ${{ needs.lsp-tests.result }}
       LSP_TEST_OUTCOME: ${{ needs.lsp-tests.outputs.test_outcome || 'not-run' }}
+      DAP_RESULT: ${{ needs.dap-tests.result }}
     steps:
       - name: Verify selected CI lanes
         run: |
@@ -697,6 +704,7 @@ jobs:
           require_result functional-tests "$RUNTIME" "$FUNCTIONAL_RESULT"
           require_result integration-tests "$RUNTIME" "$INTEGRATION_RESULT"
           require_result lsp-tests "$RUNTIME" "$LSP_RESULT"
+          require_result dap-tests "$RUNTIME" "$DAP_RESULT"
 
           {
             echo "## CI contract"
@@ -708,6 +716,7 @@ jobs:
             echo "| functional-tests | $FUNCTIONAL_RESULT | yes when selected |"
             echo "| integration-tests | $INTEGRATION_RESULT | yes when selected |"
             echo "| lsp-tests | $LSP_RESULT ($LSP_TEST_OUTCOME) | yes when selected |"
+            echo "| dap-tests | $DAP_RESULT | yes when selected |"
             echo
             echo "The pinned real-LSP lane proves known C, Go, and TypeScript server compatibility. The scheduled canary owns latest-version ecosystem drift."
           } >> "$GITHUB_STEP_SUMMARY"
