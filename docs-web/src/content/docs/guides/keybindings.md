@@ -3,9 +3,10 @@ title: Keybindings
 description: Keyboard shortcuts and customization.
 ---
 
-All keybindings are customizable via `keybindings.json`. A complete example is available at [`config/keybindings.json`](https://github.com/eugenioenko/ttt/blob/main/config/keybindings.json) in the repository. TTT supports chord sequences (e.g. `ctrl+k ctrl+t`) for two-step shortcuts.
+All keybindings are customizable via `keybindings.json`.
+TTT supports chord sequences (e.g. `ctrl+k ctrl+t`) for two-step shortcuts.
 
-You can open your keybindings file directly from the command palette (**Ctrl+P**) with **Preferences: Open Keyboard Shortcuts**, or press **Ctrl+K Y**.
+You can open your keybindings directly from the command palette (**Ctrl+P**) with **Preferences: Open Keyboard Shortcuts**, or press **Ctrl+K Y**.
 
 ## Using Command on macOS
 
@@ -180,14 +181,37 @@ The menu shortcuts above keep working while the menu bar is hidden — the dropd
 
 ## Customizing Keybindings
 
-Create a `keybindings.json` in `~/.config/ttt/` to override defaults. The format follows VS Code conventions:
+Create a `keybindings.json` in `~/.config/ttt/` to override defaults.
+This file can be in two different json formats
+1. **json-list** original (legacy) format that follows VS Code conventions
+2. **json-map** format, used by the "Keyboard Shortcuts" editor
 
+### json-list format
+This format is a list of `key`/`command` pairs, as shown below:
 ```json
 [
-  { "key": "ctrl+d", "command": "editor.goToDefinition" },
-  { "key": "ctrl+k ctrl+s", "command": "file.saveAs" }
+  { "key": "ctrl+d",        "command": "editor.goToDefinition" },
+  { "key": "ctrl+k ctrl+s", "command": "file.saveAs" },
+  { "key": "alt+.",         "command": "tab.next" },
+  { "key": "ctrl+pgdn",     "command": "tab.next" }
 ]
 ```
+A benefit of this format is that multiple key-combinations can map to the same command.
+However, if you use this format, and edit a shortcut with the "Keyboard Shortcuts" editor, your original file will be overwritten in the map format, and you will lose all your keybindings.
+
+A complete example is available at [`config/keybindings.json`](https://github.com/eugenioenko/ttt/blob/main/config/keybindings.json) in the repository.
+
+### json-map format
+This is a bit more concise format, and supported by the "Keyboard Shortcuts" editor.
+It maps a command on a keyboard shortcut, as follows:
+```json
+{
+  "editor.goToDefinition": "ctrl+d",
+  "file.saveAs":           "ctrl+k ctrl+s",
+  "tab.next":              "alt+."
+}
+```
+This format implies that each command can have only one key-combination.
 
 ### Chord Sequences
 
