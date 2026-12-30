@@ -79,3 +79,29 @@ func TestInsertLineAtEveryCursorRevealsFoldedCursors(t *testing.T) {
 		t.Fatal("the fold should open so the line inserted under its header is visible")
 	}
 }
+
+func TestInsertLineAtEveryCursorOpensNestedFolds(t *testing.T) {
+	for name, insert := range map[string]func(*EditorPaneWidget){
+		"below": (*EditorPaneWidget).InsertLineBelow,
+		"above": (*EditorPaneWidget).InsertLineAbove,
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newFoldedEditor(1, "foo", "outer", "  inner", "    foo", "    tail", "end")
+			e.Folds.CollapseAll()
+			e.Cursor.Line = 0
+			e.Selection = &selection.Selection{}
+			e.Selection.Start(0, 0)
+			e.Cursor.Col = 3
+			e.SelectAllOccurrences()
+			insert(e)
+			if len(e.Multi.Cursors) != 2 {
+				t.Fatalf("cursors=%d, want 2", len(e.Multi.Cursors))
+			}
+			for _, cs := range e.Multi.Cursors {
+				if r := e.Folds.ContainingFold(cs.Line); r != nil {
+					t.Fatalf("line %d is hidden by the fold at line %d", cs.Line, r.StartLine)
+				}
+			}
+		})
+	}
+}

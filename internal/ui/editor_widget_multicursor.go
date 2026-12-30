@@ -388,7 +388,9 @@ func (e *EditorPaneWidget) multiInsertLine(above bool) {
 	}
 	e.exec(&undo.BatchCommand{Commands: cmds})
 	for _, cs := range e.Multi.Cursors {
-		e.ExpandFoldContaining(cs.Line)
+		for e.Folds != nil && e.Folds.ContainingFold(cs.Line) != nil {
+			e.ExpandFoldContaining(cs.Line)
+		}
 	}
 	e.syncFromMulti()
 	e.scrollViewport()
