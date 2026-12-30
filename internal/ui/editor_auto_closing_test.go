@@ -366,6 +366,74 @@ func TestAutoClosingMultiCursor(t *testing.T) {
 	}
 }
 
+func TestAutoClosingMultiCursorSnippetMirrorKeepsPair(t *testing.T) {
+	setup := func(t *testing.T) *EditorPaneWidget {
+		t.Helper()
+		e := newMultiCursorEditor([]string{"ab ab "}, [][2]int{{0, 2}, {0, 6}})
+		e.Selection = &selection.Selection{}
+		e.Undo = &undo.UndoStack{}
+		e.Highlighter = highlight.New("a.go")
+		t.Cleanup(e.Highlighter.Close)
+		e.AutoClosing = config.DefaultAutoClosingSettings()
+		e.AutoClosing.Brackets = true
+		e.AutoSurround = config.DefaultSettings().Editor.AutoSurround
+		e.Multi.Cursors[0].Sel = selection.Selection{Active: true, Anchor: selection.Position{Line: 0, Col: 0}}
+		e.StartSnippet([]SnippetStop{
+			{Index: 1, StartCol: 0, EndCol: 2},
+			{Index: 1, StartCol: 3, EndCol: 5},
+		})
+		e.syncFromMulti()
+		return e
+	}
+	singleAtPair := func(e *EditorPaneWidget) {
+		e.Multi = nil
+		e.Selection.Clear()
+		e.Cursor.Line, e.Cursor.Col = 0, 11
+	}
+
+	e := setup(t)
+	typeAutoClosing(e, "(")
+	if got := e.Buf.Lines[0]; got != "(ab) (ab) ()" {
+		t.Fatalf("buffer = %q", got)
+	}
+	var cursors [][3]int
+	for _, cs := range e.Multi.Cursors {
+		cursors = append(cursors, [3]int{cs.Line, cs.Col, cs.Sel.Anchor.Col})
+	}
+	if len(cursors) != 2 || cursors[0] != [3]int{0, 3, 1} || cursors[1] != [3]int{0, 11, 0} {
+		t.Fatalf("cursors = %v, want [[0 3 1] [0 11 0]]", cursors)
+	}
+	if e.autoClosing == nil || len(e.autoClosing.pairs) != 1 {
+		t.Fatalf("pairs = %+v, want 1 tracked pair", e.autoClosing)
+	}
+	p := e.autoClosing.pairs[0]
+	if p.open != (selection.Position{Line: 0, Col: 10}) || p.close != (selection.Position{Line: 0, Col: 11}) {
+		t.Fatalf("pair = %+v, want open 0:10 close 0:11", p)
+	}
+
+	e = setup(t)
+	typeAutoClosing(e, "(")
+	singleAtPair(e)
+	typeAutoClosing(e, ")")
+	if got := e.Buf.Lines[0]; got != "(ab) (ab) ()" {
+		t.Fatalf("after skip buffer = %q", got)
+	}
+	if e.Cursor.Line != 0 || e.Cursor.Col != 12 {
+		t.Fatalf("after skip cursor = %d:%d, want 0:12", e.Cursor.Line, e.Cursor.Col)
+	}
+
+	e = setup(t)
+	typeAutoClosing(e, "(")
+	singleAtPair(e)
+	autoClosingKey(e, tcell.KeyBackspace2)
+	if got := e.Buf.Lines[0]; got != "(ab) (ab) " {
+		t.Fatalf("after pair delete buffer = %q", got)
+	}
+	if e.Cursor.Line != 0 || e.Cursor.Col != 10 {
+		t.Fatalf("after pair delete cursor = %d:%d, want 0:10", e.Cursor.Line, e.Cursor.Col)
+	}
+}
+
 func TestAutoClosingTabSwitchAndSyntaxDisabled(t *testing.T) {
 	dir := t.TempDir()
 	a, b := filepath.Join(dir, "a.go"), filepath.Join(dir, "b.go")

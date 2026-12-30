@@ -366,8 +366,8 @@ func (e *EditorPaneWidget) multiTransformSelections(fn func(string) string) {
 		if cmd == nil {
 			continue
 		}
-		e.applyAutoClosingEdit(cmd)
-		cmds = append(cmds, cmd)
+		eff := e.applyAutoClosingEdit(cmd)
+		cmds = append(cmds, eff)
 		cs.Sel.Start(start.Line, start.Col)
 		cs.Line, cs.Col = newEnd.Line, newEnd.Col
 

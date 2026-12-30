@@ -706,7 +706,7 @@ Completions trigger automatically as you type with a configurable debounce (defa
 
 **Ctrl+Space** (or **Ctrl+U**) also works as a manual trigger.
 
-Snippet completions keep their placeholders active after acceptance. Press **Tab** to move to the next placeholder and **Shift+Tab** to move to the previous one. The snippet ends at `$0` or after the last placeholder, on **Escape**, or when the cursor moves outside it.
+Snippet completions keep their placeholders active after acceptance. Press **Tab** to move to the next placeholder and **Shift+Tab** to move to the previous one. A number used more than once (for example, two `$1` stops) is edited in every place together. The snippet ends at `$0` or after the last placeholder, on **Escape**, or when the cursor moves outside it.
 
 ### Configuration
 
