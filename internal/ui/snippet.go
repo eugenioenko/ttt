@@ -263,7 +263,7 @@ var closerOpeners = map[rune]rune{')': '(', ']': '[', '}': '{', '"': '"', '\'': 
 // that the snippet inserted right after the current placeholder.
 func (e *EditorPaneWidget) snippetSkip(r rune) bool {
 	s, opener := e.snippetTop(), closerOpeners[r]
-	if s == nil || opener == 0 || !e.AutoClosing.SkipClosing {
+	if s == nil || (opener == 0 && r != ',') || !e.AutoClosing.SkipClosing {
 		return false
 	}
 	line, col := e.Cursor.Line, e.Cursor.Col
@@ -272,20 +272,32 @@ func (e *EditorPaneWidget) snippetSkip(r rune) bool {
 	if !ok || st.start.Line != line || st.end != (selection.Position{Line: line, Col: col}) || col >= len(runes) || runes[col] != r {
 		return false
 	}
+	z, ok := s.zeroStop()
+	last := ok && z.start == (selection.Position{Line: line, Col: col + 1})
 	typed := string(runes[st.start.Col:col])
+	if r == ',' {
+		if !last {
+			return false
+		}
+		for _, pair := range []string{"()", "[]", "{}"} {
+			if strings.Count(typed, pair[:1]) > strings.Count(typed, pair[1:]) {
+				return false
+			}
+		}
+	}
 	if opener == r {
 		typed = strings.ReplaceAll(typed, `\`+string(r), "")
 		if autoClosingEscaped(runes, col) || strings.Count(typed, string(r))%2 != 0 {
 			return false
 		}
-	} else if strings.Count(typed, string(opener)) > strings.Count(typed, string(r)) {
+	} else if opener != 0 && strings.Count(typed, string(opener)) > strings.Count(typed, string(r)) {
 		return false
 	} else if h := e.autoClosingSyntax(); h != nil {
 		if inside, known := h.StringAt(e.Buf, line, col); inside || !known {
 			return false
 		}
 	}
-	if z, ok := s.zeroStop(); ok && z.start == (selection.Position{Line: line, Col: col + 1}) {
+	if last {
 		// Nothing is left to visit, so the next Tab must indent again.
 		e.snippets.top = s.parent
 	}
