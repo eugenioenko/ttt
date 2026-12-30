@@ -339,6 +339,10 @@ func (e *EditorPaneWidget) JoinLines() {
 }
 
 func (e *EditorPaneWidget) InsertLineBelow() {
+	if e.isMultiActive() {
+		e.multiInsertLine(false)
+		return
+	}
 	e.exec(&undo.InsertLineCommand{Idx: e.Cursor.Line + 1, Text: ""})
 	e.Cursor.Line++
 	e.Cursor.Col = 0
@@ -347,6 +351,10 @@ func (e *EditorPaneWidget) InsertLineBelow() {
 }
 
 func (e *EditorPaneWidget) InsertLineAbove() {
+	if e.isMultiActive() {
+		e.multiInsertLine(true)
+		return
+	}
 	e.exec(&undo.InsertLineCommand{Idx: e.Cursor.Line, Text: "", Above: true})
 	e.Cursor.Col = 0
 	e.clampCursor()
