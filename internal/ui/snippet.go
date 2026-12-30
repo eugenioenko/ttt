@@ -18,10 +18,12 @@ type SnippetStop struct {
 }
 
 type snippetSession struct {
-	buf     *buffer.Buffer
-	stops   []snippetStop
-	current int
-	parent  *snippetSession
+	buf       *buffer.Buffer
+	stops     []snippetStop
+	current   int
+	parent    *snippetSession
+	skipped   bool
+	skippedAt selection.Position
 }
 
 type snippetStop struct {
@@ -209,6 +211,7 @@ func (e *EditorPaneWidget) EndSnippet() bool {
 }
 
 func (e *EditorPaneWidget) focusSnippetStop(s *snippetSession, index int) {
+	s.skipped = false
 	st, ok := s.primaryStop(index)
 	if !ok {
 		return
@@ -228,6 +231,9 @@ func (e *EditorPaneWidget) focusSnippetStop(s *snippetSession, index int) {
 }
 
 func (e *EditorPaneWidget) placeSnippetCursor(pos selection.Position) {
+	if s := e.snippetTop(); s != nil {
+		s.skipped = false
+	}
 	if e.Selection != nil {
 		e.Selection.Clear()
 	}
@@ -269,7 +275,9 @@ func (e *EditorPaneWidget) snippetSkip(r rune) bool {
 	line, col := e.Cursor.Line, e.Cursor.Col
 	st, ok := s.primaryStop(s.current)
 	runes := []rune(e.Buf.Lines[line])
-	if !ok || st.start.Line != line || st.end != (selection.Position{Line: line, Col: col}) || col >= len(runes) || runes[col] != r {
+	pos := selection.Position{Line: line, Col: col}
+	chained := s.skipped && s.skippedAt == pos && opener != 0
+	if !ok || st.start.Line != line || (st.end != pos && !chained) || col >= len(runes) || runes[col] != r {
 		return false
 	}
 	typed := string(runes[st.start.Col:col])
@@ -285,9 +293,15 @@ func (e *EditorPaneWidget) snippetSkip(r rune) bool {
 			return false
 		}
 	}
-	if z, ok := s.zeroStop(); ok && z.start == (selection.Position{Line: line, Col: col + 1}) {
+	remaining := slices.ContainsFunc(s.stops, func(other snippetStop) bool { return other.index > s.current })
+	next := selection.Position{Line: line, Col: col + 1}
+	z, hasZero := s.zeroStop()
+	if !remaining && hasZero && z.start == next {
 		// Nothing is left to visit, so the next Tab must indent again.
 		e.snippets.top = s.parent
+	} else if remaining || hasZero {
+		s.skipped = true
+		s.skippedAt = next
 	}
 	return true
 }
@@ -335,6 +349,12 @@ func (e *EditorPaneWidget) SyncSnippets() {
 func (e *EditorPaneWidget) cursorInSnippet(s *snippetSession) bool {
 	start, end := s.bounds()
 	cursor := selection.Position{Line: e.Cursor.Line, Col: e.Cursor.Col}
+	if s.skipped {
+		if cursor == s.skippedAt {
+			return true
+		}
+		s.skipped = false
+	}
 	return !snippetPosLess(cursor, start) && !snippetPosLess(end, cursor)
 }
 
@@ -359,6 +379,7 @@ func (s *snippetSession) follow(cmd undo.EditCommand, buf *buffer.Buffer) bool {
 		return false
 	}
 	for cur := s; cur != nil; cur = cur.parent {
+		cur.skipped = false
 		cur.transform(start, end, inserted)
 	}
 	return true
