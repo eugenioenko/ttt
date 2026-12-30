@@ -373,6 +373,29 @@ func (e *EditorPaneWidget) multiExecEnter() {
 	e.syncFromMulti()
 }
 
+func (e *EditorPaneWidget) multiInsertLine(above bool) {
+	e.normalizeMultiCursors()
+	var cmds []undo.EditCommand
+	for i := range e.Multi.Cursors {
+		cs := &e.Multi.Cursors[i]
+		cs.Line = e.Buf.ClampLine(cs.Line) + i
+		if !above {
+			cs.Line++
+		}
+		cs.Col = 0
+		cs.Sel.Clear()
+		cmds = append(cmds, &undo.InsertLineCommand{Idx: cs.Line, Above: above})
+	}
+	e.exec(&undo.BatchCommand{Commands: cmds})
+	for _, cs := range e.Multi.Cursors {
+		for e.Folds != nil && e.Folds.ContainingFold(cs.Line) != nil {
+			e.ExpandFoldContaining(cs.Line)
+		}
+	}
+	e.syncFromMulti()
+	e.scrollViewport()
+}
+
 func (e *EditorPaneWidget) adjustLaterCursors(editedIdx int, start, end selection.Position) {
 	adjust := func(line, col *int) {
 		if *line == end.Line && *col >= end.Col {
