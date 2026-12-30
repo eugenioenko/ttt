@@ -633,21 +633,13 @@ func (a *App) BuildDiffViewOptions() []ui.ContextMenuItem {
 }
 
 func (a *App) BuildGitFileOptions() []ui.ContextMenuItem {
-	return a.buildGitFileOptions("changes.expandAll", "changes.collapseAll")
-}
-
-func (a *App) BuildChangesGitFileOptions() []ui.ContextMenuItem {
-	return a.buildGitFileOptions("changes.expandAllWorkingTree", "changes.collapseAllWorkingTree")
-}
-
-func (a *App) buildGitFileOptions(expandCommand, collapseCommand string) []ui.ContextMenuItem {
 	return []ui.ContextMenuItem{
 		{Label: i18n.Text("menu.tree"), Command: "options.useGitFileTree", Checked: menuChecked(a.Settings.Git.FileView == config.GitFileViewTree)},
 		{Label: i18n.Text("menu.list"), Command: "options.useGitFileList", Checked: menuChecked(a.Settings.Git.FileView != config.GitFileViewTree)},
 		{Label: i18n.Text("menu.fileIcons"), Command: "options.toggleFontIcons", Checked: menuChecked(a.Settings.Appearance.Icons == config.IconsNerdFont)},
 		ui.MenuSep(),
-		{Label: i18n.Text("general.expandAll"), Command: expandCommand},
-		{Label: i18n.Text("general.collapseAll"), Command: collapseCommand},
+		{Label: i18n.Text("general.expandAll"), Command: "changes.expandAll"},
+		{Label: i18n.Text("general.collapseAll"), Command: "changes.collapseAll"},
 	}
 }
 

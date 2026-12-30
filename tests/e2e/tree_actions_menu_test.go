@@ -41,10 +41,8 @@ func TestChangesAndExplorerThreeDotMenusExposeBulkActions(t *testing.T) {
 	h.exec("sidebar.changes")
 	h.app.ShowSidebarMoreMenu(4, 3)
 	h.redraw()
-	h.assertContains("Git Files")
-	h.pressKey(tcell.KeyDown, tcell.ModNone)
-	h.pressKey(tcell.KeyDown, tcell.ModNone)
-	h.pressKey(tcell.KeyRight, tcell.ModNone)
+	h.assertNotContains("Git Files")
+	h.assertNotContains("Diff Views")
 	h.assertContains("Expand All")
 	h.assertContains("Collapse All")
 	h.pressKey(tcell.KeyEscape, tcell.ModNone)
@@ -56,12 +54,12 @@ func TestChangesAndExplorerThreeDotMenusExposeBulkActions(t *testing.T) {
 	h.assertContains("Collapse All")
 }
 
-func TestChangesRightClickAndThreeDotMenusHaveGitFileParity(t *testing.T) {
+func TestChangesRightClickAndThreeDotMenusHaveBulkActionParity(t *testing.T) {
 	h := newTestHarness(t, 100, 28)
 	defer h.stop()
 	panel := h.app.BuildChangesPanelMenu()
 	context := h.app.BuildChangesContextMenu()
-	for _, command := range []string{"options.useGitFileTree", "options.useGitFileList", "changes.expandAllWorkingTree", "changes.collapseAllWorkingTree"} {
+	for _, command := range []string{"changes.expandAllWorkingTree", "changes.collapseAllWorkingTree"} {
 		panelItem, panelOK := findMenuCommand(panel, command)
 		contextItem, contextOK := findMenuCommand(context, command)
 		if !panelOK || !contextOK || panelItem.Checked != contextItem.Checked {
@@ -75,7 +73,9 @@ func TestChangesRightClickAndThreeDotMenusHaveGitFileParity(t *testing.T) {
 	if _, ok := h.app.Root.Focused.(*ui.ContextMenuWidget); !ok {
 		t.Fatalf("right-click menu focus = %T", h.app.Root.Focused)
 	}
-	h.assertContains("Git Files")
+	h.assertNotContains("Git Files")
+	h.assertNotContains("Diff Views")
+	h.assertContains("Expand All")
 }
 
 func TestChangesMenusExpandChangesWithoutExpandingActiveCommitDetail(t *testing.T) {
