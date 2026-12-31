@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -73,7 +74,7 @@ func (g *EditorGroupWidget) OpenFile(path string) error {
 				return contentFileError(path, g.tabs[i].Content)
 			}
 			if g.tabs[i].Buf != nil && !g.tabs[i].Buf.Dirty {
-				if err := g.reloadTab(&g.tabs[i], path); err != nil && !errors.Is(err, os.ErrNotExist) {
+				if err := g.reloadTab(&g.tabs[i], path, true); err != nil && !errors.Is(err, os.ErrNotExist) {
 					err = fmt.Errorf("%s: %w", i18n.Format("editorGroup.reloadFileFailed", i18n.Args{"path": path}), err)
 					g.reportError(err.Error())
 					g.tabs[i].Preview = false
@@ -458,7 +459,7 @@ func (g *EditorGroupWidget) OpenBufferReadOnly(title, filePath string, lines []s
 	g.SwitchTab(len(g.tabs) - 1)
 }
 
-func (g *EditorGroupWidget) reloadTab(t *editorTab, path string) error {
+func (g *EditorGroupWidget) reloadTab(t *editorTab, path string, keepHistoryIfUnchanged bool) error {
 	previous := t.Buf.Lines
 	if err := t.Buf.LoadFile(path); err != nil {
 		return err
@@ -466,18 +467,8 @@ func (g *EditorGroupWidget) reloadTab(t *editorTab, path string) error {
 	if g.OnFileReload != nil && !t.Virtual {
 		g.OnFileReload(path, t.DetectedLanguage, previous, t.Buf.Lines)
 	}
-	return nil
-}
-
-func (g *EditorGroupWidget) ReloadFile(path string) bool {
-	i := g.workingFileTabIndex(path)
-	if i < 0 {
-		return false
-	}
-	t := &g.tabs[i]
-	if err := g.reloadTab(t, path); err != nil {
-		g.reportError(i18n.Format("editorGroup.failedToReload", i18n.Args{"path": path, "error": err}))
-		return false
+	if keepHistoryIfUnchanged && slices.Equal(previous, t.Buf.Lines) {
+		return nil
 	}
 	if m := t.Merge; m != nil {
 		m.close()
@@ -493,6 +484,19 @@ func (g *EditorGroupWidget) ReloadFile(path string) bool {
 		t.Highlighter.SyncBuffer(t.Buf)
 	}
 	g.syncDocumentViews(t)
+	return nil
+}
+
+func (g *EditorGroupWidget) ReloadFile(path string) bool {
+	i := g.workingFileTabIndex(path)
+	if i < 0 {
+		return false
+	}
+	t := &g.tabs[i]
+	if err := g.reloadTab(t, path, false); err != nil {
+		g.reportError(i18n.Format("editorGroup.failedToReload", i18n.Args{"path": path, "error": err}))
+		return false
+	}
 	if i == g.active {
 		g.syncTabs()
 	}
