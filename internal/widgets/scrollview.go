@@ -5,6 +5,8 @@ import (
 	"github.com/gdamore/tcell/v3"
 )
 
+const defaultWheelStep = 3
+
 type ScrollViewWidget struct {
 	BaseWidget
 	Child ScrollableWidget
@@ -16,6 +18,7 @@ type ScrollViewWidget struct {
 	// to the ends. Keep it off for views whose child can take focus — it must
 	// not steal arrows from inputs or lists.
 	KeyScroll bool
+	WheelStep int
 
 	followEnd int
 
@@ -43,6 +46,13 @@ func (s *ScrollViewWidget) WidgetChildren() []Widget {
 
 func NewScrollViewWidget(child ScrollableWidget) *ScrollViewWidget {
 	return &ScrollViewWidget{Child: child}
+}
+
+func (sv *ScrollViewWidget) wheelStep() int {
+	if sv.WheelStep > 0 {
+		return sv.WheelStep
+	}
+	return defaultWheelStep
 }
 
 func (sv *ScrollViewWidget) Height() int { return 0 }
@@ -205,12 +215,12 @@ func (sv *ScrollViewWidget) HandleEvent(ev tcell.Event) EventResult {
 		}
 		if btn&tcell.WheelUp != 0 {
 			_, vertical := sv.currentScrollRanges()
-			sv.scrollY = vertical.clampOffset(sv.scrollY - 3)
+			sv.scrollY = vertical.clampOffset(sv.scrollY - sv.wheelStep())
 			return EventConsumed
 		}
 		if btn&tcell.WheelDown != 0 {
 			_, vertical := sv.currentScrollRanges()
-			sv.scrollY = vertical.clampOffset(sv.scrollY + 3)
+			sv.scrollY = vertical.clampOffset(sv.scrollY + sv.wheelStep())
 			return EventConsumed
 		}
 
