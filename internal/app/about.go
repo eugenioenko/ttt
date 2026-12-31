@@ -15,7 +15,7 @@ import (
 var contributorsJSON []byte
 
 const (
-	aboutCreditsMaxHeight = 5
+	aboutCreditsMaxHeight = 15
 	aboutCreditsMinHeight = 3
 	// Screen rows needed besides the credits list: the dialog's top offset, borders,
 	// title, info rows, divider, heading, "Thank you!", Close button and gaps, plus the status bar.
@@ -60,6 +60,7 @@ func (a *App) ShowAbout() {
 	list.MeasureGrow = true
 	scroll := widgets.NewScrollViewWidget(list)
 	scroll.KeyScroll = true
+	scroll.WheelStep = 1
 	credits := widgets.NewBoxWidget(widgets.BoxModel{})
 	credits.Child = scroll
 	credits.FixedHeight = aboutCreditsMaxHeight
