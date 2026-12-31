@@ -17,7 +17,7 @@ func TestReferencesWidgetEmptyStateDrawTextWidth(t *testing.T) {
 		width   int
 		want    string
 	}{
-		{"wide glyph advances two columns", wideCatalog, 4, ".界.a."},
+		{"wide glyph advances two columns", wideCatalog, 4, ".界 a."},
 		{"wide glyph clips at the right edge", wideCatalog, 2, ". ..."},
 		{"ASCII keeps inset and layout", `{"references.noReferences":"abc"}`, 4, ".abc."},
 	} {
