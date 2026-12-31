@@ -14,6 +14,7 @@ import (
 	"github.com/eugenioenko/ttt/v2/internal/core/undo"
 	"github.com/eugenioenko/ttt/v2/internal/lsp"
 	"github.com/eugenioenko/ttt/v2/internal/plugin"
+	"github.com/eugenioenko/ttt/v2/internal/render"
 	"github.com/eugenioenko/ttt/v2/internal/ui"
 
 	"github.com/gdamore/tcell/v3"
@@ -580,5 +581,227 @@ func TestAutoSuggestSkipsCommentsOnly(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestCompletionAtEveryCursor(t *testing.T) {
+	a := completionTestApp(t, "a.js", "cal\ncal\n")
+	g := a.EditorGroup
+	moveCursor(a, 0, 3)
+	g.AddCursorBelow()
+	a.ShowAutocomplete([]ui.CompletionItem{{Label: "callable"}}, nil)
+	g.Autocomplete.OnSelect(g.Autocomplete.Items[0])
+	if got := strings.Join(g.ActiveBuffer().Lines, "\n"); got != "callable\ncallable\n" {
+		t.Fatalf("completion = %q", got)
+	}
+	g.Editor.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "!", 0))
+	if got := strings.Join(g.ActiveBuffer().Lines, "\n"); got != "callable!\ncallable!\n" {
+		t.Fatalf("typing after completion = %q", got)
+	}
+}
+
+func TestCompletionSameLineWithOneImport(t *testing.T) {
+	const original = "😀cal + cal\n"
+	a := completionTestApp(t, "a.js", original)
+	g := a.EditorGroup
+	moveCursor(a, 0, 10)
+	g.AddCursor(0, 4)
+	edit := utf16Edit(0, 8, 11, "callable")
+	a.insertCompletion(ui.CompletionItem{AdditionalEdits: []ui.AdditionalEdit{{NewText: "import x\n"}}}, &edit)
+	const want = "import x\n😀callable + callable\n"
+	if got := strings.Join(g.ActiveBuffer().Lines, "\n"); got != want {
+		t.Fatalf("completion = %q, want %q", got, want)
+	}
+	if line, col := g.ActiveCursor(); line != 1 || col != 20 {
+		t.Fatalf("primary cursor = %d:%d", line, col)
+	}
+	if c := g.GetCursors()[0]; c.Line != 1 || c.Col != 9 {
+		t.Fatalf("secondary cursor = %d:%d", c.Line, c.Col)
+	}
+	g.Undo()
+	if got := strings.Join(g.ActiveBuffer().Lines, "\n"); got != original {
+		t.Fatalf("undo = %q", got)
+	}
+	g.Redo()
+	if got := strings.Join(g.ActiveBuffer().Lines, "\n"); got != want {
+		t.Fatalf("redo = %q", got)
+	}
+}
+
+func TestCompletionImportAtSecondaryCursor(t *testing.T) {
+	const oldImport = "import { x } from 'lib';"
+	const newImport = "import { x, xyz } from 'lib';"
+	const original = oldImport + "\nx\nx\n"
+	for _, tc := range []struct {
+		start, end int
+		text, want string
+		cursors    int
+	}{
+		{0, len(oldImport), newImport, newImport, 2},
+		{9, 9, "y, ", "import { y, xyz } from 'lib';", 3},
+		{10, 10, ", y", "import { xyz, y } from 'lib';", 3},
+	} {
+		a := completionTestApp(t, "a.js", original)
+		g := a.EditorGroup
+		moveCursor(a, 1, 1)
+		g.AddCursor(0, 10)
+		g.AddCursor(2, 1)
+		a.insertCompletion(ui.CompletionItem{
+			Label:           "xyz",
+			AdditionalEdits: []ui.AdditionalEdit{{StartCol: tc.start, EndCol: tc.end, NewText: tc.text}},
+		}, nil)
+		if got := strings.Join(g.ActiveBuffer().Lines, "\n"); got != tc.want+"\nxyz\nxyz\n" || g.MultiCursorCount() != tc.cursors {
+			t.Errorf("edit %q gave %q, cursors=%d", tc.text, got, g.MultiCursorCount())
+		}
+		g.Undo()
+		if got := strings.Join(g.ActiveBuffer().Lines, "\n"); got != original {
+			t.Errorf("undo = %q", got)
+		}
+	}
+}
+
+func TestCompletionMultiCursorSnippet(t *testing.T) {
+	a := completionTestApp(t, "a.js", "  cal\ncal\n")
+	g := a.EditorGroup
+	moveCursor(a, 1, 3)
+	g.AddCursor(0, 5)
+	a.insertCompletion(ui.CompletionItem{
+		InsertText:       "call(\n${1:arg}, ${2:more})$0",
+		InsertTextFormat: lsp.InsertTextFormatSnippet,
+	}, nil)
+	press := func(k tcell.Key, text string) {
+		g.Editor.HandleEvent(tcell.NewEventKey(k, text, 0))
+	}
+	press(tcell.KeyRune, "x")
+	press(tcell.KeyTab, "")
+	press(tcell.KeyBacktab, "")
+	press(tcell.KeyRune, "y")
+	press(tcell.KeyTab, "")
+	press(tcell.KeyRune, "z")
+	press(tcell.KeyTab, "")
+	press(tcell.KeyRune, "!")
+	if got := strings.Join(g.ActiveBuffer().Lines, "\n"); got != "  call(\n  y, z)!\ncall(\ny, z)!\n" {
+		t.Fatalf("snippet = %q", got)
+	}
+	if g.Editor.SnippetActive() {
+		t.Fatal("snippet still active after final Tab")
+	}
+}
+
+func TestCompletionSameLineWhileTyping(t *testing.T) {
+	a := completionTestApp(t, "a.js", "calx + cal;\n")
+	g := a.EditorGroup
+	moveCursor(a, 0, 3)
+	g.AddCursor(0, 10)
+	a.completion.lines, a.completion.col = []string{"cax + ca;", ""}, 2
+	edit := utf16Edit(0, 0, 3, "callable")
+	a.insertCompletion(ui.CompletionItem{
+		AdditionalEdits: []ui.AdditionalEdit{{StartCol: 8, EndCol: 9, NewText: "!"}},
+	}, &edit)
+	if got := g.ActiveBuffer().Lines[0]; got != "callable + callable!" {
+		t.Fatalf("completion = %q", got)
+	}
+}
+
+func TestCompletionTouchingSnippetCopies(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		primary, other int
+	}{
+		{"primary left", 3, 6},
+		{"primary right", 6, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := completionTestApp(t, "a.js", "calcal\n")
+			g := a.EditorGroup
+			moveCursor(a, 0, tc.primary)
+			g.AddCursor(0, tc.other)
+			edit := utf16Edit(0, tc.primary-3, tc.primary, "${1:a}$0")
+			a.insertCompletion(ui.CompletionItem{InsertTextFormat: lsp.InsertTextFormatSnippet}, &edit)
+			press := func(k tcell.Key, text string) {
+				g.Editor.HandleEvent(tcell.NewEventKey(k, text, 0))
+			}
+			press(tcell.KeyRune, "x")
+			press(tcell.KeyRune, "z")
+			press(tcell.KeyBacktab, "")
+			press(tcell.KeyRune, "y")
+			if got := g.ActiveBuffer().Lines[0]; got != "yy" {
+				t.Fatalf("replacing the first stops gave %q", got)
+			}
+			press(tcell.KeyTab, "")
+			press(tcell.KeyRune, "!")
+			if got := g.ActiveBuffer().Lines[0]; got != "y!y!" {
+				t.Fatalf("typing at $0 gave %q", got)
+			}
+		})
+	}
+}
+
+func TestCompletionMultiCursorSnippetClosers(t *testing.T) {
+	for _, tc := range []struct {
+		snippet, paste, typed, want string
+		skip, active                bool
+	}{
+		{"foo($1)$0", "", "x)", "foo(x)\nfoo(x)\n", true, false},
+		{"foo($1)$0", "", "g(1))", "foo(g(1))\nfoo(g(1))\n", true, false},
+		{"foo($1)$0", "g(1\nx", ")", "foo(g(1))\nfoo(x)\n", true, true},
+		{"foo($1)$0", "g(1\nx", "))", "foo(g(1))\nfoo(x))\n", true, false},
+		{"a='$1'$0", "", "x'", "a='x'\na='x'\n", true, false},
+		{"a=\"$1\"$0", "", "\\\"x\"", "a=\"\\\"x\"\na=\"\\\"x\"\n", true, false},
+		{"foo($1);$0", "", "x)", "foo(x);\nfoo(x);\n", true, true},
+		{"foo($1)$0", "", "x)", "foo(x))\nfoo(x))\n", false, true},
+	} {
+		a := completionTestApp(t, "a.js", "f\nf\n")
+		g := a.EditorGroup
+		moveCursor(a, 1, 1)
+		g.AddCursor(0, 1)
+		g.Editor.AutoClosing.SkipClosing = tc.skip
+		a.insertCompletion(ui.CompletionItem{
+			InsertText: tc.snippet, InsertTextFormat: lsp.InsertTextFormatSnippet,
+		}, nil)
+		if tc.paste != "" {
+			g.PasteText(tc.paste)
+		}
+		surface := ui.NewRenderSurface(new(render.Renderer).NextFrame(40, 3), ui.Rect{W: 40, H: 3})
+		for _, r := range tc.typed {
+			g.Editor.Render(surface)
+			g.Editor.HandleEvent(tcell.NewEventKey(tcell.KeyRune, string(r), 0))
+		}
+		if got := strings.Join(g.ActiveBuffer().Lines, "\n"); got != tc.want || g.Editor.SnippetActive() != tc.active {
+			t.Errorf("%q pasting %q and typing %q with skip=%v gave %q, active=%v", tc.snippet, tc.paste, tc.typed, tc.skip, got, g.Editor.SnippetActive())
+		}
+	}
+}
+
+func TestCompletionMultiCursorSnippetKeepsStopsAfterMultilinePaste(t *testing.T) {
+	a := completionTestApp(t, "a.js", "f\nf\n")
+	g := a.EditorGroup
+	moveCursor(a, 0, 1)
+	g.AddCursorBelow()
+	a.insertCompletion(ui.CompletionItem{
+		InsertText: "foo($1, ${2:tail})$0", InsertTextFormat: lsp.InsertTextFormatSnippet,
+	}, nil)
+	g.PasteText("a\nb\nc")
+	g.Editor.HandleEvent(tcell.NewEventKey(tcell.KeyTab, "", 0))
+	g.Editor.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "x", 0))
+	if got := strings.Join(g.ActiveBuffer().Lines, "\n"); got != "foo(a\nb\nc, x)\nfoo(a\nb\nc, x)\n" {
+		t.Fatalf("typing at the second stops gave %q", got)
+	}
+}
+
+func TestCompletionEndsSnippetWhenSelectionsMerge(t *testing.T) {
+	a := completionTestApp(t, "a.js", "f)ff\n")
+	g := a.EditorGroup
+	moveCursor(a, 0, 4)
+	g.AddCursor(0, 1)
+	g.AddCursor(0, 3)
+	edit := utf16Edit(0, 3, 4, "${1:a}$0")
+	a.insertCompletion(ui.CompletionItem{InsertTextFormat: lsp.InsertTextFormatSnippet}, &edit)
+	g.PasteText("\n\nq")
+	g.Editor.HandleEvent(tcell.NewEventKey(tcell.KeyBacktab, "", 0))
+	// The last two stops merge. The first cursor must now insert before the literal ')'.
+	g.Editor.HandleEvent(tcell.NewEventKey(tcell.KeyRune, ")", 0))
+	if got := g.ActiveBuffer().Lines[0]; got != ")))" || g.MultiCursorCount() != 2 || g.Editor.SnippetActive() {
+		t.Fatalf("got %q, cursors=%d, active=%v", got, g.MultiCursorCount(), g.Editor.SnippetActive())
 	}
 }

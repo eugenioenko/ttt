@@ -151,7 +151,7 @@ func (e *EditorPaneWidget) handleKey(kev *tcell.EventKey) EventResult {
 		if e.ReadOnly {
 			return EventConsumed
 		}
-		if !multi && e.SnippetActive() && e.snippetPrevious() {
+		if s := e.snippetTop(); s != nil && (!multi || s.peers != nil) && e.snippetPrevious() {
 			break
 		}
 		if multi {
@@ -194,11 +194,11 @@ func (e *EditorPaneWidget) handleKey(kev *tcell.EventKey) EventResult {
 		if e.ReadOnly {
 			return EventConsumed
 		}
-		if multi {
-			e.multiExecTab()
+		if s := e.snippetTop(); s != nil && (!multi || s.peers != nil) && e.snippetNext() {
 			break
 		}
-		if e.SnippetActive() && e.snippetNext() {
+		if multi {
+			e.multiExecTab()
 			break
 		}
 		indent := e.IndentUnit()
