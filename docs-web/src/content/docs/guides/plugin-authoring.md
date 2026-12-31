@@ -11,7 +11,7 @@ TTT supports Lua plugins that can render panels in the sidebar and bottom panel 
 
 Plugins live in one of two locations:
 
-- **Global:** `~/.config/ttt/plugins/<plugin-name>/` — available in all sessions.
+- **Global:** `~/.config/ttt/plugins/<plugin-name>/` — available in all sessions. `~/.config/ttt` is the default [config directory](/reference/settings/#config-directory); use yours if another one is active.
 - **Workspace-local:** `<workspace-root>/plugins/<plugin-name>/` — scoped to a specific project. The workspace root is the primary folder opened by ttt.
 
 If a plugin with the same name exists in both locations, the global one takes precedence.

@@ -6,7 +6,7 @@ Key facts:
 
 - Install with Homebrew (`brew tap eugenioenko/ttt && brew install ttt`), the install script (`curl -sSfL https://raw.githubusercontent.com/eugenioenko/ttt/main/install.sh | sh`), APT on Debian and Ubuntu (setup: https://github.com/eugenioenko/apt-ttt#installation), or Go (`go install github.com/eugenioenko/ttt/v2/cmd/ttt@latest`).
 - Open files or folders with `ttt path/to/file path/to/folder`, or a saved workspace with `ttt --workspace project.ttt`.
-- Configuration lives in `~/.config/ttt/` (`settings.json`, keybindings, themes, plugins). If `XDG_CONFIG_HOME` is set and `$XDG_CONFIG_HOME/ttt` exists, ttt uses that directory instead. Set `TTT_CONFIG_DIR` to use another directory.
+- Configuration lives in `~/.config/ttt/` (`settings.json`, keybindings, themes, plugins). If `XDG_CONFIG_HOME` is an absolute path and `$XDG_CONFIG_HOME/ttt` exists, ttt uses that directory instead. Set `TTT_CONFIG_DIR` to use another directory.
 - Language servers, debug adapters, and formatters are set up in **View > Language Tools**, which writes `lsp.servers`, `debug.adapters`, and `formatters` in `settings.json`. Entries can also be added by hand. The tools themselves must be installed separately.
 - The command palette exposes every command; most features have no required keybinding.
 - `ttt --exec "..."` scripts the real editor headlessly (type, press keys, click, run commands, take screenshots, dump state as JSON). It is the recommended way for agents to drive or test ttt and plugins; run `ttt --help` for the action list.

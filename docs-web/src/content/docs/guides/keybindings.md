@@ -181,7 +181,7 @@ The menu shortcuts above keep working while the menu bar is hidden — the dropd
 
 ## Customizing Keybindings
 
-Create a `keybindings.json` in `~/.config/ttt/` to override defaults.
+Create a `keybindings.json` in `~/.config/ttt/`, or in your [config directory](/reference/settings/#config-directory) if another one is active, to override defaults.
 This file can be in two different json formats
 1. **json-list** original (legacy) format that follows VS Code conventions
 2. **json-map** format, used by the "Keyboard Shortcuts" editor

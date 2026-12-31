@@ -279,7 +279,7 @@ Install [GHCup](https://www.haskell.org/ghcup/) first. HLS needs a matching GHC 
 
 ## Custom Language Servers
 
-Add or override language servers in `~/.config/ttt/settings.json` under the `lsp.servers` key. Each entry maps a server key to a config object with a `command` array:
+Add or override language servers in `~/.config/ttt/settings.json` under the `lsp.servers` key. `~/.config/ttt` is the default [config directory](/reference/settings/#config-directory). Each entry maps a server key to a config object with a `command` array:
 
 ```json
 {
