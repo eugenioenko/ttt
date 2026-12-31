@@ -42,6 +42,7 @@ func (a *App) RestartLSPServer() {
 	}
 	a.StatusNotify(i18n.Format("status.restarting", i18n.Args{"serverKey": targets[0].Server}))
 	for i, p := range targets {
+		a.cancelLSPCrashRetries(p.Server)
 		a.restartLSPServer(p.Server, p.root, i != 0)
 	}
 }
@@ -52,6 +53,7 @@ func (a *App) reloadLSPServer(serverKey string) {
 	if a.LspManager == nil || a.Screen == nil {
 		return
 	}
+	a.cancelLSPCrashRetries(serverKey)
 	a.restartLSPServer(serverKey, "", true)
 }
 

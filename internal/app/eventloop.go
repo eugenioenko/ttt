@@ -443,6 +443,12 @@ func RunEventLoop(
 				app.applyLSPDiagnostics(v)
 			case *LSPRootStopped:
 				app.handleLSPRootStopped(v)
+			case *LSPRootCrashed:
+				app.handleLSPRootCrashed(v)
+			case *LSPCrashRetry:
+				app.handleLSPCrashRetry(v)
+			case *LSPCrashRetryWindowExpired:
+				app.handleLSPCrashRetryWindowExpired(v)
 			case *LSPDiagnosticRefresh:
 				app.pulls.refresh(v.Server)
 			case *LSPInlayHintRefresh:
