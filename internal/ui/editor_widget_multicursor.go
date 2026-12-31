@@ -360,14 +360,14 @@ func (e *EditorPaneWidget) multiExecEnter() {
 			e.adjustLaterCursors(i, start, end)
 		}
 		cs.Line = e.Buf.ClampLine(cs.Line)
-		indent := ""
-		if e.AutoIndent {
-			indent = leadingWhitespace(e.Buf.Lines[cs.Line])
-		}
 		cmd := &undo.SplitLineCommand{Line: cs.Line, Col: cs.Col}
 		e.applyCursorEdit(i, cmd)
 		cmds = append(cmds, cmd)
 		e.shiftLaterLines(i, cs.Line, 1)
+		indent := ""
+		if e.AutoIndent {
+			indent = leadingWhitespace(e.Buf.Lines[cs.Line])
+		}
 		cs.Line++
 		cs.Col = 0
 		if len(indent) > 0 {

@@ -211,3 +211,21 @@ func TestAutoIndentDisabledInMultiCursor(t *testing.T) {
 		}
 	}
 }
+
+func TestEnterInsideIndent(t *testing.T) {
+	e := newEditorWithLines("    foo")
+	e.HandleEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+	if !slices.Equal(e.Buf.Lines, []string{"", "    foo"}) || e.Cursor.Col != 0 {
+		t.Errorf("Enter at column zero: %q, column %d", e.Buf.Lines, e.Cursor.Col)
+	}
+
+	e = newEditorWithLines("    foo", "\t\tbar")
+	e.Cursor.Col = 2
+	e.ensureMulti()
+	e.Multi.Add(1, 1)
+	e.syncFromMulti()
+	e.HandleEvent(tcell.NewEventKey(tcell.KeyEnter, "", 0))
+	if !slices.Equal(e.Buf.Lines, []string{"  ", "    foo", "\t", "\t\tbar"}) {
+		t.Errorf("multi-cursor Enter inside indentation: %q", e.Buf.Lines)
+	}
+}
