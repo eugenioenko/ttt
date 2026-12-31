@@ -147,7 +147,7 @@ Run `ttt` to open the current folder or `ttt path/to/file` to edit a file. The [
 
 ## Configuration
 
-Open **View → Settings** (`Ctrl+K ,`) or edit `~/.config/ttt/settings.json`. Use **View → Language Tools** to configure language servers, formatters, and debug adapters.
+Open **View → Settings** (`Ctrl+K ,`) or edit `~/.config/ttt/settings.json`. If `XDG_CONFIG_HOME` is an absolute path and `$XDG_CONFIG_HOME/ttt` exists, ttt uses that directory instead, and `TTT_CONFIG_DIR` overrides both; the [settings reference](docs-web/src/content/docs/reference/settings.md#config-directory) has the full order. Use **View → Language Tools** to configure language servers, formatters, and debug adapters.
 
 [Settings reference](docs-web/src/content/docs/reference/settings.md) · [Default keybindings](docs-web/src/content/docs/reference/keybindings.md) · [Printable shortcuts (PDF)](docs-web/public/keyboard-shortcuts.pdf)
 

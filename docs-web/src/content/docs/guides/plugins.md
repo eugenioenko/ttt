@@ -34,7 +34,7 @@ Language packs translate TTT's menus, commands, settings, and dialogs. Open **Se
 
 ### Manual Installation
 
-Clone or copy the plugin directory into `~/.config/ttt/plugins/`:
+Clone or copy the plugin directory into `~/.config/ttt/plugins/`. `~/.config/ttt` is the default [config directory](/reference/settings/#config-directory); use yours if another one is active:
 
 ```sh
 git clone https://github.com/author/my-plugin ~/.config/ttt/plugins/my-plugin

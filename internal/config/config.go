@@ -57,10 +57,17 @@ func Load(settingsFile string) AppConfig {
 
 var OverrideConfigDir string
 
-// UserConfigDir is the writable config directory: the override, or ~/.config/ttt.
+// UserConfigDir is the writable config directory: the override, an existing
+// $XDG_CONFIG_HOME/ttt, or ~/.config/ttt.
 func UserConfigDir() string {
 	if OverrideConfigDir != "" {
 		return OverrideConfigDir
+	}
+	if xdg := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(xdg) {
+		dir := filepath.Join(xdg, "ttt")
+		if info, err := os.Stat(dir); err == nil && info.IsDir() {
+			return dir
+		}
 	}
 	if home, err := os.UserHomeDir(); err == nil {
 		return filepath.Join(home, ".config", "ttt")
@@ -79,8 +86,8 @@ func configPaths() []string {
 		paths = append(paths, filepath.Join(filepath.Dir(exe), "config"))
 	}
 
-	if home, err := os.UserHomeDir(); err == nil {
-		paths = append(paths, filepath.Join(home, ".config", "ttt"))
+	if dir := UserConfigDir(); dir != "" {
+		paths = append(paths, dir)
 	}
 
 	return paths
@@ -171,12 +178,7 @@ func ConfigFilePath(filename string) string {
 			return path
 		}
 	}
-	if OverrideConfigDir != "" {
-		_ = os.MkdirAll(OverrideConfigDir, 0755)
-		return filepath.Join(OverrideConfigDir, filename)
-	}
-	if home, err := os.UserHomeDir(); err == nil {
-		dir := filepath.Join(home, ".config", "ttt")
+	if dir := UserConfigDir(); dir != "" {
 		_ = os.MkdirAll(dir, 0755)
 		return filepath.Join(dir, filename)
 	}

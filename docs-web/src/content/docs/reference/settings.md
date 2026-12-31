@@ -5,9 +5,23 @@ sidebar:
   order: 1
 ---
 
-Settings are stored in `~/.config/ttt/settings.json`. A complete example is available at [`config/settings.json`](https://github.com/eugenioenko/ttt/blob/main/config/settings.json) in the repository.
+Settings are stored in `settings.json` in the [config directory](#config-directory), `~/.config/ttt` by default. A complete example is available at [`config/settings.json`](https://github.com/eugenioenko/ttt/blob/main/config/settings.json) in the repository.
 
 If `settings.json` cannot be parsed, ttt reports the error and preserves the file. Startup uses defaults, while a failed **Reload Settings** keeps your current settings. Settings writes are blocked until the file is valid. Fix the file and run **Reload Settings** before making further changes; toggles can still affect the current session when saving fails.
+
+## Config directory
+
+ttt keeps `settings.json`, keybindings, themes, plugins and its other files in one config directory. It is the first of these that applies:
+
+1. The directory named by `TTT_CONFIG_DIR`.
+2. `$XDG_CONFIG_HOME/ttt`, when `XDG_CONFIG_HOME` is an absolute path and that directory exists.
+3. `~/.config/ttt`.
+
+ttt does not create `$XDG_CONFIG_HOME/ttt` or move existing files: create the directory and copy your config into it to switch. A relative `XDG_CONFIG_HOME` is ignored.
+
+Unless `TTT_CONFIG_DIR` is set, a file that exists in a `config` directory beside the ttt executable is used in place of the same file in the config directory. This applies to `settings.json`, `keybindings.json`, `state.json`, `plugins.ttt.json` and theme files. Plugins are installed in the `plugins` directory next to the `plugins.ttt.json` in use. A file that exists in neither place is created in the config directory.
+
+The guides write `~/.config/ttt` for this directory. Use your own path there when another one is active.
 
 ## Editing settings
 

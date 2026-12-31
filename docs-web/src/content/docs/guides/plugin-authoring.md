@@ -11,7 +11,7 @@ TTT supports Lua plugins that can render panels in the sidebar and bottom panel 
 
 Plugins live in one of two locations:
 
-- **Global:** `~/.config/ttt/plugins/<plugin-name>/` — available in all sessions.
+- **Global:** `~/.config/ttt/plugins/<plugin-name>/` — available in all sessions. `~/.config/ttt` is the default [config directory](/reference/settings/#config-directory); use yours if another one is active.
 - **Workspace-local:** `<workspace-root>/plugins/<plugin-name>/` — scoped to a specific project. The workspace root is the primary folder opened by ttt.
 
 If a plugin with the same name exists in both locations, the global one takes precedence.
@@ -148,7 +148,7 @@ A language pack translates the core editor interface. It needs no Lua entry poin
 
 `locale` is a BCP 47 language tag, such as `es`, `pt-BR`, or `zh-TW`; `name` is its native display name. Each locale can have one installed provider. English (`en`) is built in. `path` points to a flat JSON string map using the keys from `internal/i18n/en.json`, for example `{"general.save": "Guardar"}`. Paths are relative to the plugin directory and cannot escape it, including through symlinks. Catalog files are limited to 2 MiB each. Preserve named placeholders and their occurrence counts exactly; icons belong in the editor's icon definitions.
 
-The optional `sourceCommit` identifies the full 40-character commit ID in `eugenioenko/ttt` whose `internal/i18n/en.json` was used for translation. During managed plugin installation or update, the host downloads that English catalog into `~/.config/ttt/languages/sources/<commit>.json`, or `$TTT_CONFIG_DIR/languages/sources/<commit>.json` when `TTT_CONFIG_DIR` is set. Installed languages referencing the same commit share one cached English file, which remains available offline. Initial installation fails if a required source cannot be obtained; a failed automatic update keeps the previous language cache.
+The optional `sourceCommit` identifies the full 40-character commit ID in `eugenioenko/ttt` whose `internal/i18n/en.json` was used for translation. During managed plugin installation or update, the host downloads that English catalog into `languages/sources/<commit>.json` in the config directory: `~/.config/ttt`, `$XDG_CONFIG_HOME/ttt` when that directory exists, or `TTT_CONFIG_DIR` when it is set. Installed languages referencing the same commit share one cached English file, which remains available offline. Initial installation fails if a required source cannot be obtained; a failed automatic update keeps the previous language cache.
 
 Copying a plugin directory manually does not download its English source. If its manifest declares `sourceCommit`, download `https://raw.githubusercontent.com/eugenioenko/ttt/<commit>/internal/i18n/en.json` into the configured source cache described above before starting ttt, replacing `<commit>` with the manifest's `sourceCommit`. If that file is missing or invalid, ttt logs an error and does not install the language contribution. A pack without `sourceCommit` does not need this file. Downloading a pack from **Settings → Languages** prepares its required source automatically.
 
@@ -2649,7 +2649,7 @@ local fs = require("ttt.fs")
 "fs.read": ["*"]                                        // any path
 ```
 
-An array grants exactly the listed paths: the workspace is included only when `{workspace}` is listed. Each entry is `*`, `{workspace}`, an absolute path, or a path starting with `~` (your home directory) or `{config}` (ttt's config directory, `~/.config/ttt` or `TTT_CONFIG_DIR`). The approval dialog shows every path, and a manifest with any other entry fails to load. Prefer the narrowest list your plugin needs.
+An array grants exactly the listed paths: the workspace is included only when `{workspace}` is listed. Each entry is `*`, `{workspace}`, an absolute path, or a path starting with `~` (your home directory) or `{config}` (ttt's config directory: `~/.config/ttt`, `$XDG_CONFIG_HOME/ttt` when that directory exists, or `TTT_CONFIG_DIR`). The approval dialog shows every path, and a manifest with any other entry fails to load. Prefer the narrowest list your plugin needs.
 
 The `fs` functions expand a leading `~` or `{config}` in their path argument the same way, so a plugin never has to look up either directory:
 

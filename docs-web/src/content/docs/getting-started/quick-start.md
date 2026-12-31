@@ -53,7 +53,7 @@ The last 10 commands you ran from the palette are listed first, most recent firs
 
 ## Configuration
 
-Config files live in `~/.config/ttt/`:
+Config files live in `~/.config/ttt/`, or in `$XDG_CONFIG_HOME/ttt/` when `XDG_CONFIG_HOME` is an absolute path and that directory exists. `TTT_CONFIG_DIR` overrides both, and the [settings reference](/reference/settings/#config-directory) has the full order:
 
 | File | Purpose |
 |------|---------|
