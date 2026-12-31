@@ -141,7 +141,9 @@ func (e *EditorPaneWidget) handleKey(kev *tcell.EventKey) EventResult {
 		e.expandFoldAtCursor()
 		if r := term.KeyRune(kev); r != 0 {
 			if multi {
-				e.multiExecRune(r)
+				if !e.multiSnippetSkip(r) {
+					e.multiExecRune(r)
+				}
 			} else {
 				e.execRune(r)
 			}

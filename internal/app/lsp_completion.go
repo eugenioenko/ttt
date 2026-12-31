@@ -145,15 +145,16 @@ func (a *App) identStart() (line, start, col int) {
 	if line >= len(editor.Buf.Lines) {
 		return 0, 0, 0
 	}
-	runes := []rune(editor.Buf.Lines[line])
-	start = col
-	if start > len(runes) {
-		start = len(runes)
-	}
+	return line, identStartAt(editor.Buf.Lines[line], col), col
+}
+
+func identStartAt(line string, col int) int {
+	runes := []rune(line)
+	start := min(col, len(runes))
 	for start > 0 && isIdentRune(runes[start-1]) {
 		start--
 	}
-	return line, start, col
+	return start
 }
 
 func (a *App) currentPrefix() string {
@@ -367,8 +368,16 @@ func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit
 			}
 		}
 		insert := startLine == endLine && startCol == endCol
-		startCol, endCol = shift.adjust(startLine, startCol, false), shift.adjust(endLine, endCol, true)
-		if _, identCol, cursorCol := a.identStart(); !exactRange && insert && (identCol < endCol || endCol <= cursorCol) {
+		_, identCol, cursorCol := a.identStart()
+		if requestCol := a.completion.col; !exactRange && a.EditorGroup.IsMultiCursorActive() && startLine < len(a.completion.lines) {
+			// Other cursors on this line type too, so its length does not tell
+			// how much was typed here. Only the word at the cursor does.
+			startCol += identCol - identStartAt(lines[startLine], requestCol)
+			endCol += cursorCol - requestCol
+		} else {
+			startCol, endCol = shift.start(startLine, startCol), shift.end(endLine, endCol)
+		}
+		if !exactRange && insert && (identCol < endCol || endCol <= cursorCol) {
 			startCol, endCol = identCol, cursorCol
 		}
 	} else {
@@ -408,8 +417,8 @@ func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit
 	for _, edit := range item.AdditionalEdits {
 		additional = append(additional, lsp.TextEdit{
 			Range: lsp.Range{
-				Start: lsp.Position{Line: edit.StartLine, Character: shift.adjust(edit.StartLine, edit.StartCol, true)},
-				End:   lsp.Position{Line: edit.EndLine, Character: shift.adjust(edit.EndLine, edit.EndCol, true)},
+				Start: lsp.Position{Line: edit.StartLine, Character: shift.end(edit.StartLine, edit.StartCol)},
+				End:   lsp.Position{Line: edit.EndLine, Character: shift.end(edit.EndLine, edit.EndCol)},
 			},
 			NewText: edit.NewText,
 		})
