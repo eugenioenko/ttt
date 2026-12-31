@@ -117,6 +117,7 @@ const (
 	StylePluginSelection
 	StyleIndentGuide
 	StyleIndentGuideActive
+	StyleWhitespace
 	StyleDebugBreakpoint
 	StyleDebugExecution
 	StyleBorderHover

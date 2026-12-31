@@ -35,6 +35,7 @@
     "wordWrapColumn": 0,
     "wordWrapBreak": "word",
     "indentGuides": false,
+    "renderWhitespace": "off",
     "scrollLines": 0,
     "mouseScrollLines": 3,
     "languageOverrides": {

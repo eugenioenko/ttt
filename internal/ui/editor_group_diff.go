@@ -163,6 +163,9 @@ func (g *EditorGroupWidget) ApplyDiffDefaults(surface DiffModeSurface) {
 	if sel, ok := surface.(fullLineSelectionSurface); ok {
 		sel.SetFullLineSelection(g.FullLineSelection)
 	}
+	if ws, ok := surface.(whitespaceSurface); ok {
+		ws.SetRenderWhitespace(g.RenderWhitespace)
+	}
 	if d, ok := surface.(diffSignsSurface); ok {
 		d.SetDiffSigns(g.DiffSigns)
 		d.SetDiffSignsColor(g.DiffSignsColor)

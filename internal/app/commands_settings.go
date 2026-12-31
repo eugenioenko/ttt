@@ -308,7 +308,9 @@ func (a *App) ApplySettings(s config.Settings) {
 	var themeBorders *term.BorderSet
 	if a.Screen != nil {
 		theme, ok := config.DefaultTheme(), s.Theme == ""
-		if !ok {
+		if ok {
+			theme.ResolveColors()
+		} else {
 			loaded, err := config.LoadTheme(s.Theme)
 			theme, ok = loaded, err == nil
 		}
@@ -334,7 +336,9 @@ func (a *App) ApplySettings(s config.Settings) {
 		}
 	} else if a.Palette != nil {
 		theme, ok := config.DefaultTheme(), s.Theme == ""
-		if !ok {
+		if ok {
+			theme.ResolveColors()
+		} else {
 			loaded, err := config.LoadTheme(s.Theme)
 			theme, ok = loaded, err == nil
 		}
@@ -367,6 +371,7 @@ func applyEditorGroupSettings(group *ui.EditorGroupWidget, s, prev config.Settin
 	group.InsertSpaces = s.Editor.InsertSpaces
 	group.LineNumbers = s.Editor.LineNumbers
 	group.SetIndentGuides(s.Editor.IndentGuides)
+	group.SetRenderWhitespace(s.Editor.RenderWhitespace)
 	group.SetHighlightFirstIndentGuide(s.Editor.IsHighlightFirstIndentGuideEnabled())
 	group.SetFullLineSelection(s.Editor.FullLineSelection)
 	group.GutterStyle = s.Editor.GutterStyle

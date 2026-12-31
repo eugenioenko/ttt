@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"unsafe"
 
+	"github.com/eugenioenko/ttt/v2/internal/config"
 	"github.com/eugenioenko/ttt/v2/internal/core/buffer"
 	"github.com/eugenioenko/ttt/v2/internal/core/diff"
 	"github.com/eugenioenko/ttt/v2/internal/highlight"
@@ -670,9 +671,21 @@ func (e *EditorPaneWidget) renderPhantomRow(surface Surface, y, gutterW, editorW
 	}
 	offset := runeByteOffset(old.Text, startCol)
 	cells, _ := e.renderLineSegmentToScreen(rowText(old.Text, offset, row), spans, "", startCol, tabW, leftCol, editorW, nil)
+	var lineRunes []rune
+	trailingStart := 0
+	if e.RenderWhitespace != "" && e.RenderWhitespace != config.WhitespaceOff {
+		lineRunes = []rune(old.Text)
+		if e.RenderWhitespace == config.WhitespaceTrailing {
+			trailingStart = trailingWhitespaceStart(lineRunes)
+		}
+	}
 	matches := e.DiffOverlay.DeletedMatches[row.bufLine]
-	for x := 0; x < editorW; x++ {
+	for x := range editorW {
 		cell := term.Cell{Ch: cells[x].ch, Style: cells[x].style, BgStyle: term.StyleDiffDeleted}
+		if ws := cells[x].ws; ws != wsNone && textwidth.Rune(whitespaceMarker(ws)) == 1 && shouldRenderWhitespace(e.RenderWhitespace, lineRunes, cells[x].bufCol, false, trailingStart) {
+			cell.Ch = whitespaceMarker(ws)
+			cell.Style = term.StyleWhitespace
+		}
 		for i, m := range matches {
 			if m.Line != row.phantom || cells[x].bufCol < m.Col || cells[x].bufCol >= m.Col+m.Len {
 				continue

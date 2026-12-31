@@ -128,6 +128,11 @@ func buildThemeStyles(theme config.ThemeConfig, opts ...StyleMapOption) (term.St
 		indentGuideActive.Fg = indentGuide.Fg
 	}
 	applyStyleDef(&m, term.StyleIndentGuideActive, indentGuideActive)
+	whitespace := theme.Editor.Whitespace
+	if whitespace == (config.StyleDef{}) {
+		whitespace.Fg = indentGuide.Fg
+	}
+	applyStyleDef(&m, term.StyleWhitespace, whitespace)
 	applyStyleDef(&m, term.StyleMenuBar, theme.Menu.Item)
 	applyStyleDef(&m, term.StyleMenuBarActive, theme.Menu.Active)
 	applyStyleDef(&m, term.StyleBorder, theme.Border)

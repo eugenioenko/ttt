@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"unicode/utf8"
 
+	"github.com/eugenioenko/ttt/v2/internal/config"
 	"github.com/eugenioenko/ttt/v2/internal/core/diff"
 	"github.com/eugenioenko/ttt/v2/internal/core/multicursor"
 	"github.com/eugenioenko/ttt/v2/internal/highlight"
@@ -14,6 +15,57 @@ import (
 
 type indentGuideBlankSpan struct {
 	start, end, width int
+}
+
+type whitespaceCell uint8
+
+const (
+	wsNone whitespaceCell = iota
+	wsSpace
+	wsTab
+	wsTabPad
+)
+
+func isWhitespaceRune(r rune) bool { return r == ' ' || r == '\t' }
+
+func trailingWhitespaceStart(line []rune) int {
+	i := len(line)
+	for i > 0 && isWhitespaceRune(line[i-1]) {
+		i--
+	}
+	return i
+}
+
+// shouldRenderWhitespace decides whether the whitespace at col draws a marker.
+// Boundary hides only a single space between two non-whitespace runes.
+func shouldRenderWhitespace(mode string, line []rune, col int, inSelection bool, trailingStart int) bool {
+	switch mode {
+	case config.WhitespaceAll:
+		return true
+	case config.WhitespaceSelection:
+		return inSelection
+	case config.WhitespaceTrailing:
+		return col >= trailingStart
+	case config.WhitespaceBoundary:
+		if col < 0 || col >= len(line) {
+			return false
+		}
+		return !(line[col] == ' ' &&
+			col > 0 && !isWhitespaceRune(line[col-1]) &&
+			col+1 < len(line) && !isWhitespaceRune(line[col+1]))
+	default:
+		return false
+	}
+}
+
+func whitespaceMarker(ws whitespaceCell) rune {
+	switch ws {
+	case wsSpace:
+		return '·'
+	case wsTab:
+		return '→'
+	}
+	return ' '
 }
 
 func indentGuideIndent(line string, tabWidth int) (width, runes int, blank bool) {
@@ -398,6 +450,14 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 				segmentVisualCol = bufColToVisualCol(e.Buf.Lines[lineIdx], segStartCol, tabW)
 			}
 			var syntaxSpans []highlight.Span
+			var lineRunes []rune
+			trailingStart := 0
+			if e.RenderWhitespace != "" && e.RenderWhitespace != config.WhitespaceOff {
+				lineRunes = []rune(e.Buf.Lines[lineIdx])
+				if e.RenderWhitespace == config.WhitespaceTrailing {
+					trailingStart = trailingWhitespaceStart(lineRunes)
+				}
+			}
 			diffFg, diffFgOverride, diffFgFull := e.diffLineFg(lineIdx)
 			if !diffFgOverride {
 				if whole, ok := e.DiffOverlay.syntaxAt(lineIdx, e.Buf.Lines[lineIdx]); ok {
@@ -583,7 +643,17 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 				if hide {
 					cell.Attrs |= term.CellAttrHide
 				}
-				if e.IndentGuides && !isSearchHighlight && cell.Style != term.StyleReverse && (blankLine || (screenCells[x].bufCol >= 0 && screenCells[x].bufCol < indentRunes)) {
+				markedWS := false
+				if ws := screenCells[x].ws; ws != wsNone && inText && !hide && cell.Style != term.StyleReverse &&
+					textwidth.Rune(whitespaceMarker(ws)) == 1 &&
+					shouldRenderWhitespace(e.RenderWhitespace, lineRunes, colIdx, inAnySel, trailingStart) {
+					cell.Ch = whitespaceMarker(ws)
+					markedWS = true
+					if !isSearchHighlight {
+						cell.Style = term.StyleWhitespace
+					}
+				}
+				if e.IndentGuides && !markedWS && !isSearchHighlight && cell.Style != term.StyleReverse && (blankLine || (screenCells[x].bufCol >= 0 && screenCells[x].bufCol < indentRunes)) {
 					visualCol := leftCol + x
 					if e.WordWrap {
 						visualCol = segmentVisualCol + x
@@ -788,6 +858,7 @@ func (e *EditorPaneWidget) diagStyleAt(line, col int) term.Style {
 type screenCell struct {
 	ch     rune
 	style  term.Style
+	ws     whitespaceCell
 	bufCol int
 	// runeCol is the buffer column of the rune covering the cell, including
 	// a fullwidth rune's second column, or -1 past the text.
@@ -1003,13 +1074,23 @@ func (e *EditorPaneWidget) renderLineSegmentToScreen(text string, spans []highli
 			}
 		}
 		c := screenCell{ch: ch, style: style, bufCol: bufCol, runeCol: bufCol, byteCol: byteCol, byteLen: byteLen, width: 1}
+		if ch == ' ' {
+			c.ws = wsSpace
+		}
 		if ch == '\t' {
 			c.ch = ' '
 			nextStop := ((visCol / tabW) + 1) * tabW
+			first := true
 			for visCol < nextStop {
 				sx := visCol + shift - leftCol
+				cc := c
+				cc.ws = wsTabPad
+				if first {
+					cc.ws = wsTab
+					first = false
+				}
 				if sx >= 0 && sx < width {
-					cells[sx] = c
+					cells[sx] = cc
 				}
 				visCol++
 			}

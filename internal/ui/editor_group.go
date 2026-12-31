@@ -97,6 +97,7 @@ type EditorGroupWidget struct {
 	InsertSpaces                     bool
 	LineNumbers                      bool
 	IndentGuides                     bool
+	RenderWhitespace                 string
 	DisableFirstIndentGuideHighlight bool
 	FullLineSelection                bool
 	GutterStyle                      string

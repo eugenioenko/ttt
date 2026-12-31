@@ -180,6 +180,7 @@ type CommitDetailWidget struct {
 	colorNumbers                     bool
 	disableFirstIndentGuideHighlight bool
 	indentGuides                     bool
+	renderWhitespace                 string
 	fullLineSelection                bool
 	chevronCollapsed                 rune
 	chevronExpanded                  rune
@@ -370,6 +371,15 @@ func (d *CommitDetailWidget) SetHighlightFirstIndentGuide(enabled bool) {
 	}
 }
 
+func (d *CommitDetailWidget) SetRenderWhitespace(mode string) {
+	d.renderWhitespace = mode
+	for i := range d.Files {
+		if d.Files[i].view != nil {
+			d.Files[i].view.SetRenderWhitespace(mode)
+		}
+	}
+}
+
 func (d *CommitDetailWidget) SetFullLineSelection(enabled bool) {
 	d.fullLineSelection = enabled
 	for i := range d.Files {
@@ -412,6 +422,7 @@ func (d *CommitDetailWidget) applyViewOptions() {
 		v.gapChevron = d.chevronCollapsed
 		v.minGutter = d.gutterW
 		v.SetIndentGuides(d.indentGuides)
+		v.SetRenderWhitespace(d.renderWhitespace)
 		v.SetHighlightFirstIndentGuide(!d.disableFirstIndentGuideHighlight)
 		v.SetFullLineSelection(d.fullLineSelection)
 		v.applyOverlayOptions()
@@ -886,6 +897,7 @@ func (d *CommitDetailWidget) fileView(file *CommitDetailFile) *DiffEditorWidget 
 	}
 	v.SetSyntaxHighlight(d.SyntaxHighlight && file.Path != "")
 	v.SetIndentGuides(d.indentGuides)
+	v.SetRenderWhitespace(d.renderWhitespace)
 	v.SetHighlightFirstIndentGuide(!d.disableFirstIndentGuideHighlight)
 	v.SetFullLineSelection(d.fullLineSelection)
 	v.divider.fraction = d.divider.fraction

@@ -16,24 +16,30 @@ import (
 
 // Validated by normalizeSettings and used to populate the settings UI pickers.
 var (
-	TabBarStyles        = []string{"extended", "hidden", "auto-hide"}
-	GutterStyles        = []string{"minimal", "compact", "extended"}
-	BorderStyles        = []string{"default", "theme", "rounded", "sharp", "double", "bold", "ascii", "none"}
-	MergeViews          = []string{MergeTwo, MergeThree, MergeText}
-	DiffModes           = []string{"split", "unified"}
-	WordWrapBreaks      = []string{WordWrapBreakWord, WordWrapBreakCharacter}
-	DiffContexts        = []string{"changes", "full"}
-	GitFileViews        = []string{"tree", "list"}
-	IconModes           = []string{IconsNerdFont, IconsNone}
-	SidebarTabStyles    = []string{SidebarTabStyleLabel, SidebarTabStyleLabelIcon, SidebarTabStyleIcon}
-	ScrollbarGlyphModes = []string{ScrollbarGlyphsBlocks, ScrollbarGlyphsLegacy}
-	ColorDepths         = []string{ColorDepthAuto, ColorDepthTruecolor, ColorDepth256}
-	SelectionStyles     = []string{SelectionStyleBackground, SelectionStyleInvert}
+	TabBarStyles         = []string{"extended", "hidden", "auto-hide"}
+	GutterStyles         = []string{"minimal", "compact", "extended"}
+	BorderStyles         = []string{"default", "theme", "rounded", "sharp", "double", "bold", "ascii", "none"}
+	MergeViews           = []string{MergeTwo, MergeThree, MergeText}
+	DiffModes            = []string{"split", "unified"}
+	WordWrapBreaks       = []string{WordWrapBreakWord, WordWrapBreakCharacter}
+	WhitespaceRenderings = []string{WhitespaceOff, WhitespaceBoundary, WhitespaceSelection, WhitespaceTrailing, WhitespaceAll}
+	DiffContexts         = []string{"changes", "full"}
+	GitFileViews         = []string{"tree", "list"}
+	IconModes            = []string{IconsNerdFont, IconsNone}
+	SidebarTabStyles     = []string{SidebarTabStyleLabel, SidebarTabStyleLabelIcon, SidebarTabStyleIcon}
+	ScrollbarGlyphModes  = []string{ScrollbarGlyphsBlocks, ScrollbarGlyphsLegacy}
+	ColorDepths          = []string{ColorDepthAuto, ColorDepthTruecolor, ColorDepth256}
+	SelectionStyles      = []string{SelectionStyleBackground, SelectionStyleInvert}
 )
 
 const (
 	WordWrapBreakWord        = "word"
 	WordWrapBreakCharacter   = "character"
+	WhitespaceOff            = "off"
+	WhitespaceBoundary       = "boundary"
+	WhitespaceSelection      = "selection"
+	WhitespaceTrailing       = "trailing"
+	WhitespaceAll            = "all"
 	MergeTwo                 = "two-column"
 	MergeThree               = "three-column"
 	MergeText                = "text"
@@ -215,6 +221,7 @@ type EditorSettings struct {
 	WordWrapColumn            int                               `json:"wordWrapColumn"`
 	WordWrapBreak             string                            `json:"wordWrapBreak"`
 	IndentGuides              bool                              `json:"indentGuides"`
+	RenderWhitespace          string                            `json:"renderWhitespace"`
 	HighlightFirstIndentGuide *bool                             `json:"highlightFirstIndentGuide,omitempty"`
 	ScrollLines               int                               `json:"scrollLines"`
 	MouseScrollLines          int                               `json:"mouseScrollLines"`
@@ -401,6 +408,7 @@ func DefaultEditorSettings() EditorSettings {
 		TabSize:                 4,
 		InsertSpaces:            true,
 		WordWrapBreak:           WordWrapBreakWord,
+		RenderWhitespace:        WhitespaceOff,
 		MouseScrollLines:        DefaultMouseScrollLines,
 		MergeConflictView:       MergeTwo,
 		MergeToolbarPosition:    "top-right",
@@ -803,6 +811,9 @@ func normalizeSettings(s *Settings) {
 	s.Editor.MouseScrollLines = min(max(s.Editor.MouseScrollLines, MinMouseScrollLines), MaxMouseScrollLines)
 	if !slices.Contains(WordWrapBreaks, s.Editor.WordWrapBreak) {
 		s.Editor.WordWrapBreak = WordWrapBreakWord
+	}
+	if !slices.Contains(WhitespaceRenderings, s.Editor.RenderWhitespace) {
+		s.Editor.RenderWhitespace = WhitespaceOff
 	}
 	for language, o := range s.Editor.LanguageOverrides {
 		if o.WordWrapColumn != nil && *o.WordWrapColumn < 0 {
