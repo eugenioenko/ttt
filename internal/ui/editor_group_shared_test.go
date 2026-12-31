@@ -220,3 +220,28 @@ func TestPeerEditsClearSecondaryCursorsInChangedViews(t *testing.T) {
 		})
 	}
 }
+
+func TestReopenCleanFileResetsHistoryOnlyForChangedText(t *testing.T) {
+	left, right := sharedTestGroups(t)
+	path := left.ActiveFilePath()
+	left.Editor.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "X", 0))
+	if !left.Save() {
+		t.Fatal("save failed")
+	}
+	requireNoError(t, left.OpenFile(path))
+	left.Undo()
+	if left.ActiveBuffer().Lines[0] != "package main" {
+		t.Fatal("reopening an unchanged file discarded undo history")
+	}
+	left.Redo()
+	if left.ActiveBuffer().Dirty {
+		t.Fatal("redo did not return to the saved version")
+	}
+
+	requireNoError(t, os.WriteFile(path, []byte("replacement\n"), 0644))
+	requireNoError(t, left.OpenFile(path))
+	right.Undo()
+	if got := left.ActiveBuffer().Lines[0]; got != "replacement" {
+		t.Fatalf("undo in split view changed reloaded text to %q", got)
+	}
+}
