@@ -394,6 +394,18 @@ func (a *App) SetTabBarStyle(style string) {
 	a.SaveAndApplySettings()
 }
 
+func (a *App) ShowSidebarTabStylePicker() {
+	if a.Root.HasModalOverlay() {
+		return
+	}
+	a.showSelectDialog(i18n.Text("menu.sidebarTabStyle"), sidebarTabStyleItems(), a.Settings.Sidebar.TabStyle, a.SetSidebarTabStyle, nil)
+}
+
+func (a *App) SetSidebarTabStyle(style string) {
+	a.Settings.Sidebar.TabStyle = style
+	a.SaveAndApplySettings()
+}
+
 func (a *App) SetBorderStyle(style string) {
 	a.Settings.Editor.BorderStyle = style
 	a.SaveAndApplySettings()
@@ -551,6 +563,7 @@ func (a *App) BuildOptionsMenu() []ui.ContextMenuItem {
 			{Label: i18n.Text("menu.gutterStyle"), Command: "options.gutterStyle"},
 			{Label: i18n.Text("menu.tabBarStyle"), Command: "options.tabBarStyle"},
 			{Label: i18n.Text("menu.borderStyle"), Command: "options.borderStyle"},
+			{Label: i18n.Text("menu.sidebarTabStyle"), Command: "options.sidebarTabStyle"},
 		}},
 		{Label: i18n.Text("menu.editor"), Submenu: []ui.ContextMenuItem{
 			{Label: i18n.Text("menu.wordWrap"), Command: "options.toggleWordWrap", Checked: wordWrapChecked},
@@ -947,6 +960,12 @@ func registerOptionsCommands(app *App) {
 		ID: "options.borderStyle", Title: i18n.Text("command.changeBorderStyle"),
 		Keywords: []string{"preferences", "settings", "editor", "view", "borders", "rounded", "sharp"},
 		Handler:  app.ShowBorderStylePicker,
+	})
+
+	reg.Register(command.Command{
+		ID: "options.sidebarTabStyle", Title: i18n.Text("command.changeSidebarTabStyle"),
+		Keywords: []string{"preferences", "settings", "sidebar", "tabs", "appearance", "icons"},
+		Handler:  app.ShowSidebarTabStylePicker,
 	})
 
 	reg.Register(command.Command{

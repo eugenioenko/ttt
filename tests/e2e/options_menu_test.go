@@ -483,3 +483,27 @@ func TestOptionsExplorerHiddenFilesMenuAction(t *testing.T) {
 	h.exec("options.toggleExplorerShowHiddenFiles")
 	h.assertContains(".hidden.txt")
 }
+
+func TestOptionsSidebarTabStyle(t *testing.T) {
+	h := newTestHarness(t, 120, 40)
+	defer h.stop()
+
+	h.exec("options.sidebarTabStyle")
+	h.assertContains("Sidebar Tab Style")
+	h.assertContains("Label + Icon")
+	h.pressKey(tcell.KeyDown, tcell.ModNone)
+	h.pressKey(tcell.KeyEnter, tcell.ModNone)
+	if got := h.app.Settings.Sidebar.TabStyle; got != config.SidebarTabStyleLabelIcon {
+		t.Fatalf("applied style = %q, want label and icon", got)
+	}
+	if got := config.LoadSettings().Sidebar.TabStyle; got != config.SidebarTabStyleLabelIcon {
+		t.Fatalf("saved style = %q, want label and icon", got)
+	}
+
+	h.exec("options.sidebarTabStyle")
+	h.pressKey(tcell.KeyDown, tcell.ModNone)
+	h.pressKey(tcell.KeyEscape, tcell.ModNone)
+	if got := h.app.Settings.Sidebar.TabStyle; got != config.SidebarTabStyleLabelIcon {
+		t.Fatalf("cancel changed style to %q", got)
+	}
+}
