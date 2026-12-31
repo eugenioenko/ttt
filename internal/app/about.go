@@ -18,8 +18,8 @@ const (
 	aboutCreditsMaxHeight = 15
 	aboutCreditsMinHeight = 3
 	// Screen rows needed besides the credits list: the dialog's top offset, borders,
-	// title, info rows, divider, heading, "Thank you!", Close button and gaps, plus the status bar.
-	aboutDialogChromeRows = 20
+	// title, info rows, divider, heading, "Thank you!", Close button and gaps, plus the editor border and status bar.
+	aboutDialogChromeRows = 21
 )
 
 type aboutCredits struct {
