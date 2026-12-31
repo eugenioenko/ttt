@@ -19,6 +19,8 @@ ttt keeps `settings.json`, keybindings, themes, plugins and its other files in o
 
 ttt does not create `$XDG_CONFIG_HOME/ttt` or move existing files: create the directory and copy your config into it to switch. A relative `XDG_CONFIG_HOME` is ignored.
 
+Unless `TTT_CONFIG_DIR` is set, ttt first reads a file from a `config` directory beside its executable when the file exists there. New files are written to the config directory.
+
 The guides write `~/.config/ttt` for this directory. Use your own path there when another one is active.
 
 ## Editing settings
