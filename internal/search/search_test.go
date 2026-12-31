@@ -400,3 +400,39 @@ func TestFindAllMatchesBatchesLongPathLists(t *testing.T) {
 		t.Fatalf("files = %d, want %d", len(found), len(paths))
 	}
 }
+
+func TestListCommands(t *testing.T) {
+	first, second := t.TempDir(), t.TempDir()
+	dirs := []string{first, second}
+
+	t.Run("a filter without a slash needs one run", func(t *testing.T) {
+		cmds, roots := ListCommands(context.Background(), Options{Query: "x", Include: "*.go"}, dirs)
+		if len(cmds) != 1 || cmds[0].Dir != "" {
+			t.Fatalf("got %d runs, want one in the current directory", len(cmds))
+		}
+		if got := cmds[0].Args[len(cmds[0].Args)-2:]; !slices.Equal(got, dirs) {
+			t.Errorf("searched paths = %v, want %v", got, dirs)
+		}
+		if !slices.Equal(roots, dirs) {
+			t.Errorf("roots = %v, want %v", roots, dirs)
+		}
+	})
+
+	for _, opts := range []Options{
+		{Query: "x", Include: "src/*.go"},
+		{Query: "x", Exclude: "src/*.go"},
+	} {
+		cmds, roots := ListCommands(context.Background(), opts, dirs)
+		if len(cmds) != 2 {
+			t.Fatalf("%+v: got %d runs, want one for each folder", opts, len(cmds))
+		}
+		for i, cmd := range cmds {
+			if cmd.Dir != dirs[i] || cmd.Args[len(cmd.Args)-1] != "." {
+				t.Errorf("%+v: run %d searches %q in %q, want \".\" in %q", opts, i, cmd.Args[len(cmd.Args)-1], cmd.Dir, dirs[i])
+			}
+		}
+		if !slices.Equal(roots, dirs) {
+			t.Errorf("%+v: roots = %v, want %v", opts, roots, dirs)
+		}
+	}
+}

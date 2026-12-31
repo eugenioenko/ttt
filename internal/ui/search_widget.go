@@ -382,22 +382,36 @@ func (s *SearchWidget) streamFiles(ctx context.Context, gen uint64, groups *[]Se
 		return
 	}
 
-	dirs := s.WorkDirs
-	args := search.BaseArgs(s.searchOptions(), true)
-	args = append(args, dirs...)
+	cmds, dirs := search.ListCommands(ctx, s.searchOptions(), s.WorkDirs)
+	var failure string
+	for _, cmd := range cmds {
+		if message := s.streamCommand(gen, groups, cmd, dirs); failure == "" {
+			failure = message
+		}
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	if ctx.Err() == nil {
+		s.sendBatch(&SearchBatch{Gen: gen, Groups: *groups, Done: true, Error: failure})
+	}
+}
 
-	cmd := exec.CommandContext(ctx, "rg", args...)
+func (s *SearchWidget) streamCommand(gen uint64, groups *[]SearchFileGroup, cmd *exec.Cmd, dirs []string) string {
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		s.sendBatch(&SearchBatch{Gen: gen, Groups: *groups, Done: true, Error: i18n.Format("search.failed", i18n.Args{"error": err.Error()})})
-		return
+		return rgFailure(err)
 	}
 	if err := cmd.Start(); err != nil {
-		s.sendBatch(&SearchBatch{Gen: gen, Groups: *groups, Done: true, Error: i18n.Format("search.failed", i18n.Args{"error": err.Error()})})
-		return
+		return rgFailure(err)
 	}
 
 	groupMap := map[string]int{}
+	// Workspace folders can overlap: a file listed twice would be replaced twice.
+	listed := map[string]bool{}
+	for _, group := range *groups {
+		listed[group.FilePath] = true
+	}
 	reader := search.NewMessageReader(stdout)
 	var readErr error
 	first := true
@@ -431,7 +445,14 @@ func (s *SearchWidget) streamFiles(ctx context.Context, gen uint64, groups *[]Se
 		filePath := msg.Data.Path.Text
 		absPath := filePath
 		if !filepath.IsAbs(absPath) && len(dirs) > 0 {
-			absPath = filepath.Join(dirs[0], absPath)
+			base := cmd.Dir
+			if base == "" {
+				base = dirs[0]
+			}
+			absPath = filepath.Join(base, absPath)
+		}
+		if listed[absPath] {
+			continue
 		}
 		relPath := filePath
 		for _, d := range dirs {
@@ -482,16 +503,10 @@ func (s *SearchWidget) streamFiles(ctx context.Context, gen uint64, groups *[]Se
 		_ = cmd.Process.Kill()
 	}
 	waitErr := cmd.Wait()
-	if ctx.Err() != nil {
-		return
-	}
 	if readErr != nil {
-		waitErr = readErr
+		return rgFailure(readErr)
 	}
-
-	snapshot := make([]SearchFileGroup, len(*groups))
-	copy(snapshot, *groups)
-	s.sendBatch(&SearchBatch{Gen: gen, Groups: snapshot, Done: true, Error: rgFailure(waitErr)})
+	return rgFailure(waitErr)
 }
 
 // rgFailure reports a message for a ripgrep run that failed. Exit code 1 means
