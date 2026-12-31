@@ -262,7 +262,7 @@ func (e *EditorPaneWidget) execEnter() {
 	// bracket) is gated on AutoIndent. With it off, Enter opens a column-1 line,
 	// matching an editor with `noautoindent` — which the Vim layer relies on.
 	if e.AutoIndent {
-		indent := leadingWhitespace(line)
+		indent := leadingWhitespace(e.Buf.Lines[splitCmd.Line])
 		newIndent := indent
 		runes := []rune(line)
 		charBefore := ' '
