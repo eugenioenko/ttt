@@ -105,3 +105,61 @@ func TestReadFirstMissing(t *testing.T) {
 		t.Fatal("expected error for missing file")
 	}
 }
+
+func TestConfigDirResolution(t *testing.T) {
+	home := t.TempDir()
+	fallback := filepath.Join(home, ".config", "ttt")
+	if err := os.MkdirAll(fallback, 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	xdgWithDir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(xdgWithDir, "ttt"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	xdgWithFile := t.TempDir()
+	if err := os.WriteFile(filepath.Join(xdgWithFile, "ttt"), nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	cwd := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(cwd, "relative", "ttt"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	override := t.TempDir()
+
+	tests := []struct {
+		name     string
+		xdg      string
+		override string
+		want     string
+	}{
+		{name: "xdg dir exists", xdg: xdgWithDir, want: filepath.Join(xdgWithDir, "ttt")},
+		{name: "xdg dir missing", xdg: t.TempDir(), want: fallback},
+		{name: "xdg ttt is a file", xdg: xdgWithFile, want: fallback},
+		{name: "xdg unset", xdg: "", want: fallback},
+		{name: "xdg relative", xdg: "relative", want: fallback},
+		{name: "override wins", xdg: xdgWithDir, override: override, want: override},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home)
+			t.Setenv("XDG_CONFIG_HOME", tt.xdg)
+			t.Chdir(cwd)
+			old := OverrideConfigDir
+			OverrideConfigDir = tt.override
+			t.Cleanup(func() { OverrideConfigDir = old })
+
+			if got := UserConfigDir(); got != tt.want {
+				t.Errorf("UserConfigDir() = %q, want %q", got, tt.want)
+			}
+			paths := configPaths()
+			if got := paths[len(paths)-1]; got != tt.want {
+				t.Errorf("configPaths() ends with %q, want %q", got, tt.want)
+			}
+			if got, want := ConfigFilePath("settings.json"), filepath.Join(tt.want, "settings.json"); got != want {
+				t.Errorf("ConfigFilePath() = %q, want %q", got, want)
+			}
+		})
+	}
+}

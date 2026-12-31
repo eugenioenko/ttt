@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-Settings are stored in `~/.config/ttt/settings.json`. A complete example is available at [`config/settings.json`](https://github.com/eugenioenko/ttt/blob/main/config/settings.json) in the repository.
+Settings are stored in `~/.config/ttt/settings.json`. If `XDG_CONFIG_HOME` is set and `$XDG_CONFIG_HOME/ttt` exists, ttt uses that directory instead. ttt does not create `$XDG_CONFIG_HOME/ttt` or move existing files: create the directory and copy your config into it to switch. `TTT_CONFIG_DIR` takes precedence over both. A complete example is available at [`config/settings.json`](https://github.com/eugenioenko/ttt/blob/main/config/settings.json) in the repository.
 
 If `settings.json` cannot be parsed, ttt reports the error and preserves the file. Startup uses defaults, while a failed **Reload Settings** keeps your current settings. Settings writes are blocked until the file is valid. Fix the file and run **Reload Settings** before making further changes; toggles can still affect the current session when saving fails.
 
