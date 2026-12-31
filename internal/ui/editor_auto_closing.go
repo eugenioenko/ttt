@@ -155,18 +155,14 @@ func (e *EditorPaneWidget) autoClosingDelete(line, col int) bool {
 }
 
 func (e *EditorPaneWidget) applyAutoClosingEdit(cmd undo.EditCommand) {
-	e.applyCursorEdit(-1, cmd)
-}
-
-func (e *EditorPaneWidget) applyCursorEdit(cursor int, cmd undo.EditCommand) {
 	if batch, ok := cmd.(*undo.BatchCommand); ok {
 		for _, child := range batch.Commands {
-			e.applyCursorEdit(cursor, child)
+			e.applyAutoClosingEdit(child)
 		}
 		return
 	}
 	if e.autoClosing == nil {
-		e.applyEdit(cmd, cursor)
+		e.applyEdit(cmd)
 		return
 	}
 	s := e.syncAutoClosing()
@@ -219,7 +215,7 @@ func (e *EditorPaneWidget) applyCursorEdit(cursor int, cmd undo.EditCommand) {
 		}
 		s.pairs = kept
 	}
-	e.applyEdit(cmd, cursor)
+	e.applyEdit(cmd)
 	s.version = e.Buf.Version()
 }
 

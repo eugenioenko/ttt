@@ -703,40 +703,6 @@ func TestCompletionSameLineWhileTyping(t *testing.T) {
 	}
 }
 
-func TestCompletionTouchingSnippetCopies(t *testing.T) {
-	for _, tc := range []struct {
-		name           string
-		primary, other int
-	}{
-		{"primary left", 3, 6},
-		{"primary right", 6, 3},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			a := completionTestApp(t, "a.js", "calcal\n")
-			g := a.EditorGroup
-			moveCursor(a, 0, tc.primary)
-			g.AddCursor(0, tc.other)
-			edit := utf16Edit(0, tc.primary-3, tc.primary, "${1:a}$0")
-			a.insertCompletion(ui.CompletionItem{InsertTextFormat: lsp.InsertTextFormatSnippet}, &edit)
-			press := func(k tcell.Key, text string) {
-				g.Editor.HandleEvent(tcell.NewEventKey(k, text, 0))
-			}
-			press(tcell.KeyRune, "x")
-			press(tcell.KeyRune, "z")
-			press(tcell.KeyBacktab, "")
-			press(tcell.KeyRune, "y")
-			if got := g.ActiveBuffer().Lines[0]; got != "yy" {
-				t.Fatalf("replacing the first stops gave %q", got)
-			}
-			press(tcell.KeyTab, "")
-			press(tcell.KeyRune, "!")
-			if got := g.ActiveBuffer().Lines[0]; got != "y!y!" {
-				t.Fatalf("typing at $0 gave %q", got)
-			}
-		})
-	}
-}
-
 func TestCompletionMultiCursorSnippetClosers(t *testing.T) {
 	for _, tc := range []struct {
 		snippet, paste, typed, want string
@@ -744,8 +710,7 @@ func TestCompletionMultiCursorSnippetClosers(t *testing.T) {
 	}{
 		{"foo($1)$0", "", "x)", "foo(x)\nfoo(x)\n", true, false},
 		{"foo($1)$0", "", "g(1))", "foo(g(1))\nfoo(g(1))\n", true, false},
-		{"foo($1)$0", "g(1\nx", ")", "foo(g(1))\nfoo(x)\n", true, true},
-		{"foo($1)$0", "g(1\nx", "))", "foo(g(1))\nfoo(x))\n", true, false},
+		{"foo($1)$0", "g(1\nx", ")", "foo(g(1))\nfoo(x))\n", true, true},
 		{"a='$1'$0", "", "x'", "a='x'\na='x'\n", true, false},
 		{"a=\"$1\"$0", "", "\\\"x\"", "a=\"\\\"x\"\na=\"\\\"x\"\n", true, false},
 		{"foo($1);$0", "", "x)", "foo(x);\nfoo(x);\n", true, true},
@@ -773,35 +738,46 @@ func TestCompletionMultiCursorSnippetClosers(t *testing.T) {
 	}
 }
 
-func TestCompletionMultiCursorSnippetKeepsStopsAfterMultilinePaste(t *testing.T) {
-	a := completionTestApp(t, "a.js", "f\nf\n")
+func TestCompletionMultiCursorSnippetDifferentText(t *testing.T) {
+	a := completionTestApp(t, "a.js", "  f\nf\n")
 	g := a.EditorGroup
-	moveCursor(a, 0, 1)
-	g.AddCursorBelow()
+	moveCursor(a, 0, 3)
+	g.AddCursor(1, 1)
 	a.insertCompletion(ui.CompletionItem{
-		InsertText: "foo($1, ${2:tail})$0", InsertTextFormat: lsp.InsertTextFormatSnippet,
+		InsertText: "foo(\n${1:p},\n${2:q})$0", InsertTextFormat: lsp.InsertTextFormatSnippet,
 	}, nil)
-	g.PasteText("a\nb\nc")
-	g.Editor.HandleEvent(tcell.NewEventKey(tcell.KeyTab, "", 0))
-	g.Editor.HandleEvent(tcell.NewEventKey(tcell.KeyRune, "x", 0))
-	if got := strings.Join(g.ActiveBuffer().Lines, "\n"); got != "foo(a\nb\nc, x)\nfoo(a\nb\nc, x)\n" {
-		t.Fatalf("typing at the second stops gave %q", got)
+	press := func(k tcell.Key, text string) {
+		g.Editor.HandleEvent(tcell.NewEventKey(k, text, 0))
+	}
+	g.PasteText("a\nbbb")
+	press(tcell.KeyTab, "")
+	press(tcell.KeyRune, "x")
+	press(tcell.KeyBacktab, "")
+	press(tcell.KeyRune, "y")
+	press(tcell.KeyTab, "")
+	press(tcell.KeyTab, "")
+	press(tcell.KeyRune, "!")
+	if got := strings.Join(g.ActiveBuffer().Lines, "\n"); got != "  foo(\n  y,\n  x)!\nfoo(\ny,\nx)!\n" {
+		t.Fatalf("got %q", got)
 	}
 }
 
-func TestCompletionEndsSnippetWhenSelectionsMerge(t *testing.T) {
-	a := completionTestApp(t, "a.js", "f)ff\n")
-	g := a.EditorGroup
-	moveCursor(a, 0, 4)
-	g.AddCursor(0, 1)
-	g.AddCursor(0, 3)
-	edit := utf16Edit(0, 3, 4, "${1:a}$0")
-	a.insertCompletion(ui.CompletionItem{InsertTextFormat: lsp.InsertTextFormatSnippet}, &edit)
-	g.PasteText("\n\nq")
-	g.Editor.HandleEvent(tcell.NewEventKey(tcell.KeyBacktab, "", 0))
-	// The last two stops merge. The first cursor must now insert before the literal ')'.
-	g.Editor.HandleEvent(tcell.NewEventKey(tcell.KeyRune, ")", 0))
-	if got := g.ActiveBuffer().Lines[0]; got != ")))" || g.MultiCursorCount() != 2 || g.Editor.SnippetActive() {
-		t.Fatalf("got %q, cursors=%d, active=%v", got, g.MultiCursorCount(), g.Editor.SnippetActive())
+func TestCompletionSameLineAfterMoreTyping(t *testing.T) {
+	for _, tc := range []struct{ primary, other int }{{4, 11}, {11, 4}} {
+		a := completionTestApp(t, "a.js", "$cal + $cal;\n")
+		g := a.EditorGroup
+		moveCursor(a, 0, tc.primary)
+		g.AddCursor(0, tc.other)
+		a.completion.lines = []string{"$c + $c;", ""}
+		start := 0
+		if tc.primary > tc.other {
+			start = 5
+		}
+		a.completion.col = start + 2
+		edit := utf16Edit(0, start, start+2, "$callable")
+		a.insertCompletion(ui.CompletionItem{}, &edit)
+		if got := g.ActiveBuffer().Lines[0]; got != "$callable + $callable;" {
+			t.Errorf("primary at %d gave %q", tc.primary, got)
+		}
 	}
 }

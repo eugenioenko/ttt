@@ -23,7 +23,6 @@ type snippetSession struct {
 	current int
 	parent  *snippetSession
 	peers   map[int]*snippetSession
-	cursor  int
 }
 
 type snippetStop struct {
@@ -71,21 +70,16 @@ func snippetMove(p, start, end, inserted selection.Position, isEnd bool) selecti
 	return start
 }
 
-func (s *snippetSession) transform(start, end, inserted selection.Position, owner int) {
+func (s *snippetSession) transform(start, end, inserted selection.Position) {
 	for _, peer := range s.peers {
-		peer.transform(start, end, inserted, owner)
-	}
-	// At a shared boundary, the copy to the left stays put when the
-	// right cursor inserts. A copy to the right moves as a whole.
-	if start == end && owner >= 0 && s.cursor < owner {
-		return
+		peer.transform(start, end, inserted)
 	}
 	current := slices.IndexFunc(s.stops, func(st snippetStop) bool { return st.index == s.current })
 	for i := range s.stops {
 		st := &s.stops[i]
 		// A stop touching the end of the one being typed in must move along,
 		// or Tab would go back to before the typed text.
-		follows := start == end && st.start == start && (i > current || owner >= 0 && s.cursor > owner)
+		follows := i > current && start == end && st.start == start
 		st.start = snippetMove(st.start, start, end, inserted, follows)
 		st.end = snippetMove(st.end, start, end, inserted, true)
 		if snippetPosLess(st.end, st.start) {
@@ -189,7 +183,7 @@ func (e *EditorPaneWidget) StartSnippets(sets [][]SnippetStop) {
 	if len(sets) > 1 {
 		primary = e.Multi.Primary
 	}
-	s := newSnippetSession(sets[primary], primary)
+	s := newSnippetSession(sets[primary])
 	if s.current == 0 {
 		return
 	}
@@ -197,7 +191,7 @@ func (e *EditorPaneWidget) StartSnippets(sets [][]SnippetStop) {
 		s.peers = make(map[int]*snippetSession, len(sets)-1)
 		for i, stops := range sets {
 			if i != primary {
-				s.peers[i] = newSnippetSession(stops, i)
+				s.peers[i] = newSnippetSession(stops)
 			}
 		}
 	}
@@ -209,8 +203,8 @@ func (e *EditorPaneWidget) StartSnippets(sets [][]SnippetStop) {
 	e.snippets.version = e.Buf.Version()
 }
 
-func newSnippetSession(stops []SnippetStop, cursor int) *snippetSession {
-	s := &snippetSession{cursor: cursor}
+func newSnippetSession(stops []SnippetStop) *snippetSession {
+	s := &snippetSession{}
 	for _, st := range stops {
 		s.stops = append(s.stops, snippetStop{
 			index: st.Index,
@@ -300,42 +294,44 @@ func (e *EditorPaneWidget) snippetNext() bool {
 
 var closerOpeners = map[rune]rune{')': '(', ']': '[', '}': '{', '"': '"', '\'': '\''}
 
+// snippetSkip reports whether typing r should step over the same character
+// that the snippet inserted right after the current placeholder.
 func (e *EditorPaneWidget) snippetSkip(r rune) bool {
-	s := e.snippetTop()
-	line, col := e.Cursor.Line, e.Cursor.Col
-	if !e.canSkipSnippetCloser(s, line, col, r) {
+	s, line, col := e.snippetTop(), e.Cursor.Line, e.Cursor.Col
+	if s == nil || !e.canSkipSnippetCloser(s, line, col, r) {
 		return false
 	}
-	if s.atFinalStop(line, col+1) {
+	if z, ok := s.zeroStop(); ok && z.start == (selection.Position{Line: line, Col: col + 1}) {
+		// Nothing is left to visit, so the next Tab must indent again.
 		e.snippets.top = s.parent
 	}
 	return true
 }
 
-func (s *snippetSession) forCursor(i int) *snippetSession {
-	if i == s.cursor {
-		return s
+// multiSnippetSkip steps over r only if every cursor of the snippet can.
+func (e *EditorPaneWidget) multiSnippetSkip(r rune) bool {
+	s := e.snippetTop()
+	if s == nil || s.peers == nil || e.Selection != nil && e.Selection.Active {
+		return false
 	}
-	return s.peers[i]
-}
-
-func (e *EditorPaneWidget) allAtFinalStop(s *snippetSession) bool {
-	for i, c := range e.Multi.Cursors {
-		if !s.forCursor(i).atFinalStop(c.Line, c.Col) {
+	for i, peer := range s.peers {
+		if c := e.Multi.Cursors[i]; c.Sel.Active || !e.canSkipSnippetCloser(peer, c.Line, c.Col, r) {
 			return false
 		}
 	}
+	if !e.snippetSkip(r) {
+		return false
+	}
+	for i := range e.Multi.Cursors {
+		e.Multi.Cursors[i].Col++
+	}
+	e.syncFromMulti()
 	return true
-}
-
-func (s *snippetSession) atFinalStop(line, col int) bool {
-	z, ok := s.zeroStop()
-	return ok && z.start == (selection.Position{Line: line, Col: col})
 }
 
 func (e *EditorPaneWidget) canSkipSnippetCloser(s *snippetSession, line, col int, r rune) bool {
 	opener := closerOpeners[r]
-	if s == nil || opener == 0 || !e.AutoClosing.SkipClosing {
+	if opener == 0 || !e.AutoClosing.SkipClosing {
 		return false
 	}
 	st, ok := s.primaryStop(s.current)
@@ -346,15 +342,14 @@ func (e *EditorPaneWidget) canSkipSnippetCloser(s *snippetSession, line, col int
 	typed := string(runes[st.start.Col:col])
 	if opener == r {
 		typed = strings.ReplaceAll(typed, `\`+string(r), "")
-		if autoClosingEscaped(runes, col) || strings.Count(typed, string(r))%2 != 0 {
-			return false
-		}
-	} else if strings.Count(typed, string(opener)) > strings.Count(typed, string(r)) {
+		return !autoClosingEscaped(runes, col) && strings.Count(typed, string(r))%2 == 0
+	}
+	if strings.Count(typed, string(opener)) > strings.Count(typed, string(r)) {
 		return false
-	} else if h := e.autoClosingSyntax(); h != nil {
-		if inside, known := h.StringAt(e.Buf, line, col); inside || !known {
-			return false
-		}
+	}
+	if h := e.autoClosingSyntax(); h != nil {
+		inside, known := h.StringAt(e.Buf, line, col)
+		return known && !inside
 	}
 	return true
 }
@@ -421,30 +416,26 @@ func (s *snippetSession) contains(cursor selection.Position) bool {
 
 // applyEdit applies cmd to the buffer and moves every active placeholder
 // across it.
-func (e *EditorPaneWidget) applyEdit(cmd undo.EditCommand, owner int) {
+func (e *EditorPaneWidget) applyEdit(cmd undo.EditCommand) {
 	s := e.snippetTop()
 	if s == nil {
 		cmd.Apply(e.Buf)
 		return
 	}
-	if !s.follow(cmd, e.Buf, owner) {
+	if !s.follow(cmd, e.Buf) {
 		e.snippets.top = nil
 	}
 	cmd.Apply(e.Buf)
 	e.snippets.version = e.Buf.Version()
 }
 
-func (s *snippetSession) follow(cmd undo.EditCommand, buf *buffer.Buffer, owner int) bool {
+func (s *snippetSession) follow(cmd undo.EditCommand, buf *buffer.Buffer) bool {
 	start, end, inserted, ok := snippetEditSpan(cmd, buf)
 	if !ok {
 		return false
 	}
 	for cur := s; cur != nil; cur = cur.parent {
-		cursor := -1
-		if cur.peers != nil {
-			cursor = owner
-		}
-		cur.transform(start, end, inserted, cursor)
+		cur.transform(start, end, inserted)
 	}
 	return true
 }
