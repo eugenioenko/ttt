@@ -128,6 +128,71 @@ func TestFocusManagerKeyRouting(t *testing.T) {
 	}
 }
 
+func TestFocusManagerReleasesCanceledTablePressRoutedElsewhere(t *testing.T) {
+	clicks := 0
+	table := NewTableWidget(TableConfig{
+		Columns:     []TableColumn{{Label: "A", Width: 3, Clickable: true}},
+		Rows:        [][]string{{"row"}},
+		OnCellClick: func(int, int) { clicks++ },
+	})
+	button := NewButtonWidget(ButtonConfig{Label: "Other"})
+	renderWidget(table, 0, 0, 10, 5)
+	button.SetRect(Rect{X: 20, W: 10, H: 5})
+
+	fm := NewFocusManager()
+	fm.SetActive(true)
+	fm.Collect(NewHStackWidget(table, button))
+
+	fm.HandleEvent(tcell.NewEventMouse(1, 2, tcell.Button1, 0))
+	fm.HandleEvent(tcell.NewEventMouse(21, 2, tcell.Button1, 0))
+	if !table.pressCanceled {
+		t.Fatal("leaving the table during a press should cancel its click")
+	}
+	fm.HandleEvent(tcell.NewEventMouse(21, 2, tcell.ButtonNone, 0))
+	if table.pressCanceled {
+		t.Fatal("release routed to another widget should end the canceled table press")
+	}
+
+	fm.HandleEvent(tcell.NewEventMouse(1, 2, tcell.Button1, 0))
+	fm.HandleEvent(tcell.NewEventMouse(1, 2, tcell.ButtonNone, 0))
+	if clicks != 1 {
+		t.Fatalf("click after canceled drag reported %d cells, want 1", clicks)
+	}
+}
+
+func TestFocusManagerKeepsCanceledTablePressThroughHeldMotion(t *testing.T) {
+	clicks := 0
+	table := NewTableWidget(TableConfig{
+		Columns:     []TableColumn{{Label: "A", Width: 3, Clickable: true}},
+		Rows:        [][]string{{"row"}},
+		OnCellClick: func(int, int) { clicks++ },
+	})
+	button := NewButtonWidget(ButtonConfig{Label: "Other"})
+	renderWidget(table, 0, 0, 10, 5)
+	button.SetRect(Rect{X: 20, W: 10, H: 5})
+
+	fm := NewFocusManager()
+	fm.SetActive(true)
+	fm.Collect(NewHStackWidget(table, button))
+
+	fm.HandleEvent(tcell.NewEventMouse(1, 2, tcell.Button1, 0))
+	fm.HandleEvent(tcell.NewEventMouse(21, 2, tcell.Button1, 0))
+	fm.HandleEvent(tcell.NewEventMouse(1, 2, tcell.Button1, 0))
+	if !table.pressCanceled || table.pendingClick {
+		t.Fatal("held-button motion back onto the table should remain canceled")
+	}
+	fm.HandleEvent(tcell.NewEventMouse(1, 2, tcell.ButtonNone, 0))
+	if clicks != 0 {
+		t.Fatalf("canceled drag reported %d cells, want none", clicks)
+	}
+
+	fm.HandleEvent(tcell.NewEventMouse(1, 2, tcell.Button1, 0))
+	fm.HandleEvent(tcell.NewEventMouse(1, 2, tcell.ButtonNone, 0))
+	if clicks != 1 {
+		t.Fatalf("click after canceled drag reported %d cells, want 1", clicks)
+	}
+}
+
 func TestFocusManagerEmpty(t *testing.T) {
 	vs := NewVStackWidget()
 	fm := NewFocusManager()

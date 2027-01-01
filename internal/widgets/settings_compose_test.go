@@ -29,14 +29,16 @@ func TestNestedControlsAreKeyboardReachable(t *testing.T) {
 	fm.Collect(sv)
 	fm.SetActive(true)
 
-	if len(fm.items) != 3 {
-		t.Fatalf("expected scrollview + select + checkbox in the focus ring, got %d", len(fm.items))
+	if len(fm.items) != 2 {
+		t.Fatalf("expected select + checkbox in the focus ring, got %d", len(fm.items))
+	}
+	if !sel.IsFocused() {
+		t.Error("select did not take focus initially")
+	}
+	if cb.IsFocused() {
+		t.Error("checkbox took focus initially")
 	}
 
-	fm.FocusNext()
-	if !sel.IsFocused() {
-		t.Error("select did not take focus")
-	}
 	fm.FocusNext()
 	if !cb.IsFocused() {
 		t.Error("checkbox did not take focus")

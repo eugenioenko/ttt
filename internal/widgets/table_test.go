@@ -352,13 +352,131 @@ func TestTableMouseClickReportsCell(t *testing.T) {
 	renderWidget(tbl, 0, 0, 20, 10)
 
 	tbl.HandleEvent(mouseClick(6, 3))
+	if row != -1 {
+		t.Fatalf("press reported (%d, %d) before release", row, col)
+	}
+	tbl.HandleEvent(mouseRelease(6, 3))
 	if row != 1 || col != 1 {
 		t.Fatalf("click on row 1, column B reported (%d, %d)", row, col)
 	}
-	tbl.HandleEvent(mouseRelease(6, 3))
 	tbl.HandleEvent(mouseClick(0, 2))
+	tbl.HandleEvent(mouseRelease(0, 2))
 	if row != 0 || col != 0 {
 		t.Fatalf("click on row 0, column A reported (%d, %d)", row, col)
+	}
+}
+
+func TestTableCellClickRequiresReleaseOnSameCell(t *testing.T) {
+	row, col := -1, -1
+	tbl := NewTableWidget(TableConfig{
+		Columns:     []TableColumn{{Label: "A", Width: 3}, {Label: "B", Width: 5}},
+		Rows:        [][]string{{"a0", "b0"}, {"a1", "b1"}},
+		OnCellClick: func(r, c int) { row, col = r, c },
+	})
+	renderWidget(tbl, 0, 0, 20, 10)
+
+	tbl.HandleEvent(mouseClick(0, 2))
+	tbl.HandleEvent(mouseRelease(6, 3))
+	if row != -1 {
+		t.Fatalf("release on another cell reported (%d, %d)", row, col)
+	}
+	tbl.HandleEvent(mouseClick(6, 3))
+	tbl.CancelPendingClick()
+	tbl.HandleEvent(mouseRelease(6, 3))
+	if row != -1 {
+		t.Fatalf("canceled press reported (%d, %d)", row, col)
+	}
+	tbl.HandleEvent(mouseClick(6, 3))
+	tbl.SetFocused(true)
+	tbl.SetFocused(false)
+	tbl.HandleEvent(mouseRelease(6, 3))
+	if row != -1 {
+		t.Fatalf("press after focus loss reported (%d, %d)", row, col)
+	}
+}
+
+func TestTableRowClickIncludesColumnGaps(t *testing.T) {
+	row, col := -1, -1
+	cfg := TableConfig{
+		Columns:     []TableColumn{{Label: "A", Width: 3, Clickable: true}, {Label: "B", Width: 5, Clickable: true}},
+		Rows:        [][]string{{"a0", "b0"}, {"a1", "b1"}},
+		OnCellClick: func(r, c int) { row, col = r, c },
+	}
+	tbl := NewTableWidget(cfg)
+	renderWidget(tbl, 0, 0, 20, 10)
+	tbl.HandleEvent(mouseClick(3, 2))
+	tbl.HandleEvent(mouseRelease(3, 2))
+	if row != -1 {
+		t.Fatalf("gap click without RowClick reported (%d, %d)", row, col)
+	}
+
+	cfg.RowClick = true
+	tbl = NewTableWidget(cfg)
+	renderWidget(tbl, 0, 0, 20, 10)
+	tbl.HandleEvent(mouseClick(3, 2))
+	tbl.HandleEvent(mouseRelease(3, 2))
+	if row != 0 || col != 0 {
+		t.Fatalf("gap click with RowClick reported (%d, %d)", row, col)
+	}
+	if got := tbl.PointerShapeAt(3, 2); got != term.PointerHand {
+		t.Fatalf("pointer over gap = %q, want the hand", got)
+	}
+	row, col = -1, -1
+	tbl.HandleEvent(mouseClick(3, 2))
+	tbl.HandleEvent(mouseRelease(6, 2))
+	if row != 0 || col != 0 {
+		t.Fatalf("gap press released on a column reported (%d, %d)", row, col)
+	}
+	row, col = -1, -1
+	tbl.HandleEvent(mouseClick(3, 2))
+	tbl.HandleEvent(mouseRelease(6, 3))
+	if row != -1 || col != -1 {
+		t.Fatalf("gap press released on another row reported (%d, %d)", row, col)
+	}
+}
+
+func TestTableCanceledRowClickStaysCanceledUntilRelease(t *testing.T) {
+	row := -1
+	tbl := NewTableWidget(TableConfig{
+		Columns:     []TableColumn{{Label: "A", Width: 3, Clickable: true}, {Label: "B", Width: 5, Clickable: true}},
+		Rows:        [][]string{{"a0", "b0"}},
+		RowClick:    true,
+		OnCellClick: func(r, _ int) { row = r },
+	})
+	renderWidget(tbl, 0, 0, 20, 10)
+	tbl.HandleEvent(tcell.NewEventMouse(3, 2, tcell.Button1, tcell.ModNone))
+	tbl.CancelPendingClick()
+	tbl.HandleEvent(tcell.NewEventMouse(4, 2, tcell.Button1, tcell.ModNone))
+	tbl.HandleEvent(tcell.NewEventMouse(4, 2, tcell.ButtonNone, tcell.ModNone))
+	if row != -1 {
+		t.Fatalf("canceled gap gesture reported row %d", row)
+	}
+	tbl.HandleEvent(tcell.NewEventMouse(3, 2, tcell.Button1, tcell.ModNone))
+	tbl.HandleEvent(tcell.NewEventMouse(3, 2, tcell.ButtonNone, tcell.ModNone))
+	if row != 0 {
+		t.Fatalf("gap click after release reported row %d, want 0", row)
+	}
+}
+
+func TestTablePendingClickRequiresSameRowContent(t *testing.T) {
+	row, col := -1, -1
+	tbl := NewTableWidget(TableConfig{
+		Columns:     []TableColumn{{Label: "A", Width: 3}, {Label: "B", Width: 5}},
+		Rows:        [][]string{{"a0", "b0"}, {"a1", "b1"}},
+		OnCellClick: func(r, c int) { row, col = r, c },
+	})
+	renderWidget(tbl, 0, 0, 20, 10)
+
+	tbl.HandleEvent(mouseClick(0, 2))
+	tbl.Config.Rows = [][]string{{"a1", "b1"}, {"a0", "b0"}}
+	tbl.HandleEvent(mouseRelease(0, 2))
+	if row != -1 {
+		t.Fatalf("release after row replacement reported (%d, %d)", row, col)
+	}
+	tbl.HandleEvent(mouseClick(0, 2))
+	tbl.HandleEvent(mouseRelease(0, 2))
+	if row != 0 || col != 0 {
+		t.Fatalf("fresh click after row replacement reported (%d, %d)", row, col)
 	}
 }
 
@@ -829,9 +947,43 @@ func TestTableDoubleClickNeedsTwoQuickClicksOnTheSameCell(t *testing.T) {
 	if selected() {
 		t.Fatal("clicks on two cells of the row counted as a double-click")
 	}
+	tbl.CancelPendingClick()
+	click(12, 4, 100*time.Millisecond)
+	if selected() {
+		t.Fatal("a click after a canceled click still counted as a double-click")
+	}
 	click(12, 4, 100*time.Millisecond)
 	if text, ok := tbl.SelectedCellText(); !ok || text != "35" {
 		t.Fatalf("a quick second click on the cell should select it, got %q %v", text, ok)
+	}
+}
+
+func TestTableRejectedReleaseClearsDoubleClickHistory(t *testing.T) {
+	tbl := newBasicTable()
+	selected := func() bool { _, ok := tbl.SelectedCellText(); return ok }
+	at := time.Unix(1000, 0)
+	tbl.now = func() time.Time { return at }
+	renderWidget(tbl, 0, 0, 20, 10)
+	click := func(pressX, pressY, releaseX, releaseY int) {
+		at = at.Add(100 * time.Millisecond)
+		tbl.HandleEvent(mouseClick(pressX, pressY))
+		tbl.HandleEvent(mouseRelease(releaseX, releaseY))
+	}
+
+	click(2, 4, 2, 3)
+	click(2, 4, 2, 4)
+	if selected() {
+		t.Fatal("a click after a rejected release counted as a double-click")
+	}
+	click(2, 4, 50, 4)
+	click(2, 4, 2, 4)
+	if selected() {
+		t.Fatal("a click after an outside release counted as a double-click")
+	}
+	click(2, 3, 2, 3)
+	click(2, 3, 2, 3)
+	if !selected() {
+		t.Fatal("a valid double click should still select the cell")
 	}
 }
 

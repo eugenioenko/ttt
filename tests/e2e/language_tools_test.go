@@ -176,6 +176,16 @@ func TestLanguageToolsDragSelectsTextToCopy(t *testing.T) {
 	if got := clipboard.Get(); got != "bash-language-server" {
 		t.Fatalf("Ctrl+C copied %q, want the dragged text", got)
 	}
+	tools, err := langtools.Tools()
+	requireNoError(t, err)
+	bash := tools[toolRow(t, "bash-language-server")]
+	if langtools.Enabled(h.app.Settings, bash) {
+		t.Fatal("dragging text selected the row instead of leaving it unchanged")
+	}
+	h.clickText("bash-language-server")
+	if !langtools.Enabled(h.app.Settings, bash) {
+		t.Fatal("clicking the row after a drag did not toggle it")
+	}
 }
 
 func TestLanguageToolsLinksTheInstallPagesOfMissingTools(t *testing.T) {
@@ -221,8 +231,8 @@ func TestLanguageToolsShowsTheHandOverCheckboxesAndLinks(t *testing.T) {
 			if got := h.app.Root.PointerShapeAt(check, y); got != term.PointerHand {
 				t.Errorf("pointer over the checkbox = %q, want the hand", got)
 			}
-			if got := h.app.Root.PointerShapeAt(displayColumnOf(line, "Not found"), y); got == term.PointerHand {
-				t.Error("the status cell is not clickable")
+			if got := h.app.Root.PointerShapeAt(displayColumnOf(line, "Not found"), y); got != term.PointerHand {
+				t.Errorf("pointer over the status = %q, want the hand", got)
 			}
 		}
 		if strings.Contains(line, zls.Docs) {

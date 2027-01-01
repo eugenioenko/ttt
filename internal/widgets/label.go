@@ -6,9 +6,10 @@ import (
 )
 
 type LabelConfig struct {
-	Text  string     `json:"text"`
-	Badge string     `json:"badge,omitempty"`
-	Style term.Style `json:"-"`
+	Text    string     `json:"text"`
+	Badge   string     `json:"badge,omitempty"`
+	Style   term.Style `json:"-"`
+	OnClick func()     `json:"-"`
 }
 
 type LabelWidget struct {
@@ -52,5 +53,17 @@ func (l *LabelWidget) Render(surface Surface) {
 }
 
 func (l *LabelWidget) HandleEvent(ev tcell.Event) EventResult {
+	if l.Config.OnClick == nil {
+		return EventIgnored
+	}
+	evMouse, ok := ev.(*tcell.EventMouse)
+	if !ok || evMouse.Buttons()&tcell.Button1 == 0 {
+		return EventIgnored
+	}
+	mx, my := evMouse.Position()
+	if l.GetRect().Contains(mx, my) {
+		l.Config.OnClick()
+		return EventConsumed
+	}
 	return EventIgnored
 }
