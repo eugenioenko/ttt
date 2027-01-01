@@ -76,6 +76,7 @@ type EditorPaneWidget struct {
 	lastClickCol                     int
 	clickCount                       int
 	mouseDown                        bool
+	notePress                        bool
 	scrollbar                        Scrollbar
 	hscrollbar                       HScrollbar
 	Diagnostics                      []Diagnostic
@@ -103,6 +104,7 @@ type EditorPaneWidget struct {
 	OnBookmarkChange                 func(line int, action string, b Bookmark)
 	OnCursorJump                     func(line, col int)
 	OnGutterClick                    func(line int) bool
+	OnNoteAction                     func(action string)
 	mergeTextEdit                    func(mergeConflict, int, []string) undo.EditCommand
 	ReadOnly                         bool
 	bracketColorCache                bracketColorMap
@@ -163,6 +165,7 @@ type EditorPaneWidget struct {
 	// the lines the viewport no longer shows.
 	maxTextWidthSeen  int
 	previewLineWidths map[int]int
+	noteHits          []noteActionHit
 }
 
 func NewEditorPaneWidget(buf *buffer.Buffer, cur *cursor.Cursor, vp *view.Viewport) *EditorPaneWidget {

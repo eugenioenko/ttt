@@ -21,6 +21,9 @@ func (a *App) syncLSPReload(path, lang string, previous, lines []string) {
 	}
 	if !slices.Equal(previous, lines) {
 		a.NotifyLSPChange(path, lang, lines)
+		if a.codeLenses.enabled() {
+			a.codeLenses.schedule(path, lang, "", true)
+		}
 	}
 	// Even an identical reload invalidates text spans, including when
 	// opening an inline diff without switching tabs.
@@ -31,6 +34,9 @@ func (a *App) syncLSPReload(path, lang string, previous, lines []string) {
 
 func (a *App) NotifyLSPOpen(path, lang string, lines []string) {
 	a.syncLSPDocuments(path, lang, lines, "didOpen")
+	if a.codeLenses.enabled() {
+		a.codeLenses.schedule(path, lang, "", true)
+	}
 }
 
 // The returned channel tracks only the primary. Each provider has its own send queue.
@@ -54,6 +60,7 @@ func (a *App) NotifyLSPClose(path, _ string) {
 
 func (a *App) closeLSPDocument(path, lang string) {
 	a.inlayHints.Clear(path)
+	a.codeLenses.Clear(path)
 	a.semanticTokens.Clear(path)
 	a.NotifyLSPClose(path, lang)
 }

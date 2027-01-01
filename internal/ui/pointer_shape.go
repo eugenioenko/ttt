@@ -267,6 +267,9 @@ func (e *EditorPaneWidget) PointerShapeAt(mx, my int) string {
 		}
 		return term.PointerDefault
 	}
+	if _, ok := e.NoteActionAt(mx, my); ok {
+		return term.PointerHand
+	}
 	if e.rowAt(my - r.Y).isPhantom() {
 		return term.PointerDefault
 	}

@@ -144,6 +144,22 @@ func TestSaveAsClosesTheOriginalDocument(t *testing.T) {
 	}
 }
 
+func TestSaveAsToNonLSPPathClearsCodeLensNotes(t *testing.T) {
+	t.Setenv(fakePullCapabilitiesEnv, `{"codeLensProvider":true}`)
+	a, paths := fakePullServersApp(t, false, "source.go")
+	t.Cleanup(func() { a.CloseTasks(); a.LspManager.Shutdown() })
+	enableCodeLens(a)
+	a.codeLenses.Schedule(true)
+	if overlay := a.EditorGroup.Editor.DiffOverlay; overlay == nil || len(overlay.NoteTexts[0]) == 0 {
+		t.Fatalf("initial code lens notes = %+v, want notes before Save As", overlay)
+	}
+
+	a.saveFileAs(filepath.Join(filepath.Dir(paths[0]), "saved.txt"), nil)
+	if overlay := a.EditorGroup.Editor.DiffOverlay; overlay != nil && len(overlay.NoteTexts) > 0 {
+		t.Fatalf("code lens notes after saving to a non-LSP path = %+v, want none", overlay.NoteTexts)
+	}
+}
+
 func TestSaveAsToTheSameFileKeepsTheDocumentOpen(t *testing.T) {
 	a, paths := fakePullServersApp(t, false, "source.go")
 	t.Cleanup(func() { a.CloseTasks(); a.LspManager.Shutdown() })
@@ -162,6 +178,45 @@ func TestSaveAsToTheSameFileKeepsTheDocumentOpen(t *testing.T) {
 			t.Errorf("saving as %q reopened the document", spelling)
 		}
 	}
+}
+
+func TestSaveAsToOpenLSPPathSchedulesFreshCodeLenses(t *testing.T) {
+	logPath := filepath.Join(t.TempDir(), "code-lens.log")
+	t.Setenv(fakeCodeLensLogEnv, logPath)
+	t.Setenv(fakeCodeLensTextEnv, "1")
+	t.Setenv(fakePullCapabilitiesEnv, `{"codeLensProvider":true}`)
+	a, paths := fakePullServersApp(t, false, "destination.go", "source.go")
+	t.Cleanup(func() { a.CloseTasks(); a.LspManager.Shutdown() })
+	enableCodeLens(a)
+
+	a.EditorGroup.Editor.ExecCommand(&undo.InsertRuneCommand{Line: 0, Col: 0, Rune: 'X'})
+	sourceText := strings.Join(a.EditorGroup.ActiveBuffer().Lines, "\n")
+	a.saveFileAs(paths[0], nil)
+	waitForCodeLensLog(t, logPath, "codeLens destination.go")
+	overlay := a.EditorGroup.Editor.DiffOverlay
+	if overlay == nil || len(overlay.NoteTexts[0]) == 0 {
+		t.Fatalf("destination code lens notes = %+v, want fresh notes", overlay)
+	}
+	if got, want := overlay.NoteTexts[0][0].Text, strings.Split(sourceText, "\n")[0]; got != want {
+		t.Fatalf("destination lens text = %q, want saved source text %q", got, want)
+	}
+}
+
+func TestSaveAsSchedulesCodeLensForTheSameFile(t *testing.T) {
+	logPath := filepath.Join(t.TempDir(), "code-lens.log")
+	t.Setenv(fakeCodeLensLogEnv, logPath)
+	t.Setenv(fakePullCapabilitiesEnv, `{"codeLensProvider":true}`)
+	a, paths := fakePullServersApp(t, false, "source.go")
+	t.Cleanup(func() { a.CloseTasks(); a.LspManager.Shutdown() })
+	enableCodeLens(a)
+
+	original := paths[0]
+	before := a.lspDocs.target(original, "go").version
+	a.saveFileAs(original, nil)
+	if after := a.lspDocs.target(original, "go").version; after <= before {
+		t.Fatalf("document version after save = %d, want greater than %d", after, before)
+	}
+	waitForCodeLensLog(t, logPath, "codeLens source.go")
 }
 
 func TestSaveAsWithoutAServerDropsTheOldDiagnostics(t *testing.T) {

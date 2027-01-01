@@ -72,6 +72,16 @@ type CodeActionCommandResult struct {
 	Notify     bool
 }
 
+type CodeLensCommandResult struct {
+	Path           string
+	Generation     uint64
+	Session        uint64
+	Err            error
+	References     []lsp.Location
+	ShowReferences bool
+	Jump           bool
+}
+
 type LSPApplyEditRequest struct {
 	Edit      lsp.WorkspaceEdit
 	Result    chan lsp.ApplyWorkspaceEditResult

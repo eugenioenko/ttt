@@ -8,14 +8,14 @@ import (
 )
 
 func (e *EditorPaneWidget) OwnsPointerCapture() bool {
-	return e.mouseDown || e.conflictPress || e.scrollbar.IsDragging() || e.hscrollbar.IsDragging()
+	return e.mouseDown || e.conflictPress || e.notePress || e.scrollbar.IsDragging() || e.hscrollbar.IsDragging()
 }
 
 func (e *EditorPaneWidget) CancelPointerCapture() bool {
 	if !e.OwnsPointerCapture() {
 		return false
 	}
-	e.mouseDown, e.conflictPress = false, false
+	e.mouseDown, e.conflictPress, e.notePress = false, false, false
 	e.scrollbar.dragging, e.hscrollbar.dragging = false, false
 	e.cancelDragAutoScroll()
 	return true
@@ -52,10 +52,18 @@ func (e *EditorPaneWidget) PlaceContextMenuCursor(line, col int) {
 
 func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 	e.observeLinkInput(mev)
+	btn := mev.Buttons()
+
+	if e.notePress {
+		if btn == tcell.ButtonNone {
+			e.notePress = false
+			return EventConsumed
+		}
+		return EventCaptured
+	}
 	if e.handleLinkMouse(mev) {
 		return EventConsumed
 	}
-	btn := mev.Buttons()
 
 	if e.conflictPress {
 		if btn == tcell.ButtonNone {
@@ -138,6 +146,13 @@ func (e *EditorPaneWidget) handleMouse(mev *tcell.EventMouse) EventResult {
 
 	if btn&tcell.Button1 != 0 {
 		if !e.mouseDown {
+			if action, ok := e.NoteActionAt(mx, my); ok {
+				e.notePress = true
+				if e.OnNoteAction != nil {
+					e.OnNoteAction(action)
+				}
+				return EventCaptured
+			}
 			if row := e.rowAt(my - r.Y); row.conflict {
 				if action := e.conflictActionAt(row, mx-r.X-gutterW); action >= 0 {
 					if e.resolveConflict(row.bufLine, action) {
@@ -268,6 +283,21 @@ func (e *EditorPaneWidget) handleScrollbarMouse(mev *tcell.EventMouse) (EventRes
 func (e *EditorPaneWidget) gutterLineAt(screenY int) (int, bool) {
 	row := e.rowAt(screenY)
 	return row.bufLine, !row.isPhantom() && row.startCol == 0 && row.bufLine >= 0 && row.bufLine < len(e.Buf.Lines)
+}
+
+// NoteActionAt returns the action of a clickable note under a screen point.
+func (e *EditorPaneWidget) NoteActionAt(mx, my int) (string, bool) {
+	r := e.GetRect()
+	if !r.Contains(mx, my) {
+		return "", false
+	}
+	lx, ly := mx-r.X, my-r.Y
+	for _, hit := range e.noteHits {
+		if hit.y == ly && lx >= hit.x1 && lx < hit.x2 {
+			return hit.action, true
+		}
+	}
+	return "", false
 }
 
 // PreviewAt reports the inline preview under a screen point, the column the

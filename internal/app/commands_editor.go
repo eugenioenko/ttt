@@ -309,12 +309,18 @@ func (a *App) saveFileAs(path string, onSaved func()) {
 			a.renameHistoryPath(oldPath, path)
 		}
 		path, lang := a.editorPathLang()
+		if oldPath != path {
+			a.codeLenses.Clear(path)
+		}
 		if oldPath != "" && oldPath != path && a.editorBufferForPath(oldPath) == nil {
 			a.closeLSPDocument(oldPath, lang)
 		}
 		server, _, ok := a.lspResolve(path, lang)
 		if len(targets) > 0 || (ok && a.lspDocs.target(path, server).doc != nil) {
 			a.NotifyLSPChange(path, lang, a.EditorGroup.ActiveBuffer().Lines)
+			if a.codeLenses.enabled() {
+				a.codeLenses.schedule(path, lang, "", true)
+			}
 		}
 		a.afterFileSave(path, lang)
 		if onSaved != nil {
@@ -843,6 +849,12 @@ func registerEditorCommands(app *App) {
 		ID: "editor.codeActions", Title: i18n.Text("command.codeActions"),
 		Keywords: []string{"editor", "lsp", "refactor", "quick fix"},
 		Handler:  app.RequestInteractiveCodeActions,
+	})
+
+	reg.Register(command.Command{
+		ID: "editor.runCodeLens", Title: i18n.Text("command.runCodeLens"),
+		Keywords: []string{"editor", "lsp", "code lens", "lens", "action"},
+		Handler:  app.ShowCodeLensPicker,
 	})
 
 	reg.Register(command.Command{
