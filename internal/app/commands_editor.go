@@ -309,6 +309,9 @@ func (a *App) saveFileAs(path string, onSaved func()) {
 			a.renameHistoryPath(oldPath, path)
 		}
 		path, lang := a.editorPathLang()
+		if oldPath != path {
+			a.codeLenses.Clear(path)
+		}
 		if oldPath != "" && oldPath != path && a.editorBufferForPath(oldPath) == nil {
 			a.closeLSPDocument(oldPath, lang)
 		}
