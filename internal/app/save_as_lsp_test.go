@@ -164,6 +164,23 @@ func TestSaveAsToTheSameFileKeepsTheDocumentOpen(t *testing.T) {
 	}
 }
 
+func TestSaveAsSchedulesCodeLensForTheSameFile(t *testing.T) {
+	logPath := filepath.Join(t.TempDir(), "code-lens.log")
+	t.Setenv(fakeCodeLensLogEnv, logPath)
+	t.Setenv(fakePullCapabilitiesEnv, `{"codeLensProvider":true}`)
+	a, paths := fakePullServersApp(t, false, "source.go")
+	t.Cleanup(func() { a.CloseTasks(); a.LspManager.Shutdown() })
+	enableCodeLens(a)
+
+	original := paths[0]
+	before := a.lspDocs.target(original, "go").version
+	a.saveFileAs(original, nil)
+	if after := a.lspDocs.target(original, "go").version; after <= before {
+		t.Fatalf("document version after save = %d, want greater than %d", after, before)
+	}
+	waitForCodeLensLog(t, logPath, "codeLens source.go")
+}
+
 func TestSaveAsWithoutAServerDropsTheOldDiagnostics(t *testing.T) {
 	a, paths := fakePullServersApp(t, false, "source.go")
 	t.Cleanup(func() { a.CloseTasks(); a.LspManager.Shutdown() })

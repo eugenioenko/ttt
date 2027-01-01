@@ -315,6 +315,9 @@ func (a *App) saveFileAs(path string, onSaved func()) {
 		server, _, ok := a.lspResolve(path, lang)
 		if len(targets) > 0 || (ok && a.lspDocs.target(path, server).doc != nil) {
 			a.NotifyLSPChange(path, lang, a.EditorGroup.ActiveBuffer().Lines)
+			if a.codeLenses.enabled() {
+				a.codeLenses.schedule(path, lang, "", true)
+			}
 		}
 		a.afterFileSave(path, lang)
 		if onSaved != nil {
