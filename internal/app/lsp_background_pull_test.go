@@ -34,6 +34,8 @@ const (
 	// fakeCodeLensLogEnv names a file the fake server appends code lens
 	// requests and executed commands to.
 	fakeCodeLensLogEnv = "TTT_APP_FAKE_CODE_LENS_LOG"
+	// fakeCodeLensTextEnv makes code lens titles reflect synchronized document text.
+	fakeCodeLensTextEnv = "TTT_APP_FAKE_CODE_LENS_TEXT"
 	// fakeCodeLensPeekEnv adds a roslyn.client.peekReferences lens when set.
 	fakeCodeLensPeekEnv = "TTT_APP_FAKE_CODE_LENS_PEEK"
 	// fakeCodeLensShowRefsEnv adds editor.action.showReferences lenses when set.
@@ -46,6 +48,7 @@ func runFakePullServer(interFile bool) error {
 	codec := jsonrpc.NewCodec(os.Stdin, os.Stdout)
 	pulls := map[string]int{}
 	semanticPulls := map[string]int{}
+	documents := map[string]string{}
 	retrigger := os.Getenv(fakePullRetriggerEnv)
 	reply := func(id json.RawMessage, result any) error {
 		return codec.Send(map[string]any{"jsonrpc": "2.0", "id": id, "result": result})
@@ -74,6 +77,28 @@ func runFakePullServer(interFile bool) error {
 			}
 		}
 		switch msg.Method {
+		case "textDocument/didOpen":
+			var params struct {
+				TextDocument struct {
+					URI  string
+					Text string
+				}
+			}
+			if err := json.Unmarshal(msg.Params, &params); err != nil {
+				return err
+			}
+			documents[params.TextDocument.URI] = params.TextDocument.Text
+		case "textDocument/didChange":
+			var params struct {
+				TextDocument   lsp.TextDocumentIdentifier
+				ContentChanges []lsp.TextDocumentContentChangeEvent
+			}
+			if err := json.Unmarshal(msg.Params, &params); err != nil {
+				return err
+			}
+			if len(params.ContentChanges) > 0 {
+				documents[params.TextDocument.URI] = params.ContentChanges[len(params.ContentChanges)-1].Text
+			}
 		case "initialize":
 			caps := map[string]any{
 				"diagnosticProvider": map[string]any{"interFileDependencies": interFile},
@@ -157,8 +182,12 @@ func runFakePullServer(interFile bool) error {
 				}
 			}
 			range0 := map[string]any{"start": map[string]int{"line": 0, "character": 0}, "end": map[string]int{"line": 0, "character": 0}}
+			title := "Run test"
+			if os.Getenv(fakeCodeLensTextEnv) != "" {
+				title = strings.TrimSpace(documents[params.TextDocument.URI])
+			}
 			lenses := []map[string]any{
-				{"range": range0, "command": map[string]any{"title": "Run test", "command": "test.run"}},
+				{"range": range0, "command": map[string]any{"title": title, "command": "test.run"}},
 				{"range": range0, "data": map[string]any{"kind": "resolve"}},
 			}
 			if os.Getenv(fakeCodeLensPeekEnv) != "" {
