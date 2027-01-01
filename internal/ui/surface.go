@@ -80,9 +80,27 @@ func (s *RenderSurface) CellAt(x, y int) (term.Cell, bool) {
 }
 
 func (s *RenderSurface) Fill(c term.Cell) {
-	for y := 0; y < s.clip.H; y++ {
-		for x := 0; x < s.clip.W; x++ {
-			s.SetCell(x, y, c)
+	if s.clip.W <= 0 || s.clip.H <= 0 {
+		return
+	}
+	y0 := max(s.clip.Y, 0)
+	y1 := min(s.clip.Y+s.clip.H, len(s.cells))
+	if y0 >= y1 {
+		return
+	}
+	x0 := max(s.clip.X, 0)
+	xEnd := s.clip.X + s.clip.W
+	if x0 >= xEnd {
+		return
+	}
+	for _, row := range s.cells[y0:y1] {
+		x1 := min(xEnd, len(row))
+		if x0 >= x1 {
+			continue
+		}
+		span := row[x0:x1]
+		for i := range span {
+			span[i] = c
 		}
 	}
 }
