@@ -14,6 +14,8 @@ const pushMode = !pullMode || flags.has("--push");
 // --inlay advertises and answers textDocument/inlayHint, leaving the first
 // hint for inlayHint/resolve to fill in.
 const inlayMode = flags.has("--inlay");
+// --workspace-symbols advertises and answers workspace/symbol.
+const workspaceSymbolMode = flags.has("--workspace-symbols");
 let retriggerPending = flags.has("--retrigger-first");
 
 writeFileSync(tracePath, "", "utf8");
@@ -24,6 +26,7 @@ let documentText = "";
 let holdNextHover = flags.has("--hold-hover");
 let pendingHover;
 let symbolRequests = 0;
+let rootUri = "";
 // --late=METHOD answers the first request for METHOD only after a delay, so a
 // test can move the cursor before the reply arrives.
 let lateMethod = process.argv.find((arg) => arg.startsWith("--late="))?.slice("--late=".length);
@@ -102,6 +105,7 @@ function handle(message) {
 
   switch (message.method) {
     case "initialize":
+      rootUri = message.params.rootUri ?? "";
       respond(message.id, {
         capabilities: {
           textDocumentSync: 1,
@@ -113,6 +117,7 @@ function handle(message) {
             retriggerCharacters: [","],
           },
           documentSymbolProvider: true,
+          ...(workspaceSymbolMode && { workspaceSymbolProvider: true }),
           ...(inlayMode && { inlayHintProvider: { resolveProvider: true } }),
           ...(pullMode && {
             diagnosticProvider: {
@@ -207,6 +212,20 @@ function handle(message) {
         range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } },
         selectionRange: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } },
       }] : []);
+      break;
+    case "workspace/symbol":
+      respond(message.id, [{
+        name: "FAKE_WORKSPACE_SYMBOL",
+        kind: 12,
+        containerName: "FakeContainer",
+        location: {
+          uri: `${rootUri}/other.js`,
+          range: {
+            start: { line: 2, character: 9 },
+            end: { line: 2, character: 29 },
+          },
+        },
+      }]);
       break;
     case "textDocument/definition":
       respond(message.id, [

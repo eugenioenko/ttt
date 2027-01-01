@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 
 	"github.com/eugenioenko/ttt/v2/internal/asynctask"
 	"github.com/eugenioenko/ttt/v2/internal/i18n"
@@ -9,8 +10,9 @@ import (
 )
 
 type referenceSearch struct {
-	task    *asynctask.Task[[]lsp.Location]
-	current func() bool
+	task       *asynctask.Task[[]lsp.Location]
+	current    func() bool
+	generation uint64
 }
 
 func (s *referenceSearch) cancelStale() {
@@ -22,6 +24,8 @@ func (s *referenceSearch) cancelStale() {
 
 func (a *App) RequestReferences(path, lang string, line, col int) {
 	s := &a.referenceSearch
+	s.generation++
+	generation := s.generation
 	if s.task == nil {
 		s.task = NewTask[[]lsp.Location](a, asynctask.TaskOptions{})
 	}
@@ -38,11 +42,44 @@ func (a *App) RequestReferences(path, lang string, line, col int) {
 	group := a.EditorGroup
 	current := func() bool {
 		l, c := a.EditorGroup.ActiveCursor()
-		return group == a.EditorGroup && l == line && c == col && source.current(a)
+		return generation == s.generation && group == a.EditorGroup && l == line && c == col && source.current(a)
 	}
 	s.current = current
+	post := a.tasks.post
+	var shown []lsp.Location
+	started := false
+	show := func(locations []lsp.Location) {
+		if len(locations) == 0 || !current() {
+			return
+		}
+		preserveSelection := started
+		started = true
+		if len(shown) > 0 && (!a.ContentSplit.ShowBottom || a.BottomPanel.ActivePanel != "references") {
+			// The user hid the panel after a partial reply: retain the
+			// final items without reopening the panel they dismissed.
+			if !slices.Equal(shown, locations) {
+				a.setReferenceItems(locations, preserveSelection)
+			}
+			shown = locations
+			return
+		}
+		if !slices.Equal(shown, locations) {
+			a.showReferences(locations, preserveSelection)
+		}
+		shown = locations
+	}
 	s.task.Schedule(func(ctx context.Context) ([]lsp.Location, error) {
-		replies, err := readProviders(ctx, a, source, nil, func(ctx context.Context, _ lspDocumentTarget, c *lsp.Client) ([]lsp.Location, error) {
+		progress := func(partial [][]lsp.Location) {
+			if post != nil {
+				locations := mergeLocations(partial)
+				_ = post(func() {
+					if ctx.Err() == nil {
+						show(locations)
+					}
+				})
+			}
+		}
+		replies, err := readProviders(ctx, a, source, progress, func(ctx context.Context, _ lspDocumentTarget, c *lsp.Client) ([]lsp.Location, error) {
 			if !c.SupportsReferences() {
 				return nil, errProviderUnavailable
 			}
@@ -60,7 +97,7 @@ func (a *App) RequestReferences(path, lang string, line, col int) {
 		case len(locations) == 0:
 			a.StatusNotify(i18n.Text("status.noReferencesFound"))
 		default:
-			a.ShowReferences(locations)
+			show(locations)
 		}
 	})
 }

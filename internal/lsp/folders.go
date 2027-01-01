@@ -89,9 +89,10 @@ func (m *Manager) forgetSharedRootLocked(server string) {
 }
 
 func (m *Manager) sharesFoldersLocked(server string) bool {
-	cfg, ok := m.config.Servers[server]
+	settings := m.configSnapshot()
+	cfg, ok := settings.Servers[server]
 	// Roslyn opens the one solution it finds under its root.
-	return ok && m.config.ShouldShareServers() && len(cfg.RootMarkers) == 0 && !isRoslynServer(server, cfg.Command)
+	return ok && settings.ShouldShareServers() && len(cfg.RootMarkers) == 0 && !isRoslynServer(server, cfg.Command)
 }
 
 func (m *Manager) foldersFor(server, root string) []string {
@@ -117,11 +118,12 @@ func (m *Manager) startFolders(server, root string) []string {
 
 func (m *Manager) isProject(server, dir string) bool {
 	m.mu.Lock()
-	cfg, open := m.config.Servers[server], slices.Contains(m.folders, dir)
+	open := slices.Contains(m.folders, dir)
 	m.mu.Unlock()
 	if open {
 		return true
 	}
+	cfg := m.ServerConfig(server)
 	markers := cfg.RootMarkers
 	if markers == nil {
 		markers = m.markerHints(cfg)

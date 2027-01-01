@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,10 +11,12 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/eugenioenko/ttt/v2/internal/config"
 	"github.com/eugenioenko/ttt/v2/internal/lsp"
 	"github.com/eugenioenko/ttt/v2/internal/render"
 	"github.com/eugenioenko/ttt/v2/internal/term"
 	"github.com/eugenioenko/ttt/v2/internal/ui"
+	"github.com/eugenioenko/ttt/v2/internal/widgets"
 	"github.com/gdamore/tcell/v3"
 )
 
@@ -175,5 +178,177 @@ func TestNavigationRejectsReloadedDestination(t *testing.T) {
 	open().OnSelect(0)
 	if a.EditorGroup.ActiveFilePath() != dest || a.editorBuffer().Version() != version {
 		t.Fatal("unchanged destination was skipped or reloaded")
+	}
+}
+
+func TestApplyLocationResultRejectsPendingDiskChange(t *testing.T) {
+	a := completionTestApp(t, "dest.go", "target")
+	dest := a.EditorGroup.ActiveFilePath()
+	requireNoError(t, a.EditorGroup.OpenFile(dest))
+	source := filepath.Join(filepath.Dir(dest), "source.go")
+	requireNoError(t, os.WriteFile(source, []byte("source"), 0o600))
+	requireNoError(t, a.EditorGroup.OpenFile(source))
+
+	// The clean destination buffer now has a pending disk change: the
+	// shared opener must reject instead of reloading it under the stale
+	// location.
+	requireNoError(t, os.WriteFile(dest, []byte("new\ntarget"), 0o600))
+	loc := lsp.Location{URI: FileURI(dest), Range: lsp.Range{Start: lsp.Position{Line: 1}, End: lsp.Position{Line: 1}}}
+	if a.applyLocationResultAt(dest, loc) {
+		t.Fatal("navigated despite a pending disk change")
+	}
+	if a.EditorGroup.ActiveFilePath() != source {
+		t.Fatal("rejected navigation switched tabs")
+	}
+	if a.Status.Notification == "" || !strings.Contains(a.Status.Notification, "dest.go") {
+		t.Fatalf("stale destination rejection reported no warning, notification = %q", a.Status.Notification)
+	}
+
+	if !a.EditorGroup.ReloadFile(dest) {
+		t.Fatal("reload failed")
+	}
+	version := a.editorBufferForPath(dest).Version()
+	if !a.applyLocationResultAt(dest, loc) {
+		t.Fatal("navigation after reload failed")
+	}
+	if a.EditorGroup.ActiveFilePath() != dest {
+		t.Fatal("navigation did not switch to the destination")
+	}
+	if a.editorBufferForPath(dest).Version() != version {
+		t.Fatal("navigation reloaded an unchanged open buffer")
+	}
+}
+
+func TestPasteDefersLocationResultInterrupt(t *testing.T) {
+	a := prepareListenTestApp(t)
+	dir := t.TempDir()
+	dest := filepath.Join(dir, "dest.go")
+	requireNoError(t, os.WriteFile(dest, []byte("target"), 0o600))
+	source := filepath.Join(dir, "source.go")
+	requireNoError(t, os.WriteFile(source, []byte("source"), 0o600))
+	requireNoError(t, a.EditorGroup.OpenFile(dest))
+	requireNoError(t, a.EditorGroup.OpenFile(source))
+
+	buf := a.editorBuffer()
+	a.navigation = &navigationRequest{cancel: func() {}, group: a.EditorGroup, buf: buf, version: buf.Version(), targets: []lspDocumentTarget{{path: source}}}
+	result := &LocationResult{request: a.navigation, Locations: []lsp.Location{{URI: FileURI(dest)}}}
+	for _, event := range []tcell.Event{
+		tcell.NewEventPaste(true),
+		tcell.NewEventInterrupt(result),
+		tcell.NewEventPaste(false),
+	} {
+		requireNoError(t, a.Screen.PostEvent(event))
+	}
+	startListenTestEventLoop(t, a)
+	requireNoError(t, runExecMain(a, func() error {
+		if got := a.EditorGroup.ActiveFilePath(); got != dest {
+			return fmt.Errorf("location reply consumed by the empty paste was lost: active file = %q, want %q", got, dest)
+		}
+		return nil
+	}))
+}
+
+func TestPrepareImplementationListReadsClosedFileLabelsInBackground(t *testing.T) {
+	a := completionTestApp(t, "source.go", "package x")
+	sim := term.NewSimScreen()
+	requireNoError(t, sim.Init())
+	sim.SetSize(80, 24)
+	a.Screen = term.NewTcellScreenFrom(sim)
+
+	closed := filepath.Join(t.TempDir(), "Impl.cs")
+	requireNoError(t, os.WriteFile(closed, []byte("interface ITarget {}\nclass Foo : ITarget {}\n"), 0o600))
+	source := a.EditorGroup.ActiveFilePath()
+	buf := a.editorBuffer()
+	r := &navigationRequest{cancel: func() {}, group: a.EditorGroup, buf: buf, version: buf.Version(), targets: []lspDocumentTarget{{path: source}}}
+	a.navigation = r
+	a.prepareImplementationList(r, []lsp.Location{
+		{URI: FileURI(closed), Range: lsp.Range{Start: lsp.Position{Line: 1, Character: 6}, End: lsp.Position{Line: 1, Character: 9}}},
+		{URI: FileURI(closed), Range: lsp.Range{Start: lsp.Position{Line: 0, Character: 10}, End: lsp.Position{Line: 0, Character: 17}}},
+	})
+
+	interrupt := make(chan *implementationListResult, 1)
+	go func() {
+		for {
+			ev := a.Screen.PollEvent()
+			if in, ok := ev.(*tcell.EventInterrupt); ok {
+				if result, ok := in.Data().(*implementationListResult); ok {
+					interrupt <- result
+					return
+				}
+			}
+		}
+	}()
+	var result *implementationListResult
+	select {
+	case result = <-interrupt:
+	case <-time.After(10 * time.Second):
+		t.Fatal("background label preparation did not deliver a result")
+	}
+	if len(result.items) != 2 {
+		t.Fatalf("prepared %d items, want 2", len(result.items))
+	}
+	for i, want := range []string{"Foo", "ITarget"} {
+		if !strings.HasPrefix(result.items[i].Label, want+" — ") {
+			t.Fatalf("item %d label = %q, want name %q extracted from the closed file", i, result.items[i].Label, want)
+		}
+	}
+
+	a.showImplementationList(result)
+	if !a.Root.HasModalOverlay() {
+		t.Fatal("implementation dialog was not shown for the current request")
+	}
+}
+
+// The request goroutine must not cancel the navigation context when it
+// posts the location result: the implementation label worker runs after
+// that post and shares the context, so cancelling there loses the picker.
+func TestImplementationPickerShownAfterRequestCompletes(t *testing.T) {
+	a := prepareListenTestApp(t)
+	path := filepath.Join(t.TempDir(), "a.go")
+	requireNoError(t, os.WriteFile(path, []byte("s"), 0o644))
+	requireNoError(t, a.EditorGroup.OpenFile(path))
+	exe, err := os.Executable()
+	requireNoError(t, err)
+	langs := map[string]string{".go": "go"}
+	a.LspManager = lsp.NewManager(&config.LSPSettings{Servers: map[string]config.LSPServerConfig{
+		"go": {Command: []string{exe, "fake-completion:go"}, Languages: langs},
+	}})
+	t.Cleanup(a.LspManager.Shutdown)
+	t.Cleanup(a.CloseTasks)
+	moveCursor(a, 0, 1)
+	a.NotifyLSPOpen(path, "go", []string{""})
+	a.NotifyLSPChange(path, "go", []string{"s"})
+	startListenTestEventLoop(t, a)
+	requireNoError(t, runExecMain(a, func() error {
+		a.requestLocation("textDocument/implementation", path, "go", 0, 1)
+		return nil
+	}))
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		var shown bool
+		requireNoError(t, runExecMainTimeout(a, func() error {
+			shown = a.Root.HasModalOverlay()
+			return nil
+		}, 5*time.Second))
+		if shown {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("implementation picker was not shown after the request completed")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestShowImplementationListDropsSupersededRequest(t *testing.T) {
+	a := completionTestApp(t, "source.go", "package x")
+	r := &navigationRequest{cancel: func() {}, group: a.EditorGroup}
+	a.showImplementationList(&implementationListResult{
+		request: r,
+		items:   []widgets.SelectItem{{ID: "0", Label: "Foo"}},
+		targets: []implementationTarget{{path: "x.go"}},
+	})
+	if a.Root.HasModalOverlay() {
+		t.Fatal("superseded implementation list was shown")
 	}
 }
