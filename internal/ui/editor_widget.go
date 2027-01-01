@@ -45,6 +45,7 @@ type EditorPaneWidget struct {
 	UseTabs                          bool
 	LineNumbers                      bool
 	IndentGuides                     bool
+	RenderWhitespace                 string
 	DisableFirstIndentGuideHighlight bool
 	FullLineSelection                bool
 	GutterStyle                      string
@@ -80,8 +81,11 @@ type EditorPaneWidget struct {
 	hscrollbar                       HScrollbar
 	Diagnostics                      []Diagnostic
 	Folds                            *fold.State
+	snippets                         *snippetStack
 	OnChange                         func()
+	Edit                             EditKind
 	bufferDirty                      bool
+	deferFolds                       bool
 	Multi                            *multicursor.MultiCursor
 	gutterHover                      bool
 	gutterHoverLine                  int
@@ -145,9 +149,11 @@ type EditorPaneWidget struct {
 	NoWrapMargin    bool
 	wrapCols        int
 	followingScroll bool
-	layoutCache     [4]*rowLayout
-	layoutNext      int
-	gitChanges      gitChangeIndex
+	// holdScrollbar keeps both split diff panes equally wide during a drag.
+	holdScrollbar bool
+	layoutCache   [4]*rowLayout
+	layoutNext    int
+	gitChanges    gitChangeIndex
 
 	// revealGapRow asks a diff to open a gap row the cursor jumped onto,
 	// where moving onto one normally leaves it collapsed.
@@ -476,8 +482,20 @@ const asyncFoldLines = 50_000
 
 func (e *EditorPaneWidget) refreshFoldsAfterEdit(version uint64, prevLines int) {
 	if e.remapFolds(version) || len(e.Buf.Lines) != prevLines {
-		e.refreshFolds()
+		if !e.deferFolds {
+			e.refreshFolds()
+		}
 	}
+}
+
+// DeferFolds recomputes the fold ranges once after all edits made by fn.
+func (e *EditorPaneWidget) DeferFolds(fn func()) {
+	e.deferFolds = true
+	defer func() {
+		e.deferFolds = false
+		e.refreshFolds()
+	}()
+	fn()
 }
 
 func (e *EditorPaneWidget) remapFolds(version uint64) bool {
@@ -522,8 +540,19 @@ func (e *EditorPaneWidget) undoSelectionPosition() *undo.EditPosition {
 	}
 }
 
+// EditKind is how the text reported by OnChange was changed.
+type EditKind int
+
+const (
+	EditOther EditKind = iota
+	EditTyped
+	EditBackspace
+)
+
 func (e *EditorPaneWidget) FlushOnChange() {
+	defer func() { e.Edit = EditOther }()
 	if e.bufferDirty {
+		e.SyncSnippets()
 		e.bufferDirty = false
 		e.resetWidthCache()
 		e.bracketColorDirty = true
@@ -623,11 +652,15 @@ func (e *EditorPaneWidget) pasteText(text string) {
 
 func (e *EditorPaneWidget) HandleEvent(ev tcell.Event) EventResult {
 	if mev, ok := ev.(*tcell.EventMouse); ok {
-		return e.handleMouse(mev)
+		result := e.handleMouse(mev)
+		e.SyncSnippets()
+		return result
 	}
 	e.observeLinkInput(ev)
 	if kev, ok := ev.(*tcell.EventKey); ok {
-		return e.handleKey(kev)
+		result := e.handleKey(kev)
+		e.SyncSnippets()
+		return result
 	}
 	return EventIgnored
 }
@@ -682,7 +715,7 @@ func (e *EditorPaneWidget) resolveTabSize() int {
 	return 4
 }
 
-func (e *EditorPaneWidget) indentUnit() string {
+func (e *EditorPaneWidget) IndentUnit() string {
 	if e.UseTabs {
 		return "\t"
 	}
@@ -861,6 +894,18 @@ func (e *EditorPaneWidget) scrollViewportToRange(line, startCol, endCol int) {
 		e.setTopRow(l, curRow-effHeight+1)
 	}
 	e.scrollViewportColumns(line, startCol, endCol)
+}
+
+func (e *EditorPaneWidget) ShouldTrackCursorColumn() bool {
+	return !e.Passive && !e.followingScroll && !e.WordWrap && e.Viewport.Width > 0 && e.cursorInViewport()
+}
+
+func (e *EditorPaneWidget) RevealCursorColumn() {
+	left := e.Viewport.LeftCol
+	e.scrollViewportColumns(e.Cursor.Line, e.Cursor.Col, e.Cursor.Col)
+	if e.Viewport.LeftCol < left {
+		e.clampLeftCol()
+	}
 }
 
 func (e *EditorPaneWidget) scrollViewportColumns(line, startCol, endCol int) {

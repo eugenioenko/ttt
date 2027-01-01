@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/eugenioenko/ttt/v2/internal/core/undo"
 	"github.com/eugenioenko/ttt/v2/internal/i18n"
@@ -126,6 +127,9 @@ func (a *App) ApplyTextEdits(edits []lsp.TextEdit) {
 		a.StatusWarn(i18n.Text("status.workspaceEditNotApplied"))
 		return
 	}
+	if len(edits) > 0 && a.EditorGroup.IsMultiCursorActive() {
+		a.EditorGroup.CollapseMultiCursor()
+	}
 	a.applyRuneTextEdits(runeTextEdits(a.EditorGroup.Editor.Buf.Lines, edits), nil)
 }
 
@@ -150,16 +154,46 @@ func reverseSamePositionTextEdits(edits []lsp.TextEdit) {
 	}
 }
 
+// Edits are applied bottom up. Inside a replacement keep the old position
+// where possible, even for a formatter that replaces the entire document.
+func positionAfterEdits(pos lsp.Position, edits []lsp.TextEdit) lsp.Position {
+	for _, edit := range edits {
+		start, end := edit.Range.Start, edit.Range.End
+		if pos.Line < start.Line || pos.Line == start.Line && pos.Character < start.Character {
+			continue
+		}
+		lines := strings.Count(edit.NewText, "\n")
+		last := edit.NewText[strings.LastIndexByte(edit.NewText, '\n')+1:]
+		after := lsp.Position{Line: start.Line + lines, Character: len([]rune(last))}
+		if lines == 0 {
+			after.Character += start.Character
+		}
+		switch {
+		case pos.Line < end.Line || pos.Line == end.Line && pos.Character < end.Character:
+			if pos.Line > after.Line || pos.Line == after.Line && pos.Character > after.Character {
+				pos = after
+			}
+		case pos.Line == end.Line:
+			pos = lsp.Position{Line: after.Line, Character: after.Character + pos.Character - end.Character}
+		default:
+			pos.Line += after.Line - end.Line
+		}
+	}
+	return pos
+}
+
 func (a *App) applyRuneTextEdits(edits []lsp.TextEdit, cursor *lsp.Position) {
 	editor := a.EditorGroup.Editor
+	keepColumnVisible := cursor == nil && editor.ShouldTrackCursorColumn()
 	sortTextEdits(edits)
 	reverseSamePositionTextEdits(edits)
 
 	// One undo step for the whole batch: a rename, a format or a code action
 	// is a single change, not one per edited range (#876).
 	if editor.Undo != nil {
+		before := editPosition(editor)
 		editor.Undo.BeginTransaction()
-		defer editor.Undo.EndTransaction()
+		defer func() { editor.Undo.EndTransactionAt(before, editPosition(editor)) }()
 	}
 	for _, edit := range edits {
 		sl, sc := edit.Range.Start.Line, edit.Range.Start.Character
@@ -185,9 +219,25 @@ func (a *App) applyRuneTextEdits(edits []lsp.TextEdit, cursor *lsp.Position) {
 			})
 		}
 	}
-	if cursor != nil {
+	if cursor == nil {
+		adjust := func(line, col int) (int, int) {
+			pos := lsp.Position{Line: line, Character: col}
+			// A final newline added at the cursor belongs after it.
+			pos = positionAfterEdits(pos, slices.DeleteFunc(slices.Clone(edits), func(e lsp.TextEdit) bool {
+				return col > 0 && e.Range.Start == pos && e.Range.End == pos && strings.HasPrefix(e.NewText, "\n")
+			}))
+			return editor.Buf.ClampPosition(pos.Line, pos.Character)
+		}
+		editor.Cursor.Line, editor.Cursor.Col = adjust(editor.Cursor.Line, editor.Cursor.Col)
+		if sel := editor.Selection; sel != nil && sel.Active {
+			sel.Anchor.Line, sel.Anchor.Col = adjust(sel.Anchor.Line, sel.Anchor.Col)
+		}
+	} else {
 		editor.Cursor.Line, editor.Cursor.Col = cursor.Line, cursor.Character
 		a.EditorGroup.ScrollToCursor()
 	}
 	editor.FlushOnChange()
+	if keepColumnVisible {
+		editor.RevealCursorColumn()
+	}
 }

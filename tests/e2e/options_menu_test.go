@@ -79,7 +79,7 @@ func TestOptionsMenuToggleWordWrap(t *testing.T) {
 	}
 }
 
-func TestOptionsAndChangesShareCheckedPresentationSubmenus(t *testing.T) {
+func TestPresentationSubmenusLiveOnlyInOptions(t *testing.T) {
 	h := newTestHarness(t, 80, 24)
 	defer h.stop()
 	h.app.EditorGroup.OpenDiff("existing.go", diff.FileDiff{}, []string{"old"}, []string{"new"}, true)
@@ -95,17 +95,24 @@ func TestOptionsAndChangesShareCheckedPresentationSubmenus(t *testing.T) {
 		}
 	}
 	changes := h.app.BuildChangesPanelMenu()
-	for _, command := range []string{"changes.viewAll", "options.useSplitDiff", "options.useUnifiedDiff", "options.useChangesOnlyDiff", "options.useFullFileDiff", "options.toggleDiffWordWrap", "options.toggleDiffHighContrast", "options.useGitFileTree", "options.useGitFileList", "changes.expandAllWorkingTree", "changes.collapseAllWorkingTree", "git.newBranch"} {
+	for _, command := range []string{"changes.viewAll", "changes.expandAllWorkingTree", "changes.collapseAllWorkingTree", "git.newBranch"} {
 		if _, ok := findMenuCommand(changes, command); !ok {
 			t.Errorf("Changes menu missing contextual command %s", command)
+		}
+	}
+	for _, menu := range [][]ui.ContextMenuItem{changes, h.app.BuildChangesContextMenu()} {
+		for _, command := range []string{"options.useSplitDiff", "options.useGitFileTree"} {
+			if _, ok := findMenuCommand(menu, command); ok {
+				t.Errorf("Changes menu should not contain %s", command)
+			}
 		}
 	}
 	if item, ok := findMenuCommand(options, "options.useGitFileList"); !ok || item.Checked != ui.MenuChecked {
 		t.Fatalf("List should be the checked default: item=%+v found=%v", item, ok)
 	}
 	h.exec("options.useGitFileTree")
-	if item, ok := findMenuCommand(h.app.BuildChangesContextMenu(), "options.useGitFileTree"); !ok || item.Checked != ui.MenuChecked {
-		t.Fatalf("Changes context did not share checked Tree state: item=%+v found=%v", item, ok)
+	if item, ok := findMenuCommand(h.app.BuildOptionsMenu(), "options.useGitFileTree"); !ok || item.Checked != ui.MenuChecked {
+		t.Fatalf("Options menu did not check Tree: item=%+v found=%v", item, ok)
 	}
 
 	h.exec("options.useUnifiedDiff")
@@ -482,4 +489,28 @@ func TestOptionsExplorerHiddenFilesMenuAction(t *testing.T) {
 
 	h.exec("options.toggleExplorerShowHiddenFiles")
 	h.assertContains(".hidden.txt")
+}
+
+func TestOptionsSidebarTabStyle(t *testing.T) {
+	h := newTestHarness(t, 120, 40)
+	defer h.stop()
+
+	h.exec("options.sidebarTabStyle")
+	h.assertContains("Sidebar Tab Style")
+	h.assertContains("Label + Icon")
+	h.pressKey(tcell.KeyDown, tcell.ModNone)
+	h.pressKey(tcell.KeyEnter, tcell.ModNone)
+	if got := h.app.Settings.Sidebar.TabStyle; got != config.SidebarTabStyleLabelIcon {
+		t.Fatalf("applied style = %q, want label and icon", got)
+	}
+	if got := config.LoadSettings().Sidebar.TabStyle; got != config.SidebarTabStyleLabelIcon {
+		t.Fatalf("saved style = %q, want label and icon", got)
+	}
+
+	h.exec("options.sidebarTabStyle")
+	h.pressKey(tcell.KeyDown, tcell.ModNone)
+	h.pressKey(tcell.KeyEscape, tcell.ModNone)
+	if got := h.app.Settings.Sidebar.TabStyle; got != config.SidebarTabStyleLabelIcon {
+		t.Fatalf("cancel changed style to %q", got)
+	}
 }

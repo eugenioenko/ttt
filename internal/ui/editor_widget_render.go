@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"unicode/utf8"
 
+	"github.com/eugenioenko/ttt/v2/internal/config"
 	"github.com/eugenioenko/ttt/v2/internal/core/diff"
 	"github.com/eugenioenko/ttt/v2/internal/core/multicursor"
 	"github.com/eugenioenko/ttt/v2/internal/highlight"
@@ -14,6 +15,57 @@ import (
 
 type indentGuideBlankSpan struct {
 	start, end, width int
+}
+
+type whitespaceCell uint8
+
+const (
+	wsNone whitespaceCell = iota
+	wsSpace
+	wsTab
+	wsTabPad
+)
+
+func isWhitespaceRune(r rune) bool { return r == ' ' || r == '\t' }
+
+func trailingWhitespaceStart(line []rune) int {
+	i := len(line)
+	for i > 0 && isWhitespaceRune(line[i-1]) {
+		i--
+	}
+	return i
+}
+
+// shouldRenderWhitespace decides whether the whitespace at col draws a marker.
+// Boundary hides only a single space between two non-whitespace runes.
+func shouldRenderWhitespace(mode string, line []rune, col int, inSelection bool, trailingStart int) bool {
+	switch mode {
+	case config.WhitespaceAll:
+		return true
+	case config.WhitespaceSelection:
+		return inSelection
+	case config.WhitespaceTrailing:
+		return col >= trailingStart
+	case config.WhitespaceBoundary:
+		if col < 0 || col >= len(line) {
+			return false
+		}
+		return !(line[col] == ' ' &&
+			col > 0 && !isWhitespaceRune(line[col-1]) &&
+			col+1 < len(line) && !isWhitespaceRune(line[col+1]))
+	default:
+		return false
+	}
+}
+
+func whitespaceMarker(ws whitespaceCell) rune {
+	switch ws {
+	case wsSpace:
+		return '·'
+	case wsTab:
+		return '→'
+	}
+	return ' '
 }
 
 func indentGuideIndent(line string, tabWidth int) (width, runes int, blank bool) {
@@ -180,9 +232,13 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 	}
 	visibleCount := e.rowLayout(e.wrapTextWidth(max(editorW, 1))).total()
 
-	showScrollbar := !e.Embedded && visibleCount > h
+	showScrollbar := e.needsScrollbar(visibleCount, h, e.wrapTextWidth(max(editorW-1, 1)))
 	if showScrollbar {
 		editorW--
+		if !showHScrollbar && !e.Embedded && !e.WordWrap && maxLineW > editorW {
+			showHScrollbar = true
+			h--
+		}
 	}
 	editorW = e.wrapTextWidth(max(editorW, 1))
 
@@ -224,10 +280,10 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 	}
 
 	layout := e.layout()
+	visibleCount = layout.total()
 	if e.WordWrap {
 		e.Viewport.LeftCol = 0
-		visibleCount = layout.total()
-		showScrollbar = !e.Embedded && visibleCount > h
+		showScrollbar = e.needsScrollbar(visibleCount, h, editorW)
 	}
 
 	sel := e.Selection
@@ -395,6 +451,14 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 				segmentVisualCol = bufColToVisualCol(e.Buf.Lines[lineIdx], segStartCol, tabW)
 			}
 			var syntaxSpans []highlight.Span
+			var lineRunes []rune
+			trailingStart := 0
+			if e.RenderWhitespace != "" && e.RenderWhitespace != config.WhitespaceOff {
+				lineRunes = []rune(e.Buf.Lines[lineIdx])
+				if e.RenderWhitespace == config.WhitespaceTrailing {
+					trailingStart = trailingWhitespaceStart(lineRunes)
+				}
+			}
 			diffFg, diffFgOverride, diffFgFull := e.diffLineFg(lineIdx)
 			if !diffFgOverride {
 				if whole, ok := e.DiffOverlay.syntaxAt(lineIdx, e.Buf.Lines[lineIdx]); ok {
@@ -580,7 +644,17 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 				if hide {
 					cell.Attrs |= term.CellAttrHide
 				}
-				if e.IndentGuides && !isSearchHighlight && cell.Style != term.StyleReverse && (blankLine || (screenCells[x].bufCol >= 0 && screenCells[x].bufCol < indentRunes)) {
+				markedWS := false
+				if ws := screenCells[x].ws; ws != wsNone && inText && !hide && cell.Style != term.StyleReverse &&
+					textwidth.Rune(whitespaceMarker(ws)) == 1 &&
+					shouldRenderWhitespace(e.RenderWhitespace, lineRunes, colIdx, inAnySel, trailingStart) {
+					cell.Ch = whitespaceMarker(ws)
+					markedWS = true
+					if !isSearchHighlight {
+						cell.Style = term.StyleWhitespace
+					}
+				}
+				if e.IndentGuides && !markedWS && !isSearchHighlight && cell.Style != term.StyleReverse && (blankLine || (screenCells[x].bufCol >= 0 && screenCells[x].bufCol < indentRunes)) {
 					visualCol := leftCol + x
 					if e.WordWrap {
 						visualCol = segmentVisualCol + x
@@ -659,6 +733,8 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 		}
 		e.scrollbar.LegacyGlyphs = e.LegacyScrollbarGlyphs
 		e.scrollbar.Render(surface, scrollbarCol, 0)
+	} else {
+		e.scrollbar.Height = 0
 	}
 
 	if showHScrollbar {
@@ -670,6 +746,8 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 		e.hscrollbar.TotalCols = maxLineW
 		e.hscrollbar.LeftCol = e.Viewport.LeftCol
 		e.hscrollbar.Render(surface, gutterW, h)
+	} else {
+		e.hscrollbar.Width = 0
 	}
 
 	r := e.GetRect()
@@ -689,6 +767,28 @@ func (e *EditorPaneWidget) Render(surface Surface) {
 // width w, so a host can lay the pane out before drawing it.
 func (e *EditorPaneWidget) embeddedTextWidth(w int) int {
 	return e.wrapTextWidth(max(w-e.GutterWidth(), 1))
+}
+
+func (e *EditorPaneWidget) needsScrollbar(total, h, narrowW int) bool {
+	if e.Embedded {
+		return false
+	}
+	// Hiding the scrollbar mid-drag would drop the drag when the thumb reaches the top.
+	return total > h || e.scrollbar.IsDragging() || e.holdScrollbar || e.scrolledFromTop(narrowW)
+}
+
+// scrolledFromTop needs the text width beside a scrollbar: a wrapped line can
+// have more rows there than at full width, so its last rows would look stale.
+func (e *EditorPaneWidget) scrolledFromTop(narrowW int) bool {
+	top, offset := e.Viewport.TopLine, e.topOffset()
+	if top < 0 || top >= len(e.Buf.Lines) || (top == 0 && offset <= 0) {
+		return false
+	}
+	if e.DiffOverlay.wrapNotes(narrowW, false) {
+		e.SetDiffOverlay(e.DiffOverlay)
+	}
+	l := e.rowLayout(narrowW)
+	return l.startRow(top) > 0 || (offset > 0 && offset < l.maxOffset(top))
 }
 
 func (e *EditorPaneWidget) wrapTextWidth(editorW int) int {
@@ -759,6 +859,7 @@ func (e *EditorPaneWidget) diagStyleAt(line, col int) term.Style {
 type screenCell struct {
 	ch     rune
 	style  term.Style
+	ws     whitespaceCell
 	bufCol int
 	// runeCol is the buffer column of the rune covering the cell, including
 	// a fullwidth rune's second column, or -1 past the text.
@@ -974,13 +1075,23 @@ func (e *EditorPaneWidget) renderLineSegmentToScreen(text string, spans []highli
 			}
 		}
 		c := screenCell{ch: ch, style: style, bufCol: bufCol, runeCol: bufCol, byteCol: byteCol, byteLen: byteLen, width: 1}
+		if ch == ' ' {
+			c.ws = wsSpace
+		}
 		if ch == '\t' {
 			c.ch = ' '
 			nextStop := ((visCol / tabW) + 1) * tabW
+			first := true
 			for visCol < nextStop {
 				sx := visCol + shift - leftCol
+				cc := c
+				cc.ws = wsTabPad
+				if first {
+					cc.ws = wsTab
+					first = false
+				}
 				if sx >= 0 && sx < width {
-					cells[sx] = c
+					cells[sx] = cc
 				}
 				visCol++
 			}

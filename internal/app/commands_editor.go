@@ -60,6 +60,9 @@ func (a *App) TriggerAutocomplete() {
 		a.CloseAutocomplete()
 		return
 	}
+	if a.completion.debounce != nil {
+		a.completion.debounce.Stop()
+	}
 	path, lang := a.editorPathLang()
 	if a.currentPathCompletionTarget().buf != nil {
 		line, col := a.EditorGroup.ActiveCursor()
@@ -238,6 +241,10 @@ func (a *App) showSaveFileAs(onSaved func()) {
 			)
 			return
 		}
+		if initial != "" && samePath(initial, path) {
+			a.checkSaveFile(func() { a.saveFileAs(path, onSaved) })
+			return
+		}
 		a.saveFileAs(path, onSaved)
 	})
 }
@@ -357,6 +364,10 @@ func samePath(a, b string) bool {
 
 func (a *App) SaveFile() {
 	a.saveInteractiveFile(nil)
+}
+
+func (a *App) SaveFileWithoutFormatting() {
+	a.checkSaveFile(func() { a.writeActiveFile(nil, true) })
 }
 
 func (a *App) saveInteractiveFile(onSaved func()) {
@@ -1028,6 +1039,12 @@ func registerEditorCommands(app *App) {
 		ID: "file.save", Title: i18n.Text("command.saveFile"),
 		Keywords: []string{"file", "write"},
 		Handler:  app.SaveFile,
+	})
+
+	reg.Register(command.Command{
+		ID: "file.saveWithoutFormatting", Title: i18n.Text("command.saveWithoutFormatting"),
+		Keywords: []string{"file", "write", "format"},
+		Handler:  app.SaveFileWithoutFormatting,
 	})
 
 	reg.Register(command.Command{

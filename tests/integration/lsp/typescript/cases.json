@@ -30,5 +30,13 @@
     "file": "test.ts",
     "at": "3:13",
     "expect": "1:7"
+  },
+  {
+    "check": "import",
+    "file": "test.ts",
+    "at": "3:19",
+    "type": "\nareaOfCircl",
+    "accept": "areaOfCircle",
+    "expect": "import { areaOfCircle } from \"./shapes\""
   }
 ]

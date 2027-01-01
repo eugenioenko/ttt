@@ -46,6 +46,12 @@ func runFakeCompletionServer(server string) {
 				}
 				caps["completionProvider"] = map[string]any{"triggerCharacters": []string{trigger}}
 			}
+			if server == "spaces" {
+				caps["completionProvider"] = map[string]any{"triggerCharacters": []string{" ", "@"}}
+			}
+			if server == "triggers" {
+				caps["completionProvider"] = map[string]any{"triggerCharacters": []string{".", ">", ":", "(", " ", "@"}}
+			}
 			if server == "unadvertised" || server == "rejects" {
 				delete(caps, "completionProvider")
 			}
@@ -304,6 +310,21 @@ func TestPrimaryLSPFilterAcceptsQuotedAndPlainItems(t *testing.T) {
 	}
 }
 
+func TestPrimaryLSPFilterMatchesTheWholeCSSProperty(t *testing.T) {
+	lines := []string{"background-c"}
+	edit := &lsp.CompletionTextEdit{Range: lsp.Range{End: lsp.Position{Character: 12}}}
+	items := []lsp.CompletionItem{{Label: "color", TextEdit: edit}, {Label: "background-color", TextEdit: edit}}
+	reply := completionReply{
+		lines: lines, items: LspToUICompletions(items, lines),
+		lspItems: []CompletionSource{{item: &items[0]}, {item: &items[1]}},
+	}
+	reply.setFilterPrefixes(completionTarget{start: 11}, 12, true)
+	got := completionMatches(reply.items, reply.lspItems, "c")
+	if len(got) != 1 || got[0].Label != "background-color" {
+		t.Fatalf("matches for background-c: %v", got)
+	}
+}
+
 func TestMultiLSPCompletionPrimaryFailure(t *testing.T) {
 	a, path, _ := multiCompletionApp(t, "broken")
 	drain := queueTaskDelivery(t, a)
@@ -328,6 +349,47 @@ func TestCompletionAsksServersThatDoNotAdvertiseIt(t *testing.T) {
 	popup := a.EditorGroup.Autocomplete
 	if popup == nil || !slices.ContainsFunc(popup.Items, func(i ui.CompletionItem) bool { return i.Detail == "unadvertised" }) {
 		t.Fatal("completions of a server that does not advertise them are missing")
+	}
+}
+
+func TestTriggerCharacterAsksOnlyTheServersThatListIt(t *testing.T) {
+	a, _, _ := multiCompletionApp(t, "spaces")
+	drain := queueTaskDelivery(t, a)
+	for _, tc := range []struct {
+		text    string
+		request func()
+		want    []string
+	}{
+		{"s ", a.TriggerAutocomplete, []string{"extra", "spaces"}},
+		{"s ", a.HandleAutocompleteTrigger, []string{"spaces"}},
+		{"// @", a.HandleAutocompleteTrigger, []string{"spaces"}},
+		{"// @s", a.HandleAutocompleteTrigger, []string{"extra", "spaces"}},
+		{"// @param ", a.HandleAutocompleteTrigger, []string{"spaces"}},
+		{"// @param foo", a.HandleAutocompleteTrigger, nil},
+		{"// user@", a.HandleAutocompleteTrigger, nil},
+		{"// user@example", a.HandleAutocompleteTrigger, nil},
+		{"s ", func() { a.ScheduleAutocomplete(); a.TriggerAutocomplete() }, []string{"extra", "spaces"}},
+		{"s", a.HandleAutocompleteTrigger, []string{"extra", "spaces"}},
+	} {
+		a.CloseAutocomplete()
+		editor := a.EditorGroup.Editor
+		editor.Buf.SetLine(0, tc.text)
+		moveCursor(a, 0, len(tc.text))
+		if strings.HasPrefix(tc.text, "//") && !editor.Highlighter.InComment(editor.Buf, 0, editor.Cursor.Col-1) {
+			t.Fatal("expected a comment")
+		}
+		tc.request()
+		drain()
+		var got []string
+		for _, source := range a.LspCompletionItems {
+			if name := source.item.InsertText; name != "" {
+				got = append(got, name)
+			}
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("servers asked after %q = %v, want %v", tc.text, got, tc.want)
+		}
 	}
 }
 
@@ -412,5 +474,26 @@ func TestMultiRootCompletionTriggers(t *testing.T) {
 	requireNoError(t, a.EditorGroup.OpenFile(filepath.Join(dir, "one", "file.go")))
 	if !a.isCompletionTrigger(".") || a.isCompletionTrigger(":") {
 		t.Fatal("switching roots did not switch completion triggers")
+	}
+}
+
+func TestCompletionAutoImportWhereTheWordStarts(t *testing.T) {
+	a := completionTestApp(t, "a.ts", "load\n")
+	moveCursor(a, 0, 4)
+	a.completion.lines, a.completion.col = slices.Clone(a.EditorGroup.ActiveBuffer().Lines), 4
+	item := LspToUICompletions([]lsp.CompletionItem{{
+		Label:               "loadThings",
+		AdditionalTextEdits: []lsp.TextEdit{{NewText: "import { loadThings } from \"./lib\";\n\n"}},
+	}}, a.completion.lines)[0]
+	a.insertCompletion(item, &lsp.TextEdit{
+		Range:   lsp.Range{End: lsp.Position{Character: 4}},
+		NewText: "loadThings",
+	})
+	want := []string{`import { loadThings } from "./lib";`, "", "loadThings", ""}
+	if got := a.EditorGroup.ActiveBuffer().Lines; !slices.Equal(got, want) {
+		t.Fatalf("lines = %q, want %q", got, want)
+	}
+	if line, col := a.EditorGroup.ActiveCursor(); line != 2 || col != 10 {
+		t.Fatalf("cursor = %d:%d, want 2:10", line, col)
 	}
 }

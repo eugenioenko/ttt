@@ -157,6 +157,22 @@ func (g *EditorGroupWidget) SetIndentGuides(enabled bool) {
 	}
 }
 
+func (g *EditorGroupWidget) SetRenderWhitespace(mode string) {
+	g.RenderWhitespace = mode
+	if g.Editor != nil {
+		g.Editor.RenderWhitespace = mode
+	}
+	for _, surface := range g.diffSurfaces() {
+		if s, ok := surface.(whitespaceSurface); ok {
+			s.SetRenderWhitespace(mode)
+		}
+	}
+}
+
+type whitespaceSurface interface {
+	SetRenderWhitespace(string)
+}
+
 func (g *EditorGroupWidget) SetHighlightFirstIndentGuide(enabled bool) {
 	g.DisableFirstIndentGuideHighlight = !enabled
 	if g.Editor != nil {

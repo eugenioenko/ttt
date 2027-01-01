@@ -299,9 +299,13 @@ func Disable(s *config.Settings, t Tool) {
 // RootMarkerHints returns the catalog's project markers for the server's
 // executable.
 func RootMarkerHints(server config.LSPServerConfig) []string {
+	command := server.Command
+	if len(server.Languages) == 1 && server.Languages[".vue"] == "vue" && sameExecutable(command, []string{"typescript-language-server"}) {
+		command = []string{"vue-language-server"}
+	}
 	tools, _ := Tools()
 	for _, t := range tools {
-		if t.Kind == KindLSP && len(t.RootMarkerHints) > 0 && sameExecutable(server.Command, t.Command()) {
+		if t.Kind == KindLSP && len(t.RootMarkerHints) > 0 && sameExecutable(command, t.Command()) {
 			return slices.Clone(t.RootMarkerHints)
 		}
 	}

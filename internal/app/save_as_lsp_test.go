@@ -12,6 +12,7 @@ import (
 
 	"github.com/eugenioenko/ttt/v2/internal/core/undo"
 	"github.com/eugenioenko/ttt/v2/internal/lsp"
+	"github.com/eugenioenko/ttt/v2/internal/ui"
 )
 
 func TestSaveAsSynchronizesOpenDestinationBeforeSaving(t *testing.T) {
@@ -159,6 +160,25 @@ func TestSaveAsToTheSameFileKeepsTheDocumentOpen(t *testing.T) {
 		}
 		if got := a.lspDocs.target(original, "go").doc; got != doc {
 			t.Errorf("saving as %q reopened the document", spelling)
+		}
+	}
+}
+
+func TestSaveAsWithoutAServerDropsTheOldDiagnostics(t *testing.T) {
+	a, paths := fakePullServersApp(t, false, "source.go")
+	t.Cleanup(func() { a.CloseTasks(); a.LspManager.Shutdown() })
+	a.SplitEditor()
+	requireNoError(t, a.EditorGroup.OpenFile(paths[0]))
+	for _, group := range a.editorGroups() {
+		group.SetDiagnosticsSource(lspDiagnosticsSource("go"), paths[0], []ui.Diagnostic{{EndCol: 1, Severity: ui.DiagError, Message: "old"}})
+		if group.Editor.DiagnosticAt(0, 0) == nil {
+			t.Fatal("the error is not shown before saving")
+		}
+	}
+	a.saveFileAs(filepath.Join(filepath.Dir(paths[0]), "saved.txt"), nil)
+	for i, group := range a.editorGroups() {
+		if d := group.Editor.DiagnosticAt(0, 0); d != nil {
+			t.Errorf("pane %d still shows %q", i, d.Message)
 		}
 	}
 }

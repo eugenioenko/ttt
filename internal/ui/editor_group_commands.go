@@ -54,6 +54,7 @@ func (g *EditorGroupWidget) Undo() {
 	if g.IsEditorActive() && g.Editor.isMultiActive() {
 		g.Editor.collapseMulti()
 	}
+	g.Editor.EndSnippet()
 	if t.Undo != nil {
 		version := t.Buf.Version()
 		pos, sel := t.Undo.UndoWithSelection(t.Buf)
@@ -76,6 +77,7 @@ func (g *EditorGroupWidget) Redo() {
 	if g.IsEditorActive() && g.Editor.isMultiActive() {
 		g.Editor.collapseMulti()
 	}
+	g.Editor.EndSnippet()
 	if t.Undo != nil {
 		version := t.Buf.Version()
 		pos, sel := t.Undo.RedoWithSelection(t.Buf)
@@ -85,6 +87,10 @@ func (g *EditorGroupWidget) Redo() {
 		}
 		g.undoRedoPostProcess(version, pos != nil)
 	}
+}
+
+func (g *EditorGroupWidget) EndSnippet() bool {
+	return g.IsEditorActive() && g.Editor.EndSnippet()
 }
 
 func (g *EditorGroupWidget) SelectAll() {

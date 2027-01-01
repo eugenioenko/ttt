@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -397,12 +396,6 @@ func configurationSection(settings any, section string) any {
 }
 
 func (c *Client) initialize(ctx context.Context, rootURI string) error {
-	// Pyright ignores rootUri and otherwise opens a default workspace without project settings.
-	c.foldersMu.Lock()
-	if len(c.workspaceFolders) == 0 && rootURI != "" {
-		c.workspaceFolders = []WorkspaceFolder{{URI: rootURI, Name: filepath.Base(URIToPath(rootURI))}}
-	}
-	c.foldersMu.Unlock()
 	result, err := c.callContext(ctx, "initialize", InitializeParams{
 		WorkspaceFolders:      c.currentWorkspaceFolders(),
 		ProcessID:             os.Getpid(),
@@ -422,9 +415,9 @@ func (c *Client) initialize(ctx context.Context, rootURI string) error {
 				TypeDefinition: LocationClientCapabilities{LinkSupport: true},
 				Completion: &CompletionClientCapabilities{
 					CompletionItem: &CompletionItemClientCapabilities{
-						SnippetSupport: false,
+						SnippetSupport: true,
 						ResolveSupport: &CompletionItemResolveSupport{
-							Properties: []string{"additionalTextEdits"},
+							Properties: []string{"additionalTextEdits", "documentation"},
 						},
 					},
 				},
@@ -562,6 +555,8 @@ func (c *Client) CompletionTriggerCharacters() []string {
 	}
 	return c.completionProvider.TriggerCharacters
 }
+
+func (c *Client) SupportsSignatureHelp() bool { return c.signatureHelp != nil }
 
 func (c *Client) TriggersSignatureHelp(ch string, active bool) bool {
 	opts := c.signatureHelp

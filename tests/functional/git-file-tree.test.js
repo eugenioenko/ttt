@@ -54,9 +54,6 @@ describe("git file tree", () => {
     const context = tui.snapshot();
     tui.press("escape");
     tui.click(29, 2);
-    tui.press("down");
-    tui.press("down");
-    tui.press("right");
     const threeDot = tui.snapshot();
 
     const { snapshots } = tui.run();
@@ -71,9 +68,8 @@ describe("git file tree", () => {
     expect(snapshots[context]).toContain("Stage Folder");
     expect(snapshots[context]).toContain("Discard Folder Changes");
     expect(snapshots[context]).toContain("Open Current Changes");
-    expect(snapshots[context]).toContain("Git Files");
-    expect(snapshots[threeDot]).toContain("Tree");
-    expect(snapshots[threeDot]).toContain("List");
+    expect(snapshots[context]).not.toContain("Git Files");
+    expect(snapshots[threeDot]).not.toContain("Diff Views");
     expect(snapshots[threeDot]).toContain("Expand All");
     expect(snapshots[threeDot]).toContain("Collapse All");
   });

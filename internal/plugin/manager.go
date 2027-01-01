@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/eugenioenko/ttt/v2/internal/i18n"
 	"github.com/gdamore/tcell/v3"
 	lua "github.com/yuin/gopher-lua"
 )
@@ -745,6 +746,9 @@ func (u *PluginUpdate) Fetch() error {
 	}
 	if u.repoPath != "" {
 		return u.fetchFromSubdir()
+	}
+	if !isGitCheckout(u.dir) {
+		return errors.New(i18n.Text("plugins.updateNotInstalledFromRepo"))
 	}
 
 	cmd := remoteGitCommand("-C", u.dir, "pull")

@@ -4,6 +4,8 @@ package lsp
 const (
 	InsertTextFormatPlainText = 1
 	InsertTextFormatSnippet   = 2
+
+	InsertTextModeAsIs = 1
 )
 
 // SnippetStop is a tab stop in an expanded snippet. Offset and Length are rune

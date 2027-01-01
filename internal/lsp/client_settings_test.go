@@ -229,16 +229,14 @@ func TestInitializeWorkspaceFolders(t *testing.T) {
 	if p.Capabilities.Workspace == nil || !p.Capabilities.Workspace.WorkspaceFolders {
 		t.Fatal("workspaceFolders capability missing")
 	}
-	want := WorkspaceFolder{URI: "file:///tmp", Name: "tmp"}
-	if p.RootURI != want.URI || len(p.WorkspaceFolders) != 1 || p.WorkspaceFolders[0] != want {
+	if p.RootURI != "file:///tmp" || p.WorkspaceFolders != nil {
 		t.Fatalf("unexpected workspace in initialize: %s", params)
 	}
 	if err := server.Send(json.RawMessage(`{"jsonrpc":"2.0","id":2,"method":"workspace/workspaceFolders"}`)); err != nil {
 		t.Fatal(err)
 	}
 	reply := receiveWithin(t, server)
-	var folders []WorkspaceFolder
-	if err := json.Unmarshal(reply.Result, &folders); err != nil || len(folders) != 1 || folders[0] != want {
+	if string(reply.Result) != "null" {
 		t.Fatalf("unexpected workspace/workspaceFolders reply: %s", reply.Result)
 	}
 }

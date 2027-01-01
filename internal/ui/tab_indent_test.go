@@ -92,18 +92,18 @@ func TestIndentUnit(t *testing.T) {
 	e := newTestEditor()
 	e.TabSize = 4
 	e.UseTabs = false
-	if got := e.indentUnit(); got != "    " {
-		t.Errorf("indentUnit() with spaces = %q, want %q", got, "    ")
+	if got := e.IndentUnit(); got != "    " {
+		t.Errorf("IndentUnit() with spaces = %q, want %q", got, "    ")
 	}
 
 	e.UseTabs = true
-	if got := e.indentUnit(); got != "\t" {
-		t.Errorf("indentUnit() with tabs = %q, want %q", got, "\t")
+	if got := e.IndentUnit(); got != "\t" {
+		t.Errorf("IndentUnit() with tabs = %q, want %q", got, "\t")
 	}
 
 	e.UseTabs = false
 	e.TabSize = 2
-	if got := e.indentUnit(); got != "  " {
-		t.Errorf("indentUnit() with 2 spaces = %q, want %q", got, "  ")
+	if got := e.IndentUnit(); got != "  " {
+		t.Errorf("IndentUnit() with 2 spaces = %q, want %q", got, "  ")
 	}
 }

@@ -14,8 +14,9 @@ func (a *App) BuildChangesPanelMenu() []ui.ContextMenuItem {
 		{Label: i18n.Text("menu.openCurrentChanges"), Command: "changes.viewAll"},
 		ui.MenuSep(),
 		{Label: i18n.Text("general.refresh"), Command: "changes.refresh"},
-		{Label: i18n.Text("menu.gitFiles"), Submenu: a.BuildChangesGitFileOptions()},
-		{Label: i18n.Text("menu.diffViews"), Submenu: a.BuildDiffViewOptions()},
+		ui.MenuSep(),
+		{Label: i18n.Text("general.expandAll"), Command: "changes.expandAllWorkingTree"},
+		{Label: i18n.Text("general.collapseAll"), Command: "changes.collapseAllWorkingTree"},
 		ui.MenuSep(),
 		{Label: i18n.Text("menu.pull"), Command: "git.pull"},
 		{Label: i18n.Text("menu.push"), Command: "git.push"},
@@ -32,8 +33,9 @@ func (a *App) BuildChangesContextMenu() []ui.ContextMenuItem {
 		{Label: i18n.Text("menu.openCurrentChanges"), Command: "changes.viewAll"},
 		ui.MenuSep(),
 		{Label: i18n.Text("general.refresh"), Command: "changes.refresh"},
-		{Label: i18n.Text("menu.gitFiles"), Submenu: a.BuildChangesGitFileOptions()},
-		{Label: i18n.Text("menu.diffViews"), Submenu: a.BuildDiffViewOptions()},
+		ui.MenuSep(),
+		{Label: i18n.Text("general.expandAll"), Command: "changes.expandAllWorkingTree"},
+		{Label: i18n.Text("general.collapseAll"), Command: "changes.collapseAllWorkingTree"},
 	}
 }
 

@@ -102,13 +102,47 @@ sudo pacman -S clang
 
 Handles `.c`, `.h`, `.cpp`, `.hpp`, `.cc`, and `.cxx` files.
 
+### C# {#csharp}
+
+```sh
+dotnet tool install --global roslyn-language-server --prerelease
+```
+
+Install the [.NET SDK](https://dotnet.microsoft.com/download) first, and make sure the .NET tools directory (`~/.dotnet/tools`) is on your `PATH`.
+
+TTT opens the solution (`.sln` or `.slnx`) it finds for your folder, or its `.csproj` projects when there is no single solution. The first results can take a while on a large solution, because the server loads it first.
+
+The server sends telemetry to Microsoft by default. To turn it off, add `"--telemetryLevel", "off"` to its `command` in `settings.json`.
+
 ### Vue {#vue}
 
 ```sh
-npm install -g @vue/language-server
+npm install -g @vue/language-server@3 typescript-language-server typescript@6
 ```
 
-Handles `.vue` files.
+For TypeScript in `.vue` files, select **typescript-language-server** on the Vue row in Language Tools. It runs `typescript-language-server` with the plugin bundled inside the npm installation of `@vue/language-server`. Auto-detect prefers this combination for an unconfigured Vue setup. If you previously enabled `vue-language-server`, switch manually. The standalone 3.x server expects a separate tsserver bridge and can leave requests unanswered.
+
+The plugin handles type diagnostics, hover and navigation. Template definitions need Vue's types in the project. This setup does not include the standalone server's HTML and CSS services. If the plugin is installed elsewhere, configure its location explicitly in **settings.json**. Use the absolute path to the package directory containing `node_modules/@vue/typescript-plugin`.
+
+```json
+{
+  "lsp": {
+    "servers": {
+      "vue": {
+        "command": ["typescript-language-server", "--stdio"],
+        "languages": {".vue": "vue"},
+        "initializationOptions": {
+          "plugins": [{
+            "name": "@vue/typescript-plugin",
+            "location": "/path/to/@vue/language-server",
+            "languages": ["vue"]
+          }]
+        }
+      }
+    }
+  }
+}
+```
 
 ### Rust {#rust}
 
@@ -529,7 +563,7 @@ Set `lsp.shareServers` to `false`, or turn off **Settings → LSP → Share lang
 
 The Roslyn C# server opens one solution, so it always gets its own process per folder.
 
-When you open a file without a folder, TTT searches upward from it for these project markers and uses the directory it finds as the project. Set `"rootMarkers": []` to turn this off for a server.
+When you open a file without a folder, TTT searches upward from it for these project markers and uses the directory it finds as the project. If it finds none, the server starts in the file's directory but gets no workspace folder. Set `"rootMarkers": []` to turn this off for a server.
 
 | Executable | Markers in priority order |
 | --- | --- |
@@ -543,6 +577,7 @@ When you open a file without a folder, TTT searches upward from it for these pro
 | `lua-language-server` | `.luarc.json`, `.luarc.jsonc` |
 | `phpactor` | `composer.json` |
 | `pyright-langserver` | `pyrightconfig.json`, `pyproject.toml` |
+| `roslyn-language-server` | `*.slnx`, `*.sln`, `*.csproj` |
 | `ruby-lsp` | `Gemfile`, `*.gemspec` |
 | `ruff` | `.ruff.toml`, `ruff.toml`, `pyproject.toml` |
 | `rust-analyzer` | `Cargo.toml`, `rust-project.json` |
@@ -682,6 +717,8 @@ Completions trigger automatically as you type with a configurable debounce (defa
 
 **Ctrl+Space** (or **Ctrl+U**) also works as a manual trigger.
 
+Snippet completions keep their placeholders active after acceptance. Press **Tab** to move to the next placeholder and **Shift+Tab** to move to the previous one. The snippet ends at `$0` or after the last placeholder, on **Escape**, or when the cursor moves outside it.
+
 ### Configuration
 
 ```json
@@ -771,6 +808,8 @@ Configure automatic code actions that run before each save:
   }
 }
 ```
+
+To save once without formatting or code actions, run **Save Without Formatting** from the command palette. It has no default shortcut; bind `file.saveWithoutFormatting` to add one.
 
 ttt requests each kind in the listed order, using the text left by the previous action. For each request it applies the first enabled text edit of the requested kind or a more specific kind, such as `source.fixAll.eslint` for `source.fixAll`.
 

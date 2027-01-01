@@ -368,3 +368,22 @@ func TestParseRoslynCompletionComplexEditRejectsOtherCommands(t *testing.T) {
 		t.Fatal("unrelated command parsed as a completion complex edit")
 	}
 }
+
+func TestRoslynRedoUsesOffsetInsteadOfSnippetSelection(t *testing.T) {
+	a := completionTestApp(t, "a.cs", "fn\n")
+	moveCursor(a, 0, 2)
+	cmd := lsp.Command{Command: lsp.RoslynCommandCompletionComplexEdit, Arguments: []json.RawMessage{
+		roslynArgument(t, lsp.TextDocumentIdentifier{URI: FileURI(a.EditorGroup.ActiveFilePath())}),
+		roslynArgument(t, utf16Edit(0, 0, 2, "call(${1:x})")),
+		roslynArgument(t, true), roslynArgument(t, 7),
+	}}
+	if !a.applyCompletionCommand(ui.CompletionItem{Label: "call"}, &cmd) {
+		t.Fatal("complex edit failed")
+	}
+	a.EditorGroup.Undo()
+	a.EditorGroup.Redo()
+	e := a.EditorGroup.Editor
+	if e.Selection.Active || e.Cursor.Line != 0 || e.Cursor.Col != 7 {
+		t.Fatalf("redo cursor/selection = %+v/%+v", e.Cursor, e.Selection)
+	}
+}

@@ -41,6 +41,7 @@ type editorTab struct {
 	Highlighter *highlight.Highlighter
 	Diagnostics []Diagnostic
 	Folds       *fold.State
+	snippets    *snippetStack
 	TabSize     int
 	UseTabs     bool
 	Content     Widget
@@ -96,6 +97,7 @@ type EditorGroupWidget struct {
 	InsertSpaces                     bool
 	LineNumbers                      bool
 	IndentGuides                     bool
+	RenderWhitespace                 string
 	DisableFirstIndentGuideHighlight bool
 	FullLineSelection                bool
 	GutterStyle                      string

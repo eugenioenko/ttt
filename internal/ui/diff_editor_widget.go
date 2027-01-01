@@ -35,28 +35,29 @@ type DiffEditorWidget struct {
 	newLines  []string
 	gapByLine map[int]int
 
-	extended        bool
-	contextMode     DiffContextMode
-	contextExplicit bool
-	contextLoaded   bool
-	expandedGaps    map[int]bool
-	pendingGap      int
-	mode            DiffMode
-	modeExplicit    bool
-	wrapMode        DiffWrapMode
-	wrapExplicit    bool
-	highContrast    bool
-	signs           bool
-	signsColor      bool
-	gutterHighlight bool
-	colorNumbers    bool
-	gapChevron      rune
-	emphasizeGaps   bool
-	scrollMarks     bool
-	legacyGlyphs    bool
-	hoveredGap      int
-	focusedGap      *int
-	minGutter       int
+	extended         bool
+	contextMode      DiffContextMode
+	contextExplicit  bool
+	contextLoaded    bool
+	expandedGaps     map[int]bool
+	pendingGap       int
+	mode             DiffMode
+	modeExplicit     bool
+	wrapMode         DiffWrapMode
+	wrapExplicit     bool
+	highContrast     bool
+	signs            bool
+	signsColor       bool
+	gutterHighlight  bool
+	colorNumbers     bool
+	gapChevron       rune
+	emphasizeGaps    bool
+	scrollMarks      bool
+	legacyGlyphs     bool
+	hoveredGap       int
+	focusedGap       *int
+	minGutter        int
+	renderWhitespace string
 
 	OnFetchExtended func(dv *DiffEditorWidget)
 	// OnRecompute runs after an editable diff takes a recomputed diff, which
@@ -93,7 +94,7 @@ type DiffEditorWidget struct {
 	alignKey      splitAlignKey
 	alignContribs []alignContrib
 	alignVer      uint64
-	wrapKey       [4]int
+	wrapKey       diffWrapKey
 
 	docSyntax diffSyntax
 
@@ -442,6 +443,13 @@ func (d *DiffEditorWidget) setGutterStyle(style string) {
 func (d *DiffEditorWidget) SetIndentGuides(enabled bool) {
 	for _, p := range d.viewPanes() {
 		p.IndentGuides = enabled
+	}
+}
+
+func (d *DiffEditorWidget) SetRenderWhitespace(mode string) {
+	d.renderWhitespace = mode
+	for _, p := range d.viewPanes() {
+		p.RenderWhitespace = mode
 	}
 }
 
@@ -985,11 +993,24 @@ func (d *DiffEditorWidget) Render(surface Surface) {
 		pr := p.GetRect()
 		return surface.Sub(Rect{X: pr.X - r.X, Y: 0, W: pr.W, H: h})
 	}
+	dragging := d.left.scrollbar.IsDragging() || d.right.scrollbar.IsDragging()
+	d.left.holdScrollbar, d.right.holdScrollbar = dragging, dragging
 	// Resetting the common wrap width every frame would render each pane at
 	// its own width first, leaving a second row layout per pane to keep current.
-	if wk := [4]int{d.left.GetRect().W, d.right.GetRect().W, d.left.GutterWidth(), d.right.GutterWidth()}; wk != d.wrapKey {
+	wk := diffWrapKey{
+		leftW: d.left.GetRect().W, rightW: d.right.GetRect().W,
+		leftGutter: d.left.GutterWidth(), rightGutter: d.right.GutterWidth(),
+		overscroll: wrap && (dragging || mayOverscroll(lead, h)),
+	}
+	if wk != d.wrapKey {
 		d.wrapKey = wk
+		c := min(wk.leftW-wk.leftGutter, wk.rightW-wk.rightGutter)
+		if wk.overscroll {
+			c--
+		}
 		d.left.wrapCols, d.right.wrapCols = 0, 0
+		c = min(d.left.wrapTextWidth(max(c, 1)), d.right.wrapTextWidth(max(c, 1)))
+		d.left.wrapCols, d.right.wrapCols = c, c
 	}
 	for range 3 {
 		widths := [2]int{d.left.Viewport.Width, d.right.Viewport.Width}
@@ -1013,7 +1034,24 @@ func (d *DiffEditorWidget) Render(surface Surface) {
 			break
 		}
 	}
+	d.left.holdScrollbar, d.right.holdScrollbar = false, false
 	d.divider.draw(surface, Rect{X: divider, W: 1, H: h}, '│')
+}
+
+type diffWrapKey struct {
+	leftW, rightW           int
+	leftGutter, rightGutter int
+	overscroll              bool
+}
+
+// mayOverscroll reports whether only the scroll position may be keeping p's
+// scrollbar visible. Losing a column at most doubles the rows of a wrapped
+// line, so a taller diff overflows at either width.
+func mayOverscroll(p *EditorPaneWidget, h int) bool {
+	if p.Viewport.TopLine <= 0 && p.topOffset() <= 0 {
+		return false
+	}
+	return p.layout().total() <= 2*h
 }
 
 func syncFollower(lead, follow *EditorPaneWidget) {

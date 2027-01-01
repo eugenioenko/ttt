@@ -25,6 +25,7 @@ func (e *EditorPaneWidget) handleKey(kev *tcell.EventKey) EventResult {
 
 	shift := mods&tcell.ModShift != 0
 	multi := e.isMultiActive()
+	e.SyncSnippets()
 	version, prevLines := e.Buf.Version(), len(e.Buf.Lines)
 
 	switch kev.Key() {
@@ -119,6 +120,7 @@ func (e *EditorPaneWidget) handleKey(kev *tcell.EventKey) EventResult {
 		} else {
 			e.execBackspace()
 		}
+		e.Edit = EditBackspace
 	case tcell.KeyDelete:
 		if e.ReadOnly {
 			return EventConsumed
@@ -143,10 +145,14 @@ func (e *EditorPaneWidget) handleKey(kev *tcell.EventKey) EventResult {
 			} else {
 				e.execRune(r)
 			}
+			e.Edit = EditTyped
 		}
 	case tcell.KeyBacktab:
 		if e.ReadOnly {
 			return EventConsumed
+		}
+		if s := e.snippetTop(); s != nil && (!multi || s.peers != nil) && e.snippetPrevious() {
+			break
 		}
 		if multi {
 			// Outdent under multiple cursors is a no-op (see #371); backspace
@@ -188,11 +194,14 @@ func (e *EditorPaneWidget) handleKey(kev *tcell.EventKey) EventResult {
 		if e.ReadOnly {
 			return EventConsumed
 		}
+		if s := e.snippetTop(); s != nil && (!multi || s.peers != nil) && e.snippetNext() {
+			break
+		}
 		if multi {
 			e.multiExecTab()
 			break
 		}
-		indent := e.indentUnit()
+		indent := e.IndentUnit()
 		if startLine, endLine, ok := e.selectedLineRange(); ok {
 			var cmds []undo.EditCommand
 			for line := startLine; line <= endLine; line++ {
@@ -208,6 +217,11 @@ func (e *EditorPaneWidget) handleKey(kev *tcell.EventKey) EventResult {
 			e.exec(&undo.InsertStringCommand{Line: e.Cursor.Line, Col: e.Cursor.Col, Text: indent})
 			e.Cursor.Col += len([]rune(indent))
 		}
+	case tcell.KeyEscape:
+		if e.EndSnippet() {
+			return EventConsumed
+		}
+		return EventIgnored
 	default:
 		return EventIgnored
 	}
@@ -261,7 +275,7 @@ func (e *EditorPaneWidget) execEnter() {
 		}
 		extraIndent := indentOpeners[charBefore]
 		if extraIndent {
-			newIndent += e.indentUnit()
+			newIndent += e.IndentUnit()
 		}
 		if len(newIndent) > 0 {
 			indentCmd := &undo.InsertStringCommand{Line: e.Cursor.Line, Col: 0, Text: newIndent}
@@ -362,7 +376,7 @@ func (e *EditorPaneWidget) execRune(r rune) {
 		e.Cursor.Col = start.Col + 1
 		return
 	}
-	if e.autoClosingSkip(e.Cursor.Line, e.Cursor.Col, r) {
+	if e.autoClosingSkip(e.Cursor.Line, e.Cursor.Col, r) || e.snippetSkip(r) {
 		e.Cursor.Col++
 		return
 	}

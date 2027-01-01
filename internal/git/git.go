@@ -634,9 +634,9 @@ func CommitFileDiffContext(ctx context.Context, dir, hash string, file FileStatu
 	// don't return empty output on older Git versions (e.g. git 2.34).
 	var args []string
 	if parent != "" {
-		args = []string{"-C", dir, "--literal-pathspecs", "diff", "-M", "-C", "--find-copies-harder", parent, commit, "--"}
+		args = []string{"-C", dir, "--literal-pathspecs", "diff", "--no-ext-diff", "--no-textconv", "--submodule=short", "-M", "-C", "--find-copies-harder", parent, commit, "--"}
 	} else {
-		args = []string{"-C", dir, "--literal-pathspecs", "show", "-M", "-C", "--find-copies-harder", "--format=", commit, "--"}
+		args = []string{"-C", dir, "--literal-pathspecs", "show", "--no-ext-diff", "--no-textconv", "--submodule=short", "-M", "-C", "--find-copies-harder", "--format=", commit, "--"}
 	}
 	if file.OldPath != "" && file.OldPath != file.Path {
 		args = append(args, file.OldPath)

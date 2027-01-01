@@ -87,6 +87,30 @@ func BaseArgs(opts Options, capped bool) []string {
 	return append(args, "--", opts.Query)
 }
 
+// ListCommands builds the ripgrep runs behind the interactive result list,
+// which searches the workspace folders in dirs. It also returns the folders
+// that the listed paths belong to. A slash anchors a ripgrep glob to the
+// working directory, so a filter with a slash needs one run inside each folder.
+func ListCommands(ctx context.Context, opts Options, dirs []string) ([]*exec.Cmd, []string) {
+	args := BaseArgs(opts, true)
+	if !strings.Contains(opts.Include, "/") && !strings.Contains(opts.Exclude, "/") {
+		return []*exec.Cmd{exec.CommandContext(ctx, "rg", append(args, dirs...)...)}, dirs
+	}
+	roots := make([]string, len(dirs))
+	cmds := make([]*exec.Cmd, len(dirs))
+	for i, dir := range dirs {
+		root, err := filepath.Abs(dir)
+		if err != nil {
+			root = dir
+		}
+		roots[i] = root
+		// "." and not root: the globs would not match below a symlinked root.
+		cmds[i] = exec.CommandContext(ctx, "rg", append(args[:len(args):len(args)], ".")...)
+		cmds[i].Dir = root
+	}
+	return cmds, roots
+}
+
 // globEscapes reports whether a backslash escapes the next glob character.
 // ripgrep treats it as a path separator on Windows and as an escape elsewhere.
 var globEscapes = filepath.Separator != '\\'

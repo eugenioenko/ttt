@@ -88,11 +88,13 @@ func (e *EditorPaneWidget) addCursorVertical(delta int) {
 
 func (e *EditorPaneWidget) multiExecRune(r rune) {
 	e.normalizeMultiCursors()
+	snippet := e.snippetTop()
+	skippedSnippetCloser := false
 	var cmds []undo.EditCommand
 	for i := len(e.Multi.Cursors) - 1; i >= 0; i-- {
 		cs := &e.Multi.Cursors[i]
 		if cmd := e.surroundSelection(r, &cs.Sel, &cs.Line, &cs.Col); cmd != nil {
-			e.applyAutoClosingEdit(cmd)
+			e.applyCursorEdit(i, cmd)
 			cmds = append(cmds, cmd)
 			for _, child := range cmd.Commands {
 				insert := child.(*undo.InsertRuneCommand)
@@ -119,6 +121,12 @@ func (e *EditorPaneWidget) multiExecRune(r rune) {
 			cs.Col++
 			continue
 		}
+		if !hadSelection && snippet != nil && snippet.peers != nil &&
+			e.canSkipSnippetCloser(snippet.forCursor(i), cs.Line, cs.Col, r) {
+			cs.Col++
+			skippedSnippetCloser = true
+			continue
+		}
 		var cmd undo.EditCommand = &undo.InsertRuneCommand{Line: cs.Line, Col: insertCol, Rune: r}
 		var close rune
 		if !hadSelection {
@@ -129,13 +137,16 @@ func (e *EditorPaneWidget) multiExecRune(r rune) {
 			cmd = &autoClosingInsertCommand{InsertStringCommand: undo.InsertStringCommand{Line: cs.Line, Col: insertCol, Text: string([]rune{r, close})}}
 			width = 2
 		}
-		e.applyAutoClosingEdit(cmd)
+		e.applyCursorEdit(i, cmd)
 		cmds = append(cmds, cmd)
 		if close != 0 {
 			e.rememberAutoClosing(cs.Line, insertCol, r, close)
 		}
 		cs.Col++
 		e.shiftLaterCursors(i, cs.Line, insertCol, width)
+	}
+	if skippedSnippetCloser && e.allAtFinalStop(snippet) {
+		e.snippets.top = snippet.parent
 	}
 	if len(cmds) > 0 {
 		if e.Undo != nil {
@@ -150,7 +161,7 @@ func (e *EditorPaneWidget) multiExecRune(r rune) {
 // character is applied across cursors.
 func (e *EditorPaneWidget) multiExecTab() {
 	e.normalizeMultiCursors()
-	indent := e.indentUnit()
+	indent := e.IndentUnit()
 	n := len([]rune(indent))
 	var cmds []undo.EditCommand
 	for i := len(e.Multi.Cursors) - 1; i >= 0; i-- {
@@ -277,6 +288,59 @@ func (e *EditorPaneWidget) multiExecDelete() {
 	e.syncFromMulti()
 }
 
+// multiDeleteWord deletes the selection, or else the word beside the cursor, at every cursor.
+func (e *EditorPaneWidget) multiDeleteWord(right bool) {
+	e.syncToMulti()
+	wordStarts := map[[2]int]bool{}
+	for i := range e.Multi.Cursors {
+		cs := &e.Multi.Cursors[i]
+		if cs.Sel.Active {
+			continue
+		}
+		cs.Line, cs.Col = e.Buf.ClampPosition(cs.Line, cs.Col)
+		cs.Sel.Start(cs.Line, cs.Col)
+		wordStarts[[2]int{cs.Line, cs.Col}] = right
+		runes := []rune(e.Buf.Lines[cs.Line])
+		if right {
+			cs.Col = wordBoundaryRight(runes, cs.Col)
+		} else {
+			cs.Col = wordBoundaryLeft(runes, cs.Col)
+		}
+	}
+	// Cursors in the same word cover overlapping text.
+	e.Multi.MergeSelections()
+
+	version, prevLines := e.Buf.Version(), len(e.Buf.Lines)
+	var cmds []undo.EditCommand
+	for i := len(e.Multi.Cursors) - 1; i >= 0; i-- {
+		cs := &e.Multi.Cursors[i]
+		if !cs.Sel.Active {
+			continue
+		}
+		start, end := cs.Sel.Range(cs.Line, cs.Col)
+		cmd := &undo.DeleteSelectionCommand{
+			StartLine: start.Line, StartCol: start.Col,
+			EndLine: end.Line, EndCol: end.Col,
+			Forward: wordStarts[[2]int{start.Line, start.Col}],
+		}
+		e.applyAutoClosingEdit(cmd)
+		cmds = append(cmds, cmd)
+		cs.Line, cs.Col = start.Line, start.Col
+		cs.Sel.Clear()
+		e.adjustLaterCursors(i, start, end)
+	}
+	if len(cmds) > 0 {
+		if e.Undo != nil {
+			e.Undo.Push(&undo.BatchCommand{Commands: cmds})
+		}
+		e.bufferDirty = true
+	}
+	e.Multi.Deduplicate()
+	e.syncFromMulti()
+	e.refreshFoldsAfterEdit(version, prevLines)
+	e.scrollViewport()
+}
+
 func (e *EditorPaneWidget) multiExecEnter() {
 	e.normalizeMultiCursors()
 	var cmds []undo.EditCommand
@@ -301,14 +365,14 @@ func (e *EditorPaneWidget) multiExecEnter() {
 			indent = leadingWhitespace(e.Buf.Lines[cs.Line])
 		}
 		cmd := &undo.SplitLineCommand{Line: cs.Line, Col: cs.Col}
-		e.applyAutoClosingEdit(cmd)
+		e.applyCursorEdit(i, cmd)
 		cmds = append(cmds, cmd)
 		e.shiftLaterLines(i, cs.Line, 1)
 		cs.Line++
 		cs.Col = 0
 		if len(indent) > 0 {
 			indCmd := &undo.InsertStringCommand{Line: cs.Line, Col: 0, Text: indent}
-			e.applyAutoClosingEdit(indCmd)
+			e.applyCursorEdit(i, indCmd)
 			cmds = append(cmds, indCmd)
 			cs.Col = len([]rune(indent))
 		}
@@ -318,6 +382,29 @@ func (e *EditorPaneWidget) multiExecEnter() {
 	}
 	e.bufferDirty = true
 	e.syncFromMulti()
+}
+
+func (e *EditorPaneWidget) multiInsertLine(above bool) {
+	e.normalizeMultiCursors()
+	var cmds []undo.EditCommand
+	for i := range e.Multi.Cursors {
+		cs := &e.Multi.Cursors[i]
+		cs.Line = e.Buf.ClampLine(cs.Line) + i
+		if !above {
+			cs.Line++
+		}
+		cs.Col = 0
+		cs.Sel.Clear()
+		cmds = append(cmds, &undo.InsertLineCommand{Idx: cs.Line, Above: above})
+	}
+	e.exec(&undo.BatchCommand{Commands: cmds})
+	for _, cs := range e.Multi.Cursors {
+		for e.Folds != nil && e.Folds.ContainingFold(cs.Line) != nil {
+			e.ExpandFoldContaining(cs.Line)
+		}
+	}
+	e.syncFromMulti()
+	e.scrollViewport()
 }
 
 func (e *EditorPaneWidget) adjustLaterCursors(editedIdx int, start, end selection.Position) {
@@ -533,8 +620,12 @@ func (e *EditorPaneWidget) SplitSelectionToLines() {
 // Merge before editing so replacing a selection cannot strand a cursor inside it.
 func (e *EditorPaneWidget) normalizeMultiCursors() {
 	e.syncToMulti()
+	count := len(e.Multi.Cursors)
 	e.Multi.MergeSelections()
 	e.syncFromMulti()
+	if len(e.Multi.Cursors) != count {
+		e.SyncSnippets()
+	}
 }
 
 // multiCopyPieces returns selected text or the complete line for each cursor.
@@ -636,7 +727,7 @@ func (e *EditorPaneWidget) multiPasteText(text string) {
 				Col:  col,
 				Text: parts[0],
 			}
-			e.applyAutoClosingEdit(cmd)
+			e.applyCursorEdit(i, cmd)
 			commands = append(commands, cmd)
 			cs.Line, cs.Col = line, col+len([]rune(parts[0]))
 
@@ -645,20 +736,26 @@ func (e *EditorPaneWidget) multiPasteText(text string) {
 			continue
 		}
 
-		newLines := make([]string, 0, len(parts)+1)
-		newLines = append(newLines, string(runes[:col])+parts[0])
-		newLines = append(newLines, parts[1:len(parts)-1]...)
-		newLines = append(
-			newLines,
-			parts[len(parts)-1]+string(runes[col:]),
-		)
+		var cmd undo.EditCommand
+		if s := e.snippetTop(); s != nil && s.peers != nil {
+			// Placeholders need the exact insertion span to follow a multiline paste.
+			cmd = &undo.PasteCommand{Line: line, Col: col, Text: pieces[i], Suffix: string(runes[col:])}
+		} else {
+			newLines := make([]string, 0, len(parts)+1)
+			newLines = append(newLines, string(runes[:col])+parts[0])
+			newLines = append(newLines, parts[1:len(parts)-1]...)
+			newLines = append(
+				newLines,
+				parts[len(parts)-1]+string(runes[col:]),
+			)
 
-		cmd := &undo.ReplaceLinesCommand{
-			Start:    line,
-			OldLines: []string{e.Buf.Lines[line]},
-			NewLines: newLines,
+			cmd = &undo.ReplaceLinesCommand{
+				Start:    line,
+				OldLines: []string{e.Buf.Lines[line]},
+				NewLines: newLines,
+			}
 		}
-		e.applyAutoClosingEdit(cmd)
+		e.applyCursorEdit(i, cmd)
 		commands = append(commands, cmd)
 
 		cs.Line = line + len(parts) - 1

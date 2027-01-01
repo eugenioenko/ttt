@@ -51,6 +51,10 @@ func TestCompletionEqualPositionEditsPreserveSnippetSelection(t *testing.T) {
 	if got := strings.Join(e.Buf.Lines, "\n"); got != "😀 fn tail\n" {
 		t.Fatalf("undo = %q", got)
 	}
+	a.EditorGroup.Redo()
+	if e.Cursor.Line != 1 || e.Cursor.Col != 9 || !e.Selection.Active || e.Selection.Anchor.Line != 1 || e.Selection.Anchor.Col != 8 {
+		t.Fatalf("redo cursor/selection = %+v/%+v", e.Cursor, e.Selection)
+	}
 }
 
 func TestCompletionDiscardsRemovedTargetLine(t *testing.T) {

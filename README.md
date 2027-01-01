@@ -92,7 +92,7 @@ go install github.com/eugenioenko/ttt/v2/cmd/ttt@latest
 This installs the `ttt` binary to your `$GOPATH/bin` (or `$HOME/go/bin` by default). Make sure that directory is in your `PATH`.
 
 > [!NOTE]
-> The `/v2` path starts with v2.0.1. If you installed v1 or pinned the v2.0.0 commit with `go install`, run the command above once to switch to v2 updates. For v2.0.0, use the [release binaries](https://github.com/eugenioenko/ttt/releases/tag/v2.0.0).
+> If you installed ttt with `go install` before v2.1.0, run the command above once to switch to v2 updates.
 
 ### Download Binary
 

@@ -1,0 +1,42 @@
+[
+  {
+    "check": "diagnostic",
+    "file": "Program.cs",
+    "at": "10:21",
+    "expect": "Cannot implicitly convert type"
+  },
+  {
+    "check": "hover",
+    "file": "Program.cs",
+    "at": "11:24",
+    "expect": "standard output stream"
+  },
+  {
+    "check": "completion",
+    "file": "Program.cs",
+    "at": "11:60",
+    "type": "\nSystem.Math.Flo",
+    "expect": "Floor"
+  },
+  {
+    "check": "signature",
+    "file": "Program.cs",
+    "at": "11:60",
+    "type": "\nSystem.Math.Pow(",
+    "expect": "double x, double y"
+  },
+  {
+    "check": "definition",
+    "file": "Program.cs",
+    "at": "11:45",
+    "expect": "3:23"
+  },
+  {
+    "check": "import",
+    "file": "Program.cs",
+    "at": "11:60",
+    "type": "\nStringBuilde",
+    "accept": "StringBuilder",
+    "expect": "using System.Text;"
+  }
+]

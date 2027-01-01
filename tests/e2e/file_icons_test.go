@@ -108,10 +108,8 @@ func TestOptionsMenuTogglesFileIcons(t *testing.T) {
 	h := newTestHarness(t, 80, 24)
 	defer h.stop()
 
-	for _, menu := range [][]ui.ContextMenuItem{h.app.BuildOptionsMenu(), h.app.BuildChangesPanelMenu(), h.app.BuildChangesContextMenu()} {
-		if item, ok := findMenuCommand(menu, "options.toggleFontIcons"); !ok || item.Checked != ui.MenuUnchecked {
-			t.Fatalf("icon menus should carry an unchecked entry by default: item=%+v found=%v", item, ok)
-		}
+	if item, ok := findMenuCommand(h.app.BuildOptionsMenu(), "options.toggleFontIcons"); !ok || item.Checked != ui.MenuUnchecked {
+		t.Fatalf("Options menu should carry an unchecked entry by default: item=%+v found=%v", item, ok)
 	}
 
 	h.exec("options.toggleFontIcons")

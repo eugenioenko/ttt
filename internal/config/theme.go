@@ -79,6 +79,7 @@ type EditorStyles struct {
 	LineNumber        StyleDef         `json:"lineNumber"`
 	IndentGuide       StyleDef         `json:"indentGuide,omitempty"`
 	IndentGuideActive StyleDef         `json:"indentGuideActive,omitempty"`
+	Whitespace        StyleDef         `json:"whitespace,omitempty"`
 	ActiveLine        StyleDef         `json:"activeLine"`
 	Selection         StyleDef         `json:"selection"`
 	SearchMatch       StyleDef         `json:"searchMatch"`
@@ -467,6 +468,7 @@ func (t *ThemeConfig) ResolveColors() {
 	fillBg(&t.Editor.Note, mixThemeColor(t.Default.Bg, t.Diff.GutterBookmark.Fg, 0.10, t.Editor.ActiveLine.Bg))
 	fillFg(&t.Editor.IndentGuide, t.Editor.LineNumber.Fg)
 	fillFg(&t.Editor.IndentGuideActive, mixThemeColor(t.Editor.IndentGuide.Fg, t.Default.Fg, 0.45, t.Editor.IndentGuide.Fg))
+	fillFg(&t.Editor.Whitespace, mixThemeColor(t.Default.Bg, t.Default.Fg, 0.35, t.Muted.Fg))
 	fillFg(&t.Editor.DebugBreakpoint, "#f14c4c")
 	fillFg(&t.Editor.DebugExecution, "#ffd700")
 	fillFg(&t.Editor.Note, t.Default.Fg)

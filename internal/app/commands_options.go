@@ -368,6 +368,16 @@ func wordWrapBreakItems() []widgets.SelectItem {
 	}
 }
 
+func whitespaceItems() []widgets.SelectItem {
+	return []widgets.SelectItem{
+		{ID: config.WhitespaceOff, Label: i18n.Text("settings.whitespaceOff")},
+		{ID: config.WhitespaceBoundary, Label: i18n.Text("settings.whitespaceBoundary")},
+		{ID: config.WhitespaceSelection, Label: i18n.Text("settings.whitespaceSelection")},
+		{ID: config.WhitespaceTrailing, Label: i18n.Text("settings.whitespaceTrailing")},
+		{ID: config.WhitespaceAll, Label: i18n.Text("settings.whitespaceAll")},
+	}
+}
+
 func diffModeItems() []widgets.SelectItem {
 	return []widgets.SelectItem{
 		{ID: config.DiffModeSplit, Label: i18n.Text("menu.split")},
@@ -397,6 +407,18 @@ func (a *App) ShowTabBarStylePicker() {
 
 func (a *App) SetTabBarStyle(style string) {
 	a.Settings.Editor.TabBarStyle = style
+	a.SaveAndApplySettings()
+}
+
+func (a *App) ShowSidebarTabStylePicker() {
+	if a.Root.HasModalOverlay() {
+		return
+	}
+	a.showSelectDialog(i18n.Text("menu.sidebarTabStyle"), sidebarTabStyleItems(), a.Settings.Sidebar.TabStyle, a.SetSidebarTabStyle, nil)
+}
+
+func (a *App) SetSidebarTabStyle(style string) {
+	a.Settings.Sidebar.TabStyle = style
 	a.SaveAndApplySettings()
 }
 
@@ -557,6 +579,7 @@ func (a *App) BuildOptionsMenu() []ui.ContextMenuItem {
 			{Label: i18n.Text("menu.gutterStyle"), Command: "options.gutterStyle"},
 			{Label: i18n.Text("menu.tabBarStyle"), Command: "options.tabBarStyle"},
 			{Label: i18n.Text("menu.borderStyle"), Command: "options.borderStyle"},
+			{Label: i18n.Text("menu.sidebarTabStyle"), Command: "options.sidebarTabStyle"},
 		}},
 		{Label: i18n.Text("menu.editor"), Submenu: []ui.ContextMenuItem{
 			{Label: i18n.Text("menu.wordWrap"), Command: "options.toggleWordWrap", Checked: wordWrapChecked},
@@ -640,21 +663,13 @@ func (a *App) BuildDiffViewOptions() []ui.ContextMenuItem {
 }
 
 func (a *App) BuildGitFileOptions() []ui.ContextMenuItem {
-	return a.buildGitFileOptions("changes.expandAll", "changes.collapseAll")
-}
-
-func (a *App) BuildChangesGitFileOptions() []ui.ContextMenuItem {
-	return a.buildGitFileOptions("changes.expandAllWorkingTree", "changes.collapseAllWorkingTree")
-}
-
-func (a *App) buildGitFileOptions(expandCommand, collapseCommand string) []ui.ContextMenuItem {
 	return []ui.ContextMenuItem{
 		{Label: i18n.Text("menu.tree"), Command: "options.useGitFileTree", Checked: menuChecked(a.Settings.Git.FileView == config.GitFileViewTree)},
 		{Label: i18n.Text("menu.list"), Command: "options.useGitFileList", Checked: menuChecked(a.Settings.Git.FileView != config.GitFileViewTree)},
 		{Label: i18n.Text("menu.fileIcons"), Command: "options.toggleFontIcons", Checked: menuChecked(a.Settings.Appearance.Icons == config.IconsNerdFont)},
 		ui.MenuSep(),
-		{Label: i18n.Text("general.expandAll"), Command: expandCommand},
-		{Label: i18n.Text("general.collapseAll"), Command: collapseCommand},
+		{Label: i18n.Text("general.expandAll"), Command: "changes.expandAll"},
+		{Label: i18n.Text("general.collapseAll"), Command: "changes.collapseAll"},
 	}
 }
 
@@ -960,6 +975,12 @@ func registerOptionsCommands(app *App) {
 		ID: "options.borderStyle", Title: i18n.Text("command.changeBorderStyle"),
 		Keywords: []string{"preferences", "settings", "editor", "view", "borders", "rounded", "sharp"},
 		Handler:  app.ShowBorderStylePicker,
+	})
+
+	reg.Register(command.Command{
+		ID: "options.sidebarTabStyle", Title: i18n.Text("command.changeSidebarTabStyle"),
+		Keywords: []string{"preferences", "settings", "sidebar", "tabs", "appearance", "icons"},
+		Handler:  app.ShowSidebarTabStylePicker,
 	})
 
 	reg.Register(command.Command{

@@ -116,3 +116,33 @@ func TestQuickOpenDirectEntryLoadsFiles(t *testing.T) {
 		t.Fatalf("direct file entry = %q, %+v", p.Input.Text(), p.Items)
 	}
 }
+func TestQuickOpenRevealsOpenedFileInExplorer(t *testing.T) {
+	dir := t.TempDir()
+	nested := filepath.Join(dir, "src")
+	if err := os.MkdirAll(nested, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(nested, "main.go")
+	if err := os.WriteFile(path, []byte("package main\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := config.AppConfig{Keybindings: config.DefaultKeybindings(), Settings: config.DefaultSettings(), Theme: config.DefaultTheme()}
+	borders := BuildBorderSet(cfg.Theme.Borders)
+	a := BuildAppFromConfig(&cfg, &borders, workspace.New([]string{dir}), nil)
+	a.Reg = command.NewRegistry()
+	t.Cleanup(a.CloseTasks)
+	t.Cleanup(func() { a.EditorGroup.CloseAllTabs() })
+
+	a.OpenCommandPalette(true)
+	p := a.Root.TopOverlayWidget().(*ui.SelectDialogWidget)
+	p.OnOpenFile(path)
+
+	if got := a.EditorGroup.ActiveFilePath(); got != path {
+		t.Fatalf("active file = %q, want %q", got, path)
+	}
+	sel := a.Explorer.Tree.Selected()
+	if sel == nil || sel.ID != path {
+		t.Fatalf("explorer selected = %+v, want %s", sel, path)
+	}
+}

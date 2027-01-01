@@ -1,20 +1,20 @@
 # TTT Editor
 
-> A TUI that feels like a GUI. TTT (`ttt`) is a terminal text editor written in Go, aiming to be a real alternative to VS Code, Zed, and Sublime Text inside the terminal. It has tabs, multi-cursor editing, code folding, project-wide search with ripgrep, Language Server Protocol support, git integration with diffs and staging, an integrated terminal, multi-folder workspaces, TextMate syntax highlighting, themes, and a sandboxed Lua plugin system.
+> A TUI that feels like a GUI. TTT (`ttt`) is a terminal text editor written in Go, aiming to be a real alternative to VS Code, Zed, and Sublime Text inside the terminal. It has tabs, multi-cursor editing, code folding, project-wide search with ripgrep, Language Server Protocol support, a debugger (Debug Adapter Protocol), git integration with diffs, staging, and a visual merge editor, an integrated terminal, multi-folder workspaces, TextMate syntax highlighting, themes, and a sandboxed Lua plugin system.
 
 Key facts:
 
-- Install with Homebrew (`brew tap eugenioenko/ttt && brew install ttt`), the install script (`curl -sSfL https://raw.githubusercontent.com/eugenioenko/ttt/main/install.sh | sh`), or Go (`go install github.com/eugenioenko/ttt/v2/cmd/ttt@latest` for v2.0.1 and later).
+- Install with Homebrew (`brew tap eugenioenko/ttt && brew install ttt`), the install script (`curl -sSfL https://raw.githubusercontent.com/eugenioenko/ttt/main/install.sh | sh`), APT on Debian and Ubuntu (setup: https://github.com/eugenioenko/apt-ttt#installation), or Go (`go install github.com/eugenioenko/ttt/v2/cmd/ttt@latest`).
 - Open files or folders with `ttt path/to/file path/to/folder`, or a saved workspace with `ttt --workspace project.ttt`.
 - Configuration lives in `~/.config/ttt/` (`settings.json`, keybindings, themes, plugins). Set `TTT_CONFIG_DIR` to use another directory.
-- Language servers are configured under `lsp.servers` in `settings.json`. ttt bundles no server configs: install an `lsp-*` plugin (for example `lsp-go`), which adds the entry, or add one by hand. The server binary itself must be installed separately.
+- Language servers, debug adapters, and formatters are set up in **View > Language Tools**, which writes `lsp.servers`, `debug.adapters`, and `formatters` in `settings.json`. Entries can also be added by hand. The tools themselves must be installed separately.
 - The command palette exposes every command; most features have no required keybinding.
 - `ttt --exec "..."` scripts the real editor headlessly (type, press keys, click, run commands, take screenshots, dump state as JSON). It is the recommended way for agents to drive or test ttt and plugins; run `ttt --help` for the action list.
 
 ## Docs
 
 - [Introduction](https://tttedit.dev/getting-started/introduction/): what TTT is and how it compares to other editors
-- [Installation](https://tttedit.dev/getting-started/installation/): Homebrew, install script, Go, and building from source
+- [Installation](https://tttedit.dev/getting-started/installation/): Homebrew, Scoop, install script, Go, and building from source
 - [Quick Start](https://tttedit.dev/getting-started/quick-start/): opening files and folders, the command palette, and first steps
 - [Editor Basics](https://tttedit.dev/guides/editor/): editing, multi-cursor, selection, folding, and line and case transforms
 - [Keybindings](https://tttedit.dev/guides/keybindings/): how shortcuts and `ctrl+k` chords work and how to customize them
@@ -22,6 +22,7 @@ Key facts:
 - [File Explorer & Workspaces](https://tttedit.dev/guides/workspaces/): the explorer, multi-root workspaces, and `.ttt` workspace files
 - [Git Integration](https://tttedit.dev/guides/git/): changes panel, staging, commits, diffs, gutter markers, blame, and pull request review
 - [LSP](https://tttedit.dev/guides/lsp/): configuring language servers and the code intelligence features they enable
+- [Debugging](https://tttedit.dev/guides/debugging/): debug adapters, breakpoints, stepping, and inspecting variables
 - [Integrated Terminal](https://tttedit.dev/guides/terminal/): the built-in terminal panel
 - [Themes](https://tttedit.dev/guides/themes/): choosing and customizing themes
 - [Extra Themes](https://tttedit.dev/guides/extra-themes/): additional installable themes
@@ -30,6 +31,7 @@ Key facts:
 
 - [Settings](https://tttedit.dev/reference/settings/): every `settings.json` key with its type, default, and meaning
 - [Default Keybindings](https://tttedit.dev/reference/keybindings/): the complete default shortcut list
+- [launch.json](https://tttedit.dev/reference/launch/): debug configuration fields
 - [LSP Protocol Support](https://tttedit.dev/reference/lsp-features/): which Language Server Protocol methods ttt implements
 
 ## Plugins

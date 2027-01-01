@@ -6,6 +6,7 @@ import (
 
 	"github.com/eugenioenko/ttt/v2/internal/widgets"
 	"github.com/gdamore/tcell/v3"
+	lua "github.com/yuin/gopher-lua"
 )
 
 func TestPanelKeyScrollOption(t *testing.T) {
@@ -89,6 +90,95 @@ func TestPanelMarkdownKeyScrollScrolls(t *testing.T) {
 				title = "Test",
 				render = function(panel)
 					local lines = {}
+					for i = 0, 49 do
+						lines[#lines + 1] = string.format("Line%02d", i)
+					end
+					panel:markdown({ text = table.concat(lines, "\n\n"), key_scroll = true })
+				end,
+			},
+		})
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pw := NewPluginPanelWidget(p, p.BottomRenderFunc, nil)
+	pw.Render(newMockSurface(40, 10))
+	pw.SetFocused(true)
+
+	if got := pw.HandleEvent(tcell.NewEventKey(tcell.KeyPgDn, "", tcell.ModNone)); got != widgets.EventConsumed {
+		t.Fatalf("PageDown result = %v, want consumed", got)
+	}
+
+	surface := newMockSurface(40, 10)
+	pw.Render(surface)
+	top := surface.row(0)
+	if !strings.Contains(top, "Line") || strings.Contains(top, "Line00") {
+		t.Fatalf("top row after PageDown = %q, want a later line", top)
+	}
+}
+
+func TestPanelScrollAncestorKeyScrollIgnoresUnfocusedSiblingTable(t *testing.T) {
+	p := &Plugin{
+		Enabled: true,
+		Name:    "keyscrollsibling",
+		Granted: PermissionSet{PanelBottom: true},
+	}
+	p.State = NewSandbox()
+	t.Cleanup(p.State.Close)
+	setupTTTModule(p.State, p)
+
+	err := p.State.DoString(`
+		selIndex = 0
+		require("ttt").register({
+			bottom = {
+				title = "Test",
+				render = function(panel)
+					panel:scrollview({ key_scroll = true, render = function(s)
+						s:input({ placeholder = "filter", autofocus = true })
+						s:table({
+							columns = { { label = "Name" } },
+							rows = { { "a" }, { "b" }, { "c" } },
+							on_select = function(i) selIndex = i end,
+						})
+					end })
+				end,
+			},
+		})
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pw := NewPluginPanelWidget(p, p.BottomRenderFunc, nil)
+	pw.Render(newMockSurface(40, 10))
+	pw.SetFocused(true)
+	pw.FocusAutofocusInput()
+
+	if got := pw.HandleEvent(tcell.NewEventKey(tcell.KeyDown, "", tcell.ModNone)); got != widgets.EventConsumed {
+		t.Fatalf("Down result = %v, want consumed by ancestor scroll view", got)
+	}
+	if got := p.State.GetGlobal("selIndex"); got != lua.LNumber(0) {
+		t.Fatalf("unfocused sibling table moved via ancestor fallback: selIndex = %v, want 0", got)
+	}
+}
+
+func TestPanelMarkdownWithDetailsKeyScrollScrolls(t *testing.T) {
+	p := &Plugin{
+		Enabled: true,
+		Name:    "keyscrolldetails",
+		Granted: PermissionSet{PanelBottom: true},
+	}
+	p.State = NewSandbox()
+	t.Cleanup(p.State.Close)
+	setupTTTModule(p.State, p)
+
+	err := p.State.DoString(`
+		require("ttt").register({
+			bottom = {
+				title = "Test",
+				render = function(panel)
+					local lines = { "<details><summary>Summary</summary>hidden</details>" }
 					for i = 0, 49 do
 						lines[#lines + 1] = string.format("Line%02d", i)
 					end

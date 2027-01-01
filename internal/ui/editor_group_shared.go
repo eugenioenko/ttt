@@ -75,6 +75,7 @@ func (g *EditorGroupWidget) cloneTabTo(index int, target *EditorGroupWidget) boo
 	clone.Merge = nil
 	clone.previewView = nil
 	clone.Multi, clone.autoClosing = nil, nil
+	clone.snippets = nil
 	clone.Highlighter, clone.Diff, clone.Annotations = nil, nil, nil
 	clone.Placeholder = false
 	clone.Folds = fold.NewState()
@@ -210,6 +211,7 @@ func (g *EditorGroupWidget) syncDocumentViews(source *editorTab) {
 			if identityChanged {
 				peer.rebuildHighlighter(t)
 				t.Annotations = peer.mergedDecorations(t)
+				peer.recomputeDiagnostics(t.FilePath)
 			}
 			peer.syncSharedTab(t)
 		}

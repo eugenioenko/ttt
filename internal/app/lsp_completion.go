@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/eugenioenko/ttt/v2/internal/asynctask"
+	"github.com/eugenioenko/ttt/v2/internal/core/selection"
 	"github.com/eugenioenko/ttt/v2/internal/lsp"
 	"github.com/eugenioenko/ttt/v2/internal/ui"
 )
@@ -274,13 +275,7 @@ func (a *App) applyCompletionCommand(item ui.CompletionItem, command *lsp.Comman
 	if snippet {
 		item.InsertTextFormat = lsp.InsertTextFormatSnippet
 	}
-	if !a.applyCompletionEdit(item, &edit, true) {
-		return false
-	}
-	if newOffset >= 0 {
-		a.setCursorFromUTF16Offset(newOffset)
-	}
-	return true
+	return a.applyCompletionEdit(item, &edit, true, newOffset)
 }
 
 // setCursorFromUTF16Offset places the cursor at an absolute UTF-16 offset in
@@ -306,13 +301,13 @@ func (a *App) setCursorFromUTF16Offset(offset int) {
 }
 
 func (a *App) insertCompletion(item ui.CompletionItem, textEdit *lsp.TextEdit) {
-	a.applyCompletionEdit(item, textEdit, false)
+	a.applyCompletionEdit(item, textEdit, false, -1)
 }
 
 // applyCompletionEdit applies a completion's edit. exactRange uses the edit's
 // replacement range as given, for a client command that supplies the
 // authoritative range instead of the range inferred for an ordinary item.
-func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit, exactRange bool) bool {
+func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit, exactRange bool, newOffset int) bool {
 	if !a.EditorGroup.IsEditorActive() {
 		return false
 	}
@@ -329,6 +324,8 @@ func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit
 
 	var text string
 	var startLine, startCol, endLine, endCol int
+	shift := a.completionShift(a.completion.lines)
+	before := editPosition(editor)
 
 	if textEdit != nil {
 		converted := *textEdit
@@ -368,23 +365,11 @@ func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit
 			if cursorLine, _, _ := a.identStart(); startLine != cursorLine {
 				return false
 			}
-			if startLine == endLine && startCol == endCol {
-				_, identCol, cursorCol := a.identStart()
-				if identCol < endCol || endCol <= cursorCol {
-					startCol = identCol
-					endCol = cursorCol
-				}
-			} else if cursorLine, identCol, cursorCol := a.identStart(); startLine == endLine && endLine == cursorLine && identCol <= endCol && endCol < cursorCol {
-				// The range covers the word as it was when completion was
-				// requested; characters typed since then belong to it too.
-				endCol = cursorCol
-			}
-		} else if cursorLine, _, cursorCol := a.identStart(); endLine == cursorLine && endCol < cursorCol &&
-			cursorLine < len(lines) && len([]rune(editor.Buf.Lines[cursorLine])) > len([]rune(lines[cursorLine])) {
-			// The command's range is a snapshot from request time. Text typed
-			// since then is still part of the word, and a stale end column
-			// would leave it behind.
-			endCol = cursorCol
+		}
+		insert := startLine == endLine && startCol == endCol
+		startCol, endCol = shift.adjust(startLine, startCol, false), shift.adjust(endLine, endCol, true)
+		if _, identCol, cursorCol := a.identStart(); !exactRange && insert && (identCol < endCol || endCol <= cursorCol) {
+			startCol, endCol = identCol, cursorCol
 		}
 	} else {
 		text = item.InsertText
@@ -405,70 +390,175 @@ func (a *App) applyCompletionEdit(item ui.CompletionItem, textEdit *lsp.TextEdit
 		return false
 	}
 
-	var snippet lsp.SnippetExpansion
-	if item.InsertTextFormat == lsp.InsertTextFormatSnippet {
-		snippet = lsp.ExpandSnippet(text)
-		text = snippet.Text
+	primary := lsp.Range{
+		Start: lsp.Position{Line: startLine, Character: startCol},
+		End:   lsp.Position{Line: endLine, Character: endCol},
+	}
+	ranges := []lsp.Range{primary}
+	if a.EditorGroup.IsMultiCursorActive() {
+		if exactRange {
+			// Roslyn's command is one document edit with an absolute caret.
+			a.EditorGroup.CollapseMultiCursor()
+		} else {
+			ranges = completionRanges(editor, primary)
+		}
 	}
 
-	// Every range refers to the text before acceptance, including edits after
-	// the completed word on the same line.
-	edits := []lsp.TextEdit{{
-		Range:   lsp.Range{Start: lsp.Position{Line: startLine, Character: startCol}, End: lsp.Position{Line: endLine, Character: endCol}},
-		NewText: text,
-	}}
-	additional := make([]lsp.TextEdit, 0, len(item.AdditionalEdits))
+	additional := make([]lsp.TextEdit, 0, len(item.AdditionalEdits)+len(ranges))
 	for _, edit := range item.AdditionalEdits {
-		if lines := a.completion.lines; startLine < len(lines) && startLine == endLine {
-			delta := len([]rune(editor.Buf.Lines[startLine])) - len([]rune(lines[startLine]))
-			if edit.StartLine == startLine && edit.StartCol >= a.completion.col {
-				edit.StartCol += delta
-			}
-			if edit.EndLine == startLine && edit.EndCol >= a.completion.col {
-				edit.EndCol += delta
-			}
-		}
 		additional = append(additional, lsp.TextEdit{
-			Range:   lsp.Range{Start: lsp.Position{Line: edit.StartLine, Character: edit.StartCol}, End: lsp.Position{Line: edit.EndLine, Character: edit.EndCol}},
+			Range: lsp.Range{
+				Start: lsp.Position{Line: edit.StartLine, Character: shift.adjust(edit.StartLine, edit.StartCol, true)},
+				End:   lsp.Position{Line: edit.EndLine, Character: shift.adjust(edit.EndLine, edit.EndCol, true)},
+			},
 			NewText: edit.NewText,
 		})
 	}
-	sortTextEdits(additional)
-	orderedAdditional := slices.Clone(additional)
-	reverseSamePositionTextEdits(orderedAdditional)
-	cursor := lsp.Position{Line: startLine, Character: startCol}
-	for _, edit := range orderedAdditional {
-		end := edit.Range.End
-		if end.Line > cursor.Line || (end.Line == cursor.Line && end.Character > cursor.Character) {
-			continue
+	// The server only knows about the primary cursor. Its import edit can
+	// replace a secondary word, but an insertion at the word's start is safe.
+	for _, edit := range additional {
+		for i := len(ranges) - 1; i >= 0 && len(ranges) > 1; i-- {
+			if i == editor.Multi.Primary || !lspRangesIntersect(ranges[i], edit.Range) {
+				continue
+			}
+			if edit.Range.Start == edit.Range.End && edit.Range.Start == ranges[i].Start {
+				continue
+			}
+			c := editor.Multi.Cursors[i]
+			a.EditorGroup.ToggleCursor(c.Line, c.Col)
+			ranges = slices.Delete(ranges, i, i+1)
 		}
-		replacement := strings.Split(edit.NewText, "\n")
-		if end.Line == cursor.Line {
-			cursor.Character -= end.Character
-			cursor.Character += len([]rune(replacement[len(replacement)-1]))
-			if len(replacement) == 1 {
-				cursor.Character += edit.Range.Start.Character
+	}
+	orderedAdditional := slices.Clone(additional)
+	sortTextEdits(orderedAdditional)
+	reverseSamePositionTextEdits(orderedAdditional)
+	edits := additional
+	stops := make([][]ui.SnippetStop, len(ranges))
+	var cursor lsp.Position
+	var lineDelta, colDelta, lastLine int
+	for i, r := range ranges {
+		insert := text
+		if !exactRange && item.InsertTextMode != lsp.InsertTextModeAsIs {
+			prefix := []rune(editor.Buf.Lines[r.Start.Line])
+			insert = indentCompletion(text, string(prefix[:min(r.Start.Character, len(prefix))]), editor.IndentUnit())
+		}
+		var snippet lsp.SnippetExpansion
+		if item.InsertTextFormat == lsp.InsertTextFormatSnippet {
+			snippet = lsp.ExpandSnippet(insert)
+			insert = snippet.Text
+		}
+
+		// Ranges are in document order. Each copy also moves the origins of
+		// later copies, including any on the same line.
+		origin := positionAfterEdits(r.Start, orderedAdditional)
+		end := origin
+		end.Character += r.End.Character - r.Start.Character
+		if origin.Line == lastLine {
+			origin.Character += colDelta
+		}
+		origin.Line += lineDelta
+		line, col := snippetPosition(insert, origin.Line, origin.Character, len([]rune(insert)))
+		lastLine, lineDelta, colDelta = end.Line, line-end.Line, col-end.Character
+
+		pos, sel, placeholders := completionPosition(origin, snippet, line, col)
+		stops[i] = placeholders
+		if len(ranges) > 1 {
+			c := &editor.Multi.Cursors[i]
+			c.Line, c.Col, c.Sel = pos.Line, pos.Character, sel
+		}
+		if len(ranges) == 1 || i == editor.Multi.Primary {
+			cursor = pos
+			if editor.Selection != nil {
+				*editor.Selection = sel
 			}
 		}
-		cursor.Line += len(replacement) - 1 - (end.Line - edit.Range.Start.Line)
+		edits = append(edits, lsp.TextEdit{Range: r, NewText: insert})
 	}
-	if editor.Selection != nil {
-		editor.Selection.Clear()
+	// Redo must restore the final selection or Roslyn offset, even if the
+	// last edit in the transaction is an import above the completed word.
+	if stack := editor.Undo; stack != nil {
+		stack.BeginTransaction()
+		defer func() {
+			stack.EndTransactionAt(before, editPosition(editor))
+		}()
 	}
-	if stop, ok := snippet.FirstStop(); ok {
-		stopLine, stopCol := snippetPosition(text, cursor.Line, cursor.Character, stop.Offset)
-		stopEndLine, stopEndCol := snippetPosition(text, cursor.Line, cursor.Character, stop.Offset+stop.Length)
-		if stop.Length > 0 {
-			editor.Selection.Start(stopLine, stopCol)
-			cursor.Line, cursor.Character = stopEndLine, stopEndCol
-		} else {
-			cursor.Line, cursor.Character = stopLine, stopCol
-		}
-	} else {
-		cursor.Line, cursor.Character = snippetPosition(text, cursor.Line, cursor.Character, len([]rune(text)))
+	// An import inserted where the word starts belongs before it.
+	a.applyRuneTextEdits(edits, &cursor)
+	if newOffset >= 0 {
+		a.setCursorFromUTF16Offset(newOffset)
 	}
-	a.applyRuneTextEdits(append(edits, additional...), &cursor)
+	if len(stops[0]) > 0 {
+		editor.StartSnippets(stops)
+	}
 	return true
+}
+
+func completionRanges(editor *ui.EditorPaneWidget, primary lsp.Range) []lsp.Range {
+	cursors := editor.Multi.Cursors
+	ranges := make([]lsp.Range, len(cursors))
+	source := []rune(editor.Buf.Lines[primary.Start.Line])
+	for i, c := range cursors {
+		r := primary
+		if i != editor.Multi.Primary {
+			// Replace only text that matches the primary range around this
+			// cursor. A shorter prefix must not eat unrelated text.
+			line := []rune(editor.Buf.Lines[c.Line])
+			start, end := c.Col, c.Col
+			for j := editor.Cursor.Col; j > primary.Start.Character && start > 0 && source[j-1] == line[start-1]; j-- {
+				start--
+			}
+			for j := editor.Cursor.Col; j < primary.End.Character && end < len(line) && source[j] == line[end]; j++ {
+				end++
+			}
+			r.Start = lsp.Position{Line: c.Line, Character: start}
+			r.End = lsp.Position{Line: c.Line, Character: end}
+		}
+		if i > 0 && ranges[i-1].End.Line == r.Start.Line {
+			prev := &ranges[i-1]
+			prev.End.Character = min(prev.End.Character, max(cursors[i-1].Col, r.Start.Character))
+			r.Start.Character = max(r.Start.Character, prev.End.Character)
+		}
+		ranges[i] = r
+	}
+	return ranges
+}
+
+func completionPosition(origin lsp.Position, snippet lsp.SnippetExpansion, line, col int) (lsp.Position, selection.Selection, []ui.SnippetStop) {
+	cursor := lsp.Position{Line: line, Character: col}
+	var sel selection.Selection
+	if stop, ok := snippet.FirstStop(); ok {
+		if stop.Length > 0 {
+			sel.Start(snippetPosition(snippet.Text, origin.Line, origin.Character, stop.Offset))
+		}
+		cursor.Line, cursor.Character = snippetPosition(snippet.Text, origin.Line, origin.Character, stop.Offset+stop.Length)
+	}
+	var stops []ui.SnippetStop
+	for _, stop := range snippet.Stops {
+		sl, sc := snippetPosition(snippet.Text, origin.Line, origin.Character, stop.Offset)
+		el, ec := snippetPosition(snippet.Text, origin.Line, origin.Character, stop.Offset+stop.Length)
+		stops = append(stops, ui.SnippetStop{
+			Index: stop.Index, StartLine: sl, StartCol: sc, EndLine: el, EndCol: ec,
+		})
+	}
+	if len(stops) > 0 && !slices.ContainsFunc(stops, func(s ui.SnippetStop) bool { return s.Index == 0 }) {
+		stops = append(stops, ui.SnippetStop{StartLine: line, StartCol: col, EndLine: line, EndCol: col})
+	}
+	return cursor, sel, stops
+}
+
+// indentCompletion gives the later lines of a completion the indentation of the
+// line it is inserted on, up to where it starts. Servers leave that to the editor.
+func indentCompletion(text, before, unit string) string {
+	lines := strings.Split(text, "\n")
+	indent := before[:len(before)-len(strings.TrimLeft(before, " \t"))]
+	for i, l := range lines[1:] {
+		if strings.TrimSpace(l) == "" {
+			continue
+		}
+		body := strings.TrimLeft(l, "\t")
+		lines[i+1] = indent + strings.Repeat(unit, len(l)-len(body)) + body
+	}
+	return strings.Join(lines, "\n")
 }
 
 // snippetPosition converts a rune offset in a snippet expansion to an absolute

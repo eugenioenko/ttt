@@ -91,6 +91,21 @@ func TestMultiLSPFormatOnSaveSeesCodeActionEdits(t *testing.T) {
 	}
 }
 
+func TestSaveWithoutFormattingSkipsLSPFormattingAndCodeActions(t *testing.T) {
+	a, path, _ := multiCompletionApp(t, "edit")
+	<-a.lspDocs.target(path, "go").sent
+	a.EditorGroup.Editor.OnChange = func() { a.NotifyLSPChange(path, "go", a.editorBuffer().Lines) }
+	a.Settings.LSP.CodeActionsOnSave = []string{"source.organizeImports"}
+	a.Settings.Editor.FormatOnSave = true
+	a.ApplyTextEdits([]lsp.TextEdit{utf16Edit(0, 0, 1, "local")})
+	a.SaveFileWithoutFormatting()
+	b, err := os.ReadFile(path)
+	requireNoError(t, err)
+	if got := string(b); got != "local\n" || a.editorBuffer().Dirty {
+		t.Fatalf("saved %q, dirty=%v, want the text as typed", got, a.editorBuffer().Dirty)
+	}
+}
+
 func TestSaveRequestsEachCodeActionAgainstUpdatedText(t *testing.T) {
 	a, path, _ := multiCompletionApp(t, "edit")
 	<-a.lspDocs.target(path, "go").sent

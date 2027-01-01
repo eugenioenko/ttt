@@ -2,6 +2,7 @@ package buffer
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -17,6 +18,10 @@ const UTF8ByteOrderMark = "\ufeff"
 func (b *Buffer) LoadFile(filename string) error {
 	f, err := os.Open(filename)
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			// Any file that appears here later is an external change.
+			b.diskInfoSet = true
+		}
 		return err
 	}
 	defer func() { _ = f.Close() }()
@@ -88,7 +93,7 @@ func (b *Buffer) recordDiskInfo(info os.FileInfo) {
 
 // DiskChanged reports whether the file on disk has been modified since the
 // buffer last loaded or saved it. It returns false when there is no recorded
-// disk state (a new buffer never written to disk) or when stat fails. Callers
+// disk state (a buffer never loaded from a path) or when stat fails. Callers
 // that need to distinguish missing files from other stat errors must check
 // those separately. Saving a missing file recreates it without a conflict.
 func (b *Buffer) DiskChanged(filename string) bool {
